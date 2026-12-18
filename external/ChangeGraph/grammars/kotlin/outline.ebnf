@@ -1,0 +1,237 @@
+<?brackets ( ) [ ] { }?>
+
+/**
+ * Kotlin outline grammar: Kotlin 2.4 (Kotlin language specification, "Syntax and grammar", with the
+ * features stabilized through 2.4: context parameters, explicit backing fields, value classes).
+ *
+ * Production names follow the specification (kotlinFile, classDeclaration, objectDeclaration,
+ * functionDeclaration, propertyDeclaration, typeAlias …) in lower case with underscores. Kotlin ends
+ * statements at line breaks, so <?eol?> and <?sameline?> say where a line break may or may not come.
+ * Bodies, initializers and expressions are matched as balanced groups of tokens.
+ *
+ * Paste this file into https://www.bottlecaps.de/rr/ui to see the railroad diagrams.
+ */
+kotlin_file
+         ::= ( file_annotation | package_header | import_header | declaration | ';' | other | stray )* EOF
+
+file_annotation
+         ::= '@' 'file' ':' ( '[' Group* ']' | annotation_body )
+
+package_header
+         ::= 'package' qualified_name ';'?
+
+import_header
+         ::= 'import' qualified_name ( '.' '*' | 'as' simple_identifier )? ';'?
+
+declaration
+         ::= class_declaration
+           | enum_class_declaration
+           | interface_declaration
+           | object_declaration
+           | function_declaration
+           | property_declaration
+           | type_alias
+
+/** class, data class, sealed class, value class, annotation class …
+    @unit class @name declaration_name @container */
+class_declaration
+         ::= modifiers 'class' declaration_name class_header class_body?
+
+/** @unit enum @name declaration_name @container */
+enum_class_declaration
+         ::= modifiers 'enum' modifiers 'class' declaration_name class_header enum_class_body?
+
+/** interface and fun interface
+    @unit interface @name declaration_name @container */
+interface_declaration
+         ::= modifiers 'fun'? 'interface' declaration_name class_header class_body?
+
+class_header
+         ::= type_parameters? primary_constructor? ( <?eol?>? ':' delegation_specifiers )? type_constraints?
+
+primary_constructor
+         ::= ( modifiers 'constructor' )? '(' Group* ')'
+
+delegation_specifiers
+         ::= ( angle_list | Group - ( class_body | 'where' | angle_bracket ) )+
+
+class_body
+         ::= '{' ( class_member | ';' | other )* '}'
+
+enum_class_body
+         ::= '{' ( Group - ( ';' | class_body ) )* ( ';' ( class_member | ';' | other )* )? '}'
+
+class_member
+         ::= declaration
+           | companion_object
+           | anonymous_companion_object
+           | secondary_constructor
+           | anonymous_initializer
+
+/** object Name and named companion objects.
+    @unit object @name declaration_name @container */
+object_declaration
+         ::= modifiers 'object' declaration_name ( <?eol?>? ':' delegation_specifiers )? class_body?
+
+/** @unit object @name declaration_name @container */
+companion_object
+         ::= modifiers 'companion' 'data'? 'object' declaration_name ( ':' delegation_specifiers )? class_body?
+
+/** companion object { … } is named Companion.
+    @unit object @name "Companion" @container */
+anonymous_companion_object
+         ::= modifiers 'companion' 'data'? 'object' ( ':' delegation_specifiers )? class_body?
+
+/** @unit constructor @name "constructor" */
+secondary_constructor
+         ::= modifiers 'constructor' '(' Group* ')' ( ':' ( 'this' | 'super' ) '(' Group* ')' )? block?
+
+anonymous_initializer
+         ::= 'init' block
+
+/** @unit function @name declaration_name */
+function_declaration
+         ::= modifiers 'fun' type_parameters? ( receiver_type '.' )? declaration_name '(' Group* ')' ( ':' type )? type_constraints? function_body?
+
+function_body
+         ::= block
+           | '=' expression
+
+/** val and var, with getters, setters and an explicit backing field on the following lines.
+    @unit property @name declaration_name */
+property_declaration
+         ::= modifiers ( 'val' | 'var' ) type_parameters? ( receiver_type '.' )? ( declaration_name | '(' Group* ')' ) ( ':' type )? type_constraints? ( ( '=' | 'by' ) expression )? ';'? accessor*
+
+accessor ::= modifiers ( 'get' | 'set' ) ( '(' Group* ')' ( ':' type )? function_body? )?
+           | modifiers 'field' ( ':' type )? '=' expression
+
+/** @unit typealias @name declaration_name */
+type_alias
+         ::= modifiers 'typealias' declaration_name type_parameters? '=' type
+
+/** The receiver of an extension: List<T> in fun <T> List<T>.second(). */
+receiver_type
+         ::= receiver_part ( '.' receiver_part )*
+
+receiver_part
+         ::= simple_identifier angle_list? '?'?
+           | '(' Group* ')' '?'?
+
+type_parameters
+         ::= angle_list
+
+type_constraints
+         ::= 'where' ( Group - ( block | '=' ) )+
+
+/** A type, on one line: up to '=', a body, 'by', 'where' or the end of the line. */
+type     ::= type_part ( <?sameline?> type_part )*
+
+type_part
+         ::= angle_list
+           | Group - ( '=' | block | 'by' | 'where' | ';' | angle_bracket )
+
+angle_list
+         ::= '<' ( angle_list | Group - ( angle_bracket | block | ';' ) )* '>'
+
+angle_bracket
+         ::= '<' | '>'
+
+/** An expression: groups on the same line; it goes on over a line break after an operator or before
+    one that cannot start a statement ('.', '?.', '?:', '&&', '||' …). */
+expression
+         ::= expression_part ( <?sameline?> expression_part | <?eol?> continuation | <?sameline?> operator <?eol?> expression_part )*
+
+expression_part
+         ::= Group - ';'
+
+continuation
+         ::= ( '.' | '?.' | '?:' | '&&' | '||' | ':' | 'as' | 'as?' ) expression_part?
+
+operator ::= '=' | '+' | '-' | '*' | '/' | '%' | '&&' | '||' | '?:' | '->' | '.' | ',' | '==' | '!=' | '<' | '>' | 'to' | 'in' | 'is'
+
+block    ::= '{' Group* '}'
+
+modifiers
+         ::= ( annotation | modifier )*
+
+modifier ::= 'public' | 'private' | 'protected' | 'internal' | 'abstract' | 'final' | 'open' | 'sealed' | 'data' | 'annotation' | 'inner' | 'value' | 'inline' | 'override' | 'lateinit' | 'const' | 'suspend' | 'tailrec' | 'operator' | 'infix' | 'external' | 'expect' | 'actual' | 'vararg' | 'noinline' | 'crossinline' | 'reified' | 'out' | 'in'
+           | 'context' '(' Group* ')'
+
+annotation
+         ::= '@' ( ( 'field' | 'property' | 'get' | 'set' | 'receiver' | 'param' | 'setparam' | 'delegate' | 'all' ) ':' )? ( '[' Group* ']' | annotation_body )
+
+annotation_body
+         ::= qualified_name angle_list? ( <?sameline?> '(' Group* ')' )?
+
+/** The name a declaration introduces. */
+declaration_name
+         ::= simple_identifier
+
+qualified_name
+         ::= simple_identifier ++ '.'
+
+simple_identifier
+         ::= Identifier - keyword
+
+keyword  ::= 'as' | 'break' | 'class' | 'continue' | 'do' | 'else' | 'false' | 'for' | 'fun' | 'if' | 'in' | 'interface' | 'is' | 'null' | 'object' | 'package' | 'return' | 'super' | 'this' | 'throw' | 'true' | 'try' | 'typealias' | 'typeof' | 'val' | 'var' | 'when' | 'while'
+
+/** Anything else is skipped a line at a time, never a unit.
+    @water */
+other    ::= Group ( <?sameline?> ( Group - ';' ) )* ';'?
+
+/** An unmatched closing bracket at the top level.
+    @water */
+stray    ::= Closer
+
+/** A token, or a whole bracketed group.
+    @builtin group */
+Group    ::= '(' Group* ')'
+           | '[' Group* ']'
+           | '{' Group* '}'
+           | Token
+
+/** @builtin closer */
+Closer   ::= ')' | ']' | '}'
+
+<?TOKENS?>
+
+/** Identifiers, and `backticked identifiers`.
+    @identifier */
+Identifier
+         ::= ( [A-Za-z_] | [#x80-#xFFFF] ) ( [A-Za-z0-9_] | [#x80-#xFFFF] )*
+           | '`' [^`#xA]+ '`'
+
+Number   ::= ( [0-9] [0-9_]* ( '.' [0-9_]* )? | '.' [0-9] [0-9_]* ) ( [eE] [+#x2D]? [0-9_]+ )? [fFL]? 'u'? [L]?
+           | '0' [xXbB] [0-9a-fA-F_]+ [uUL]*
+
+/** "…" with ${expression} templates. */
+String   ::= '"' ( [^"\] | '\' . )* '"' <?scanner interpolated open=" close=" escape=\ hole=${...}?>
+
+/** """…""" raw strings, also with ${expression} templates. */
+RawString
+         ::= '"""' .* '"""' <?scanner interpolated open=""" close=""" escape=none hole=${...} multiline=yes?>
+
+Character
+         ::= "'" ( [^'\#xA] | '\' [^#xA]+ ) "'"
+
+Token    ::= Identifier | Number | String | RawString | Character | Punctuator
+
+Punctuator
+         ::= '?.' | '?:' | '&&' | '||' | '->' | '==' | '!=' | '::' | '..' | '..<' | 'as?' | [^#x20#x9#xA#xD]
+
+Whitespace
+         ::= S | Comment | BlockComment
+          /* ws: definition */
+
+S        ::= [#x20#x9#xD#xA#xC]+
+
+/** @comment */
+Comment  ::= '//' [^#xA]*
+           | '#!' [^#xA]*
+
+/** Block comments nest.
+    @comment */
+BlockComment
+         ::= '/*' .* '*/' <?scanner nested-comment /* */?>
+
+EOF      ::= $

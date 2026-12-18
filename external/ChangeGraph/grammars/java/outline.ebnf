@@ -1,0 +1,228 @@
+<?brackets ( ) [ ] { }?>
+
+/**
+ * Java outline grammar: Java SE 27 (JLS SE 27, September 2026).
+ *
+ * Production names follow chapter 19 of the Java Language Specification (CompilationUnit,
+ * NormalClassDeclaration, EnumBody, RecordDeclaration, AnnotationInterfaceDeclaration …) in lower case.
+ * Includes compact source files (top-level methods and fields, JEP 512) and module declarations.
+ * Method bodies, initializers and annotation arguments are matched as balanced groups of tokens.
+ *
+ * Paste this file into https://www.bottlecaps.de/rr/ui to see the railroad diagrams.
+ */
+compilation_unit
+         ::= ( package_declaration | import_declaration | top_level_declaration | ';' | other | stray )* EOF
+
+package_declaration
+         ::= annotation* 'package' qualified_name ';'
+
+import_declaration
+         ::= 'import' ( 'static' | 'module' )? qualified_name ( '.' '*' )? ';'
+
+top_level_declaration
+         ::= class_declaration
+           | interface_declaration
+           | module_declaration
+           | method_declaration
+           | field_declaration
+
+class_declaration
+         ::= normal_class_declaration
+           | enum_declaration
+           | record_declaration
+
+/** @unit class @name type_identifier @container */
+normal_class_declaration
+         ::= modifiers 'class' type_identifier type_parameters? ( 'extends' type )? ( 'implements' type_list )? ( 'permits' type_list )? class_body
+
+/** @unit enum @name type_identifier @container */
+enum_declaration
+         ::= modifiers 'enum' type_identifier ( 'implements' type_list )? enum_body
+
+/** @unit record @name type_identifier @container */
+record_declaration
+         ::= modifiers 'record' type_identifier type_parameters? '(' Group* ')' ( 'implements' type_list )? class_body
+
+interface_declaration
+         ::= normal_interface_declaration
+           | annotation_interface_declaration
+
+/** @unit interface @name type_identifier @container */
+normal_interface_declaration
+         ::= modifiers 'interface' type_identifier type_parameters? ( 'extends' type_list )? ( 'permits' type_list )? class_body
+
+/** @unit annotation @name type_identifier @container */
+annotation_interface_declaration
+         ::= modifiers '@' 'interface' type_identifier class_body
+
+/** module-info.java
+    @unit module @name module_name */
+module_declaration
+         ::= annotation* 'open'? 'module' module_name '{' Group* '}'
+
+module_name
+         ::= qualified_name
+
+class_body
+         ::= '{' class_body_declaration* '}'
+
+enum_body
+         ::= '{' enum_constants? ','? ( ';' class_body_declaration* )? '}'
+
+/** @unit constants @name "(constants)" */
+enum_constants
+         ::= enum_constant ( ',' enum_constant )*
+
+enum_constant
+         ::= annotation* identifier ( '(' Group* ')' )? ( '{' Group* '}' )?
+
+class_body_declaration
+         ::= class_declaration
+           | interface_declaration
+           | field_declaration
+           | method_declaration
+           | constructor_declaration
+           | compact_constructor_declaration
+           | initializer
+           | ';'
+           | other
+
+/** @unit field @name variable_name */
+field_declaration
+         ::= modifiers type ( variable_declarator ++ ',' ) ';'
+
+/** An initializer runs to the ';' (a ',' inside generic arguments, as in Map.<K, V>of(), is not a
+    separator, so a second declarator is not split off). */
+variable_declarator
+         ::= variable_name dims? ( '=' ( Group - ';' )+ )?
+
+/** @unit method @name method_name */
+method_declaration
+         ::= modifiers type_parameters? annotation* result method_name '(' Group* ')' dims? throws? ( 'default' ( Group - ';' )+ )? method_body
+
+/** @unit constructor @name method_name */
+constructor_declaration
+         ::= modifiers type_parameters? method_name '(' Group* ')' throws? block
+
+/** A record's canonical constructor without a parameter list.
+    @unit constructor @name method_name */
+compact_constructor_declaration
+         ::= modifiers method_name block
+
+/** Instance and static initializer blocks belong to the class itself. */
+initializer
+         ::= 'static'? block
+
+result   ::= 'void'
+           | type
+
+throws   ::= 'throws' type_list
+
+method_body
+         ::= block
+           | ';'
+
+block    ::= '{' Group* '}'
+
+modifiers
+         ::= ( annotation | modifier )*
+
+modifier ::= 'public' | 'protected' | 'private' | 'abstract' | 'static' | 'final' | 'sealed' | 'non-sealed' | 'strictfp' | 'transient' | 'volatile' | 'synchronized' | 'native' | 'default'
+
+/** '@interface' is not an annotation: 'interface' is a keyword, so it is no qualified_name. */
+annotation
+         ::= '@' qualified_name ( '(' Group* ')' )?
+
+type     ::= annotation* ( primitive_type | class_type ) dims?
+
+class_type
+         ::= ( identifier type_arguments? ) ++ '.'
+
+primitive_type
+         ::= 'byte' | 'short' | 'int' | 'long' | 'char' | 'float' | 'double' | 'boolean'
+
+dims     ::= ( annotation* '[' ']' )+
+           | '...'
+
+type_list
+         ::= type ++ ','
+
+type_parameters
+         ::= type_arguments
+
+type_arguments
+         ::= '<' ( type_arguments | Group - ( '<' | '>' | block ) )* '>'
+
+type_identifier
+         ::= identifier
+
+method_name
+         ::= identifier
+
+variable_name
+         ::= identifier
+
+qualified_name
+         ::= identifier ++ '.'
+
+identifier
+         ::= Identifier - keyword
+
+keyword  ::= 'abstract' | 'assert' | 'boolean' | 'break' | 'byte' | 'case' | 'catch' | 'char' | 'class' | 'const' | 'continue' | 'default' | 'do' | 'double' | 'else' | 'enum' | 'extends' | 'final' | 'finally' | 'float' | 'for' | 'goto' | 'if' | 'implements' | 'import' | 'instanceof' | 'int' | 'interface' | 'long' | 'native' | 'new' | 'package' | 'private' | 'protected' | 'public' | 'return' | 'short' | 'static' | 'strictfp' | 'super' | 'switch' | 'synchronized' | 'this' | 'throw' | 'throws' | 'transient' | 'try' | 'void' | 'volatile' | 'while' | 'true' | 'false' | 'null'
+
+/** Anything else is skipped a statement at a time (up to ';' or a block), never a unit.
+    @water */
+other    ::= ( Group - ( ';' | block ) )* ( ';' | block )
+           / Group
+
+/** An unmatched closing bracket at the top level.
+    @water */
+stray    ::= Closer
+
+/** A token, or a whole bracketed group.
+    @builtin group */
+Group    ::= '(' Group* ')'
+           | '[' Group* ']'
+           | '{' Group* '}'
+           | Token
+
+/** @builtin closer */
+Closer   ::= ')' | ']' | '}'
+
+<?TOKENS?>
+
+/** @identifier */
+Identifier
+         ::= ( [A-Za-z$_] | [#x80-#xFFFF] ) ( [A-Za-z0-9$_] | [#x80-#xFFFF] )*
+
+/** non-sealed is the one hyphenated keyword. */
+NonSealed
+         ::= 'non-sealed'
+
+Number   ::= ( [0-9] [0-9_]* ( '.' [0-9_]* )? | '.' [0-9] [0-9_]* ) ( [eEpP] [+#x2D]? [0-9_]+ )? [lLfFdD]?
+           | '0' [xXbB] [0-9a-fA-F_.]+ ( [pP] [+#x2D]? [0-9_]+ )? [lLfFdD]?
+
+String   ::= '"' ( [^"\#xA] | '\' . )* '"'
+
+TextBlock
+         ::= '"""' ( [^"\] | '\' . | '"' [^"] | '""' [^"] )* '"""'
+
+Character
+         ::= "'" ( [^'\#xA] | '\' [^#xA]+ ) "'"
+
+Token    ::= Identifier | NonSealed | Number | String | TextBlock | Character | Punctuator
+
+Punctuator
+         ::= '...' | '::' | '->' | [^#x20#x9#xA#xD]
+
+Whitespace
+         ::= S | Comment
+          /* ws: definition */
+
+S        ::= [#x20#x9#xD#xA#xC]+
+
+/** @comment */
+Comment  ::= '//' [^#xA]*
+           | '/*' ( [^*] | '*'+ [^*/] )* '*'+ '/'
+
+EOF      ::= $

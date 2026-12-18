@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>cg</AssemblyName>
+    <RootNamespace>ChangeGraph.Cli</RootNamespace>
+  </PropertyGroup>
+
+  <!-- Publishing for a platform makes one self-contained file, cg.exe (or cg), with the .NET
+       runtime and the grammars inside; nothing needs to be installed:
+         dotnet publish src/ChangeGraph.Cli -c Release -r win-x64 -o publish
+       Add  -p:SelfContained=false  for a small file that uses the installed .NET 10 runtime. -->
+  <PropertyGroup Condition="'$(RuntimeIdentifier)' != ''">
+    <PublishSingleFile>true</PublishSingleFile>
+    <SelfContained Condition="'$(SelfContained)' == ''">true</SelfContained>
+    <EnableCompressionInSingleFile Condition="'$(SelfContained)' == 'true'">true</EnableCompressionInSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../ChangeGraph.Core/ChangeGraph.Core.csproj" />
+  </ItemGroup>
+
+  <!-- The guide for AI agents, printed by 'cg help ai'. -->
+  <ItemGroup>
+    <EmbeddedResource Include="$(RepoRoot)docs/ai/AGENTS.md" LogicalName="ai-guide.md" />
+  </ItemGroup>
+
+</Project>

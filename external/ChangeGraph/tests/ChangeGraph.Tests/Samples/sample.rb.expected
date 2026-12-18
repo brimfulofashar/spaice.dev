@@ -1,0 +1,11 @@
+constant VERSION  5-5
+module Shop  7-42
+  class Order  9-39
+    constant TAX  12-12
+    method initialize  14-16
+    method total  18-22
+    method build  24-24
+    method each_item  26-30
+    method note  34-38
+  class Error  41-41
+method helper  44-49

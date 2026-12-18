@@ -1,0 +1,780 @@
+using AIWorkspace.App.Services;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Headless.XUnit;
+using Avalonia.VisualTree;
+using MarkView.Avalonia;
+using Xunit;
+
+namespace AIWorkspace.App.Tests;
+
+/// <summary>Projects, features and tasks with ChangeGraph and (a stand-in for) Claude Code.</summary>
+public class WorkspaceWindowTests
+{
+    [AvaloniaFact]
+    public void A_new_project_starts_from_scratch_in_a_new_folder_named_after_it()
+    {
+        using var app = new AppHarness(seed: false);
+        var place = Path.GetDirectoryName(app.Folder)!;
+        var folder = Path.Combine(place, "Bakery");
+
+        app.Click(app.ButtonWithText("New"));
+        Assert.Equal("new", app.Store.PForm?.Mode);
+        app.Pump();
+        Assert.NotEmpty(app.Texts("New project"));
+        TextBox Box(string placeholder) => app.All<TextBox>().Single(t => t.PlaceholderText == placeholder);
+        Box("MyApp").Text = "Bakery";
+        Box("D:\\Projects").Text = place;
+        app.Pump();
+        Assert.NotEmpty(app.Texts($"Makes the folder {folder}"));
+        app.Screenshot("24-new-project");
+        Button Primary() => app.All<Border>().Single(b => b.Classes.Contains("dialog")).GetVisualDescendants().OfType<Button>().First(b => b.Classes.Contains("primary"));
+
+        // A name that can't be a folder's is refused before anything is made.
+        Box("MyApp").Text = "Bak:ery";
+        app.Pump();
+        app.Click(Primary());
+        Assert.Contains("can't be a folder's name", app.Store.Problem?.Text);
+        Assert.False(Directory.Exists(Path.Combine(place, "Bak")));
+        Assert.All(["CON", "nul.txt", "COM1", "dot.", "a/b", "q?"], n => Assert.False(WorkspaceStore.IsFolderName(n), n));
+        Assert.All(["Bakery", "my-app_2", "Shop.Web", "Console"], n => Assert.True(WorkspaceStore.IsFolderName(n), n));
+        Assert.Equal("details", app.Store.PForm?.Step);
+
+        // Next makes the empty folder (Claude Code plans in it); Back takes it away again while it's empty.
+        Box("MyApp").Text = "Bakery";
+        app.Pump();
+        app.Click(Primary());
+        Assert.Equal("describe", app.Store.PForm?.Step);
+        Assert.True(Directory.Exists(folder));
+        Assert.False(Directory.Exists(Path.Combine(folder, ".cg")));
+        app.Pump();
+        Assert.NotEmpty(app.Texts($"Bakery starts in {folder}, with a ChangeGraph repository (a .cg folder) and the feature main: the root of the project's features."));
+        app.Click(app.ButtonWithText("Back"));
+        Assert.False(Directory.Exists(folder));
+
+        // Next, describe, Claude Code proposes features, create: the project is there with its repository and features.
+        app.Click(Primary());
+        app.Store.PForm!.Description = "An online bakery.";
+        app.Store.PlanFeatures();
+        app.WaitIdle();
+        Assert.Equal("review", app.Store.PForm?.Step);
+        Assert.Equal(folder, app.Agent.Requests.Last().Folder);   // it planned in the new folder
+        app.Store.CreateProject(withPlan: true);
+        var p = Assert.Single(app.Store.D.Projects);
+        Assert.Equal(("Bakery", folder), (p.Name, p.Folder));
+        Assert.True(Directory.Exists(Path.Combine(folder, ".cg")));
+        Assert.Contains("main", app.Store.Sol(p.Id)!.Features().Select(x => x.Name));
+        Assert.True(app.Store.Problem is { Good: true }, app.Store.Problem?.Text);
+
+        // Its name and place are where the next new project goes; that folder has files now, so the same name is refused.
+        app.Click(app.ButtonWithText("New"));
+        Assert.Equal(place, app.Store.PForm!.Location);
+        app.Store.PForm.Name = "Bakery";
+        app.Store.SaveProjectForm();
+        Assert.Contains("already in the workspace", app.Store.Problem?.Text);
+        app.Store.CancelProjectForm();
+        Assert.True(Directory.Exists(folder));   // cancelling never takes away a folder it didn't make
+    }
+
+    [AvaloniaFact]
+    public void Starts_empty_and_opening_a_folder_in_the_dialog_creates_its_repository_with_main()
+    {
+        using var app = new AppHarness(seed: false);
+        Assert.Empty(app.Store.D.Projects);
+        Assert.NotEmpty(app.Texts("No solutions yet. Start a new one, open a folder on this computer, or clone one from GitHub."));
+        app.Screenshot("00-empty");
+
+        app.Click(app.ButtonWithText("Open"));
+        Assert.Equal("open", app.Store.PForm?.Mode);
+        app.Pump();
+        // The form is a dialog over the window, not part of the Projects panel.
+        var dialog = Assert.Single(app.All<Border>(), b => b.Classes.Contains("dialog"));
+        Assert.Contains(dialog.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "Open a solution folder");
+        Assert.True(dialog.Bounds.Width >= 500, $"the dialog is {dialog.Bounds.Width} wide");
+        app.Screenshot("00-dialog");
+        app.Store.PickedFolder(app.Folder);
+        app.Click(dialog.GetVisualDescendants().OfType<Button>().First(b => b.Classes.Contains("primary")));   // the dialog's Open
+
+        // No repository yet: describe the project, or create it without features. Nothing is created until then.
+        Assert.Equal("describe", app.Store.PForm?.Step);
+        Assert.False(Directory.Exists(Path.Combine(app.Folder, ".cg")));
+        app.Pump();
+        Assert.NotEmpty(app.Texts("Describe the project"));
+        app.Click(app.ButtonWithText("Create without features"));
+
+        Assert.Null(app.Store.PForm);
+        Assert.True(Directory.Exists(Path.Combine(app.Folder, ".cg")));
+        var p = app.Store.D.Projects.Single();
+        Assert.Equal("site", p.Name);
+        Assert.Equal(p.Id, app.Store.U.Project);
+        // ChangeGraph's "main" is the root of the project's features.
+        Assert.Equal(["main"], app.Store.Sol(p.Id)!.Features().Select(f => f.Name));
+        Assert.Equal(WorkspaceStore.NodeId(p.Id, "main"), app.Store.U.Node);
+        Assert.Null(app.Store.Node(app.Store.U.Node)!.Parent);
+        Assert.Equal("main", app.Store.Sol(p.Id)!.Head);
+        app.Screenshot("00-opened");
+    }
+
+    [AvaloniaFact]
+    public void Describing_a_new_project_has_Claude_Code_propose_features_to_review_before_they_are_made()
+    {
+        using var app = new AppHarness(seed: false);
+        app.Agent.Plan = """
+            Here they are: {"features":[
+              {"path":"Catalog","purpose":"Lists the breads and cakes."},
+              {"path":"Checkout/Payment","purpose":"Takes card payments."},
+              {"path":"Checkout","purpose":"Turns a basket into an order."},
+              {"path":"main/Admin","purpose":"Lets staff manage the menu."},
+              {"path":"Order history","purpose":"Not a valid name."}]}
+            """;
+        app.Store.BeginProjectForm("open");
+        app.Store.PickedFolder(app.Folder);
+        app.Store.SaveProjectForm();
+        app.Store.PForm!.Description = "An online bakery: customers order breads and cakes and pay by card.";
+        app.Pump();
+        app.Screenshot("14-describe");
+        app.Click(app.ButtonWithText("Suggest features"));
+        app.Wait(Task.Run(() => { while (app.Store.Planning) Thread.Sleep(5); }));
+        app.Pump();
+
+        // Claude Code read the folder, changing nothing, and answered to the plan's schema.
+        var request = app.Agent.Requests.Single();
+        Assert.Equal((AgentMode.ReadOnly, WorkspaceStore.PlanSchema, app.Folder), (request.Mode, request.Schema, request.Folder));
+        Assert.Contains("An online bakery", request.Prompt);
+        Assert.False(Directory.Exists(Path.Combine(app.Folder, ".cg")));
+
+        // Its proposal, cleaned up: tree order, no "main/" prefix, the name with a space dropped.
+        var f = app.Store.PForm!;
+        Assert.Equal("review", f.Step);
+        Assert.Equal(["Catalog", "Checkout", "Checkout/Payment", "Admin"], f.Plan.Select(x => x.Path));
+        Assert.NotEmpty(app.Texts("Takes card payments."));
+        app.Screenshot("15-review");
+
+        app.Store.KeepPlanned("Checkout", false);   // drops what is under it too
+        Assert.False(f.Plan.Single(x => x.Path == "Checkout/Payment").Keep);
+        app.Store.KeepPlanned("Checkout/Payment", true);   // keeps the feature above it too
+        Assert.True(f.Plan.Single(x => x.Path == "Checkout").Keep);
+        app.Store.KeepPlanned("Admin", false);
+        app.Pump();
+        app.Click(app.ButtonWithText("Create with 3 features"));
+
+        var p = app.Store.D.Projects.Single();
+        var s = app.Store.Sol(p.Id)!;
+        Assert.Equal(["main", "main/Catalog", "main/Checkout", "main/Checkout/Payment"], s.Features().Select(x => x.Name).Order());
+        Assert.Equal("Takes card payments.", p.Purposes["main/Checkout/Payment"]);
+        Assert.StartsWith("An online bakery", p.Purposes["main"]);
+        Assert.True(app.Store.Problem is { Good: true });
+        Assert.Equal((app.Theme("WsAdd"), app.Theme("WsAddInk")), app.MessageColours());   // good news is green, not red
+        app.Screenshot("23-good-message");
+        app.Store.Fail("Something went wrong.");
+        Assert.Equal((app.Theme("WsDel"), app.Theme("WsDelInk")), app.MessageColours());   // and a problem stays red
+        app.Store.SolveProblem();
+
+        // Each feature's purpose shows on it and goes into Claude Code's brief.
+        var payment = WorkspaceStore.NodeId(p.Id, "main/Checkout/Payment");
+        Assert.Equal("Takes card payments.", app.Store.PurposeOf(app.Store.Node(payment)!));
+        app.Store.SelectNode(payment);
+        app.Prompt("Add a card form", () => app.Write("pay.html", "<form></form>\n"));
+        var brief = app.Agent.Prompts[^1].System!;
+        Assert.Contains("- /main/Checkout: Turns a basket into an order.", brief);
+        Assert.Contains("- /main/Checkout/Payment: Takes card payments.", brief);
+        Assert.Contains("- /main: An online bakery", brief);
+    }
+
+    [AvaloniaFact]
+    public void A_proposal_Claude_Code_couldnt_give_can_be_asked_for_again()
+    {
+        using var app = new AppHarness(seed: false);
+        app.Agent.Plan = "I can't help with that.";
+        app.Store.BeginProjectForm("open");
+        app.Store.PickedFolder(app.Folder);
+        app.Store.SaveProjectForm();
+        app.Store.PForm!.Description = "A shop.";
+        app.Wait(app.Store.PlanFeatures());
+
+        Assert.Equal("describe", app.Store.PForm!.Step);
+        Assert.Equal("Try again", app.Store.Problem?.ActionLabel);
+        app.Pump();
+        Assert.NotEmpty(app.All<Border>().Where(b => b.Classes.Contains("dialog")).SelectMany(b => b.GetVisualDescendants().OfType<TextBlock>())
+            .Where(t => t.Text?.StartsWith("Claude Code couldn't plan the features") == true));
+        Assert.Null(WorkspaceStore.ParsePlan("no JSON"));
+    }
+
+    [AvaloniaFact]
+    public void Feature_names_follow_ChangeGraphs_rule_as_they_are_typed()
+    {
+        using var app = new AppHarness();
+        Assert.Null(WorkspaceStore.FeatureNameProblem("Banner-2_v1.0"));
+        Assert.NotNull(WorkspaceStore.FeatureNameProblem("Two words"));
+        Assert.NotNull(WorkspaceStore.FeatureNameProblem("a/b"));
+        Assert.NotNull(WorkspaceStore.FeatureNameProblem(".."));
+
+        app.Store.SelectNode(app.BannerNode);
+        app.Store.BeginEdit(new InlineEdit('n', true, Parent: app.BannerNode));
+        app.Pump();
+        app.Window.KeyTextInput("Close button");
+        app.Pump();
+        Assert.Contains(app.All<TextBlock>(), t => t.Classes.Contains("warn") && t.Text == "No spaces: use letters, digits, - _ or .");
+        app.Screenshot("16-feature-name");
+
+        // Enter keeps a name that can't be used in the box, to be fixed.
+        app.PressKey(Avalonia.Input.Key.Enter, Avalonia.Input.PhysicalKey.Enter);
+        Assert.NotNull(app.Store.Edit);
+
+        app.Store.CommitEdit("Close-button");
+        Assert.True(app.Store.Sol(app.Project.Id)!.HasFeature("main/Banner/Close-button"));
+        Assert.Equal(WorkspaceStore.NodeId(app.Project.Id, "main/Banner/Close-button"), app.Store.U.Node);
+    }
+
+    [AvaloniaFact]
+    public void A_feature_is_made_under_the_picked_one_whichever_feature_the_folder_holds()
+    {
+        using var app = new AppHarness();
+        Assert.Equal("main/Banner", app.Store.Sol(app.Project.Id)!.Head);
+
+        app.NewFeature("Checkout", app.RootNode);
+
+        var s = app.Store.Sol(app.Project.Id)!;
+        Assert.True(s.HasFeature("main/Checkout"));
+        Assert.False(s.HasFeature("main/Banner/main/Checkout"));
+        Assert.Equal(["main"], app.Store.TopNodes(app.Project.Id).Select(n => n.Feature));
+    }
+
+    [AvaloniaFact]
+    public void Renaming_the_project_leaves_main_as_it_is_and_main_cant_be_renamed_or_deleted()
+    {
+        using var app = new AppHarness();
+        app.Store.BeginProjectForm("settings");
+        app.Store.PForm!.Name = "Bakery shop!";
+        app.Store.SaveProjectForm();
+
+        Assert.Equal("Bakery shop!", app.Project.Name);
+        Assert.True(app.Store.Sol(app.Project.Id)!.HasFeature("main/Banner"));
+        app.Store.SelectNode(app.RootNode);
+        app.Pump();
+
+        Assert.NotEmpty(app.Texts("Sub-feature"));
+        Assert.Empty(app.Texts("Rename"));   // the root is main: no Rename or Delete for it
+        Assert.Empty(app.Texts("Delete"));
+    }
+
+    [AvaloniaFact]
+    public void Ticking_a_feature_ticks_those_under_it_and_a_feature_with_some_ticked_is_half_ticked()
+    {
+        using var app = new AppHarness();
+        app.NewFeature("Close", app.BannerNode);
+        var close = WorkspaceStore.NodeId(app.Project.Id, "main/Banner/Close");
+
+        app.Store.ToggleCheck(app.BannerNode);
+        Assert.Equal([app.BannerNode, close], app.Store.U.Checked.Order());
+        var (picked, uses) = app.Store.Selection(app.Project.Id);
+        Assert.Equal(["main/Banner", "main/Banner/Close"], picked);
+        Assert.Equal(["main"], uses);   // Banner builds on main
+        var used = uses.Select(f => WorkspaceStore.NodeId(app.Project.Id, f)).ToHashSet();
+        Assert.Equal(Tick.Full, app.Store.TickOf(app.BannerNode, used));
+        Assert.Equal(Tick.Part, app.Store.TickOf(app.RootNode, used));
+
+        app.Store.ToggleCheck(close);   // untick the sub-feature: Banner is only half ticked
+        Assert.Equal(Tick.Part, app.Store.TickOf(app.BannerNode, used));
+        Assert.Equal(Tick.None, app.Store.TickOf(close, used));
+        app.Store.ToggleCheck(app.BannerNode);   // not fully ticked: ticks it all again
+        Assert.Equal(Tick.Full, app.Store.TickOf(app.BannerNode, used));
+        app.Store.ToggleCheck(app.BannerNode);   // fully ticked: unticks it all
+        Assert.Empty(app.Store.U.Checked);
+
+        app.Pump();
+        var picked0 = app.Store.U.Node;
+        app.Click(app.All<Button>().First(b => b.Classes.Contains("tick")));   // the root's box, clicked
+        Assert.Equal(picked0, app.Store.U.Node);   // ticking doesn't pick the feature
+        Assert.All(app.Store.Subtree(app.RootNode), id => Assert.Equal(Tick.Full, app.Store.TickOf(id, new HashSet<string>())));
+        app.Pump();
+        Assert.Equal(3, app.All<Button>().Count(b => b.Classes.Contains("tick") && b.Classes.Contains("on")));
+        Assert.NotEmpty(app.Texts("Release…"));
+        app.Screenshot("12-ticked");
+    }
+
+    [AvaloniaFact]
+    public void The_features_the_ticked_ones_use_are_half_ticked_and_published_with_them()
+    {
+        using var app = new AppHarness(height: 1200, remote: true);
+        var checkout = UsingBanner(app);
+
+        app.Store.ToggleCheck(checkout);
+        var (picked, uses) = app.Store.Selection(app.Project.Id);
+        Assert.Equal(["main/Checkout"], picked);
+        Assert.Equal(["main", "main/Banner"], uses);   // its parent, and the feature whose banner it changed
+        var used = uses.Select(f => WorkspaceStore.NodeId(app.Project.Id, f)).ToHashSet();
+        Assert.Equal(Tick.Part, app.Store.TickOf(app.BannerNode, used));
+        app.Pump();
+        Assert.NotEmpty(app.Texts("1 ticked · 2 more they use (half ticked): /main, /main/Banner"));
+        app.Screenshot("13-uses");
+
+        app.Click(app.ButtonWithText("Publish"));
+        Assert.Contains("• /main/Banner  →  cg/main/Banner/_   (used by the ticked ones)", app.Store.Confirm!.Text);
+        app.Store.Answer(true);
+        app.WaitIdle();
+
+        var branches = AppHarness.Git(app.Remote!, "branch", "--list");
+        Assert.All(new[] { "cg/main/_", "cg/main/Banner/_", "cg/main/Checkout/_" }, b => Assert.Contains(b, branches));
+        Assert.Contains("navy", AppHarness.Git(app.Remote!, "show", "cg/main/Checkout/_:css/banner.css"));
+        Assert.True(app.Store.Problem is { Good: true }, app.Store.Problem?.Text);
+    }
+
+    [AvaloniaFact]
+    public void Releasing_the_ticked_features_makes_a_named_release_and_publishes_it_tagged()
+    {
+        using var app = new AppHarness(remote: true);
+        var checkout = UsingBanner(app);
+        app.Store.ToggleCheck(checkout);
+        app.Store.BeginRelease();
+        Assert.Equal("There is already a release “r0”.", app.Store.ReleaseNameProblem("r0"));
+        Assert.NotNull(app.Store.ReleaseNameProblem("v 1"));
+
+        app.Wait(app.Store.Release("v1.0"));
+
+        Assert.True(app.Store.Problem is { Good: true }, app.Store.Problem?.Text);
+        var release = app.Store.Sol(app.Project.Id)!.Repo.Store.GetRelease("v1.0");
+        Assert.Equal(["main", "main/Banner", "main/Checkout"], release.Features.Keys.Order());
+        Assert.Contains("v1.0", AppHarness.Git(app.Remote!, "tag", "--list"));
+        Assert.Contains("navy", AppHarness.Git(app.Remote!, "show", "v1.0:css/banner.css"));
+        Assert.Contains("class=\"banner\"", AppHarness.Git(app.Remote!, "show", "main:index.html"));
+        Assert.Null(app.Store.RForm);
+    }
+
+    /// <summary>Adds /main/Checkout, which pulls /main/Banner's banner and makes it blue: it uses Banner.</summary>
+    private static string UsingBanner(AppHarness app)
+    {
+        app.NewFeature("Checkout", app.RootNode);
+        var checkout = WorkspaceStore.NodeId(app.Project.Id, "main/Checkout");
+        var s = app.Store.Sol(app.Project.Id)!;
+        var banner = s.Group(app.Banner.Recordings[0].Group).Select(c => c.Id).ToList();
+        s.Change(r => r.Pull("/main/Banner", null, banner, into: "/main/Checkout"));
+        app.Store.SelectNode(checkout);
+        app.Prompt("Make the banner blue", () => app.Write("css/banner.css", ".banner { background: navy; }\n"));
+        app.Done(app.Store.U.Task!);
+        Assert.Single(app.Store.Task(app.Store.U.Task)!.Recordings);
+        return checkout;
+    }
+
+    [AvaloniaFact]
+    public void A_prompt_runs_Claude_Code_in_the_folder_and_the_task_lists_the_files_it_changed()
+    {
+        using var app = new AppHarness();
+        app.Store.SelectNode(app.BannerNode);
+        app.Pump();
+        var box = app.All<TextBox>().Single(t => t.Classes.Contains("chat-in"));
+        box.Text = "Make the banner blue";
+        app.Agent.Work = _ => { app.Write("css/banner.css", ".banner {\n  background: navy;\n  padding: 8px;\n}\n"); return "It is blue now."; };
+        app.Pump();
+        app.Click(app.ButtonWithText("Send"));
+
+        var request = app.Agent.Prompts[^1];
+        Assert.Equal(app.Folder, request.Folder);
+        Assert.Equal("Make the banner blue", request.Prompt);
+        Assert.Null(request.Session);
+        Assert.Equal(["dotnet build", "npm test"], request.Commands);
+        Assert.Equal(AgentMode.Edit, request.Mode);
+        // The brief: the work already recorded in the feature, what its files are for, and to keep replies short.
+        Assert.Contains("“Add a banner to the home page”", request.System);
+        Assert.Contains("“Let visitors close the banner”", request.System);
+        Assert.Contains("- css/banner.css: What css/banner.css is for.", request.System);
+        Assert.Contains("Keep replies short", request.System);
+        Assert.Contains("--append-system-prompt", ClaudeCodeAgent.Arguments(request));
+
+        var task = app.Store.Task(app.Store.U.Task)!;
+        Assert.Equal("Make the banner blue", task.Title);
+        Assert.Equal(app.BannerNode, task.Node);
+        Assert.Equal("session-3", task.Session);
+        Assert.Equal(["you", "tool", "claude"], task.Messages.Select(m => m.Who));
+        Assert.Equal(task.Id, app.Project.Editing);
+        Assert.Equal("", box.Text);
+
+        // The file it changed is listed, not recorded yet, and its History starts with the edit.
+        var row = Assert.Single(app.Store.Changes()!.Rows);
+        Assert.Equal(("css/banner.css", "M", true), (row.Path, row.Act, row.Pending));
+        Assert.Equal("css/banner.css", app.Store.U.File);
+        var history = app.Store.History()!;
+        Assert.Equal(WorkspaceStore.Pending, history.Sel.Id);
+        var (before, after) = app.Store.TextsOf(history.Sel);
+        Assert.Contains("gold", before);
+        Assert.Contains("navy", after);
+        Assert.NotEmpty(app.Texts("It is blue now."));
+        app.Screenshot("02-after-prompt");
+
+        // The next prompt continues the same Claude Code session.
+        app.Prompt("And bold", () => app.Write("css/banner.css", ".banner {\n  background: navy;\n  font-weight: bold;\n}\n"));
+        Assert.Equal("session-3", app.Agent.Prompts[^1].Session);
+    }
+
+    [AvaloniaFact]
+    public void Completing_a_task_records_its_edits_in_its_feature_with_its_title()
+    {
+        using var app = new AppHarness();
+        var s = app.Store.Sol(app.Project.Id)!;
+
+        var rec = Assert.Single(app.Banner.Recordings);
+        var changes = s.Group(rec.Group);
+        Assert.NotEmpty(changes);
+        Assert.All(changes, c => Assert.Equal("Add a banner to the home page", c.Intent));
+        Assert.All(changes, c => Assert.Equal("main/Banner", c.Origin));
+        Assert.Equal("Added a gold banner above the heading, styled in css/banner.css.", rec.Reply);
+        Assert.False(s.IsDirty);
+        Assert.Null(app.Project.Editing);
+
+        // The task's files: one created, one edited; the recorded text is what Claude Code wrote.
+        var rows = app.Store.Changes()!.Rows;
+        Assert.Equal([("css/banner.css", "A"), ("index.html", "M")], rows.Select(r => (r.Path, r.Act)));
+        Assert.All(rows, r => Assert.False(r.Pending));
+        var (before, after) = app.Store.TaskTexts(app.Banner, "index.html");
+        Assert.Equal(AppHarness.IndexHtml, before);
+        Assert.Contains("Half price on Fridays</div>", after);
+        Assert.DoesNotContain("<button>", after);
+        Assert.Contains(app.Banner.Messages, m => m.Who == "note" && m.Text.StartsWith("No GitHub repository is set"));
+
+        // Then Claude Code, reading only in a copy of the task's session, described the files it created.
+        var describe = app.Agent.Describes.First();
+        Assert.Equal(("session-1", true), (describe.Session, describe.Fork));
+        Assert.Equal(WorkspaceStore.AboutSchema, describe.Schema);
+        Assert.Contains("- `css/banner.css` (created): no description yet", describe.Prompt);
+        Assert.Equal(new Dictionary<string, string> { ["css/banner.css"] = "What css/banner.css is for.", ["index.html"] = "What index.html is for." }, rec.About);
+    }
+
+    [AvaloniaFact]
+    public void History_shows_what_changed_for_which_task_and_feature_and_opens_the_other_task()
+    {
+        using var app = new AppHarness(height: 1500);
+        var history = app.Store.History()!;
+
+        // One entry per recording that changed index.html, newest first: each task's, then the original file.
+        Assert.Equal([app.Close.Recordings[0].Group, app.Banner.Recordings[0].Group], history.Shown.Take(2).Select(v => v.Id));
+        Assert.Equal(["Let visitors close the banner", "Add a banner to the home page", "The original file"], history.Shown.Select(v => v.Title));
+        Assert.Equal(app.Banner.Recordings[0].Group, history.Sel.Id);   // the picked task's
+        Assert.Equal("main/Banner", history.Shown[0].Feature);
+        Assert.Contains("/main/Banner", app.Store.DetailOf(history.Shown[0]));
+
+        // Each is compared with the file as the recording before it left it.
+        var (before, after) = app.Store.TextsOf(history.Shown[0]);
+        Assert.Contains("Half price on Fridays</div>", before);
+        Assert.Contains("<button>×</button>", after);
+        Assert.Equal(app.Store.TextsOf(history.Shown[1]).After, before);
+
+        var viewers = app.All<MarkdownViewer>().ToList();
+        Assert.Equal(2, viewers.Count);
+        Assert.Equal("What index.html is for.", viewers[0].Markdown);
+        Assert.Contains("Added a gold banner", viewers[1].Markdown);
+        Assert.Contains("**In this file**", viewers[1].Markdown);
+        app.Screenshot("01-start");
+
+        app.Click(app.ButtonWithText("Open task"));
+        Assert.Equal(app.Close.Id, app.Store.U.Task);
+        Assert.Equal("index.html", app.Store.U.File);
+        app.Screenshot("05-open-task");
+    }
+
+    [AvaloniaFact]
+    public void About_this_file_follows_the_recordings_and_changes_only_when_the_file_does_something_new()
+    {
+        using var app = new AppHarness(height: 1500);
+
+        // The close task changed index.html without changing what it is for: it keeps the banner task's description.
+        Assert.False(app.Close.Recordings[0].About.ContainsKey("index.html"));
+        Assert.Equal("What js/banner.js is for.", app.Close.Recordings[0].About["js/banner.js"]);
+        var closePrompt = app.Agent.Describes.Last().Prompt;
+        Assert.Contains("- `index.html` (changed): current description: What index.html is for.", closePrompt);
+        var history = app.Store.History()!;
+        Assert.Equal("What index.html is for.", app.Store.AboutOf(history.Shown[0]));
+        Assert.Null(app.Store.AboutOf(history.Shown[^1]));   // the original file: no task had described it yet
+        Assert.DoesNotContain(app.All<Button>(), b => b.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text?.StartsWith("Describe") == true));
+
+        // A task that changes what the file does gets a new description, from its version on.
+        app.Store.SelectNode(app.BannerNode);
+        app.Agent.Describe = (path, had) => path == "index.html" ? "The home page, with a sign-up form." : had ? null : "New.";
+        app.Prompt("Add a sign-up form", () => app.Write("index.html", app.Read("index.html").Replace("<footer>", "<form>Sign up</form>\n  <footer>")));
+        app.Done(app.Store.U.Task!);
+        app.Store.SelectFile("index.html");
+        history = app.Store.History()!;
+        Assert.Equal("The home page, with a sign-up form.", app.Store.AboutOf(history.Sel));
+        Assert.Equal("What index.html is for.", app.Store.AboutOf(history.Shown[1]));
+        app.Pump();
+        Assert.Contains(app.All<MarkdownViewer>(), v => v.Markdown == "The home page, with a sign-up form.");
+    }
+
+    [AvaloniaFact]
+    public void Only_one_task_at_a_time_may_have_edits_not_recorded()
+    {
+        using var app = new AppHarness();
+        app.Store.SelectNode(app.BannerNode);
+        app.Prompt("Make the banner blue", () => app.Write("css/banner.css", ".banner { background: navy; }\n"));
+        var blue = app.Store.U.Task!;
+
+        app.Store.ClearTask();
+        var asked = app.Agent.Prompts.Count;
+        app.Prompt("Add a footer", () => app.Write("footer.html", "<footer></footer>\n"));
+
+        Assert.Equal(asked, app.Agent.Prompts.Count);
+        Assert.StartsWith("“Make the banner blue” has edits not recorded yet.", app.Store.Problem?.Text);
+        Assert.Equal(blue, app.Project.Editing);
+
+        // Sent from the chat, the refused prompt stays in the box.
+        app.Pump();
+        var box = app.All<TextBox>().Single(t => t.Classes.Contains("chat-in"));
+        box.Text = "Add a footer";
+        app.Pump();
+        app.Click(app.ButtonWithText("Send"));
+        Assert.Equal("Add a footer", box.Text);
+        Assert.Equal(asked, app.Agent.Prompts.Count);
+        app.Screenshot("17-one-task-at-a-time");
+
+        // Once that task is done its edits are recorded, and the next task may prompt.
+        app.Done(blue);
+        app.Store.DismissProblem();
+        app.Store.ClearTask();
+        app.Prompt("Add a footer", () => app.Write("footer.html", "<footer></footer>\n"));
+        Assert.Equal(asked + 1, app.Agent.Prompts.Count);
+    }
+
+    [AvaloniaFact]
+    public void A_task_moves_the_folder_to_its_feature_and_refuses_while_the_folder_has_other_edits()
+    {
+        using var app = new AppHarness();
+        var s = app.Store.Sol(app.Project.Id)!;
+        app.Store.SelectNode(app.RootNode);
+        app.Prompt("Fix the typo in the heading", () => app.Write("index.html", AppHarness.IndexHtml.Replace("Welcome", "Welcome!")));
+
+        Assert.Equal("main", s.Head);
+        Assert.DoesNotContain("banner", app.Read("index.html"));   // the root feature doesn't have the banner
+        app.Done(app.Store.U.Task!);
+
+        app.Store.SelectNode(app.BannerNode);
+        app.Write("notes.txt", "edited by hand\n");
+        app.Store.ClearTask();
+        app.Prompt("Anything", () => { });
+        Assert.StartsWith("The folder has edits not recorded yet in /main.", app.Store.Problem?.Text);
+        Assert.Equal("main", s.Head);
+    }
+
+    [AvaloniaFact]
+    public void A_task_cannot_be_done_while_a_sub_task_is_open()
+    {
+        using var app = new AppHarness();
+        app.Store.SelectNode(app.BannerNode);
+        app.Prompt("Animate the banner", () => app.Write("css/banner.css", ".banner { animation: slide 1s; }\n"));
+        var parent = app.Store.U.Task!;
+        app.Store.BeginEdit(new InlineEdit('t', true, Parent: parent));
+        app.Store.CommitEdit("Respect reduced motion");
+        var sub = app.Store.U.Task!;
+
+        app.Done(parent);
+        Assert.False(app.Store.Task(parent)!.Done);
+        Assert.StartsWith("1 sub-task is not done yet: “Respect reduced motion”", app.Store.Problem?.Text);
+
+        // The parent's edits are the parent's: the sub-task waits until they are recorded.
+        app.Store.DismissProblem();
+        app.Store.SelectTask(sub);
+        app.Prompt("Turn it off for reduced motion", () => app.Write("css/motion.css", "@media (prefers-reduced-motion) { .banner { animation: none; } }\n"));
+        Assert.StartsWith("“Animate the banner” has edits not recorded yet.", app.Store.Problem?.Text);
+
+        // Done with nothing of its own, the sub-task lets the parent finish and record.
+        app.Done(sub);
+        app.Done(parent);
+        Assert.True(app.Store.Task(parent)!.Done);
+        Assert.Single(app.Store.Task(parent)!.Recordings);
+        Assert.Empty(app.Store.Task(sub)!.Recordings);
+    }
+
+    [AvaloniaFact]
+    public void Reopening_a_task_and_completing_it_again_adds_a_second_recording()
+    {
+        using var app = new AppHarness();
+        var task = app.Banner;
+        app.Store.SelectNode(app.BannerNode);
+        app.Store.SelectTask(task.Id);
+
+        app.Done(task.Id);   // reopen
+        Assert.False(task.Done);
+        app.Prompt("Make it gold on black", () => app.Write("css/banner.css", ".banner {\n  background: black;\n  color: gold;\n}\n"));
+        Assert.Equal("session-1", app.Agent.Prompts[^1].Session);   // it carries on where it left off
+        app.Done(task.Id);
+
+        Assert.True(task.Done);
+        Assert.Equal(2, task.Recordings.Count);
+        Assert.NotEqual(task.Recordings[0].Group, task.Recordings[1].Group);
+        var (before, after) = app.Store.TaskTexts(task, "css/banner.css");
+        Assert.Null(before);
+        Assert.Contains("black", after);
+        Assert.Equal("A", app.Store.Changes()!.Rows.Single(r => r.Path == "css/banner.css").Act);
+    }
+
+    [AvaloniaFact]
+    public void Done_only_records_and_Push_sends_the_task_to_GitHub()
+    {
+        using var app = new AppHarness(remote: true);
+        var remote = app.Remote!;
+
+        // Both seeded tasks are done: recorded, but nothing pushed or published.
+        Assert.Equal("", AppHarness.Git(remote, "branch", "--list").Trim());
+        Assert.True(app.Store.NotPushed(app.Banner));
+        Assert.Contains(app.Banner.Messages, m => m.Text.EndsWith("Push the task to send it to GitHub."));
+        app.Pump();
+        Assert.Equal(2, NotPushedMarks(app));
+
+        app.Click(app.ButtonWithText("Push"));
+        app.WaitIdle();
+
+        var branches = AppHarness.Git(remote, "branch", "--list");
+        Assert.Contains(ChangeGraph.Engine.Repository.DataBranch, branches);
+        Assert.DoesNotContain("cg/", branches);   // nothing published
+        Assert.False(app.Store.NotPushed(app.Banner));
+        Assert.False(app.Store.NotPushed(app.Close));   // pushed with it: ChangeGraph pushes everything recorded
+        Assert.Contains(app.Banner.Messages, m => m.Text.StartsWith("Pushed to " + remote));
+        Assert.Equal(0, NotPushedMarks(app));
+    }
+
+    private static int NotPushedMarks(AppHarness app) => app.All<TextBlock>().Count(t => t.Text?.Contains("not pushed") == true);
+
+    [AvaloniaFact]
+    public void Tree_view_shows_the_solution_with_changed_files()
+    {
+        using var app = new AppHarness();
+
+        app.Store.SetFilesView("tree");
+        app.Pump();
+
+        Assert.NotEmpty(app.Texts("banner.css"));
+        Assert.NotEmpty(app.Texts("site.css"));   // unchanged, in a folder that holds a changed file
+        Assert.Contains(app.All<TextBlock>(), t => t.Text == "5 files in the solution");
+        app.Screenshot("03-tree");
+    }
+
+    [AvaloniaFact]
+    public void Period_greys_out_tasks_and_hides_changes_outside_it()
+    {
+        using var app = new AppHarness();
+        app.Backdate(app.Banner, 2);
+        app.Store.SelectNode(app.BannerNode);
+        var span = app.Store.SpanOf(app.Store.U.Project)!;
+        Assert.Equal(3, span.Days);
+
+        // Only today: the banner task was two days ago.
+        app.Store.SetPeriod(span, 2, 2, movingFrom: true);
+        app.Pump();
+
+        Assert.True(app.Store.Filtering);
+        Assert.Contains(app.All<Grid>(), g => g.Classes.Contains("out"));
+        Assert.Contains(app.All<TextBlock>(), t => t.Text?.Contains("greyed: outside the period") == true);
+        app.Store.SelectTask(app.Banner.Id);
+        Assert.Empty(app.Store.Changes()!.Rows);
+        Assert.Equal(2, app.Store.Changes()!.Hidden);
+        app.Screenshot("04-period");
+    }
+
+    [AvaloniaFact]
+    public void Deleting_a_task_asks_first_and_cancel_keeps_it()
+    {
+        using var app = new AppHarness();
+        app.Store.AskDeleteTask();
+        app.Pump();
+        Assert.NotEmpty(app.Texts("Delete task"));
+        Assert.Contains("What it recorded (1 recording) stays in /main/Banner.", app.Store.Confirm!.Text);
+        app.Screenshot("06-confirm");
+        app.Click(app.ButtonWithText("Cancel"));
+
+        Assert.Null(app.Store.Confirm);
+        Assert.NotNull(app.Store.Task(app.Banner.Id));
+    }
+
+    [AvaloniaFact]
+    public void Renaming_a_feature_inline_renames_it_in_ChangeGraph_and_its_tasks_follow()
+    {
+        using var app = new AppHarness();
+        app.Store.SelectNode(app.BannerNode);
+
+        app.Store.BeginEdit(new InlineEdit('n', false, app.BannerNode));
+        app.Pump();
+        var box = app.All<TextBox>().Single(t => t.Classes.Contains("inline"));
+        Assert.True(box.IsFocused, "the name box takes the focus, with its text selected");
+        app.Window.KeyTextInput("Promo");
+        app.Pump();
+        app.PressKey(Avalonia.Input.Key.Enter, Avalonia.Input.PhysicalKey.Enter);
+
+        var s = app.Store.Sol(app.Project.Id)!;
+        Assert.True(s.HasFeature("main/Promo"));
+        Assert.False(s.HasFeature("main/Banner"));
+        var promo = WorkspaceStore.NodeId(app.Project.Id, "main/Promo");
+        Assert.Equal(promo, app.Store.U.Node);
+        Assert.All(new[] { app.Banner, app.Close }, t => Assert.Equal(promo, t.Node));
+        Assert.Null(app.Store.Edit);
+        Assert.NotEmpty(app.Texts("Promo"));
+    }
+
+    [AvaloniaFact]
+    public void A_done_task_locks_the_chat_until_it_is_marked_as_not_done()
+    {
+        using var app = new AppHarness();
+        var task = app.Banner;
+        Assert.True(task.Done);
+        var box = app.All<TextBox>().Single(t => t.Classes.Contains("chat-in"));
+        var send = app.ButtonWithText("Send");
+        box.Text = "A draft written before the task was done";
+        app.Pump();
+
+        // Done: the box and Send are off, the box says why, and nothing can be added to the task.
+        Assert.False(box.IsEnabled);
+        Assert.False(send.IsEnabled);
+        Assert.Equal("This task is done. Mark it as not done to add to it.", box.PlaceholderText);
+        var messages = task.Messages.Count;
+        app.Wait(app.Store.Send("Sent anyway"));
+        Assert.Equal(messages, task.Messages.Count);
+        app.Screenshot("15-done-task-chat");
+
+        // Marking it as not done with its tick turns both back on, with the draft kept.
+        app.Click(app.All<Button>().First(b => ToolTip.GetTip(b) as string == "Mark as not done, to give it more prompts (Space)"));
+        Assert.False(task.Done);
+        Assert.True(box.IsEnabled);
+        Assert.True(send.IsEnabled);
+        Assert.StartsWith("Add to this task", box.PlaceholderText);
+        Assert.Equal("A draft written before the task was done", box.Text);
+
+        // Marking it as done again turns them off again.
+        app.Done(task.Id);
+        app.Pump();
+        Assert.True(task.Done);
+        Assert.False(box.IsEnabled);
+        Assert.False(send.IsEnabled);
+    }
+
+    [AvaloniaFact]
+    public void Enter_in_the_chat_sends_and_shift_enter_does_not()
+    {
+        using var app = new AppHarness();
+        app.Store.SelectNode(app.BannerNode);
+        app.Pump();
+        var box = app.All<TextBox>().Single(t => t.Classes.Contains("chat-in"));
+        box.Focus();
+        app.Pump();
+
+        app.Window.KeyTextInput("First line");
+        app.PressKey(Avalonia.Input.Key.Enter, Avalonia.Input.PhysicalKey.Enter, Avalonia.Input.RawInputModifiers.Shift);
+        var asked = app.Agent.Prompts.Count;
+        Assert.Null(app.Store.U.Task);
+
+        app.Window.KeyTextInput("second line");
+        app.PressKey(Avalonia.Input.Key.Enter, Avalonia.Input.PhysicalKey.Enter);
+        Assert.Equal(asked + 1, app.Agent.Prompts.Count);
+        Assert.Equal("First line" + box.NewLine + "second line", app.Agent.Prompts[^1].Prompt.Replace("\r\n", box.NewLine));
+        Assert.Equal("First line", app.Store.Task(app.Store.U.Task)!.Title);
+    }
+
+    [AvaloniaFact]
+    public void Data_is_saved_and_read_back()
+    {
+        using var app = new AppHarness();
+
+        var again = new WorkspaceStore(app.DataFile, new FakeAgent());
+
+        Assert.Equal(app.Store.D.Tasks.Select(t => (t.Id, t.Title, t.Done, t.Session)), again.D.Tasks.Select(t => (t.Id, t.Title, t.Done, t.Session)));
+        Assert.Equal(app.Banner.Recordings[0].Group, again.Task(app.Banner.Id)!.Recordings[0].Group);
+        Assert.Equal(app.Project.Folder, again.D.Projects.Single().Folder);
+        Assert.NotNull(again.Node(app.BannerNode));
+    }
+}

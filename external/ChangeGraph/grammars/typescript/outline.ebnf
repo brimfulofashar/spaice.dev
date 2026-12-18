@@ -1,0 +1,279 @@
+<?brackets ( ) [ ] { }?>
+
+/**
+ * TypeScript outline grammar: TypeScript 7 (the native compiler; the language is that of TypeScript 6).
+ *
+ * TypeScript has had no formal specification since version 1.8, so the declarations follow the
+ * TypeScript Handbook and the compiler's parser (parser.ts): interfaces, type aliases, enums,
+ * namespaces and modules, ambient (declare) declarations, decorators, accessibility modifiers,
+ * overloads and abstract members, on top of ECMAScript 2026. Bodies, initializers and type
+ * expressions are matched as balanced groups of tokens; a statement ends at ';' or a line break.
+ *
+ * Paste this file into https://www.bottlecaps.de/rr/ui to see the railroad diagrams.
+ */
+source_file
+         ::= ( module_item | other | stray )* EOF
+
+module_item
+         ::= ( 'export' 'default'? | 'declare' )* declaration
+           | import_declaration
+
+import_declaration
+         ::= 'import' ( Group - ';' ) statement_rest
+
+declaration
+         ::= function_declaration
+           | class_declaration
+           | interface_declaration
+           | type_alias_declaration
+           | enum_declaration
+           | namespace_declaration
+           | variable_statement
+
+/** Functions, with or without a body (overloads and ambient declarations have none).
+    @unit function @name binding_identifier */
+function_declaration
+         ::= 'async'? 'function' '*'? binding_identifier type_parameters? parameters type_annotation? ( function_body | statement_end )
+
+/** @unit class @name binding_identifier @container */
+class_declaration
+         ::= decorator* ( 'export' 'default'? )? 'declare'? 'abstract'? 'class' binding_identifier type_parameters? ( 'extends' heritage_type )? ( 'implements' ( heritage_type ++ ',' ) )? class_body
+
+heritage_type
+         ::= qualified_name type_arguments?
+
+class_body
+         ::= '{' ( class_member | ';' | other )* '}'
+
+class_member
+         ::= method_declaration
+           | property_declaration
+           | index_signature
+           | class_static_block
+
+/** Methods, accessors, constructors; abstract and overload signatures have no body.
+    @unit method @name property_name */
+method_declaration
+         ::= decorator* modifier* ( ( 'get' | 'set' ) <?sameline?> )? '*'? property_name '?'? type_parameters? parameters type_annotation? ( function_body | statement_end )
+
+/** @unit property @name property_name */
+property_declaration
+         ::= decorator* modifier* property_name ( '?' | '!' )? value_type_annotation? ( '=' expression )? statement_end
+
+/** @unit property @name index_key */
+index_signature
+         ::= modifier* index_key value_type_annotation member_end
+
+index_key
+         ::= '[' Group* ']'
+
+class_static_block
+         ::= 'static' function_body
+
+/** @unit interface @name binding_identifier @container */
+interface_declaration
+         ::= 'interface' binding_identifier type_parameters? ( 'extends' ( heritage_type ++ ',' ) )? interface_body
+
+interface_body
+         ::= '{' ( type_member | ';' | ',' | other )* '}'
+
+type_member
+         ::= method_signature
+           | property_signature
+           | index_signature
+
+/** @unit method @name property_name */
+method_signature
+         ::= modifier* ( ( 'get' | 'set' ) <?sameline?> )? property_name '?'? type_parameters? parameters type_annotation? member_end
+
+/** @unit property @name property_name */
+property_signature
+         ::= modifier* property_name '?'? value_type_annotation? member_end
+
+member_end
+         ::= ';'
+           | ','
+           | <?eol?>
+           | &'}'
+
+/** @unit type @name binding_identifier */
+type_alias_declaration
+         ::= 'type' binding_identifier type_parameters? '=' alias_type statement_end
+
+/** The right-hand side of a type alias, which may be an object type { … } and may start on the next
+    line. */
+alias_type
+         ::= alias_type_part ( <?sameline?> alias_type_part | <?eol?> ( '|' | '&' | '?' | ':' | 'extends' ) alias_type_part | <?sameline?> ( '|' | '&' | '?' | ':' | '=>' | 'extends' ) <?eol?> alias_type_part )*
+
+alias_type_part
+         ::= type_arguments
+           | Group - ( ';' | '<' | '>' | '=' | ',' )
+
+/** @unit enum @name binding_identifier */
+enum_declaration
+         ::= 'const'? 'enum' binding_identifier '{' Group* '}'
+
+/** namespace A.B { … }, module A { … }, declare module "name" { … }, declare global { … }.
+    @unit namespace @name namespace_name @container */
+namespace_declaration
+         ::= ( 'namespace' | 'module' ) namespace_name namespace_body
+           | 'global' namespace_body
+
+namespace_name
+         ::= qualified_name
+           | String
+
+namespace_body
+         ::= '{' ( module_item | other )* '}'
+
+/** @unit variable @name binding_identifier */
+variable_statement
+         ::= ( 'var' | 'let' | 'const' | 'using' | 'await' 'using' ) ( variable_declaration ++ ',' ) statement_end
+
+variable_declaration
+         ::= binding_identifier '!'? value_type_annotation? ( '=' expression )?
+
+modifier ::= 'public'
+           | 'private'
+           | 'protected'
+           | 'static'
+           | 'readonly'
+           | 'abstract'
+           | 'override'
+           | 'declare'
+           | 'accessor'
+           | 'async'
+
+decorator
+         ::= '@' qualified_name ( <?sameline?> '(' Group* ')' )?
+
+property_name
+         ::= identifier_name
+           | PrivateName
+           | String
+           | Number
+           | '[' Group* ']'
+
+parameters
+         ::= '(' Group* ')'
+
+function_body
+         ::= '{' Group* '}'
+
+type_parameters
+         ::= type_arguments
+
+/** Angle brackets are not grouping tokens (a < b is a comparison), so they are matched here. */
+type_arguments
+         ::= '<' ( type_arguments | Group - ( '<' | '>' ) )* '>'
+
+type_annotation
+         ::= ':' type
+
+/** The type of a property or variable: object types { … } are part of it (no body follows). */
+value_type_annotation
+         ::= ':' alias_type
+
+/** A type: up to ';', '=', ',', a body, or the end of the line (unless the next line goes on
+    with '|' or '&'). */
+type     ::= type_part ( <?sameline?> type_part | <?eol?> ( '|' | '&' ) type_part )*
+
+type_part
+         ::= type_arguments
+           | Group - ( ';' | '=' | ',' | function_body | '<' | '>' )
+
+/** An expression: tokens and groups on the same line; it goes on over a line break after an operator,
+    or when the next line starts with one ('.', '?.', '+', '&&' …). */
+expression
+         ::= expression_part ( <?sameline?> expression_part | <?eol?> continuation | <?sameline?> operator <?eol?> expression_part )*
+
+operator ::= '.' | '?.' | '?' | ':' | '+' | '-' | '*' | '/' | '%' | '&&' | '||' | '??' | '=>' | '|' | '&' | '=' | ','
+
+
+expression_part
+         ::= Group - ';' 
+
+continuation
+         ::= ( '.' | '?.' | '?' | ':' | '+' | '-' | '*' | '/' | '%' | '&&' | '||' | '??' | '=>' | '|' | '&' | '=' ) expression_part?
+
+statement_end
+         ::= ';'
+           | <?eol?>
+           | &'}'
+
+statement_rest
+         ::= ( <?sameline?> ( Group - ';' ) )* statement_end
+
+qualified_name
+         ::= identifier_name ++ '.'
+
+binding_identifier
+         ::= Identifier - reserved_word
+
+identifier_name
+         ::= Identifier
+
+reserved_word
+         ::= 'break' | 'case' | 'catch' | 'class' | 'const' | 'continue' | 'debugger' | 'default' | 'delete' | 'do' | 'else' | 'enum' | 'export' | 'extends' | 'false' | 'finally' | 'for' | 'function' | 'if' | 'import' | 'in' | 'instanceof' | 'new' | 'null' | 'return' | 'super' | 'switch' | 'this' | 'throw' | 'true' | 'try' | 'typeof' | 'var' | 'void' | 'while' | 'with'
+
+/** Anything else (statements, expressions): skipped a line at a time, never a unit.
+    @water */
+other    ::= Group ( <?sameline?> ( Group - ';' ) )* ';'?
+
+/** An unmatched closing bracket at the top level.
+    @water */
+stray    ::= Closer
+
+/** A token, or a whole bracketed group.
+    @builtin group */
+Group    ::= '(' Group* ')'
+           | '[' Group* ']'
+           | '{' Group* '}'
+           | Token
+
+/** @builtin closer */
+Closer   ::= ')' | ']' | '}'
+
+<?TOKENS?>
+
+/** @identifier */
+Identifier
+         ::= IdentifierStart IdentifierPart*
+
+IdentifierStart
+         ::= [A-Za-z$_] | [#x80-#xFFFF] | '\u' [0-9a-fA-F{}]+
+
+IdentifierPart
+         ::= IdentifierStart | [0-9]
+
+PrivateName
+         ::= '#' Identifier
+
+Number   ::= ( [0-9] [0-9_]* ( '.' [0-9_]* )? | '.' [0-9] [0-9_]* ) ( [eE] [+#x2D]? [0-9_]+ )? 'n'?
+           | '0' [xXoObB] [0-9a-fA-F_]+ 'n'?
+
+String   ::= '"' ( [^"\#xA] | '\' . )* '"'
+           | "'" ( [^'\#xA] | '\' . )* "'"
+
+Template ::= '`' ( [^`] )* '`' <?scanner interpolated open=` close=` hole=${...} multiline=yes?>
+
+RegularExpression
+         ::= '/' [^/#xA]+ '/' [a-z]* <?scanner regex after=return,typeof,instanceof,in,of,new,delete,void,throw,case,do,else,yield,await?>
+
+Token    ::= Identifier | PrivateName | Number | String | Template | RegularExpression | Punctuator
+
+Punctuator
+         ::= '?.' | '??' | '&&' | '||' | '=>' | '...' | [^#x20#x9#xA#xD]
+
+Whitespace
+         ::= S | Comment
+          /* ws: definition */
+
+S        ::= [#x20#x9#xD#xA#xC#xB#xA0#xFEFF#x2028#x2029]+
+
+/** @comment */
+Comment  ::= '//' [^#xA]*
+           | '/*' ( [^*] | '*'+ [^*/] )* '*'+ '/'
+           | '#!' [^#xA]*
+
+EOF      ::= $

@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Self-contained test runner, no test-framework packages needed. Run: dotnet run (project tests/ChangeGraph.Tests) -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Remove="Samples/**" />
+    <None Include="Samples/**/*" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="RrNotation/**/*" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/ChangeGraph.Core/ChangeGraph.Core.csproj" />
+  </ItemGroup>
+
+</Project>

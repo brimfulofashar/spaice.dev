@@ -1,0 +1,160 @@
+@{
+    var T = S.Task(S.U.Task);
+    var h = S.History();
+}
+<BladeFrame S="S" Title="Context" Sub="@(h is not null ? S.U.File : null)" Width="@Width" MinWidth="480" @ref="_frame"
+            OnClose="() => S.SelectFile(null)">
+    <ChildContent>
+        @if (h is not { } hv)
+        {
+            <TextBlock Classes="empty" Text="@(T is not null ? "Pick a file to see what it is for, its diff, and why it changed." : "A file’s purpose, its diff, and why it changed appear here.")" />
+        }
+        else
+        {
+            var file = S.U.File!;
+            var sel = hv.Sel;
+            var old = hv.Old;
+            var (selBefore, selAfter) = S.TextsOf(sel);
+            var after = selAfter ?? "";
+            var before = (old is not null ? S.TextsOf(old).After : selBefore) ?? "";
+            var (pl, mi) = LineStat(before, after);
+            var compared = Cap(S.NameOf(sel)) + " compared with " + (old is not null ? S.NameOf(old) : selBefore is null ? "nothing (the file was new)" : "the file before it");
+            var why = S.WhyOf(sel);
+            <ScrollViewer>
+                <StackPanel Margin="@(new A.Thickness(0, 0, 0, 12))">
+                    @About(file, sel)
+
+                    @{ var options = CompareOptions(hv); var diffOpen = !(S.U.ContextShut.TryGetValue("diff", out var diffShut) && diffShut); }
+                    @* The diff folds like the two Markdown cards. Its heading carries the line counts; the file, the version it is
+                       compared with and the two view switches share one row. *@
+                    <Expander Classes="card diff" IsExpanded="@diffOpen" IsExpandedChanged='v => S.SetContextShut("diff", v != true)' Header="@(new DiffHeading(compared, pl, mi))">
+                        <ChildContent>
+                            <StackPanel>
+                                <StackPanel Margin="@(new A.Thickness(10, 8))" Spacing="8">
+                                    <DockPanel Classes="diff-bar">
+                                        <StackPanel DockPanel.Dock="@AC.Dock.Right" Orientation="Orientation.Horizontal" Margin="@(new A.Thickness(6, 0, 0, 0))">
+                                            <ToggleButton Classes="seg" ToolTip.Tip="Side by side: the old text on the left, the new on the right" AutomationProperties.Name="Side by side"
+                                                          IsChecked="@(!S.U.InlineDiff)" OnClick="() => S.SetInlineDiff(false)" CornerRadius="@(new A.CornerRadius(3, 0, 0, 3))"><Icon Of="Icons.SideBySide" /></ToggleButton>
+                                            <ToggleButton Classes="seg" ToolTip.Tip="Inline: one column, each change's removed lines before its added ones" AutomationProperties.Name="Inline"
+                                                          IsChecked="@S.U.InlineDiff" OnClick="() => S.SetInlineDiff(true)" CornerRadius="@(new A.CornerRadius(0, 3, 3, 0))"><Icon Of="Icons.Inline" /></ToggleButton>
+                                        </StackPanel>
+                                        <StackPanel DockPanel.Dock="@AC.Dock.Right" Orientation="Orientation.Horizontal" Margin="@(new A.Thickness(6, 0, 0, 0))">
+                                            <ToggleButton Classes="seg" ToolTip.Tip="Changes only: unchanged lines away from a change fold away" AutomationProperties.Name="Changes"
+                                                          IsChecked="@(!S.U.WholeFile)" OnClick="() => S.SetWholeFile(false)" CornerRadius="@(new A.CornerRadius(3, 0, 0, 3))"><Icon Of="Icons.ChangesOnly" /></ToggleButton>
+                                            <ToggleButton Classes="seg" ToolTip.Tip="Whole file: every line" AutomationProperties.Name="Whole file"
+                                                          IsChecked="@S.U.WholeFile" OnClick="() => S.SetWholeFile(true)" CornerRadius="@(new A.CornerRadius(0, 3, 3, 0))"><Icon Of="Icons.WholeFile" /></ToggleButton>
+                                        </StackPanel>
+                                        <ComboBox T="CompareOption" DockPanel.Dock="@AC.Dock.Right" ItemsSource="@options" SelectedIndex="@SelectedOption(options, hv)"
+                                                  MinWidth="150" MaxWidth="240" Margin="@(new A.Thickness(6, 0, 0, 0))"
+                                                  ToolTip.Tip="The version this one is compared with" AutomationProperties.Name="Compared with"
+                                                  OnSelectionChanged="e => Compare(e)" />
+                                        <Badge Act="@sel.Act" />
+                                        <TextBlock Classes="path" Text="@file" VerticalAlignment="VerticalAlignment.Center" ToolTip.Tip="@file" />
+                                    </DockPanel>
+                                    @if (old is not null && pl + mi == 0)
+                                    {
+                                        <TextBlock Classes="muted" Text="The two versions are the same." />
+                                    }
+                                    @if (selAfter is null && old is null)
+                                    {
+                                        <TextBlock Classes="muted" Text="Deleted, with no earlier version to show." />
+                                    }
+                                </StackPanel>
+                                <Border Margin="@(new A.Thickness(10, 0, 10, 10))">
+                                    <TextDiff OldText="@before" NewText="@after" WrapLines="false" View="@(S.U.InlineDiff ? DiffView.Inline : DiffView.SideBySide)"
+                                              HideUnchangedLines="@(!S.U.WholeFile)" ContextLines="3" />
+                                </Border>
+                            </StackPanel>
+                        </ChildContent>
+                    </Expander>
+
+                    @MarkdownCard("why", "Why it changed", Cap(S.NameOf(sel)), why)
+                </StackPanel>
+            </ScrollViewer>
+        }
+    </ChildContent>
+</BladeFrame>
+
+@code {
+    BladeFrame? _frame;
+
+    [Parameter] public WorkspaceStore S { get; set; } = default!;
+    [Parameter] public double Width { get; set; } = 480;
+
+    public AC.Control? Control => _frame?.Control;
+
+    /// <summary>A foldable Markdown viewer; whether it is folded is remembered.</summary>
+    RenderFragment MarkdownCard(string key, string title, string sub, string markdown) => __builder =>
+    {
+        var open = !(S.U.ContextShut.TryGetValue(key, out var shut) && shut);
+        <Expander Classes="card" IsExpanded="@open" IsExpandedChanged="v => S.SetContextShut(key, v != true)"
+                  Header="@($"{title}   ·   {sub}")">
+            <MarkdownViewer Markdown="@markdown" IsLazyRenderingEnabled="false" />
+        </Expander>
+    };
+
+    /// <summary>
+    /// What the file is for, as of the picked version: Claude Code writes it when a task that creates the file, or
+    /// changes what it does, is recorded.
+    /// </summary>
+    RenderFragment About(string file, FileVersion version) => __builder =>
+    {
+        var open = !(S.U.ContextShut.TryGetValue("about", out var shut) && shut);
+        var doc = S.AboutOf(version);
+        var asking = S.IsDescribing(version);
+        <Expander Classes="card" IsExpanded="@open" IsExpandedChanged='v => S.SetContextShut("about", v != true)'
+                  Header="@($"About this file   ·   {FileName(file)}")">
+            <StackPanel>
+                @if (doc is not null)
+                {
+                    <MarkdownViewer Markdown="@doc" IsLazyRenderingEnabled="false" />
+                }
+                @if (asking || doc is null)
+                {
+                    <TextBlock Classes="muted" Margin="@(new A.Thickness(10, 8))" TextWrapping="TextWrapping.Wrap"
+                               Text="@(asking ? "Claude Code is describing the files this recording changed…" : "Not described yet: Claude Code describes a file when a task that creates it, or changes it, is marked as done.")" />
+                }
+            </StackPanel>
+        </Expander>
+    };
+
+    /// <summary>An entry of "Compared with": null for the version before the picked one.</summary>
+    public sealed record CompareOption(string? Id, string Text)
+    {
+        public override string ToString() => Text;
+    }
+
+    System.Collections.Immutable.ImmutableList<CompareOption> _options = [];
+
+    /// <summary>
+    /// The entries of "Compared with". The same list is kept while its entries are the same: a new list makes the
+    /// ComboBox re-select, and the selection event renders the blade again, which would build another list.
+    /// </summary>
+    System.Collections.Immutable.ImmutableList<CompareOption> CompareOptions(HistoryView hv)
+    {
+        var list = new List<CompareOption> { new(null, "The version before it") };
+        for (var i = 0; i < hv.Shown.Count; i++)
+        {
+            if (i == hv.Selected) continue;
+            var x = hv.Shown[i];
+            list.Add(new CompareOption(x.Id, Cap(S.NameOf(x))));
+        }
+        if (!list.SequenceEqual(_options)) _options = [.. list];
+        return _options;
+    }
+
+    int SelectedOption(System.Collections.Immutable.ImmutableList<CompareOption> options, HistoryView hv)
+    {
+        if (S.U.Compare is null || hv.Compared < 0) return 0;
+        var id = hv.Shown[hv.Compared].Id;
+        var i = options.FindIndex(o => o.Id == id);
+        return i < 0 ? 0 : i;
+    }
+
+    void Compare(AC.SelectionChangedEventArgs e)
+    {
+        if (e.AddedItems.Count == 0 || e.AddedItems[0] is not CompareOption o) return;
+        if (o.Id == S.U.Compare) return;
+        S.SetCompare(o.Id);
+    }
+}

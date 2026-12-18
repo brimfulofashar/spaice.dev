@@ -1,0 +1,298 @@
+<?brackets ( ) [ ] { }?>
+
+/**
+ * C++ outline grammar: C++26 (working draft N5050, technically complete March 2026; ISO/IEC 14882).
+ *
+ * Production names follow the grammar summary of the standard (Annex A: translation-unit,
+ * namespace-definition, class-specifier, member-declaration, function-definition, template-declaration,
+ * linkage-specification …) with '_' for '-'. Pre-processing directives are skipped like comments.
+ * Template argument lists are matched as '<' … '>' pairs (the standard resolves '<' by name lookup,
+ * which an outline cannot do). Function bodies, initializers and expressions are balanced groups.
+ *
+ * Paste this file into https://www.bottlecaps.de/rr/ui to see the railroad diagrams.
+ */
+translation_unit
+         ::= ( declaration | other | stray )* EOF
+
+declaration
+         ::= 'export'? ( namespace_definition
+           | linkage_specification
+           | class_definition
+           | enum_definition
+           | alias_declaration
+           | typedef_declaration
+           | concept_definition
+           | function_definition
+           | prototype
+           | object_declaration
+           | export_block )
+
+/** namespace a::b { … }, inline namespace v1 { … }
+    @unit namespace @name namespace_name @container */
+namespace_definition
+         ::= 'inline'? 'namespace' attribute_specifier* namespace_name '{' ( declaration | other )* '}'
+
+namespace_name
+         ::= ( 'inline'? identifier ) ++ '::'
+
+/** extern "C" { … }
+    @unit extern @name linkage_name @unquote @container */
+linkage_specification
+         ::= 'extern' linkage_name '{' ( declaration | other )* '}'
+
+linkage_name
+         ::= String
+
+export_block
+         ::= 'export' '{' ( declaration | other )* '}'
+
+class_definition
+         ::= class_specifier
+           | struct_specifier
+           | union_specifier
+
+/** @unit class @name class_head_name @container */
+class_specifier
+         ::= template_head* attribute_specifier* 'class' class_head ';'
+
+/** @unit struct @name class_head_name @container */
+struct_specifier
+         ::= template_head* attribute_specifier* 'struct' class_head ';'
+
+/** @unit union @name class_head_name @container */
+union_specifier
+         ::= template_head* attribute_specifier* 'union' class_head ';'
+
+class_head
+         ::= attribute_specifier* class_head_name ( 'final' | 'trivially_relocatable_if_eligible' | 'replaceable_if_eligible' )* base_clause? member_specification declarator_list?
+
+class_head_name
+         ::= qualified_name
+
+base_clause
+         ::= ':' ( Group - member_specification )+
+
+member_specification
+         ::= '{' member_declaration* '}'
+
+member_declaration
+         ::= access_specifier ':'
+           | class_definition
+           | enum_definition
+           | alias_declaration
+           | typedef_declaration
+           | constructor
+           | destructor
+           | operator_function
+           | method
+           | field
+           | ';'
+           | other
+
+access_specifier
+         ::= 'public' | 'protected' | 'private'
+
+/** @unit constructor @name identifier */
+constructor
+         ::= template_head* attribute_specifier* function_specifier* identifier parameter_list function_suffix ( ':' ( mem_initializer ++ ',' ) )? function_tail
+
+mem_initializer
+         ::= qualified_name ( '(' Group* ')' | '{' Group* '}' ) '...'?
+
+/** @unit destructor @name destructor_name */
+destructor
+         ::= template_head* attribute_specifier* function_specifier* destructor_name parameter_list function_suffix function_tail
+
+destructor_name
+         ::= ( qualified_name '::' )? '~' identifier
+
+/** operator+=, operator bool, operator new …
+    @unit operator @name "operator" */
+operator_function
+         ::= template_head* attribute_specifier* decl_specifier_seq? ptr_operator* ( qualified_name '::' )? 'operator' operator_symbol parameter_list function_suffix function_tail
+
+/** The operator: +=, [], (), new[], bool (a conversion) … */
+operator_symbol
+         ::= '(' ')'
+           | ( Any - '(' )+
+
+/** @unit method @name declarator_id */
+method   ::= template_head* attribute_specifier* decl_specifier_seq ptr_operator* declarator_id parameter_list function_suffix function_tail
+
+/** @unit field @name declarator_id */
+field    ::= attribute_specifier* decl_specifier_seq ptr_operator* declarator_id array_suffix* ( ':' ( Group - ( ';' | '=' | initializer ) )+ )? initializer? ( ',' Group* )? ';'
+
+/** @unit function @name declarator_id */
+function_definition
+         ::= template_head* attribute_specifier* decl_specifier_seq? ptr_operator* declarator_id parameter_list function_suffix ( ':' ( mem_initializer ++ ',' ) )? function_body
+
+/** A function declared without a body.
+    @unit prototype @name declarator_id */
+prototype
+         ::= template_head* attribute_specifier* decl_specifier_seq ptr_operator* declarator_id parameter_list function_suffix ( '=' ( 'delete' | 'default' ) )? ';'
+
+/** @unit variable @name declarator_id */
+object_declaration
+         ::= template_head* attribute_specifier* decl_specifier_seq ptr_operator* declarator_id array_suffix* initializer? ( ',' Group* )? ';'
+
+/** @unit enum @name qualified_name */
+enum_definition
+         ::= attribute_specifier* 'enum' ( 'class' | 'struct' )? attribute_specifier* qualified_name ( ':' ( Group - enum_body )+ )? enum_body declarator_list? ';'
+
+enum_body
+         ::= '{' Group* '}'
+
+/** using Name = type;
+    @unit alias @name identifier */
+alias_declaration
+         ::= template_head* 'using' identifier attribute_specifier* '=' ( Group - ';' )+ ';'
+
+/** @unit typedef @name identifier */
+typedef_declaration
+         ::= attribute_specifier* 'typedef' ( Group - ';' )* identifier array_suffix* ( '(' Group* ')' )? ';'
+           | attribute_specifier* 'typedef' ( Group - ';' )* '(' ptr_operator+ identifier ')' '(' Group* ')' ';'
+
+/** @unit concept @name identifier */
+concept_definition
+         ::= template_head+ 'concept' identifier '=' ( Group - ';' )+ ';'
+
+template_head
+         ::= 'template' angle_list ( 'requires' ( Group - ( ';' | 'class' | 'struct' | 'union' | function_body ) )+ )?
+           | 'template' <?sameline?> ( 'class' | 'struct' )?
+
+decl_specifier_seq
+         ::= decl_specifier+
+
+decl_specifier
+         ::= 'static' | 'extern' | 'thread_local' | 'mutable' | 'register' | 'inline' | 'virtual' | 'friend' | 'constexpr' | 'consteval' | 'constinit' | 'const' | 'volatile' | 'typedef'
+           | 'explicit' ( '(' Group* ')' )?
+           | ( 'class' | 'struct' | 'union' | 'enum' | 'typename' ) qualified_name
+           | ( 'decltype' | 'typeof' | 'alignas' | '__attribute__' | '__declspec' ) '(' Group* ')'
+           | basic_type
+           | attribute_specifier
+           | qualified_name
+
+function_specifier
+         ::= 'inline' | 'virtual' | 'constexpr' | 'consteval' | 'friend' | 'static'
+           | 'explicit' ( '(' Group* ')' )?
+
+/** After the parameter list: cv and ref qualifiers, noexcept, trailing return type, virt-specifiers,
+    requires clause, contracts (pre, post). */
+function_suffix
+         ::= ( 'const' | 'volatile' | '&' | '&&' | 'override' | 'final' | 'noexcept' ( '(' Group* ')' )? | 'throw' '(' Group* ')' | '->' ( Group - ( ';' | function_body | '=' | 'override' | 'final' | 'requires' ) )+ | 'requires' ( Group - ( ';' | function_body ) )+ | ( 'pre' | 'post' ) '(' Group* ')' | attribute_specifier | ( '__attribute__' | '__declspec' ) '(' Group* ')' | macro_name ( '(' Group* ')' )? )*
+
+function_tail
+         ::= function_body
+           | '=' ( 'default' | 'delete' | '0' ) ';'
+           | ';'
+
+function_body
+         ::= ( 'try' )? '{' Group* '}' ( 'catch' '(' Group* ')' '{' Group* '}' )*
+
+ptr_operator
+         ::= ( '*' | '&' | '&&' | '^' | qualified_name '::' '*' ) ( 'const' | 'volatile' | '__restrict' | attribute_specifier )*
+
+/** The declared name. A leading '::' is not allowed here, so 'void Cart<T>::add' reads as type
+    'void' and name 'Cart<T>::add', not as type 'void Cart<T>' and name '::add'. */
+declarator_id
+         ::= '...'? ( ( identifier angle_list? ) ++ '::' )
+
+parameter_list
+         ::= '(' Group* ')'
+
+array_suffix
+         ::= '[' Group* ']'
+
+initializer
+         ::= '=' ( Group - ( ';' | ',' ) )+
+           | '{' Group* '}'
+           | '(' Group* ')'
+
+declarator_list
+         ::= ( Group - ';' )+
+
+attribute_specifier
+         ::= '[' '[' Group* ']' ']'
+           | 'alignas' '(' Group* ')'
+
+/** Upper-case identifiers after a parameter list are attribute-like macros (Q_DECL_OVERRIDE, NOEXCEPT). */
+macro_name
+         ::= identifier - ( 'override' | 'final' | 'requires' | 'noexcept' )
+
+/** A possibly qualified name with template arguments: std::vector<T>::iterator, Cart<T>::add. */
+qualified_name
+         ::= '::'? ( ( identifier angle_list? ) ++ '::' )
+
+/** Angle brackets are not grouping tokens (a < b is a comparison), so template argument lists are
+    matched here. */
+angle_list
+         ::= '<' ( angle_list | Group - ( '<' | '>' | ';' | function_body ) )* '>'
+
+basic_type
+         ::= 'char' | 'char8_t' | 'char16_t' | 'char32_t' | 'wchar_t' | 'bool' | 'short' | 'int' | 'long' | 'signed' | 'unsigned' | 'float' | 'double' | 'void' | 'auto'
+
+identifier
+         ::= Identifier - keyword
+
+keyword  ::= 'alignas' | 'alignof' | 'asm' | 'auto' | 'bool' | 'break' | 'case' | 'catch' | 'char' | 'char8_t' | 'char16_t' | 'char32_t' | 'class' | 'concept' | 'const' | 'consteval' | 'constexpr' | 'constinit' | 'const_cast' | 'continue' | 'co_await' | 'co_return' | 'co_yield' | 'decltype' | 'default' | 'delete' | 'do' | 'double' | 'dynamic_cast' | 'else' | 'enum' | 'explicit' | 'export' | 'extern' | 'false' | 'float' | 'for' | 'friend' | 'goto' | 'if' | 'inline' | 'int' | 'long' | 'mutable' | 'namespace' | 'new' | 'noexcept' | 'nullptr' | 'operator' | 'private' | 'protected' | 'public' | 'register' | 'reinterpret_cast' | 'requires' | 'return' | 'short' | 'signed' | 'sizeof' | 'static' | 'static_assert' | 'static_cast' | 'struct' | 'switch' | 'template' | 'this' | 'thread_local' | 'throw' | 'true' | 'try' | 'typedef' | 'typeid' | 'typename' | 'union' | 'unsigned' | 'using' | 'virtual' | 'void' | 'volatile' | 'wchar_t' | 'while'
+
+/** Anything else is skipped up to ';' or a block, but never beyond the end of a line: a line holding
+    only a macro (__BEGIN_DECLS, Q_OBJECT) must not hide the declaration on the next line.
+    @water */
+other    ::= Group ( <?sameline?> ( Group - ( ';' | function_body ) ) )* ( ';' | function_body )?
+
+/** An unmatched closing bracket at the top level.
+    @water */
+stray    ::= Closer
+
+/** A token, or a whole bracketed group.
+    @builtin group */
+Group    ::= '(' Group* ')'
+           | '[' Group* ']'
+           | '{' Group* '}'
+           | Token
+
+/** Any single token.
+    @builtin any */
+Any      ::= Token
+
+/** @builtin closer */
+Closer   ::= ')' | ']' | '}'
+
+<?TOKENS?>
+
+/** @identifier */
+Identifier
+         ::= ( [A-Za-z_$] | [#x80-#xFFFF] ) ( [A-Za-z0-9_$] | [#x80-#xFFFF] )*
+
+Number   ::= ( [0-9] | '.' [0-9] ) ( [0-9a-zA-Z_.'] | [eEpP] [+#x2D] )*
+
+String   ::= ( 'u8' | [uUL] )? '"' ( [^"\#xA] | '\' . | '\' #xD #xA )* '"'
+
+/** R"delimiter( … )delimiter" */
+RawString
+         ::= ( 'u8' | [uUL] )? 'R"' .* '"' <?scanner cpp-raw-string?>
+
+Character
+         ::= ( 'u8' | [uUL] )? "'" ( [^'\#xA] | '\' . )+ "'"
+
+Token    ::= Identifier | Number | String | RawString | Character | Punctuator
+
+Punctuator
+         ::= '::' | '->' | '...' | '&&' | '->*' | '.*' | [^#x20#x9#xA#xD]
+
+Whitespace
+         ::= S | Comment | Directive
+          /* ws: definition */
+
+S        ::= [#x20#x9#xD#xA#xC#xB]+ | '\' #xD? #xA
+
+/** @comment */
+Comment  ::= '//' ( [^\#xA] | '\' #xD? #xA | '\' [^#xA] )*
+           | '/*' ( [^*] | '*'+ [^*/] )* '*'+ '/'
+
+/** Pre-processing directives, continued over lines ending in a backslash. */
+Directive
+         ::= '#' ( [^\#xA/] | '\' #xD? #xA | '\' [^#xA] | '/' [^*/#xA] | '/*' ( [^*] | '*'+ [^*/] )* '*'+ '/' )* ( '//' [^#xA]* )?
+
+EOF      ::= $

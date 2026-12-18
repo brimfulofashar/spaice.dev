@@ -1,0 +1,10 @@
+struct node  7-11
+typedef point_t  13-15
+typedef ulong  17-17
+enum color  19-19
+variable names  21-21
+variable counter  22-22
+prototype add  24-24
+function add  26-30
+function dup_str  32-35
+function main  37-40

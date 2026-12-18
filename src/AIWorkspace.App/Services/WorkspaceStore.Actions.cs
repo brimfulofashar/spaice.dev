@@ -1,0 +1,683 @@
+using AIWorkspace.App.Model;
+using ChangeGraph.Storage;
+
+namespace AIWorkspace.App.Services;
+
+/// <summary>The blades, left to right. Each is in the context of the one to its left.</summary>
+public enum Blade { Projects, Features, Tasks, Changes, Context }
+
+/// <summary>An inline name being typed: a renamed project, a new or renamed feature, or a new or renamed task.</summary>
+public sealed record InlineEdit(char Kind, bool IsNew, string? Id = null, string? Parent = null);
+
+/// <summary>The form of the Projects blade: open a solution folder, clone one from GitHub, or change a project's settings.</summary>
+public sealed class ProjectForm
+{
+    /// <summary>"new" (a new folder), "open" (a folder that's there), "clone" or "settings".</summary>
+    public string Mode { get; init; } = "open";
+    /// <summary>For a new project: the folder its own folder, named after it, is made in.</summary>
+    public string Location { get; set; } = "";
+    /// <summary>Whether this form made the project's folder (a new project), so going back or cancelling can take it away.</summary>
+    public bool MadeFolder { get; set; }
+    public string? ProjectId { get; init; }
+    public string Name { get; set; } = "";
+    public string Folder { get; set; } = "";
+    /// <summary>The GitHub repository: cloned from, or shared to.</summary>
+    public string Remote { get; set; } = "";
+    /// <summary>Shell commands Claude Code may run, one per line.</summary>
+    public string Commands { get; set; } = "";
+
+    /// <summary>
+    /// "details" (folder, name, repository, commands); for a folder with no ChangeGraph repository yet, "describe"
+    /// (what the project is, to plan its features) and then "review" (Claude Code's proposed features).
+    /// </summary>
+    public string Step { get; set; } = "details";
+    /// <summary>What the user says the project is, for Claude Code to plan its first features.</summary>
+    public string Description { get; set; } = "";
+    /// <summary>The features Claude Code proposed, in tree order.</summary>
+    public List<PlannedFeature> Plan { get; set; } = [];
+}
+
+/// <summary>A feature Claude Code proposed for a new project: its path under main, what it's for, and whether to make it.</summary>
+public sealed class PlannedFeature
+{
+    public string Path { get; init; } = "";
+    public string Purpose { get; init; } = "";
+    public bool Keep { get; set; } = true;
+    public int Depth => Path.Count(c => c == '/');
+    public string Name => Path[(Path.LastIndexOf('/') + 1)..];
+}
+
+/// <summary>A question that needs a yes before something is done that can't be undone.</summary>
+/// <param name="Verb">The yes button's word: "Delete", "Remove", "Discard" or "Create".</param>
+public sealed record Confirmation(string Title, string Text, Action Yes, string Verb);
+
+public sealed partial class WorkspaceStore
+{
+    public InlineEdit? Edit { get; private set; }
+
+    public ProjectForm? PForm { get; private set; }
+
+    public Confirmation? Confirm { get; private set; }
+
+    /// <summary>Asks the page to scroll a blade into view.</summary>
+    public event Action<Blade>? Reveal;
+
+    public void Show(Blade blade) => Reveal?.Invoke(blade);
+
+    // ---------- selection ----------
+
+    public void SelectProject(string? id)
+    {
+        U.Project = id;
+        U.Node = id is null ? null : RootOf(id)?.Id;
+        U.Task = U.File = U.Version = U.Compare = null;
+        AfterSelect(id is null ? null : Blade.Features);
+    }
+
+    public void SelectNode(string? id)
+    {
+        U.Node = id;
+        // A feature picked from elsewhere (a breadcrumb, "Open task") is shown: its parents are opened.
+        foreach (var n in Chain(id).SkipLast(1)) U.Folded.Remove(n.Id);
+        U.Task = U.File = U.Version = U.Compare = null;
+        AfterSelect(id is null ? null : Blade.Tasks);
+    }
+
+    /// <summary>Picks a task and, with it, the first file it changed in the period.</summary>
+    public void SelectTask(string? id)
+    {
+        U.Task = id;
+        if (Task(id) is { } picked)
+            foreach (var t in TaskChain(picked).SkipLast(1)) U.TaskFolded.Remove(t.Id);
+        U.File = Task(id) is { } task ? FilesOf(task).FirstOrDefault(r => r.Pending || InPeriod(r.Time))?.Path : null;
+        U.Version = U.Compare = null;
+        AfterSelect(id is null ? null : Blade.Changes);
+    }
+
+    public void SelectFile(string? path)
+    {
+        U.File = path;
+        U.Version = U.Compare = null;
+        AfterSelect(path is null ? null : Blade.Context);
+    }
+
+    public void SelectVersion(string? id)
+    {
+        U.Version = id;
+        U.Compare = null;
+        AfterSelect(id is null ? null : Blade.Context);
+    }
+
+    public void SetCompare(string? id)
+    {
+        U.Compare = id;
+        Commit();
+    }
+
+    private void AfterSelect(Blade? reveal)
+    {
+        Edit = null;
+        Commit();
+        if (reveal is { } b) Show(b);
+    }
+
+    /// <summary>Jumps to the task that made a recording, keeping its file picked.</summary>
+    public void OpenVersion(string group)
+    {
+        if (TaskOfGroup(group) is not { } t) return;
+        var nodes = Chain(t.Node).Select(n => n.Id).ToHashSet();
+        U.Folded.RemoveAll(nodes.Contains);
+        var tasks = TaskChain(t).Select(x => x.Id).ToHashSet();
+        U.TaskFolded.RemoveAll(tasks.Contains);
+        var file = U.File;
+        U.Node = t.Node;
+        U.Task = t.Id;
+        U.File = file;
+        U.Version = group;
+        U.Compare = null;
+        AfterSelect(Blade.Context);
+    }
+
+    // ---------- folding and view toggles ----------
+
+    public void ToggleFold(string nodeId)
+    {
+        if (!U.Folded.Remove(nodeId)) U.Folded.Add(nodeId);
+        Commit();
+    }
+
+    /// <summary>Opens or closes a feature's node in the tree.</summary>
+    public void SetFold(string nodeId, bool open)
+    {
+        if (open ? U.Folded.Remove(nodeId) : AddOnce(U.Folded, nodeId)) Commit();
+    }
+
+    /// <summary>Opens or closes a task's node in the tree.</summary>
+    public void SetTaskFold(string taskId, bool open)
+    {
+        if (open ? U.TaskFolded.Remove(taskId) : AddOnce(U.TaskFolded, taskId)) Commit();
+    }
+
+    private static bool AddOnce(List<string> list, string id)
+    {
+        if (list.Contains(id)) return false;
+        list.Add(id);
+        return true;
+    }
+
+    public void ToggleTaskFold(string taskId)
+    {
+        if (!U.TaskFolded.Remove(taskId)) U.TaskFolded.Add(taskId);
+        Commit();
+    }
+
+    public void ToggleDir(string key, bool isOpen)
+    {
+        U.DirOpen[key] = !isOpen;
+        Commit();
+    }
+
+    public void SetFilesView(string view)
+    {
+        U.FilesView = view;
+        Commit();
+    }
+
+    public void SetWholeFile(bool whole)
+    {
+        U.WholeFile = whole;
+        Commit();
+    }
+
+    /// <summary>Remembers the width the user gave a blade.</summary>
+    public void SetBladeWidth(string blade, double width)
+    {
+        if (U.Widths.TryGetValue(blade, out var old) && Math.Abs(old - width) < 0.5) return;
+        U.Widths[blade] = width;
+        Commit();
+    }
+
+    /// <summary>Folds a blade to a strip, or opens it again.</summary>
+    public void SetCollapsed(string blade, bool collapsed)
+    {
+        U.Collapsed.Remove(blade);
+        if (collapsed) U.Collapsed.Add(blade);
+        Commit();
+    }
+
+    public void SetInlineDiff(bool inline)
+    {
+        U.InlineDiff = inline;
+        Commit();
+    }
+
+    public void SetContextShut(string key, bool shut)
+    {
+        if (U.ContextShut.TryGetValue(key, out var was) && was == shut) return;
+        U.ContextShut[key] = shut;
+        Save();
+    }
+
+    // ---------- inline names: renamed projects, new and renamed features and tasks ----------
+
+    public void BeginEdit(InlineEdit edit)
+    {
+        Edit = edit;
+        PForm = null;
+        if (edit is { Kind: 'n', IsNew: true, Parent: { } np }) U.Folded.Remove(np);
+        if (edit is { Kind: 't', IsNew: true, Parent: { } tp }) U.TaskFolded.Remove(tp);
+        Changed?.Invoke();
+    }
+
+    public void CancelEdit()
+    {
+        if (Edit is null) return;
+        Edit = null;
+        Changed?.Invoke();
+    }
+
+    /// <summary>Why the name being typed can't be used, or null. Feature names follow ChangeGraph's rule.</summary>
+    public string? NameProblem(string? value) => Edit is { Kind: 'n' } ? FeatureNameProblem(value) : null;
+
+    public void CommitEdit(string? value)
+    {
+        var e = Edit;
+        Edit = null;
+        var val = (value ?? "").Trim();
+        if (e is null || val.Length == 0) { Changed?.Invoke(); return; }
+
+        switch (e)
+        {
+            case { Kind: 'p' }:
+                if (Proj(e.Id) is { } p) p.Name = val;
+                break;
+            case { Kind: 'n' } when FeatureNameProblem(val) is { } problem:
+                Fail(problem);
+                return;
+            case { Kind: 'n', IsNew: true }:
+                NewFeature(e.Parent, val);
+                return;
+            case { Kind: 'n' }:
+                RenameFeature(e.Id, val);
+                return;
+            case { Kind: 't', IsNew: true }:
+                if (Task(e.Parent) is not { } parent) break;
+                StretchPeriodToNow();
+                var tid = NewId("t-");
+                D.Tasks.Add(new WorkTask { Id = tid, Node = parent.Node, Parent = parent.Id, Title = val, Time = Now });
+                SelectTask(tid);
+                return;
+            case { Kind: 't' }:
+                if (Task(e.Id) is { } t) t.Title = val;
+                break;
+        }
+        Commit();
+    }
+
+    /// <summary>Creates a ChangeGraph feature: top level (on the latest release) under the project, else under its parent.</summary>
+    private void NewFeature(string? parentNode, string name)
+    {
+        if (Node(parentNode) is not { } parent || Sol(parent.Project) is not { } s) { Changed?.Invoke(); return; }
+        var path = parent.Feature.Length == 0 ? name : parent.Feature + "/" + name;
+        try
+        {
+            s.Change(r => r.FeatureNew("/" + path));
+        }
+        catch (CgException ex)
+        {
+            Fail(ex.Message);
+            return;
+        }
+        _nodes = null;
+        SelectNode(NodeId(parent.Project, path));
+    }
+
+    /// <summary>Renames a feature in ChangeGraph; the tasks in it and under it follow.</summary>
+    private void RenameFeature(string? nodeId, string name)
+    {
+        if (Node(nodeId) is not { Parent: not null } n || Sol(n.Project) is not { } s) { Changed?.Invoke(); return; }
+        var from = n.Feature;
+        var to = from[..from.LastIndexOf('/')] + "/" + name;
+        if (to == from) { Changed?.Invoke(); return; }
+        try
+        {
+            s.Change(r => r.FeatureRename("/" + from, name));
+        }
+        catch (CgException ex)
+        {
+            Fail(ex.Message);
+            return;
+        }
+        // Everything that names the feature or a feature under it follows.
+        string Map(string id)
+        {
+            var old = NodeId(n.Project, from);
+            return id == old ? NodeId(n.Project, to) : id.StartsWith(old + "/", StringComparison.Ordinal) ? NodeId(n.Project, to) + id[old.Length..] : id;
+        }
+        foreach (var t in D.Tasks) t.Node = Map(t.Node);
+        if (Proj(n.Project) is { } owner)
+            owner.Purposes = owner.Purposes.ToDictionary(
+                kv => kv.Key == from ? to : kv.Key.StartsWith(from + "/", StringComparison.Ordinal) ? to + kv.Key[from.Length..] : kv.Key, kv => kv.Value);
+        U.Folded = U.Folded.Select(Map).ToList();
+        U.Checked = U.Checked.Select(Map).ToList();
+        if (U.Node is not null) U.Node = Map(U.Node);
+        Commit();
+    }
+
+    // ---------- yes-or-no questions ----------
+
+    public void Ask(string title, string text, Action yes, string verb = "Delete")
+    {
+        Confirm = new Confirmation(title, text, yes, verb);
+        Changed?.Invoke();
+    }
+
+    public void Answer(bool yes)
+    {
+        var c = Confirm;
+        Confirm = null;
+        if (yes) c?.Yes();
+        else Changed?.Invoke();
+    }
+
+    // ---------- removing ----------
+
+    /// <summary>Takes the project off the list. Its folder and repository stay as they are.</summary>
+    public void AskRemoveProject()
+    {
+        if (Proj(U.Project) is not { } p) return;
+        var nt = D.Tasks.Count(t => ProjectOf(t) == p.Id);
+        Ask("Remove project", $"{p.Name} and its {Plural(nt, "task")} will be removed from the workspace. The folder {p.Folder} and its ChangeGraph repository stay as they are.", () =>
+        {
+            RemoveTasks(D.Tasks.Where(t => ProjectOf(t) == p.Id).Select(t => t.Id).ToList());
+            D.Projects.Remove(p);
+            U.Range.Remove(p.Id);
+            _solutions.Remove(p.Id);
+            SelectProject(D.Projects.FirstOrDefault()?.Id);
+        }, "Remove");
+    }
+
+    /// <summary>
+    /// Deletes a feature and its sub-features from ChangeGraph, with their tasks here. ChangeGraph keeps the changes, and
+    /// refuses when that would leave recorded work in no release and no other feature.
+    /// </summary>
+    public void AskDeleteNode()
+    {
+        if (Node(U.Node) is not { Parent: not null } n || Sol(n.Project) is not { } s) return;
+        var ids = Subtree(n.Id);
+        var nt = D.Tasks.Count(t => ids.Contains(t.Node));
+        var subs = ids.Count > 1 ? $", its {Plural(ids.Count - 1, "sub-feature")}" : "";
+        // Recordings only these features have (in no release and no other feature): ChangeGraph deletes them only when
+        // told to, so the confirmation names them.
+        var lost = Safely(() => OnlyIn(s, n.Feature), []);
+        var text = $"/{n.Feature}{subs} and {Plural(nt, "task")} will be deleted. "
+                   + (lost.Count == 0
+                       ? "Its recorded changes stay, in the releases or other features that have them."
+                       : $"{Plural(lost.Count, "recording")} in it {(lost.Count == 1 ? "is" : "are")} in no release and no other feature "
+                         + $"({string.Join("; ", lost.Take(5))}{(lost.Count > 5 ? "; …" : "")}), so {(lost.Count == 1 ? "it goes" : "they go")} with it. "
+                         + "ChangeGraph keeps the data: 'cg op undo' at the command line brings the feature back.");
+        Ask("Delete feature", text, () =>
+        {
+            try
+            {
+                s.Change(r =>
+                {
+                    // The folder can't be on a feature being deleted: move it to another one first (it must have no unrecorded edits).
+                    if (r.AffectsHead(n.Feature))
+                    {
+                        var others = s.Features().Select(f => f.Name).Where(f => f != n.Feature && !f.StartsWith(n.Feature + "/", StringComparison.Ordinal)).ToList();
+                        var other = others.Contains("main") ? "main" : others.FirstOrDefault()
+                                    ?? throw new CgException($"/{n.Feature} holds every feature, so the folder has nowhere else to go.");
+                        r.Switch("/" + other);
+                    }
+                    r.FeatureDelete("/" + n.Feature, recursive: true, force: lost.Count > 0);
+                });
+            }
+            catch (CgException ex)
+            {
+                Fail(ex.Message);
+                return;
+            }
+            RemoveTasks(D.Tasks.Where(t => ids.Contains(t.Node)).Select(t => t.Id).ToList());
+            _nodes = null;
+            SelectNode(n.Parent);
+        });
+    }
+
+    /// <summary>
+    /// The recordings (by intent, oldest first) that a feature and its sub-features have and no release or other feature
+    /// does: the work deleting them would drop.
+    /// </summary>
+    private static List<string> OnlyIn(Solution s, string feature)
+    {
+        var store = s.Repo.Store;
+        bool Doomed(string f) => f == feature || f.StartsWith(feature + "/", StringComparison.Ordinal);
+        var kept = store.AllReleases().SelectMany(r => r.ChangeSet).ToHashSet(StringComparer.Ordinal);
+        foreach (var f in store.AllFeatures().Where(f => !Doomed(f.Name))) kept.UnionWith(f.Changes);
+        return store.AllFeatures().Where(f => Doomed(f.Name)).SelectMany(f => f.Changes).Where(id => !kept.Contains(id))
+            .Distinct().Select(s.ChangeById).OfType<ChangeGraph.Model.Change>().GroupBy(c => c.Group).Select(g => g.OrderBy(c => c.Time).First())
+            .OrderBy(c => c.Time).Select(c => c.Intent is { Length: > 0 } i ? i : c.Summary).ToList();
+    }
+
+    /// <summary>Deletes a task and its sub-tasks here. What they recorded stays in the feature; edits not recorded yet are discarded.</summary>
+    public void AskDeleteTask()
+    {
+        if (Task(U.Task) is not { } t) return;
+        if (Running.Contains(t.Id)) { Fail("Claude Code is working on this task. Stop it first."); return; }
+        var ids = TaskSubtree(t.Id);
+        var ns = ids.Count - 1;
+        var subs = ns > 0 ? $" and its {Plural(ns, "sub-task")}" : "";
+        var p = Proj(ProjectOf(t));
+        var pending = HasPending(t, out var sol);
+        var recorded = ids.Select(Task).OfType<WorkTask>().Sum(x => x.Recordings.Count);
+        var text = $"{t.Title}{subs} will be deleted."
+                   + (recorded > 0 ? $" What it recorded ({Plural(recorded, "recording")}) stays in /{FeatureOf(t)}." : "")
+                   + (pending ? $" Its edits not recorded yet ({Plural(sol!.DirtyFiles().Count, "file")}) are discarded: the files go back to /{sol.Head}." : "")
+                   + " This can't be undone.";
+        Ask("Delete task", text, () =>
+        {
+            if (pending)
+            {
+                try { sol!.Change(r => r.Discard()); }
+                catch (CgException ex) { Fail(ex.Message); return; }
+            }
+            if (p is not null && p.Editing is { } editing && ids.Contains(editing)) p.Editing = null;
+            RemoveTasks(ids);
+            SelectTask(t.Parent is not null && Task(t.Parent) is not null ? t.Parent : null);
+        });
+    }
+
+    /// <summary>Throws away the folder's edits that are not recorded: its files go back to the current feature's.</summary>
+    public void AskDiscardEdits(string projectId)
+    {
+        if (Proj(projectId) is not { } p || Sol(projectId) is not { } s || !s.IsDirty) return;
+        var files = s.DirtyFiles();
+        Ask("Discard edits", $"The edits not recorded yet in {Plural(files.Count, "file")} ({string.Join(", ", files.Take(5))}{(files.Count > 5 ? ", …" : "")}) will be thrown away: the files go back to /{s.Head}. This can't be undone.", () =>
+        {
+            try { s.Change(r => r.Discard()); }
+            catch (CgException ex) { Fail(ex.Message); return; }
+            p.Editing = null;
+            Commit();
+        }, "Discard");
+    }
+
+    private void RemoveTasks(List<string> ids)
+    {
+        var s = ids.ToHashSet();
+        D.Tasks.RemoveAll(t => s.Contains(t.Id));
+    }
+
+    // ---------- projects ----------
+
+    public void BeginProjectForm(string mode)
+    {
+        Edit = null;
+        var p = mode == "settings" ? Proj(U.Project) : null;
+        PForm = new ProjectForm
+        {
+            Mode = mode,
+            ProjectId = p?.Id,
+            Name = p?.Name ?? "",
+            Folder = p?.Folder ?? "",
+            Remote = p?.Remote ?? "",
+            Commands = string.Join('\n', p?.Commands ?? []),
+            Location = mode == "new" ? DefaultLocation() : "",
+        };
+        Changed?.Invoke();
+    }
+
+    /// <summary>Where a new project goes unless another place is chosen: beside the last project added, else the usual place for code.</summary>
+    private string DefaultLocation()
+    {
+        if (D.Projects.LastOrDefault() is { } last && Path.GetDirectoryName(last.Folder.TrimEnd('\\', '/')) is { Length: > 0 } beside) return beside;
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        var repos = Path.Combine(home, "source", "repos");
+        return Directory.Exists(repos) ? repos : Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+    }
+
+    /// <summary>The folder a new project would be made in, or null while its name or place is missing.</summary>
+    public static string? NewFolder(ProjectForm f)
+    {
+        var name = f.Name.Trim();
+        var location = f.Location.Trim().Trim('"');
+        if (location.Length == 0 || !IsFolderName(name)) return null;
+        try { return Path.GetFullPath(Path.Combine(location, name)); }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException) { return null; }
+    }
+
+    /// <summary>
+    /// Whether Windows takes this as one folder's name: none of \ / : * ? " &lt; &gt; | or control characters, not ending in a
+    /// dot or space, and not a device name such as CON or COM1. (.NET's own list leaves some of these out.)
+    /// </summary>
+    public static bool IsFolderName(string name)
+    {
+        if (name.Length == 0 || name is "." or ".." || name.EndsWith('.') || name.EndsWith(' ')) return false;
+        if (name.Any(c => c < 32 || "\\/:*?\"<>|".Contains(c)) || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) return false;
+        var stem = name.Split('.')[0].TrimEnd().ToUpperInvariant();
+        return stem is not ("CON" or "PRN" or "AUX" or "NUL")
+               && !(stem.Length == 4 && (stem.StartsWith("COM") || stem.StartsWith("LPT")) && char.IsDigit(stem[3]));
+    }
+
+    /// <summary>Takes away the folder a new project's form made, if nothing has been put in it.</summary>
+    private static void UnmakeFolder(ProjectForm f)
+    {
+        if (!f.MadeFolder) return;
+        try
+        {
+            if (Directory.Exists(f.Folder) && !Directory.EnumerateFileSystemEntries(f.Folder).Any()) Directory.Delete(f.Folder);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        f.MadeFolder = false;
+    }
+
+    public void CancelProjectForm()
+    {
+        Stop(PlanKey);
+        if (PForm is { } made) UnmakeFolder(made);
+        PForm = null;
+        Changed?.Invoke();
+    }
+
+    /// <summary>Fills in the folder from the folder picker, and the name from the folder when none was typed.</summary>
+    public void PickedFolder(string folder)
+    {
+        if (PForm is null) return;
+        if (PForm.Mode == "new")
+        {
+            PForm.Location = folder;
+            Changed?.Invoke();
+            return;
+        }
+        PForm.Folder = folder;
+        if (PForm.Name.Length == 0) PForm.Name = Path.GetFileName(folder.TrimEnd('\\', '/'));
+        Changed?.Invoke();
+    }
+
+    public void SaveProjectForm()
+    {
+        if (PForm is not { } f) return;
+        var folder = f.Folder.Trim().Trim('"');
+        var name = f.Name.Trim();
+        var commands = f.Commands.Split('\n').Select(c => c.Trim()).Where(c => c.Length > 0).Distinct().ToList();
+        var remote = f.Remote.Trim();
+
+        if (f.Mode == "settings")
+        {
+            if (Proj(f.ProjectId) is not { } p) return;
+            p.Commands = commands;
+            if (name.Length > 0) p.Name = name;
+            if ((p.Remote ?? "") != remote)
+            {
+                try { Sol(p.Id)?.SetRemote(remote); }
+                catch (CgException ex) { Fail(ex.Message); return; }
+                p.Remote = remote.Length > 0 ? remote : null;
+            }
+            PForm = null;
+            Commit();
+            return;
+        }
+
+        if (f.Mode == "new")
+        {
+            if (name.Length == 0) { Fail("Name the project: its folder is named after it."); return; }
+            if (!IsFolderName(name))
+            {
+                Fail($"\"{name}\" can't be a folder's name: leave out \\ / : * ? \" < > |, don't end it with a dot or space, and don't use a device name such as CON or NUL.");
+                return;
+            }
+            if (f.Location.Trim().Length == 0) { Fail("Choose where to make the project's folder."); return; }
+            if (NewFolder(f) is not { } made) { Fail($"{f.Location.Trim()} isn't a folder path."); return; }
+            if (D.Projects.Any(p => string.Equals(Path.GetFullPath(p.Folder), made, StringComparison.OrdinalIgnoreCase)))
+            {
+                Fail($"{made} is already in the workspace.");
+                return;
+            }
+            if (Directory.Exists(made) && Directory.EnumerateFileSystemEntries(made).Any())
+            {
+                Fail($"{made} is already there, with files in it. Choose another name or place, or use Open to add that folder.");
+                return;
+            }
+            try
+            {
+                if (!Directory.Exists(made))
+                {
+                    Directory.CreateDirectory(made);
+                    f.MadeFolder = true;
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Fail($"{made} couldn't be made: {ex.Message}");
+                return;
+            }
+            // On to describing it, so Claude Code can plan its first features (or skip that).
+            f.Folder = made;
+            f.Name = name;
+            f.Step = "describe";
+            Problem = null;
+            Commit();
+            return;
+        }
+
+        if (folder.Length == 0) { Fail("Choose the solution's folder."); return; }
+        folder = Path.GetFullPath(folder);
+        if (D.Projects.Any(p => string.Equals(Path.GetFullPath(p.Folder), folder, StringComparison.OrdinalIgnoreCase)))
+        {
+            Fail($"{folder} is already in the workspace.");
+            return;
+        }
+        if (name.Length == 0) name = Path.GetFileName(folder.TrimEnd('\\', '/'));
+
+        if (f.Mode == "clone")
+        {
+            if (remote.Length == 0) { Fail("Give the GitHub repository's address to clone."); return; }
+            if (Directory.Exists(folder) && Directory.EnumerateFileSystemEntries(folder).Any())
+            {
+                Fail($"{folder} isn't empty. Clone into a new or empty folder.");
+                return;
+            }
+            Busy = $"Cloning {remote}…";
+            Commit();
+            Background(() => Solution.Clone(remote, folder), s => AddProject(name, folder, remote, commands, s));
+            return;
+        }
+
+        if (!Directory.Exists(folder)) { Fail($"The folder {folder} is not there."); return; }
+        if (Solution.IsRepository(folder))
+        {
+            try { AddProject(name, folder, remote, commands, Solution.Open(folder)); }
+            catch (Exception ex) when (ex is CgException or IOException) { Fail(ex.Message); }
+            return;
+        }
+        // No repository yet: describe the project, and Claude Code plans its first features (or skip that).
+        f.Folder = folder;
+        f.Name = name;
+        f.Step = "describe";
+        Problem = null;
+        Commit();
+    }
+
+    internal Project AddProject(string name, string folder, string remote, List<string> commands, Solution s)
+    {
+        var p = new Project { Id = NewId("p-"), Name = name, Folder = folder, Commands = commands };
+        if (remote.Length > 0)
+        {
+            try
+            {
+                if (!s.Repo.Remotes().Any(r => r.Name == "origin" && r.Url == remote)) s.SetRemote(remote);
+                p.Remote = remote;
+            }
+            catch (CgException ex) { Problem = new Problem(ex.Message); }
+        }
+        else if (s.Repo.Remotes().FirstOrDefault(r => r.Name == "origin") is { } origin)
+        {
+            p.Remote = origin.Url;
+        }
+        _solutions[p.Id] = s;
+        D.Projects.Add(p);
+        PForm = null;
+        Busy = null;
+        SelectProject(p.Id);
+        return p;
+    }
+}

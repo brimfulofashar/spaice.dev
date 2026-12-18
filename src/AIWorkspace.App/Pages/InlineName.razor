@@ -1,0 +1,47 @@
+@* A name being typed in place: Enter or leaving the box keeps it, Escape drops it. *@
+<StackPanel Margin="@Margin">
+    <TextBox Classes="inline" Text="@_text" PlaceholderText="@Placeholder" TextChanged="v => _text = v"
+             OnKeyDown="KeyDown" OnLostFocus="Leave" OnLoaded="Loaded" />
+    @if (S.NameProblem(_text) is { } problem)
+    {
+        <TextBlock Classes="meta warn" Text="@problem" TextWrapping="TextWrapping.Wrap" />
+    }
+</StackPanel>
+
+@code {
+    string? _text;
+    bool _done;
+
+    [Parameter] public string? Value { get; set; }
+    [Parameter] public string? Placeholder { get; set; }
+    [Parameter] public A.Thickness Margin { get; set; }
+    [Parameter] public WorkspaceStore S { get; set; } = default!;
+
+    protected override void OnInitialized() => _text = Value;
+
+    void Loaded(Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if (e.Source is AC.TextBox box)
+        {
+            box.Focus();
+            box.SelectAll();
+        }
+    }
+
+    void KeyDown(AI.KeyEventArgs e)
+    {
+        if (_done) return;
+        // A name that can't be used stays in the box to be fixed; the Enter goes no further (the tree would take the focus).
+        if (e.Key == AI.Key.Enter && S.NameProblem(_text) is not null) e.Handled = true;
+        else if (e.Key == AI.Key.Enter) { _done = true; e.Handled = true; S.CommitEdit(_text); }
+        else if (e.Key == AI.Key.Escape) { _done = true; e.Handled = true; S.CancelEdit(); }
+    }
+
+    void Leave()
+    {
+        if (_done) return;
+        _done = true;
+        if (S.NameProblem(_text) is not null) S.CancelEdit();
+        else S.CommitEdit(_text);
+    }
+}

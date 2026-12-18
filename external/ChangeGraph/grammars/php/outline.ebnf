@@ -1,0 +1,180 @@
+<?brackets ( ) [ ] { } #[ ]?>
+<?case-insensitive?>
+
+/**
+ * PHP outline grammar: PHP 8.6 (November 2026).
+ *
+ * PHP has no complete formal grammar; the declarations follow the PHP language specification
+ * (php-langspec, chapter 19 "Grammar") updated from the PHP manual and the accepted RFCs since: enums
+ * (8.1), readonly classes (8.2), typed class constants (8.3), property hooks and asymmetric visibility
+ * (8.4), readonly property defaults (8.6). Keywords are case-insensitive. Text outside <?php … ?> is
+ * skipped. Function bodies, initializers and expressions are matched as balanced groups of tokens.
+ *
+ * Paste this file into https://www.bottlecaps.de/rr/ui to see the railroad diagrams.
+ */
+script   ::= ( namespace_definition | statement | stray )* EOF
+
+statement
+         ::= top_level_declaration
+           | other
+
+top_level_declaration
+         ::= class_declaration
+           | interface_declaration
+           | trait_declaration
+           | enum_declaration
+           | function_definition
+           | constant_declaration
+
+/** namespace A\B; (the rest of the file) or namespace A\B { … }
+    @unit namespace @name namespace_name @container */
+namespace_definition
+         ::= 'namespace' namespace_name ';' statement*
+           | 'namespace' namespace_name? '{' statement* '}'
+
+namespace_name
+         ::= qualified_name
+
+/** @unit class @name name */
+class_declaration
+         ::= attributes? class_modifier* 'class' name ( 'extends' qualified_name )? ( 'implements' ( qualified_name ++ ',' ) )? class_body
+
+/** @unit interface @name name */
+interface_declaration
+         ::= attributes? 'interface' name ( 'extends' ( qualified_name ++ ',' ) )? class_body
+
+/** @unit trait @name name */
+trait_declaration
+         ::= attributes? 'trait' name class_body
+
+/** @unit enum @name name */
+enum_declaration
+         ::= attributes? 'enum' name ( ':' type )? ( 'implements' ( qualified_name ++ ',' ) )? class_body
+
+class_modifier
+         ::= 'abstract' | 'final' | 'readonly'
+
+class_body
+         ::= '{' ( member_declaration | other )* '}'
+
+member_declaration
+         ::= class_constant
+           | enum_case
+           | property_declaration
+           | method_declaration
+           | trait_use
+
+/** @unit const @name name */
+class_constant
+         ::= attributes? member_modifier* 'const' ( type <?sameline?> )? name '=' ( Group - ';' )+ ';'
+
+/** @unit case @name name */
+enum_case
+         ::= attributes? 'case' name ( '=' ( Group - ';' )+ )? ';'
+
+/** Properties, with an optional default and optional hooks { get … set … } (8.4).
+    @unit property @name Variable @trim $ */
+property_declaration
+         ::= attributes? member_modifier+ type? Variable ( '=' ( Group - ( ';' | hooks ) )+ )? ( ( ',' Group* )? ';' | hooks )
+
+hooks    ::= '{' Group* '}'
+
+/** @unit method @name name */
+method_declaration
+         ::= attributes? member_modifier* 'function' '&'? name '(' Group* ')' ( ':' type )? ( compound_statement | ';' )
+
+trait_use
+         ::= 'use' ( Group - ( ';' | compound_statement ) )+ ( ';' | compound_statement )
+
+/** @unit function @name name */
+function_definition
+         ::= attributes? 'function' '&'? name '(' Group* ')' ( ':' type )? compound_statement
+
+/** @unit const @name name */
+constant_declaration
+         ::= 'const' name '=' ( Group - ';' )+ ';'
+
+member_modifier
+         ::= 'public' | 'protected' | 'private' | 'static' | 'abstract' | 'final' | 'readonly' | 'var'
+           | ( 'public' | 'protected' | 'private' ) '(' 'set' ')'
+
+attributes
+         ::= ( '#[' Group* ']' )+
+
+type     ::= '?'? ( qualified_name | '(' Group* ')' ) ( ( '|' | '&' ) ( qualified_name | '(' Group* ')' ) )*
+
+qualified_name
+         ::= '\'? ( Name ++ '\' )
+
+name     ::= Name
+
+compound_statement
+         ::= '{' Group* '}'
+
+/** Anything else (use, declare, echo, expressions …) is skipped a statement at a time.
+    @water */
+other    ::= ( Group - ( ';' | compound_statement ) )* ( ';' | compound_statement )
+           / Group
+
+/** An unmatched closing bracket at the top level.
+    @water */
+stray    ::= Closer
+
+/** A token, or a whole bracketed group.
+    @builtin group */
+Group    ::= '(' Group* ')'
+           | '[' Group* ']'
+           | '{' Group* '}'
+           | '#[' Group* ']'
+           | Token
+
+/** @builtin closer */
+Closer   ::= ')' | ']' | '}'
+
+<?TOKENS?>
+
+/** @identifier */
+Name     ::= ( [A-Za-z_] | [#x80-#xFFFF] ) ( [A-Za-z0-9_] | [#x80-#xFFFF] )*
+
+/** @identifier */
+Variable ::= '$'+ Name
+
+Number   ::= ( [0-9] [0-9_]* ( '.' [0-9_]* )? | '.' [0-9] [0-9_]* ) ( [eE] [+#x2D]? [0-9_]+ )?
+           | '0' [xXoObB] [0-9a-fA-F_]+
+
+SingleQuoted
+         ::= [bB]? "'" ( [^'\] | '\' . )* "'"
+
+/** Double-quoted strings interpolate {$expression}. */
+DoubleQuoted
+         ::= [bB]? '"' ( [^"\] | '\' . )* '"' <?scanner interpolated open=" close=" escape=\ hole={$...} multiline=yes?>
+
+/** <<<TAG … TAG, <<<'TAG' … TAG (nowdoc), <<<"TAG" … TAG; the closing tag may be indented. */
+Heredoc  ::= '<<<' [ #x9]* ( Name | "'" Name "'" | '"' Name '"' ) <?scanner heredoc style=php?>
+
+Backtick ::= '`' [^`]* '`'
+
+Token    ::= Name | Variable | Number | SingleQuoted | DoubleQuoted | Heredoc | Backtick | Punctuator
+
+Punctuator
+         ::= '#[' | '?->' | '->' | '=>' | '::' | '...' | '|>' | [^#x20#x9#xA#xD]
+
+Whitespace
+         ::= S | Comment | OpenTag | InlineHtml
+          /* ws: definition */
+
+S        ::= [#x20#x9#xD#xA]+
+
+/** '#' starts a comment unless it starts an attribute #[ … ].
+    @comment */
+Comment  ::= '//' [^#xA]*
+           | '#' ( [^[#xA] [^#xA]* )?
+           | '/*' ( [^*] | '*'+ [^*/] )* '*'+ '/'
+
+OpenTag  ::= '<?php' | '<?='
+
+/** Text after ?> up to the next <?php is output, not code. */
+InlineHtml
+         ::= '?>' ( [^<] | '<' [^?] )* ( '<?php' | '<?=' )?
+
+EOF      ::= $

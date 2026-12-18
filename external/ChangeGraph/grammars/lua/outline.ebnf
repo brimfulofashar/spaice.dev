@@ -1,0 +1,148 @@
+<?brackets ( ) [ ] { }?>
+
+/**
+ * Lua outline grammar: Lua 5.5 (Lua 5.5 Reference Manual, §9 "The Complete Syntax of Lua"), including
+ * global declarations.
+ *
+ * Lua closes blocks with keywords (function … end, do … end, if … end, repeat … until), so the grammar
+ * follows them through every block to find where each function ends; only the brackets ( [ { are
+ * matched as groups. Units are top-level functions (function a.b:c(), local function f(), a.b =
+ * function() … end) and top-level variables.
+ *
+ * Paste this file into https://www.bottlecaps.de/rr/ui to see the railroad diagrams.
+ */
+chunk    ::= ( stat | other | stray )* EOF
+
+stat     ::= function_stat
+           | local_function
+           | assigned_function
+           | local_variable
+           | global_assignment
+
+/** function a.b:c() … end, named by its last part.
+    @unit function @name function_name */
+function_stat
+         ::= 'function' ( Name ( '.' | ':' ) )* function_name funcbody
+
+/** local function f() … end, global function f() … end
+    @unit function @name function_name */
+local_function
+         ::= ( 'local' | 'global' ) 'function' function_name funcbody
+
+/** a.b = function () … end
+    @unit function @name function_name */
+assigned_function
+         ::= ( Name ( '.' | ':' ) )* function_name '=' 'function' funcbody
+
+/** local and global declarations: named by the first name.
+    @unit variable @name variable_name */
+local_variable
+         ::= ( 'local' | 'global' ) attrib? variable_name attrib? ( ',' Name attrib? )* ( '=' explist )?
+
+/** @unit variable @name variable_name */
+global_assignment
+         ::= variable_name ( ',' Name )* '=' explist
+
+function_name
+         ::= Name
+
+variable_name
+         ::= Name
+
+attrib   ::= '<' Name '>'
+
+funcbody ::= '(' Group* ')' block 'end'
+
+/** The statements of a block, followed through nested blocks so that 'end' is matched correctly
+    (while … do and for … do are plain tokens followed by a do … end block). */
+block    ::= ( nested | Group - block_keyword )*
+
+nested   ::= 'function' ( Name ( ( '.' | ':' ) Name )* )? funcbody
+           | 'do' block 'end'
+           | 'if' condition 'then' block ( 'elseif' condition 'then' block )* ( 'else' block )? 'end'
+           | 'repeat' block 'until'
+
+condition
+         ::= ( 'function' funcbody | Group - block_keyword )*
+
+block_keyword
+         ::= 'end' | 'until' | 'function' | 'do' | 'then' | 'repeat' | 'if' | 'elseif' | 'else'
+
+/** An expression list: parts on the same line, or after an operator or ','. */
+explist  ::= exp_part ( <?sameline?> exp_part | <?sameline?> operator <?eol?> exp_part )*
+
+exp_part ::= 'function' funcbody
+           | Group - ( block_keyword | 'local' | 'global' | 'return' | ';' )
+
+operator ::= ',' | '..' | '+' | '-' | '*' | '/' | '//' | '%' | '^' | '==' | '~=' | '<' | '>' | '<=' | '>=' | 'and' | 'or' | '=' | '(' | '{'
+
+Name     ::= Identifier - keyword
+
+keyword  ::= 'and' | 'break' | 'do' | 'else' | 'elseif' | 'end' | 'false' | 'for' | 'function' | 'global' | 'goto' | 'if' | 'in' | 'local' | 'nil' | 'not' | 'or' | 'repeat' | 'return' | 'then' | 'true' | 'until' | 'while'
+
+/** Anything else (calls, control structures with their blocks, return) is skipped, never a unit.
+    @water */
+other    ::= nested
+           / dotted_statement
+           / Group
+
+/** A call or a field assignment (a.b.c = …, obj:method(…)) is skipped whole, so that no name in the
+    middle of it is read as a declaration. */
+dotted_statement
+         ::= Name ( ( '.' | ':' ) Name | '[' Group* ']' | '(' Group* ')' | String | LongString | '{' Group* '}' )+ ( ( ',' ( Group - '=' )* )? '=' explist )?
+
+/** A closing bracket or block keyword without its opener.
+    @water */
+stray    ::= Closer
+           | 'end'
+           | 'until'
+
+/** A token, or a whole bracketed group.
+    @builtin group */
+Group    ::= '(' Group* ')'
+           | '[' Group* ']'
+           | '{' Group* '}'
+           | Token
+
+/** @builtin closer */
+Closer   ::= ')' | ']' | '}'
+
+<?TOKENS?>
+
+/** @identifier */
+Identifier
+         ::= ( [A-Za-z_] | [#x80-#xFFFF] ) ( [A-Za-z0-9_] | [#x80-#xFFFF] )*
+
+Number   ::= ( [0-9]+ ( '.' [0-9]* )? | '.' [0-9]+ ) ( [eE] [+#x2D]? [0-9]+ )?
+           | '0' [xX] [0-9a-fA-F.]+ ( [pP] [+#x2D]? [0-9]+ )?
+
+String   ::= '"' ( [^"\#xA] | '\' . | '\' #xD? #xA )* '"'
+           | "'" ( [^'\#xA] | '\' . | '\' #xD? #xA )* "'"
+
+/** [[ … ]], [==[ … ]==]: closed by the same number of '='. */
+LongString
+         ::= '[' '='* '[' .* ']' '='* ']' <?scanner long-bracket?>
+
+Token    ::= Identifier | Number | String | LongString | Punctuator
+
+Punctuator
+         ::= '..' | '...' | '==' | '~=' | '<=' | '>=' | '//' | '::' | '<<' | '>>' | [^#x20#x9#xA#xD]
+
+Whitespace
+         ::= S | Comment | LongComment
+          /* ws: definition */
+
+S        ::= [#x20#x9#xD#xA#xC#xB]+
+
+/** @comment */
+Comment  ::= '--' ( [^[#xA] [^#xA]* )?
+           | '--[' ( [^[=#xA] [^#xA]* )?
+           | '--[' '='+ ( [^[=#xA] [^#xA]* )?
+           | '#!' [^#xA]*
+
+/** --[[ … ]], --[==[ … ]==]
+    @comment */
+LongComment
+         ::= '--' '[' '='* '[' .* ']' '='* ']' <?scanner long-bracket prefix=-- ?>
+
+EOF      ::= $

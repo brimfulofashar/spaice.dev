@@ -1,0 +1,8 @@
+@* A / M / D, or · for the file on main. *@
+<Border Classes="@("badge " + (Act == "base" ? "" : Act))">
+    <TextBlock Text="@(Act == "base" ? "·" : Act)" />
+</Border>
+
+@code {
+    [Parameter] public string Act { get; set; } = "M";
+}

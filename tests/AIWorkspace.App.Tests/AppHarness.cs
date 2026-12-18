@@ -1,0 +1,360 @@
+using System.Diagnostics;
+using AIWorkspace.App.Model;
+using AIWorkspace.App.Services;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Interactivity;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+
+namespace AIWorkspace.App.Tests;
+
+/// <summary>
+/// Stands in for Claude Code: records each request and runs <see cref="Work"/>, which changes the solution's files as
+/// Claude Code would, and returns its reply. Asked to describe files (reading only), it answers with
+/// <see cref="Describe"/>: by default "What … is for." for a file with no description, and no change for the others.
+/// It finishes at once, so a prompt is done when Send returns.
+/// </summary>
+public sealed class FakeAgent : IAgent
+{
+    public List<AgentRequest> Requests { get; } = [];
+
+    /// <summary>The prompts of tasks (not the requests to describe files).</summary>
+    public List<AgentRequest> Prompts => Requests.Where(r => r.Mode == AgentMode.Edit).ToList();
+
+    /// <summary>What the next prompts do in the solution folder; returns the reply.</summary>
+    public Func<AgentRequest, string>? Work { get; set; }
+
+    /// <summary>The answer to a request to plan a new project's features.</summary>
+    public string Plan { get; set; } = """{"features":[{"path":"Home","purpose":"The home page."}]}""";
+
+    /// <summary>The answer to a request to plan a new task's work; by default, all of it in the task's own feature.</summary>
+    public Func<AgentRequest, string>? TaskPlan { get; set; }
+
+    /// <summary>The requests to describe files (not to plan).</summary>
+    public List<AgentRequest> Describes => Requests.Where(r => r.Schema == WorkspaceStore.AboutSchema).ToList();
+
+    /// <summary>The description of a file, given whether it had one; null keeps the one it had.</summary>
+    public Func<string, bool, string?> Describe { get; set; } = (path, had) => had ? null : $"What {path} is for.";
+
+    /// <summary>Makes the runs fail with this message.</summary>
+    public string? Error { get; set; }
+
+    public Task<AgentResult> RunAsync(AgentRequest request, Action<AgentEvent> onEvent, CancellationToken cancel)
+    {
+        Requests.Add(request);
+        if (request.Schema == WorkspaceStore.PlanSchema) return Task.FromResult(new AgentResult(null, Plan, Error));
+        if (request.Schema == WorkspaceStore.TaskPlanSchema) return Task.FromResult(new AgentResult(null, TaskPlan?.Invoke(request) ?? """{"parts":[]}""", Error));
+        if (request.Mode == AgentMode.ReadOnly) return Task.FromResult(new AgentResult(null, Answer(request.Prompt), Error));
+        var session = request.Session ?? "session-" + Prompts.Count;
+        onEvent(new AgentEvent("session", session));
+        var reply = Work?.Invoke(request) ?? "Done.";
+        if (request.Mode == AgentMode.Edit)
+        {
+            onEvent(new AgentEvent("tool", "Edit index.html"));
+            onEvent(new AgentEvent("text", reply));
+        }
+        return Task.FromResult(new AgentResult(session, reply, Error));
+    }
+
+    /// <summary>The JSON answer to a request to describe files: one entry per "- `path` (…): …" line of the prompt.</summary>
+    private string Answer(string prompt)
+    {
+        var files = System.Text.RegularExpressions.Regex.Matches(prompt, @"^- `([^`]+)` \((created|changed)\): (.*)$", System.Text.RegularExpressions.RegexOptions.Multiline)
+            .Select(m => new { path = m.Groups[1].Value, about = Describe(m.Groups[1].Value, !m.Groups[3].Value.StartsWith("no description")) });
+        return System.Text.Json.JsonSerializer.Serialize(new { files });
+    }
+}
+
+/// <summary>
+/// Opens the main window on a fresh workspace saved to a temporary file. With <c>seed</c>, it holds one solution
+/// folder (a small web site, in a new ChangeGraph repository) with a feature "Banner" and two done tasks in it:
+/// "Add a banner to the home page" (creates css/banner.css, edits index.html) and "Let visitors close the banner"
+/// (creates js/banner.js, edits index.html). The first is picked, with index.html.
+/// </summary>
+public sealed class AppHarness : IDisposable
+{
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), "aiworkspace-tests", Guid.NewGuid().ToString("N"));
+
+    public const string IndexHtml = """
+        <!DOCTYPE html>
+        <html>
+        <head>
+          <title>Shop</title>
+          <link rel="stylesheet" href="css/site.css">
+        </head>
+        <body>
+          <h1>Welcome</h1>
+          <p>Fresh bread every morning.</p>
+          <p>Open seven days a week.</p>
+          <ul>
+            <li>Sourdough</li>
+            <li>Rye</li>
+            <li>Baguette</li>
+            <li>Brioche</li>
+            <li>Focaccia</li>
+            <li>Pretzels</li>
+          </ul>
+          <footer>12 Mill Lane</footer>
+        </body>
+        </html>
+
+        """;
+
+    public AppHarness(double width = 1700, double height = 960, bool seed = true, bool remote = false)
+    {
+        Directory.CreateDirectory(_dir);
+        DataFile = Path.Combine(_dir, "workspace.json");
+        Folder = Path.Combine(_dir, "site");
+        Directory.CreateDirectory(Folder);
+        Write("index.html", IndexHtml);
+        Write("css/site.css", "body {\n  font-family: sans-serif;\n  margin: 0;\n}\n\nh1 {\n  color: #333;\n}\n");
+        Write("js/app.js", "function start() {\n  console.log('ready');\n}\n\nstart();\n");
+        if (remote) Remote = BareRepository();
+
+        Store = new WorkspaceStore(DataFile, Agent);
+        App.Store = Store;
+        if (seed) Seed();
+        Window = new MainWindow { Width = width, Height = height };
+        Window.Show();
+        Pump();
+    }
+
+    public WorkspaceStore Store { get; }
+
+    public FakeAgent Agent { get; } = new();
+
+    /// <summary>Where the store saves the workspace.</summary>
+    public string DataFile { get; }
+
+    /// <summary>The solution folder.</summary>
+    public string Folder { get; }
+
+    /// <summary>A local bare git repository standing in for the GitHub one, when asked for.</summary>
+    public string? Remote { get; }
+
+    public MainWindow Window { get; }
+
+    public Project Project => Store.D.Projects.Single();
+
+    /// <summary>The project's root feature: ChangeGraph's "main".</summary>
+    public string RootNode => WorkspaceStore.NodeId(Project.Id, "main");
+
+    public string BannerNode => WorkspaceStore.NodeId(Project.Id, "main/Banner");
+
+    public WorkTask Banner => Store.D.Tasks.Single(t => t.Title == "Add a banner to the home page");
+
+    public WorkTask Close => Store.D.Tasks.Single(t => t.Title == "Let visitors close the banner");
+
+    /// <summary>Opens the folder as a project the way a user does, creating its repository.</summary>
+    public void OpenProject()
+    {
+        Store.BeginProjectForm("open");
+        Store.PForm!.Folder = Folder;
+        if (Remote is not null) Store.PForm.Remote = Remote;
+        Store.PForm.Commands = "dotnet build\nnpm test";
+        Store.SaveProjectForm();
+        Store.CreateProject(withPlan: false);
+    }
+
+    /// <summary>Adds a feature under the picked node, as the inline name box does.</summary>
+    public void NewFeature(string name, string? parentNode = null)
+    {
+        Store.BeginEdit(new InlineEdit('n', true, Parent: parentNode ?? Store.RootOf(Project.Id)!.Id));
+        Store.CommitEdit(name);
+    }
+
+    /// <summary>Sends a prompt; the fake agent runs <paramref name="work"/> in the folder.</summary>
+    public void Prompt(string text, Action work, string reply = "Done.")
+    {
+        Agent.Work = _ => { work(); return reply; };
+        Wait(Store.Send(text));
+    }
+
+    public void Done(string taskId) => Wait(Store.ToggleDone(taskId));
+
+    /// <summary>Waits until the store is no longer busy (pushing, publishing, releasing), running the UI thread's jobs.</summary>
+    public void WaitIdle()
+    {
+        var until = DateTime.UtcNow.AddSeconds(60);
+        while (Store.Busy is not null)
+        {
+            if (DateTime.UtcNow > until) throw new TimeoutException("The store's work did not finish in a minute.");
+            Dispatcher.UIThread.RunJobs();
+            Thread.Sleep(10);
+        }
+        Pump();
+    }
+
+    /// <summary>
+    /// Waits for the store's work, running the UI thread's jobs meanwhile: a push runs in the background and then
+    /// carries on on the UI thread.
+    /// </summary>
+    public void Wait(Task work)
+    {
+        var until = DateTime.UtcNow.AddSeconds(60);
+        while (!work.IsCompleted)
+        {
+            if (DateTime.UtcNow > until) throw new TimeoutException("The store's work did not finish in a minute.");
+            Dispatcher.UIThread.RunJobs();
+            Thread.Sleep(5);
+        }
+        work.GetAwaiter().GetResult();
+    }
+
+    private void Seed()
+    {
+        OpenProject();
+        NewFeature("Banner");
+        Prompt("Add a banner to the home page", () =>
+        {
+            Write("css/banner.css", ".banner {\n  background: gold;\n  padding: 8px;\n}\n");
+            Write("index.html", IndexHtml.Replace("  <h1>Welcome</h1>\n", "  <div class=\"banner\">Half price on Fridays</div>\n  <h1>Welcome</h1>\n")
+                .Replace("  <link rel=\"stylesheet\" href=\"css/site.css\">\n", "  <link rel=\"stylesheet\" href=\"css/site.css\">\n  <link rel=\"stylesheet\" href=\"css/banner.css\">\n"));
+        }, "Added a gold banner above the heading, styled in css/banner.css.");
+        Done(Store.U.Task!);
+        Store.ClearTask();
+        Prompt("Let visitors close the banner", () =>
+        {
+            Write("js/banner.js", "document.querySelector('.banner button')\n  .addEventListener('click', e => e.target.parentElement.remove());\n");
+            Write("index.html", Read("index.html").Replace("Half price on Fridays</div>", "Half price on Fridays <button>×</button></div>")
+                .Replace("</body>", "  <script src=\"js/banner.js\"></script>\n</body>"));
+        }, "Added a close button and js/banner.js to remove the banner.");
+        Done(Store.U.Task!);
+        Store.SelectTask(Banner.Id);
+        Store.SelectFile("index.html");
+    }
+
+    public void Write(string path, string text)
+    {
+        var full = Path.Combine(Folder, path);
+        Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+        File.WriteAllText(full, text.Replace("\r\n", "\n"));
+    }
+
+    public string Read(string path) => File.ReadAllText(Path.Combine(Folder, path));
+
+    public void Delete(string path) => File.Delete(Path.Combine(Folder, path));
+
+    /// <summary>Moves a task's start, messages and recordings back by some days, for the period filter.</summary>
+    public void Backdate(WorkTask t, int days)
+    {
+        var by = days * WorkspaceStore.Day;
+        t.Time -= by;
+        foreach (var m in t.Messages) m.Time -= by;
+        foreach (var r in t.Recordings) r.Time -= by;
+        Store.Commit();
+        Pump();
+    }
+
+    /// <summary>Runs git in a folder and returns what it printed.</summary>
+    public static string Git(string dir, params string[] args)
+    {
+        var start = new ProcessStartInfo("git") { WorkingDirectory = dir, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
+        foreach (var a in args) start.ArgumentList.Add(a);
+        using var p = Process.Start(start)!;
+        var output = p.StandardOutput.ReadToEnd();
+        p.WaitForExit();
+        return output;
+    }
+
+    private string BareRepository()
+    {
+        var bare = Path.Combine(_dir, "remote.git");
+        Directory.CreateDirectory(bare);
+        Git(bare, "init", "--bare", "--quiet");
+        return bare;
+    }
+
+    /// <summary>Lets Blazonia render, Avalonia lay out, and posted work run.</summary>
+    public void Pump(int rounds = 6)
+    {
+        for (var i = 0; i < rounds; i++)
+        {
+            Dispatcher.UIThread.RunJobs();
+            AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+        }
+    }
+
+    public IEnumerable<T> All<T>() where T : Visual => Window.GetVisualDescendants().OfType<T>();
+
+    public IEnumerable<TextBlock> Texts(string text) => All<TextBlock>().Where(t => t.Text == text);
+
+    /// <summary>The first button labelled <paramref name="text"/>; of a button inside another (History's "Open task"), the inner one.</summary>
+    public Button ButtonWithText(string text)
+    {
+        bool Labelled(Button b) => b.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text == text) || b.Content as string == text;
+        return All<Button>().First(b => Labelled(b) && !b.GetVisualDescendants().OfType<Button>().Any(Labelled));
+    }
+
+    /// <summary>The message bar's colours as drawn, with the theme colours a good and a bad message should have.</summary>
+    public (Avalonia.Media.Color Back, Avalonia.Media.Color Ink) MessageColours()
+    {
+        Pump();
+        var bar = All<Border>().Single(b => b.Classes.Contains("problem") && b.IsEffectivelyVisible);
+        var text = bar.GetVisualDescendants().OfType<TextBlock>().First(t => !string.IsNullOrEmpty(t.Text));
+        return (((Avalonia.Media.ISolidColorBrush)bar.Background!).Color, ((Avalonia.Media.ISolidColorBrush)text.Foreground!).Color);
+    }
+
+    public Avalonia.Media.Color Theme(string key)
+        => Window.TryFindResource(key, Window.ActualThemeVariant, out var v) ? v switch
+        {
+            Avalonia.Media.Color c => c,
+            Avalonia.Media.ISolidColorBrush b => b.Color,
+            _ => throw new InvalidOperationException(key),
+        } : throw new InvalidOperationException(key);
+
+    /// <summary>The button (or toggle) with this accessible name, for the ones that show only an icon.</summary>
+    public Button Named(string name)
+        => All<Button>().Single(b => Avalonia.Automation.AutomationProperties.GetName(b) == name);
+
+    public void Click(Button button)
+    {
+        button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Pump();
+    }
+
+    /// <summary>Clicks the middle of a control with the mouse, as a user does.</summary>
+    public void MouseClick(Control control)
+    {
+        var at = control.TranslatePoint(new Avalonia.Point(control.Bounds.Width / 2, control.Bounds.Height / 2), Window)
+                 ?? throw new InvalidOperationException("The control isn't in the window.");
+        Window.MouseDown(at, Avalonia.Input.MouseButton.Left);
+        Window.MouseUp(at, Avalonia.Input.MouseButton.Left);
+        Pump();
+    }
+
+    public void PressKey(Avalonia.Input.Key key, Avalonia.Input.PhysicalKey physical, Avalonia.Input.RawInputModifiers modifiers = Avalonia.Input.RawInputModifiers.None)
+    {
+        Window.KeyPress(key, modifiers, physical, null);
+        Window.KeyRelease(key, modifiers, physical, null);
+        Pump();
+    }
+
+    /// <summary>Saves what the window shows, when SCREENSHOT_DIR is set.</summary>
+    public void Screenshot(string name)
+    {
+        Pump();
+        var dir = Environment.GetEnvironmentVariable("SCREENSHOT_DIR");
+        if (string.IsNullOrEmpty(dir)) return;
+        Directory.CreateDirectory(dir);
+        using var frame = Window.CaptureRenderedFrame();
+        frame?.Save(Path.Combine(dir, name + ".png"));
+    }
+
+    public void Dispose()
+    {
+        Window.Close();
+        Pump();
+        try { DeleteTree(_dir); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+
+    /// <summary>Deletes a folder, read-only files (git's objects) included.</summary>
+    private static void DeleteTree(string dir)
+    {
+        if (!Directory.Exists(dir)) return;
+        foreach (var f in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories)) File.SetAttributes(f, FileAttributes.Normal);
+        Directory.Delete(dir, recursive: true);
+    }
+}

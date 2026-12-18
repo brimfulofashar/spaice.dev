@@ -1,0 +1,187 @@
+<?brackets ( ) [ ] { }?>
+
+/**
+ * JavaScript outline grammar: ECMAScript 2026 (ECMA-262, 17th edition, June 2026).
+ *
+ * Production names follow the specification (FunctionDeclaration, ClassBody, LexicalDeclaration …)
+ * written in lower case with underscores. Statements end at ';' or, by automatic semicolon insertion,
+ * at a line break: <?eol?> and <?sameline?> say where a line break may or may not come. Function
+ * bodies, initializers and other expressions are matched as balanced groups of tokens.
+ *
+ * Paste this file into https://www.bottlecaps.de/rr/ui to see the railroad diagrams.
+ */
+script   ::= ( declaration | export_declaration | import_declaration | other | stray )* EOF
+
+export_declaration
+         ::= 'export' 'default'? ( function_declaration | class_declaration | lexical_declaration | variable_statement )
+
+import_declaration
+         ::= 'import' ( Group - ';' ) statement_rest
+
+declaration
+         ::= function_declaration
+           | class_declaration
+           | lexical_declaration
+           | variable_statement
+
+/** function, async function, generator.
+    @unit function @name binding_identifier */
+function_declaration
+         ::= 'async'? 'function' '*'? binding_identifier formal_parameters function_body
+
+/** @unit class @name binding_identifier @container */
+class_declaration
+         ::= decorator* 'class' binding_identifier class_heritage? class_body
+
+class_heritage
+         ::= 'extends' ( Group - function_body )+
+
+class_body
+         ::= '{' ( class_element | ';' | other )* '}'
+
+class_element
+         ::= method_definition
+           | field_definition
+           | class_static_block
+
+/** @unit method @name class_element_name */
+method_definition
+         ::= decorator* 'static'? ( 'async' <?sameline?> )? '*'? ( ( 'get' | 'set' ) <?sameline?> )? class_element_name formal_parameters function_body
+
+/** @unit field @name class_element_name */
+field_definition
+         ::= decorator* 'static'? 'accessor'? class_element_name ( '=' expression )? statement_end
+
+class_static_block
+         ::= 'static' function_body
+
+class_element_name
+         ::= property_name
+           | PrivateName
+
+property_name
+         ::= identifier_name
+           | String
+           | Number
+           | '[' Group* ']'
+
+/** const, let, using: the first name declared.
+    @unit variable @name binding_identifier */
+lexical_declaration
+         ::= ( 'let' | 'const' | 'using' | 'await' 'using' ) binding_list statement_end
+
+/** @unit variable @name binding_identifier */
+variable_statement
+         ::= 'var' binding_list statement_end
+
+binding_list
+         ::= lexical_binding ( ',' lexical_binding )*
+
+lexical_binding
+         ::= binding_identifier ( '=' expression )?
+
+decorator
+         ::= '@' identifier_name ( '.' identifier_name )* ( <?sameline?> '(' Group* ')' )?
+
+formal_parameters
+         ::= '(' Group* ')'
+
+function_body
+         ::= '{' Group* '}'
+
+/** An expression: tokens and groups on the same line; it goes on over a line break after an operator,
+    or when the next line starts with one ('.', '?.', '+', '&&' …). */
+expression
+         ::= expression_part ( <?sameline?> expression_part | <?eol?> continuation | <?sameline?> operator <?eol?> expression_part )*
+
+operator ::= '.' | '?.' | '?' | ':' | '+' | '-' | '*' | '/' | '%' | '&&' | '||' | '??' | '=>' | '|' | '&' | '=' | ','
+
+
+expression_part
+         ::= Group - ';' 
+
+continuation
+         ::= ( '.' | '?.' | '?' | ':' | '+' | '-' | '*' | '/' | '%' | '&&' | '||' | '??' | '=>' | '|' | '&' | '=' ) expression_part?
+
+statement_end
+         ::= ';'
+           | <?eol?>
+           | &'}'
+
+statement_rest
+         ::= ( <?sameline?> ( Group - ';' ) )* statement_end
+
+binding_identifier
+         ::= Identifier - reserved_word
+
+identifier_name
+         ::= Identifier
+
+reserved_word
+         ::= 'await' | 'break' | 'case' | 'catch' | 'class' | 'const' | 'continue' | 'debugger' | 'default' | 'delete' | 'do' | 'else' | 'enum' | 'export' | 'extends' | 'false' | 'finally' | 'for' | 'function' | 'if' | 'import' | 'in' | 'instanceof' | 'new' | 'null' | 'return' | 'super' | 'switch' | 'this' | 'throw' | 'true' | 'try' | 'typeof' | 'var' | 'void' | 'while' | 'with' | 'yield'
+
+/** Anything else (statements, expressions): skipped a statement at a time, never a unit.
+    @water */
+other    ::= Group ( <?sameline?> ( Group - ';' ) )* ';'?
+
+/** An unmatched closing bracket at the top level.
+    @water */
+stray    ::= Closer
+
+/** A token, or a whole bracketed group.
+    @builtin group */
+Group    ::= '(' Group* ')'
+           | '[' Group* ']'
+           | '{' Group* '}'
+           | Token
+
+/** @builtin closer */
+Closer   ::= ')' | ']' | '}'
+
+<?TOKENS?>
+
+/** @identifier */
+Identifier
+         ::= IdentifierStart IdentifierPart*
+
+IdentifierStart
+         ::= [A-Za-z$_] | [#x80-#xFFFF] | '\u' [0-9a-fA-F{}]+
+
+IdentifierPart
+         ::= IdentifierStart | [0-9]
+
+PrivateName
+         ::= '#' Identifier
+
+Number   ::= ( [0-9] [0-9_]* ( '.' [0-9_]* )? | '.' [0-9] [0-9_]* ) ( [eE] [+#x2D]? [0-9_]+ )? 'n'?
+           | '0' [xXoObB] [0-9a-fA-F_]+ 'n'?
+
+String   ::= '"' ( [^"\#xA] | '\' . )* '"'
+           | "'" ( [^'\#xA] | '\' . )* "'"
+
+/** Template literals: `text ${ expression } text`; the expression may hold any code, so a scanner
+    finds the end. */
+Template ::= '`' ( [^`] )* '`' <?scanner interpolated open=` close=` hole=${...} multiline=yes?>
+
+/** A regular expression literal where an expression may start (the specification chooses between
+    InputElementRegExp and InputElementDiv by context). */
+RegularExpression
+         ::= '/' [^/#xA]+ '/' [a-z]* <?scanner regex after=return,typeof,instanceof,in,of,new,delete,void,throw,case,do,else,yield,await?>
+
+Token    ::= Identifier | PrivateName | Number | String | Template | RegularExpression | Punctuator
+
+Punctuator
+         ::= '?.' | '??' | '&&' | '||' | '=>' | '...' | [^#x20#x9#xA#xD]
+
+Whitespace
+         ::= S | Comment
+          /* ws: definition */
+
+S        ::= [#x20#x9#xD#xA#xC#xB#xA0#xFEFF#x2028#x2029]+
+
+/** @comment */
+Comment  ::= '//' [^#xA]*
+           | '/*' ( [^*] | '*'+ [^*/] )* '*'+ '/'
+           | '#!' [^#xA]*
+
+EOF      ::= $

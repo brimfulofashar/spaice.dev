@@ -1,0 +1,189 @@
+<?brackets ( ) [ ] { }?>
+
+/**
+ * C outline grammar: C23 (ISO/IEC 9899:2024).
+ *
+ * Production names follow Annex A of the standard (translation-unit, function-definition,
+ * declaration-specifiers, struct-or-union-specifier, declarator …) with '_' for '-'. Pre-processing
+ * directives (#include, #define …, continued with a backslash) are skipped like comments: the outline
+ * shows the code as written, before expansion. A typedef name cannot be told from a variable name
+ * without a symbol table, so declaration specifiers may include identifiers; the grammar takes the
+ * longest specifier list that still leaves a declarator.
+ *
+ * Paste this file into https://www.bottlecaps.de/rr/ui to see the railroad diagrams.
+ */
+translation_unit
+         ::= ( external_declaration | other | stray )* EOF
+
+external_declaration
+         ::= function_definition
+           | tag_declaration
+           | typedef_declaration
+           | prototype
+           | object_declaration
+           | static_assert_declaration
+
+/** @unit function @name declarator_id */
+function_definition
+         ::= attribute_specifier* declaration_specifiers function_declarator old_style_parameters? compound_statement
+
+/** A function declared without a body.
+    @unit prototype @name declarator_id */
+prototype
+         ::= attribute_specifier* declaration_specifiers function_declarator ( ',' init_declarator )* ';'
+
+/** @unit variable @name declarator_id */
+object_declaration
+         ::= attribute_specifier* declaration_specifiers object_declarator ( '=' initializer )? ( ',' init_declarator )* ';'
+
+/** @unit typedef @name declarator_id */
+typedef_declaration
+         ::= attribute_specifier* specifier* 'typedef' declaration_specifiers? ( object_declarator | function_declarator ) ( ',' init_declarator )* ';'
+
+/** struct, union or enum declared on its own: struct node { … }; */
+tag_declaration
+         ::= attribute_specifier* ( struct_declaration | union_declaration | enum_declaration )
+
+struct_declaration
+         ::= tagged_struct
+
+/** @unit struct @name identifier */
+tagged_struct
+         ::= 'struct' attribute_specifier* identifier '{' Group* '}' ';'
+
+union_declaration
+         ::= tagged_union
+
+/** @unit union @name identifier */
+tagged_union
+         ::= 'union' attribute_specifier* identifier '{' Group* '}' ';'
+
+enum_declaration
+         ::= tagged_enum
+
+/** @unit enum @name identifier */
+tagged_enum
+         ::= 'enum' attribute_specifier* identifier ( ':' specifier+ )? '{' Group* '}' ';'
+
+static_assert_declaration
+         ::= ( 'static_assert' | '_Static_assert' ) '(' Group* ')' ';'
+
+declaration_specifiers
+         ::= ( specifier | type_specifier )+
+
+specifier
+         ::= 'static' | 'extern' | 'auto' | 'register' | 'thread_local' | '_Thread_local' | 'constexpr' | 'inline' | '_Noreturn' | 'const' | 'volatile' | 'restrict' | '_Atomic' | '__inline' | '__inline__' | '__extension__' | '__restrict' | gnu_attribute | alignment_specifier
+
+type_specifier
+         ::= ( 'struct' | 'union' ) attribute_specifier* identifier? ( '{' Group* '}' )?
+           | 'enum' attribute_specifier* identifier? ( ':' Group )? ( '{' Group* '}' )?
+           | ( 'typeof' | 'typeof_unqual' | '_Atomic' | '__typeof__' ) '(' Group* ')'
+           | basic_type
+           | identifier
+
+alignment_specifier
+         ::= '_Alignas' '(' Group* ')'
+           | 'alignas' '(' Group* ')'
+
+gnu_attribute
+         ::= ( '__attribute__' | '__declspec' | '__asm__' | '__asm' ) '(' Group* ')'
+
+attribute_specifier
+         ::= '[' '[' Group* ']' ']'
+
+/** A declarator whose innermost suffix is a parameter list: a function. */
+function_declarator
+         ::= pointer* declarator_id parameter_list function_suffix
+
+/** After the parameters: attributes and attribute-like macros (__THROW, __nonnull ((1)), __wur). */
+function_suffix
+         ::= ( gnu_attribute | specifier | attribute_specifier | identifier ( '(' Group* ')' )? )*
+
+/** Anything else that can be declared: objects, arrays, pointers to functions. */
+object_declarator
+         ::= pointer* ( declarator_id | '(' pointer* declarator_id array_suffix* ')' parameter_list ) array_suffix* gnu_attribute*
+
+init_declarator
+         ::= pointer* ( declarator_id | '(' Group* ')' ) ( array_suffix | parameter_list )* ( '=' initializer )?
+
+pointer  ::= '*' ( 'const' | 'volatile' | 'restrict' | '_Atomic' | '__restrict' )*
+
+array_suffix
+         ::= '[' Group* ']'
+
+parameter_list
+         ::= '(' Group* ')'
+
+/** K&R definitions: int f(a, b) int a; char b; { … } */
+old_style_parameters
+         ::= ( ( Group - ( ';' | compound_statement ) )+ ';' )+
+
+declarator_id
+         ::= identifier
+
+initializer
+         ::= ( Group - ( ';' | ',' ) )+
+
+compound_statement
+         ::= '{' Group* '}'
+
+identifier
+         ::= Identifier - keyword
+
+keyword  ::= 'auto' | 'break' | 'case' | 'char' | 'const' | 'continue' | 'default' | 'do' | 'double' | 'else' | 'enum' | 'extern' | 'float' | 'for' | 'goto' | 'if' | 'inline' | 'int' | 'long' | 'register' | 'restrict' | 'return' | 'short' | 'signed' | 'sizeof' | 'static' | 'struct' | 'switch' | 'typedef' | 'union' | 'unsigned' | 'void' | 'volatile' | 'while' | 'bool' | 'true' | 'false' | 'nullptr' | 'alignas' | 'alignof' | 'constexpr' | 'static_assert' | 'thread_local' | 'typeof' | 'typeof_unqual' | '_Alignas' | '_Alignof' | '_Atomic' | '_BitInt' | '_Bool' | '_Complex' | '_Generic' | '_Imaginary' | '_Noreturn' | '_Static_assert' | '_Thread_local' | '__attribute__'
+
+basic_type
+         ::= 'char' | 'short' | 'int' | 'long' | 'float' | 'double' | 'signed' | 'unsigned' | 'void' | 'bool' | '_Bool' | '_Complex' | '_BitInt'
+
+/** Anything else is skipped up to ';' or a block, but never beyond the end of a line: a line holding
+    only a macro (__BEGIN_DECLS, Q_OBJECT) must not hide the declaration on the next line.
+    @water */
+other    ::= Group ( <?sameline?> ( Group - ( ';' | compound_statement ) ) )* ( ';' | compound_statement )?
+
+/** An unmatched closing bracket at the top level.
+    @water */
+stray    ::= Closer
+
+/** A token, or a whole bracketed group.
+    @builtin group */
+Group    ::= '(' Group* ')'
+           | '[' Group* ']'
+           | '{' Group* '}'
+           | Token
+
+/** @builtin closer */
+Closer   ::= ')' | ']' | '}'
+
+<?TOKENS?>
+
+/** @identifier */
+Identifier
+         ::= ( [A-Za-z_$] | [#x80-#xFFFF] ) ( [A-Za-z0-9_$] | [#x80-#xFFFF] )*
+
+Number   ::= ( [0-9] | '.' [0-9] ) ( [0-9a-zA-Z_.'] | [eEpP] [+#x2D] )*
+
+String   ::= ( 'u8' | [uUL] )? '"' ( [^"\#xA] | '\' . | '\' #xD #xA )* '"'
+
+Character
+         ::= ( 'u8' | [uUL] )? "'" ( [^'\#xA] | '\' . )+ "'"
+
+Token    ::= Identifier | Number | String | Character | Punctuator
+
+Punctuator
+         ::= '->' | '...' | [^#x20#x9#xA#xD]
+
+Whitespace
+         ::= S | Comment | Directive
+          /* ws: definition */
+
+S        ::= [#x20#x9#xD#xA#xC#xB]+ | '\' #xD? #xA
+
+/** @comment */
+Comment  ::= '//' ( [^\#xA] | '\' #xD? #xA | '\' [^#xA] )*
+           | '/*' ( [^*] | '*'+ [^*/] )* '*'+ '/'
+
+/** Pre-processing directives, continued over lines ending in a backslash. */
+Directive
+         ::= '#' ( [^\#xA/] | '\' #xD? #xA | '\' [^#xA] | '/' [^*/#xA] | '/*' ( [^*] | '*'+ [^*/] )* '*'+ '/' )* ( '//' [^#xA]* )?
+
+EOF      ::= $

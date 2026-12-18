@@ -1,0 +1,215 @@
+<?brackets ( ) [ ] { }?>
+
+/**
+ * Rust outline grammar: Rust 1.100, 2024 edition (The Rust Reference, chapter "Items").
+ *
+ * Production names follow the Reference (Item, Function, Struct, Enumeration, Trait, Implementation,
+ * Module, MacroRulesDefinition …) in lower case. Item-level macro invocations that take a name first,
+ * like test_case!(name, …), are units too. Function bodies, expressions and macro bodies are matched as
+ * balanced groups of tokens. Block comments nest and raw strings count their '#', which a built-in
+ * scanner handles.
+ *
+ * Paste this file into https://www.bottlecaps.de/rr/ui to see the railroad diagrams.
+ */
+crate    ::= ( inner_attribute | item | other | stray )* EOF
+
+inner_attribute
+         ::= '#' '!' '[' Group* ']'
+
+item     ::= vis_item
+           | macro_item
+
+vis_item ::= module
+           | extern_crate
+           | use_declaration
+           | function
+           | type_alias
+           | struct
+           | enumeration
+           | union
+           | constant_item
+           | static_item
+           | trait
+           | implementation
+           | extern_block
+
+/** @unit mod @name identifier @container */
+module   ::= item_prefix 'unsafe'? 'mod' identifier ( ';' | '{' ( inner_attribute | item | other )* '}' )
+
+extern_crate
+         ::= item_prefix 'extern' 'crate' ( Group - ';' )+ ';'
+
+use_declaration
+         ::= item_prefix 'use' ( Group - ';' )+ ';'
+
+/** @unit fn @name identifier */
+function ::= item_prefix function_qualifiers 'fn' identifier generic_params? '(' Group* ')' ( '->' return_type )? where_clause? ( block | ';' )
+
+function_qualifiers
+         ::= 'const'? 'async'? ( 'safe' | 'unsafe' )? ( 'extern' Abi? )?
+
+return_type
+         ::= ( Group - ( ';' | block | 'where' ) )+
+
+/** @unit type @name identifier */
+type_alias
+         ::= item_prefix 'type' identifier generic_params? ( ':' ( Group - ( ';' | '=' | 'where' ) )+ )? where_clause? ( '=' ( Group - ';' )+ )? ';'
+
+/** @unit struct @name identifier */
+struct   ::= item_prefix 'struct' identifier generic_params? ( where_clause? ( '{' Group* '}' | ';' ) | '(' Group* ')' where_clause? ';' )
+
+/** @unit enum @name identifier */
+enumeration
+         ::= item_prefix 'enum' identifier generic_params? where_clause? '{' Group* '}'
+
+/** @unit union @name identifier */
+union    ::= item_prefix 'union' identifier generic_params? where_clause? '{' Group* '}'
+
+/** @unit const @name const_name */
+constant_item
+         ::= item_prefix 'const' const_name ':' ( Group - ( ';' | '=' ) )+ ( '=' ( Group - ';' )+ )? ';'
+
+const_name
+         ::= identifier
+           | '_'
+
+/** @unit static @name identifier */
+static_item
+         ::= item_prefix 'safe'? 'unsafe'? 'static' 'mut'? identifier ':' ( Group - ( ';' | '=' ) )+ ( '=' ( Group - ';' )+ )? ';'
+
+/** @unit trait @name identifier @container */
+trait    ::= item_prefix 'unsafe'? 'auto'? 'trait' identifier generic_params? ( ':' ( Group - ( block | 'where' | ';' ) )* )? where_clause? ( '{' ( inner_attribute | associated_item | other )* '}' | '=' ( Group - ';' )+ ';' )
+
+/** impl Type { … } and impl Trait for Type { … }; the name is what follows the generic parameters.
+    @unit impl @name impl_target @container */
+implementation
+         ::= item_prefix 'unsafe'? 'impl' generic_params? impl_target where_clause? '{' ( inner_attribute | associated_item | other )* '}'
+
+impl_target
+         ::= ( '!'? type 'for' )? type
+
+associated_item
+         ::= macro_item
+           | type_alias
+           | constant_item
+           | function
+
+/** extern "C" { … } blocks: their functions and statics are items too. */
+extern_block
+         ::= item_prefix 'unsafe'? 'extern' Abi? '{' ( inner_attribute | function | static_item | other )* '}'
+
+/** macro_rules! name { … }
+    @unit macro @name identifier */
+macro_rules_definition
+         ::= outer_attribute* 'macro_rules' '!' identifier ( '{' Group* '}' | ( '(' Group* ')' | '[' Group* ']' ) ';' )
+
+macro_item
+         ::= macro_rules_definition
+           | named_macro_invocation
+
+/** An item-level macro call that names what it defines first: rgtest!(name, …);
+    @unit macro_item @name macro_argument */
+named_macro_invocation
+         ::= outer_attribute* simple_path '!' '(' macro_argument ',' Group* ')' ';'?
+
+macro_argument
+         ::= identifier
+
+/** Attributes and visibility belong to the item they precede. */
+item_prefix
+         ::= outer_attribute* visibility?
+
+outer_attribute
+         ::= '#' '[' Group* ']'
+
+visibility
+         ::= 'pub' ( '(' Group* ')' )?
+
+generic_params
+         ::= generic_args
+
+/** Angle brackets are not grouping tokens (a < b is a comparison), so they are matched here; '->'
+    is one token, so its '>' never closes a list. */
+generic_args
+         ::= '<' ( generic_args | Group - ( '<' | '>' | ';' | block ) )* '>'
+
+where_clause
+         ::= 'where' ( generic_args | Group - ( '<' | '>' | ';' | block | '=' ) )*
+
+/** A type: a path with generic arguments, a reference, a slice or tuple, dyn/impl bounds. */
+type     ::= ( generic_args | Group - ( '<' | '>' | 'for' | 'where' | block | ';' | '=' ) )+
+
+simple_path
+         ::= '::'? identifier ( '::' identifier )*
+
+block    ::= '{' Group* '}'
+
+Abi      ::= String
+           | RawString
+
+identifier
+         ::= Identifier - keyword
+
+keyword  ::= 'as' | 'break' | 'const' | 'continue' | 'crate' | 'else' | 'enum' | 'extern' | 'false' | 'fn' | 'for' | 'if' | 'impl' | 'in' | 'let' | 'loop' | 'match' | 'mod' | 'move' | 'mut' | 'pub' | 'ref' | 'return' | 'self' | 'Self' | 'static' | 'struct' | 'super' | 'trait' | 'true' | 'type' | 'unsafe' | 'use' | 'where' | 'while' | 'async' | 'await' | 'dyn' | 'gen'
+
+/** Anything else is skipped a statement at a time (up to ';' or a block), never a unit.
+    @water */
+other    ::= ( Group - ( ';' | block ) )* ( ';' | block )
+           / Group
+
+/** An unmatched closing bracket at the top level.
+    @water */
+stray    ::= Closer
+
+/** A token, or a whole bracketed group.
+    @builtin group */
+Group    ::= '(' Group* ')'
+           | '[' Group* ']'
+           | '{' Group* '}'
+           | Token
+
+/** @builtin closer */
+Closer   ::= ')' | ']' | '}'
+
+<?TOKENS?>
+
+/** Identifiers, including raw identifiers (r#match).
+    @identifier */
+Identifier
+         ::= ( 'r#' )? ( [A-Za-z_] | [#x80-#xFFFF] ) ( [A-Za-z0-9_] | [#x80-#xFFFF] )*
+
+Lifetime ::= "'" ( [A-Za-z_] [A-Za-z0-9_]* )
+
+Number   ::= [0-9] [0-9_]* ( '.' [0-9] [0-9_]* )? ( [eE] [+#x2D]? [0-9_]+ )? ( [a-z] [a-z0-9]* )?
+           | '0' [xXoObB] [0-9a-fA-F_]+ ( [iu] [0-9a-z]* )?
+
+/** Strings, byte strings, C strings. */
+String   ::= [bc]? '"' ( [^"\] | '\' . )* '"'
+
+/** r"…", r#"…"#, br##"…"## and so on: closed by '"' and as many '#' as opened. */
+RawString
+         ::= [bc]? 'r' '#'* '"' .* '"' '#'* <?scanner raw-string prefix=r,br,cr?>
+
+Character
+         ::= 'b'? "'" ( [^'\#xA] | '\' [^']+ ) "'"
+
+Token    ::= Identifier | Lifetime | Number | String | RawString | Character | Punctuator
+
+Punctuator
+         ::= '::' | '->' | '=>' | '..' | '...' | '..=' | [^#x20#x9#xA#xD]
+
+Whitespace
+         ::= S | Comment | BlockComment
+          /* ws: definition */
+
+S        ::= [#x20#x9#xD#xA]+
+
+/** @comment */
+Comment  ::= '//' [^#xA]*
+
+/** Block comments nest.
+    @comment */
+BlockComment
+         ::= '/*' ( BlockComment | .* ) '*/' <?scanner nested-comment /* */?>
+
+EOF      ::= $

@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>ChangeGraph</RootNamespace>
+  </PropertyGroup>
+
+  <!-- The language grammars (grammars/languages.json + one outline.ebnf per language) are built
+       into this library, so cg is one file; a grammars folder next to cg, or CG_GRAMMAR_DIR,
+       overrides them. No native code, no packages. -->
+  <ItemGroup>
+    <EmbeddedResource Include="$(RepoRoot)grammars/**/*">
+      <LogicalName>grammars/%(RecursiveDir)%(Filename)%(Extension)</LogicalName>
+    </EmbeddedResource>
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,255 @@
+@using System.Collections.Immutable
+@{
+    var T = S.Task(S.U.Task);
+    var view = S.Changes();
+    var history = S.History();
+    var tree = S.U.FilesView == "tree";
+}
+<BladeFrame S="S" Title="Changes" Width="340" MinWidth="260" @ref="_frame" OnClose="() => S.SelectTask(null)"
+            Sub="@(T is null ? null : "Changed by " + T.Title + (view!.SubTasks.Count > 1 ? " and its sub-tasks" : ""))">
+    <Actions>
+        @if (T is not null)
+        {
+            <StackPanel Orientation="Orientation.Horizontal">
+                <ToggleButton Classes="seg" ToolTip.Tip="Only the changed files, in a list" IsChecked="@(!tree)" OnClick='() => S.SetFilesView("list")' CornerRadius="@(new A.CornerRadius(3, 0, 0, 3))"><Icon Of="Icons.ListView" Text="List" /></ToggleButton>
+                <ToggleButton Classes="seg" ToolTip.Tip="The whole solution as a tree, with the new, edited and deleted files highlighted" IsChecked="@tree" OnClick='() => S.SetFilesView("tree")' CornerRadius="@(new A.CornerRadius(0, 3, 3, 0))"><Icon Of="Icons.TreeView" Text="Tree" /></ToggleButton>
+            </StackPanel>
+            @if (S.Proj(ProjectOf(T)) is { Editing: not null } p && S.Sol(p.Id) is { IsDirty: true } && S.TaskSubtree(T.Id).Contains(p.Editing))
+            {
+                var pid = p.Id;
+                <Button Classes="ghost" ToolTip.Tip="Throw away the edits not recorded yet: the files go back to the feature's (asks first)" IsEnabled="@(!S.IsRunningIn(pid))" OnClick="() => S.AskDiscardEdits(pid)"><Icon Of="Icons.Reset" Text="Discard edits" /></Button>
+            }
+        }
+    </Actions>
+    <ChildContent>
+        <Grid RowDefinitions="@($"*,{LowerHeight:0}")">
+            <ScrollViewer>
+                <StackPanel Margin="@(new A.Thickness(4, 6))" Spacing="1">
+                    @if (T is null || view is null)
+                    {
+                        <TextBlock Classes="empty" Text="Pick a task to see the files it created, changed or deleted." />
+                    }
+                    else
+                    {
+                        @if (tree)
+                        {
+                            @SolutionTree(view)
+                        }
+                        else if (view.Rows.Count > 0)
+                        {
+                            foreach (var c in view.Rows)
+                            {
+                                var path = c.Path;
+                                var (pl, mi) = S.StatOf(c);
+                                <Button Classes="@(path == S.U.File ? "row on" : "row")" OnClick="() => S.SelectFile(path)">
+                                    <DockPanel>
+                                        <Badge Act="@c.Act" />
+                                        <StackPanel DockPanel.Dock="@AC.Dock.Right" Orientation="Orientation.Horizontal" Spacing="4" VerticalAlignment="VerticalAlignment.Center" Margin="@(new A.Thickness(6, 0, 0, 0))">
+                                            <TextBlock Classes="plus" Text="@($"+{pl}")" />
+                                            <TextBlock Classes="minus" Text="@($"−{mi}")" />
+                                        </StackPanel>
+                                        <StackPanel>
+                                            <TextBlock Classes="path" Text="@path" />
+                                            @if (Detail(c, T) is { } detail)
+                                            {
+                                                <TextBlock Classes="meta" Text="@detail" />
+                                            }
+                                        </StackPanel>
+                                    </DockPanel>
+                                </Button>
+                            }
+                        }
+                        else
+                        {
+                            <TextBlock Classes="empty" Text="@(view.Hidden > 0 ? "No file changes in this period." : S.Running.Contains(T.Id) ? "Claude Code is working: the files it changes appear here." : "No files changed by this task yet.")" />
+                        }
+                        @if (view.Hidden > 0)
+                        {
+                            <TextBlock Classes="note" Text="@($"{view.Hidden} change{(view.Hidden > 1 ? "s" : "")} outside the period {(view.Hidden > 1 ? "are" : "is")} hidden.")" />
+                        }
+                    }
+                </StackPanel>
+            </ScrollViewer>
+
+            @* History is as tall as the chat in Tasks, so the two line up. *@
+            <DockPanel Grid.Row="1">
+            <Border DockPanel.Dock="@AC.Dock.Top" Classes="subhead">
+                <StackPanel Spacing="3">
+                    <TextBlock Classes="title" Text="History" />
+                    @if (history is { } h)
+                    {
+                        <TextBlock Classes="sub" Text="@($"What changed in {FileName(S.U.File!)}, for which task and feature{(h.Hidden > 0 ? $" ({h.Hidden} outside the period hidden)" : "")}. Pick one to see its diff.")" />
+                    }
+                </StackPanel>
+            </Border>
+
+            <ScrollViewer>
+                <StackPanel Margin="@(new A.Thickness(4, 6))" Spacing="1">
+                    @if (history is not { } hv)
+                    {
+                        <TextBlock Classes="empty" Text="@(T is not null ? "Pick a file to see every change to it, by any task in any feature." : "")" />
+                    }
+                    else
+                    {
+                        @for (var i = 0; i < hv.Shown.Count; i++)
+                        {
+                            var x = hv.Shown[i];
+                            var id = x.Id;
+                            var picked = i == hv.Selected;
+                            @* One entry, as in the web version: the tags and "Open task" sit inside it, stacked on the right. *@
+                            <Button Classes="@(picked ? "row hist on" : "row hist")" OnClick="() => S.SelectVersion(id)">
+                                <DockPanel>
+                                    <Badge Act="@x.Act" />
+                                    <StackPanel DockPanel.Dock="@AC.Dock.Right" Classes="tags">
+                                        @if (x.Id == Pending)
+                                        {
+                                            <Border Classes="tag cmp"><TextBlock Text="not recorded" /></Border>
+                                        }
+                                        else if (x.Task == S.U.Task)
+                                        {
+                                            <Border Classes="tag"><TextBlock Text="this task" /></Border>
+                                        }
+                                        else if (x.Task is not null && hv.SubTasks.Contains(x.Task))
+                                        {
+                                            <Border Classes="tag"><TextBlock Text="sub-task" /></Border>
+                                        }
+                                        @if (i == hv.Compared)
+                                        {
+                                            <Border Classes="tag cmp"><TextBlock Text="compared with" /></Border>
+                                        }
+                                        @if (x.Task is not null && x.Task != S.U.Task && x.Id != Pending)
+                                        {
+                                            <Button Classes="ghost sm" ToolTip.Tip="Go to the task that made this version" OnClick="() => S.OpenVersion(id)"><Icon Of="Icons.Open" Text="Open task" /></Button>
+                                        }
+                                    </StackPanel>
+                                    <StackPanel>
+                                        <TextBlock Classes="path wrap" Text="@Cap(x.Title)" />
+                                        <TextBlock Classes="meta" Text="@S.DetailOf(x)" TextWrapping="TextWrapping.Wrap" />
+                                    </StackPanel>
+                                </DockPanel>
+                            </Button>
+                        }
+                    }
+                </StackPanel>
+            </ScrollViewer>
+            </DockPanel>
+        </Grid>
+    </ChildContent>
+</BladeFrame>
+
+@code {
+    readonly TreeItems _tree = new();
+    BladeFrame? _frame;
+
+    [Parameter] public WorkspaceStore S { get; set; } = default!;
+
+    /// <summary>The height of History, the same as the chat's in Tasks.</summary>
+    [Parameter] public double LowerHeight { get; set; } = 360;
+
+    public AC.Control? Control => _frame?.Control;
+
+    /// <summary>The line under a file: the sub-task that changed it, and whether it is recorded yet.</summary>
+    string? Detail(FileRow c, WorkTask t)
+    {
+        var parts = new List<string>();
+        if (c.Task != t.Id && S.Task(c.Task) is { } sub) parts.Add("in sub-task: " + sub.Title);
+        if (c.Pending) parts.Add("not recorded yet");
+        return parts.Count > 0 ? string.Join(" · ", parts) : null;
+    }
+
+    sealed class Dir
+    {
+        public SortedDictionary<string, Dir> Dirs { get; } = new(StringComparer.CurrentCulture);
+        public List<string> Files { get; } = [];
+        public string Path { get; init; } = "";
+    }
+
+    /// <summary>The whole solution as a folder tree, with the task's new, edited and deleted files highlighted.</summary>
+    RenderFragment SolutionTree(ChangesView view) => __builder =>
+    {
+        var changed = view.Rows.ToDictionary(c => c.Path);
+        var set = S.Task(S.U.Task) is { } task ? S.SolutionFiles(task) : [];
+        foreach (var x in changed.Keys) set.Add(x);
+        var root = new Dir();
+        foreach (var path in set)
+        {
+            var n = root;
+            var parts = path.Split('/');
+            foreach (var d in parts[..^1])
+            {
+                if (!n.Dirs.TryGetValue(d, out var next))
+                    n.Dirs[d] = next = new Dir { Path = n.Path.Length > 0 ? n.Path + "/" + d : d };
+                n = next;
+            }
+            n.Files.Add(path);
+        }
+        var counts = new Dictionary<string, int> { ["A"] = 0, ["M"] = 0, ["D"] = 0 };
+        foreach (var c in view.Rows) counts[c.Act]++;
+        _tree.Update(Level(root, changed));
+        <TreeView T="TreeItem" Classes="tree files" ScrollViewer.HorizontalScrollBarVisibility="@AC.Primitives.ScrollBarVisibility.Disabled" ItemsSource="@_tree.Roots" ItemChildren="i => i.Children"
+                  IsItemExpanded="i => IsOpen(i, changed)" OnItemExpandedChanged="e => S.ToggleDir(DirKey(e.Item), !e.IsExpanded)"
+                  SelectedItem="@_tree.Find("f:" + S.U.File)" OnSelectionChanged="Picked">
+            <ItemTemplate>@Entry(context, changed)</ItemTemplate>
+        </TreeView>
+        <WrapPanel Margin="@(new A.Thickness(10, 10, 10, 4))" ItemSpacing="12" LineSpacing="4">
+            @foreach (var (act, label) in new[] { ("A", "new"), ("M", "edited"), ("D", "deleted") })
+            {
+                <StackPanel Orientation="Orientation.Horizontal">
+                    <Badge Act="@act" />
+                    <TextBlock Classes="muted" Text="@($"{counts[act]} {label}")" VerticalAlignment="VerticalAlignment.Center" />
+                </StackPanel>
+            }
+            <TextBlock Classes="muted" Text="@($"{set.Count} files in the solution")" VerticalAlignment="VerticalAlignment.Center" />
+        </WrapPanel>
+    };
+
+    /// <summary>A folder's sub-folders, then its files, as tree items.</summary>
+    static ImmutableList<TreeItem> Level(Dir n, Dictionary<string, FileRow> changed)
+        => n.Dirs.Values.Select(d => new TreeItem("dir", "d:" + d.Path, Level(d, changed)))
+            .Concat(n.Files.OrderBy(FileName, StringComparer.CurrentCulture).Select(f => new TreeItem("file", "f:" + f)))
+            .ToImmutableList();
+
+    string DirKey(TreeItem item) => S.U.Project + ":" + item.Key[2..];
+
+    static int ChangedIn(TreeItem dir, Dictionary<string, FileRow> changed)
+        => changed.Keys.Count(x => x.StartsWith(dir.Key[2..] + "/"));
+
+    /// <summary>A folder is open as the user left it, else when it holds changed files.</summary>
+    bool IsOpen(TreeItem item, Dictionary<string, FileRow> changed)
+        => item.Kind == "dir" && (S.U.DirOpen.TryGetValue(DirKey(item), out var open) ? open : ChangedIn(item, changed) > 0);
+
+    void Picked(AC.SelectionChangedEventArgs e)
+    {
+        if (e.AddedItems is [TreeItem { Kind: "file" } item] && item.Key[2..] is var path && path != S.U.File
+            && S.Changes() is { } view && view.Rows.Any(c => c.Path == path))
+            S.SelectFile(path);
+    }
+
+    /// <summary>A folder with its count of changed files, or a file: badged and coloured when the task changed it.</summary>
+    RenderFragment Entry(TreeItem item, Dictionary<string, FileRow> changed) => __builder =>
+    {
+        var path = item.Key[2..];
+        if (item.Kind == "dir")
+        {
+            var cnt = ChangedIn(item, changed);
+            <DockPanel>
+                @if (cnt > 0)
+                {
+                    <Border DockPanel.Dock="@AC.Dock.Right" Classes="count"><TextBlock Text="@cnt.ToString()" /></Border>
+                }
+                <TextBlock Text="@FileName(path)" FontWeight="FontWeight.SemiBold" VerticalAlignment="VerticalAlignment.Center" />
+            </DockPanel>
+        }
+        else if (changed.TryGetValue(path, out var c))
+        {
+            <DockPanel>
+                <Badge Act="@c.Act" />
+                <TextBlock Classes="@("mono f" + c.Act)" Text="@FileName(path)" VerticalAlignment="VerticalAlignment.Center" />
+            </DockPanel>
+        }
+        else
+        {
+            <TextBlock Classes="mono muted" Text="@FileName(path)" Margin="@(new A.Thickness(25, 0, 0, 0))" VerticalAlignment="VerticalAlignment.Center" />
+        }
+    };
+}

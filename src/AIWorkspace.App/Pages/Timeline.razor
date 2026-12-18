@@ -1,0 +1,59 @@
+@* The period filter: a histogram of each day's messages and changes, and the range of days picked on a range slider. *@
+@if (_span is { } span)
+{
+    var (a, b) = S.PeriodDays(span);
+    var max = Math.Max(1, span.Counts.Max());
+    var n = span.Days;
+    var filtering = S.Filtering;
+    <Border Classes="timeline">
+        <StackPanel Spacing="2" OnSizeChanged="e => _width = e.NewSize.Width">
+            <DockPanel>
+                <Button DockPanel.Dock="@AC.Dock.Right" Classes="ghost" ToolTip.Tip="Stop filtering: show every day" IsEnabled="filtering" OnClick="S.ClearPeriod"><Icon Of="Icons.AllTime" Text="All time" /></Button>
+                <TextBlock Classes="h3" Text="Period" VerticalAlignment="VerticalAlignment.Center" Margin="@(new A.Thickness(0, 0, 8, 0))" />
+                <TextBlock Classes="muted" VerticalAlignment="VerticalAlignment.Center"
+                           Text="@(!filtering ? "All time" : a == b ? FormatDay(DayStart(span.Start, a)) : FormatDay(DayStart(span.Start, a)) + " – " + FormatDay(DayStart(span.Start, b)))" />
+            </DockPanel>
+            <Grid Height="34" ColumnDefinitions="@string.Join(',', Enumerable.Repeat("*", n))" Margin="@(new A.Thickness(BarInset(n), 4, BarInset(n), 0))">
+                @for (var i = 0; i < n; i++)
+                {
+                    var c = span.Counts[i];
+                    var day = DayStart(span.Start, i);
+                    <Border Grid.Column="@i" Classes="@(i >= a && i <= b ? "bar in" : "bar")" Height="@(c == 0 ? 0 : 34 * (0.15 + 0.85 * c / max))" />
+                }
+            </Grid>
+            <RangeSlider Classes="period" Minimum="0" Maximum="@(n - 1)" LowerValue="@a" UpperValue="@b"
+                         IsSnapToTickEnabled="true" TickFrequency="1" IsEnabled="@(n > 1)"
+                         LowerValueChanged="v => Moved(v, true)" UpperValueChanged="v => Moved(v, false)" />
+            <DockPanel>
+                <TextBlock DockPanel.Dock="@AC.Dock.Right" Classes="meta" Text="@(n > 1 ? FormatDay(DayStart(span.Start, n - 1)) : "")" />
+                <TextBlock Classes="meta" Text="@FormatDay(span.Start)" />
+            </DockPanel>
+        </StackPanel>
+    </Border>
+}
+
+@code {
+    Span? _span;
+
+    [Parameter] public WorkspaceStore S { get; set; } = default!;
+
+    /// <summary>
+    /// The histogram's side margin, so each day's bar sits over the slider's stop for that day. The stops run from
+    /// 10 px in from each end (the slider's margin and half a thumb), so a day's column is as wide as the step between
+    /// stops and the first column starts half a step before the first stop. With few days the margin is negative.
+    /// </summary>
+    double BarInset(int days) => days <= 1 ? 10 : 10 - 0.5 * (_width - 20) / (days - 1);
+
+    double _width = 300;
+
+    protected override void OnParametersSet() => _span = S.SpanOf(S.U.Project);
+
+    void Moved(double? value, bool from)
+    {
+        if (_span is not { } span || value is not { } v) return;
+        var (a, b) = S.PeriodDays(span);
+        var day = (int)Math.Round(v);
+        if (from ? day == a : day == b) return;
+        S.SetPeriod(span, from ? day : a, from ? b : day, from);
+    }
+}

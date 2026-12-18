@@ -1,0 +1,12 @@
+function a  4-10
+class Store  12-32
+  field count  13-13
+  field #secret  14-14
+  method constructor  16-18
+  method size  20-22
+  method load  24-27
+  method create  29-31
+variable handler  34-36
+variable counter  38-38
+variable legacy  39-41
+function gen  43-45

@@ -1,0 +1,23 @@
+const MaxItems  9-9
+const (const)  11-14
+  const StatusOpen  12-12
+  const StatusPaid  13-13
+var (var)  16-19
+  var ErrEmpty  17-17
+  var debug  18-18
+struct Order  21-27
+  field ID  23-23
+  field Items  24-24
+  embed Base  25-25
+  field total  26-26
+interface Store  29-32
+  method Get  30-30
+  embed fmt.Stringer  31-31
+type ID  34-34
+type (type)  36-39
+  type Price  37-37
+  type Hook  38-38
+function NewOrder  41-46
+method Total  48-54
+function Map  56-59
+var registry  61-63

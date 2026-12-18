@@ -1,0 +1,164 @@
+<?brackets ( ) [ ] { } @( ) @{ } $( )?>
+<?case-insensitive?>
+
+/**
+ * PowerShell outline grammar: PowerShell 7 (the PowerShell Language Specification 3.0, with the
+ * class and enum definitions of 5.0 and the pipeline-chain and ternary operators of 7). Keywords are
+ * not case-sensitive.
+ *
+ * Units are the top-level functions, filters and workflows, classes (with their properties,
+ * constructors and methods), enums, and top-level variable assignments. A statement ends at a line
+ * break unless the line ends in an operator, a pipe or a backtick, or the next line starts with a pipe.
+ *
+ * The lexical constructs that are not regular come from built-in scanners: here-strings (@" … "@ with
+ * the closing "@ at the start of a line) and "…" strings with $( ) inside.
+ *
+ * Paste this file into https://www.bottlecaps.de/rr/ui to see the railroad diagrams.
+ */
+script   ::= ( function_definition | class_definition | enum_definition | variable_assignment | separator | other | stray )* EOF
+
+/** function Name { … }, function Name($a) { … }, also workflow.
+    @unit function @name command_name @strip-qualifier : */
+function_definition
+         ::= attribute* ( 'function' | 'workflow' ) command_name ( '(' Group* ')' )? <?eol?>? body
+           | filter_definition
+
+/** @unit filter @name command_name @strip-qualifier : */
+filter_definition
+         ::= 'filter' command_name ( '(' Group* ')' )? <?eol?>? body
+
+/** Get-Thing, global:Invoke-Build (named Invoke-Build) */
+command_name
+         ::= Word
+
+/** @unit class @name type_name @container */
+class_definition
+         ::= attribute* 'class' type_name ( ':' ( type_name ++ ',' ) )? <?eol?>? '{' class_member* '}'
+
+/** @unit enum @name type_name */
+enum_definition
+         ::= attribute* 'enum' type_name ( ':' type_name )? <?eol?>? '{' Group* '}'
+
+type_name
+         ::= Word
+
+class_member
+         ::= method
+           | property
+           | ';'
+           | member_water
+
+/** [void] Run() { … }; a method named like its class is a constructor.
+    @unit method @name member_name @kind-if-named-like-parent constructor */
+method   ::= attribute* modifier* attribute* member_name '(' Group* ')' ( ':' Word '(' Group* ')' )? <?eol?>? body
+
+member_name
+         ::= Word - modifier
+
+/** [string]$Target, hidden static [int]$Retries = 3
+    @unit property @name Variable @trim $ */
+property ::= attribute* modifier* attribute* Variable ( '=' expression )?
+
+modifier ::= 'static' | 'hidden'
+
+/** [string], [Parameter(Mandatory)], [CmdletBinding()] */
+attribute
+         ::= '[' Group* ']'
+
+/** A member line that is neither a property nor a method.
+    @water */
+member_water
+         ::= ( Group - ';' ) ( <?sameline?> ( Group - ';' ) )*
+
+/** $Version = "1.0", [int]$Max = 3, $script:State = @{ … } (named State: the scope is not part of the name)
+    @unit variable @name Variable @trim $ @strip-qualifier : */
+variable_assignment
+         ::= attribute* Variable '=' expression
+
+body     ::= '{' Group* '}'
+
+/** An expression: parts on the same line; a line that ends in an operator goes on, and so does the
+    next line when it starts with a pipe. */
+expression
+         ::= expression_part ( <?sameline?> expression_part | <?sameline?> continuation <?eol?> expression_part | <?eol?> '|' expression_part )*
+
+expression_part
+         ::= Group - ( ';' | '&&' | '||' )
+
+continuation
+         ::= '|' | ',' | '=' | '+' | '-' | '*' | '/' | '%' | '.' | '&&' | '||' | '??' | '?' | ':'
+
+separator
+         ::= ';' | '&&' | '||'
+
+/** Anything else is skipped a statement at a time, never a unit.
+    @water */
+other    ::= Group ( <?sameline?> ( Group - ';' ) | <?sameline?> continuation <?eol?> Group | <?eol?> '|' Group )*
+
+/** An unmatched closing bracket at the top level.
+    @water */
+stray    ::= Closer
+
+/** A token, or a whole bracketed group.
+    @builtin group */
+Group    ::= '(' Group* ')'
+           | '[' Group* ']'
+           | '{' Group* '}'
+           | '@(' Group* ')'
+           | '@{' Group* '}'
+           | '$(' Group* ')'
+           | Token
+
+/** @builtin closer */
+Closer   ::= ')' | ']' | '}'
+
+<?TOKENS?>
+
+/** Command and member names: Invoke-Build, Write-Host, global:Helper, System.IO.Path
+    @identifier */
+Word     ::= [A-Za-z_] [A-Za-z0-9_]* ( ( '-' | ':' | '.' ) [A-Za-z0-9_] [A-Za-z0-9_]* )*
+
+/** $name, $script:name, ${any name}, $_, $$, $? and $^ */
+Variable ::= ( '$' | '@' ) ( [A-Za-z0-9_] [A-Za-z0-9_]* ( ':' [A-Za-z0-9_] [A-Za-z0-9_]* )? | '{' [^}]* '}' | '$' | '?' | '^' )
+
+/** -Path, -eq, -and */
+Parameter
+         ::= '-' [A-Za-z_] [A-Za-z0-9_]* ':'?
+
+Number   ::= [0-9]+ ( '.' [0-9]+ )? ( [eE] [+#x2D]? [0-9]+ )? [a-zA-Z]*
+           | '0x' [0-9a-fA-F]+ [a-zA-Z]*
+
+String   ::= '"' ( [^"`] | '`' . )* '"' <?scanner interpolated open=" close=" escape=` hole=$(...) multiline=yes?>
+
+VerbatimString
+         ::= "'" ( [^'] | "''" )* "'"
+
+/** @" … "@ and @' … '@: the closing delimiter starts a line. */
+HereString
+         ::= '@"' .* '"@' <?scanner line-delimited open=@" close="@?>
+
+VerbatimHereString
+         ::= "@'" .* "'@" <?scanner line-delimited open=@' close='@?>
+
+/** A backtick escapes the next character; before a line break it continues the line. */
+Escape   ::= '`' .
+
+Token    ::= Word | Variable | Parameter | Number | String | VerbatimString | HereString | VerbatimHereString | Escape | Punctuator
+
+Punctuator
+         ::= '&&' | '||' | '??' | '?.' | '??=' | '::' | '..' | '+=' | '-=' | '*=' | '/=' | '%=' | '==' | '++' | '--' | '>>' | '2>&1' | [^#x20#x9#xA#xD#x23]
+
+Whitespace
+         ::= S | Comment | BlockComment
+          /* ws: definition */
+
+S        ::= [#x20#x9#xD#xA]+
+
+/** @comment */
+Comment  ::= '#' [^#xA]*
+
+/** <# … #> @comment */
+BlockComment
+         ::= '<#' ( [^#x23] | '#'+ [^#x23>] )* '#'+ '>'
+
+EOF      ::= $

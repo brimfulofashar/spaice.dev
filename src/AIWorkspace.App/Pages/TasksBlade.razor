@@ -1,0 +1,393 @@
+@using System.Collections.Immutable
+@{
+    var N = S.Node(S.U.Node);
+    var T = S.Task(S.U.Task);
+    var filtering = S.Filtering;
+}
+<BladeFrame S="S" Title="Tasks" Width="370" MinWidth="280" @ref="_frame" OnClose="() => S.SelectNode(null)"
+            Sub="@(N is null ? null : "In " + N.Name + (S.Kids(N.Id).Any() ? " and below" : "") + (filtering ? " · greyed: outside the period" : ""))">
+    <Actions>
+        @if (N is not null)
+        {
+            <Button Classes="ghost" ToolTip.Tip="Start a new task: clears the picked task, so your next prompt starts one" IsEnabled="@(T is not null && N.Feature.Length > 0)" OnClick="S.ClearTask"><Icon Of="Icons.Add" Text="Task" /></Button>
+            @if (T is not null)
+            {
+                var tid = T.Id;
+                <Button Classes="ghost" ToolTip.Tip="Add a sub-task to the picked task" OnClick="() => S.BeginEdit(new InlineEdit('t', true, Parent: tid))"><Icon Of="Icons.Add" Text="Sub-task" /></Button>
+                <Button Classes="ghost" ToolTip.Tip="@(S.Proj(ProjectOf(T))?.Remote is null ? "Set the project's GitHub repository in its settings to push" : T.Recordings.Count == 0 ? "Nothing recorded yet: mark the task as done first" : "Push to GitHub: sends this task's recordings, with everything else recorded so far")"
+                        IsEnabled="@S.CanPush(T)" OnClick="() => S.PushTask(tid)"><Icon Of="Icons.Send" Text="Push" /></Button>
+                <Button Classes="ghost" ToolTip.Tip="Rename the picked task (F2)" OnClick="() => S.BeginEdit(new InlineEdit('t', false, tid))"><Icon Of="Icons.Rename" Text="Rename" /></Button>
+                <Button Classes="ghost" ToolTip.Tip="Delete the picked task and its sub-tasks. What they recorded stays in the feature (Delete; asks first)" OnClick="S.AskDeleteTask"><Icon Of="Icons.Delete" Text="Delete" /></Button>
+            }
+        }
+    </Actions>
+    <ChildContent>
+        <Grid RowDefinitions="@($"*,{LowerHeight:0}")">
+            @if (N is null)
+            {
+                <TextBlock Classes="empty" Text="Pick a feature to see its tasks." />
+            }
+            else
+            {
+                Prepare(N);
+                @if (_roots.Count == 0)
+                {
+                    <TextBlock Classes="empty" Text="@(N.Feature.Length == 0 ? "Pick a feature: tasks work in a feature." : "No tasks yet. Describe one below to start it: Claude Code works on it in the solution folder.")" />
+                }
+                else
+                {
+                    <TreeView T="TreeItem" Classes="tree tasks" ScrollViewer.HorizontalScrollBarVisibility="@AC.Primitives.ScrollBarVisibility.Disabled" ItemsSource="@_tree.Roots" ItemChildren="i => i.Children"
+                              IsItemExpanded="IsOpen" OnItemExpandedChanged="e => S.SetTaskFold(e.Item.Key, e.IsExpanded)"
+                              SelectedItem="@_tree.Find(S.U.Task)" OnSelectionChanged="Picked" OnKeyDown="Keys"
+                              Margin="@(new A.Thickness(2, 4))">
+                        <ItemTemplate>@Row(context)</ItemTemplate>
+                    </TreeView>
+                }
+            }
+
+            @* The chat: a white box as in the web version, as tall as History in Changes so the two line up. *@
+            <Border Grid.Row="1" Classes="chat">
+                <DockPanel>
+                    <Border DockPanel.Dock="@AC.Dock.Top" Classes="chat-title">
+                        <TextBlock Classes="h3" TextTrimming="TextTrimming.CharacterEllipsis"
+                                   Text="@(T is not null ? (T.Parent is not null ? "Sub-task: " : "") + T.Title : N is not null ? "New task in " + N.Name : "Chat")" />
+                    </Border>
+                    <Border DockPanel.Dock="@AC.Dock.Bottom" Classes="cin">
+                    <DockPanel>
+                        @if (T is not null && S.Running.Contains(T.Id))
+                        {
+                            var running = T.Id;
+                            <Button DockPanel.Dock="@AC.Dock.Right" Classes="send" ToolTip.Tip="Stop Claude Code. What it already changed stays in the folder" OnClick="() => S.Stop(running)"><Icon Of="Icons.Dismiss" Text="Stop" /></Button>
+                        }
+                        else
+                        {
+                            <Button DockPanel.Dock="@AC.Dock.Right" Classes="send" ToolTip.Tip="Send the prompt to Claude Code (Enter). It starts a task, or adds to the picked one" IsEnabled="@CanChat" OnClick="Send"><Icon Of="Icons.Send" Text="Send" /></Button>
+                        }
+                        <TextBox @ref="_input" Classes="chat-in" Text="@_draft" TextChanged="v => _draft = v" AcceptsReturn="true" TextWrapping="TextWrapping.Wrap"
+                                 IsEnabled="@CanChat"
+                                 PlaceholderText="@Placeholder(N, T)" />
+                    </DockPanel>
+                    </Border>
+                    <ScrollViewer @ref="_messages">
+                        <StackPanel Margin="@(new A.Thickness(10, 4))" Spacing="6">
+                            @if (T is null)
+                            {
+                                <TextBlock Classes="empty" Text="@(N is { Feature.Length: > 0 } ? $"Type what needs doing, for example “Add a banner to the home page”. Sending it starts a task in {N.Name}, and Claude Code makes the changes in the solution folder. Mark the task as done to record them in the feature." : "Pick a feature first.")" />
+                            }
+                            else if (T.Messages.Count == 0)
+                            {
+                                <TextBlock Classes="empty" Text="No prompts yet. What you send goes to Claude Code, which changes the solution's files for this task." />
+                            }
+                            else
+                            {
+                                foreach (var m in T.Messages)
+                                {
+                                    var inside = S.InPeriod(m.Time);
+                                    <Border Classes="@("msg " + m.Who + (inside ? "" : " out"))">
+                                        <StackPanel Spacing="3">
+                                            <TextBlock Classes="body" Text="@m.Text" />
+                                            <TextBlock Classes="meta" Text="@($"{Who(m.Who)} · {When(m.Time)}")" />
+                                        </StackPanel>
+                                    </Border>
+                                }
+                                if (S.IsPlanning(T.Id))
+                                {
+                                    <TextBlock Classes="meta" Text="Claude Code is planning where this work goes among the features…" />
+                                }
+                                else if (S.Running.Contains(T.Id))
+                                {
+                                    <TextBlock Classes="meta" Text="Claude Code is working…" />
+                                }
+                                if (T.Plan is { } plan)
+                                {
+                                    @PlanCard(T, plan)
+                                }
+                                else if (S.PlanStatus(T) is var (status, waiting))
+                                {
+                                    var tid = T.Id;
+                                    <Border Classes="planstatus">
+                                        <StackPanel Spacing="6">
+                                            <TextBlock TextWrapping="TextWrapping.Wrap" Text="@status" />
+                                            @if (waiting is not null)
+                                            {
+                                                var wid = waiting.Id;
+                                                var wnode = waiting.Node;
+                                                <Button Classes="ghost" HorizontalAlignment="HorizontalAlignment.Left" OnClick="() => { S.SelectNode(wnode); S.SelectTask(wid); }"
+                                                        ToolTip.Tip="Go to that part's task, in its feature"><Icon Of="Icons.Open" Text="Open that task" /></Button>
+                                            }
+                                            else if (S.CanContinuePlan(T))
+                                            {
+                                                <Button Classes="primary" HorizontalAlignment="HorizontalAlignment.Left" OnClick="() => S.ContinuePlan(tid)"
+                                                        ToolTip.Tip="Build the plan's next parts, in order"><Icon Of="Icons.Send" Text="Continue the plan" /></Button>
+                                            }
+                                        </StackPanel>
+                                    </Border>
+                                }
+                            }
+                        </StackPanel>
+                    </ScrollViewer>
+                </DockPanel>
+            </Border>
+        </Grid>
+    </ChildContent>
+</BladeFrame>
+
+@code {
+    BladeFrame? _frame;
+    Blazonia.Components.TextBox? _input;
+    Blazonia.Components.ScrollViewer? _messages;
+    string? _draft;
+    readonly TreeItems _tree = new();
+    FeatureNode? _node;
+    List<WorkTask> _roots = [];
+    HashSet<string> _ids = [], _folded = [];
+    bool _filtering;
+    bool _keysHooked;
+    string? _shownTask;
+    int _shownCount = -1;
+
+    [Parameter] public WorkspaceStore S { get; set; } = default!;
+
+    /// <summary>The height of the chat, the same as History's in Changes.</summary>
+    [Parameter] public double LowerHeight { get; set; } = 360;
+
+    public AC.Control? Control => _frame?.Control;
+
+    /// <summary>The picked feature's tasks and those of the features below it, as a tree of tasks and sub-tasks.</summary>
+    void Prepare(FeatureNode n)
+    {
+        var st = S.Subtree(n.Id).ToHashSet();
+        var ts = S.D.Tasks.Where(t => st.Contains(t.Node)).ToList();
+        _ids = ts.Select(t => t.Id).ToHashSet();
+        _roots = ts.Where(t => t.Parent is null || !_ids.Contains(t.Parent)).OrderBy(t => t.Time).ToList();
+        _folded = S.U.TaskFolded.ToHashSet();
+        _filtering = S.Filtering;
+        _node = n;
+        _tree.Update(_roots.SelectMany(Items).ToImmutableList());
+    }
+
+    /// <summary>A task and its sub-tasks as tree items, with a slot for a sub-task being added.</summary>
+    ImmutableList<TreeItem> Items(WorkTask t)
+    {
+        var kids = S.TaskKids(t.Id).Where(k => _ids.Contains(k.Id)).SelectMany(Items).ToImmutableList();
+        if (S.Edit is { Kind: 't', IsNew: true } e && e.Parent == t.Id)
+            kids = kids.Add(new TreeItem("new", "+" + t.Id));
+        return [new TreeItem("task", t.Id, kids)];
+    }
+
+    bool IsOpen(TreeItem item)
+        => item.Kind == "task" && (!_folded.Contains(item.Key) || S.Edit is { Kind: 't', IsNew: true } e && e.Parent == item.Key);
+
+    void Picked(AC.SelectionChangedEventArgs e)
+    {
+        if (e.AddedItems is [TreeItem { Kind: "task" } item] && item.Key != S.U.Task)
+            S.SelectTask(item.Key);
+    }
+
+    /// <summary>F2 renames the picked task, Space ticks it done, Delete removes it (after asking).</summary>
+    void Keys(AI.KeyEventArgs e)
+    {
+        if (e.Source is AC.TextBox || S.Task(S.U.Task) is not { } t) return;
+        if (e.Key == AI.Key.F2) S.BeginEdit(new InlineEdit('t', false, t.Id));
+        else if (e.Key == AI.Key.Space) _ = S.ToggleDone(t.Id);
+        else if (e.Key == AI.Key.Delete) S.AskDeleteTask();
+    }
+
+    /// <summary>A task's row: done box, title and what it changed; greyed when it falls outside the period.</summary>
+    RenderFragment Row(TreeItem item) => __builder =>
+    {
+        if (item.Kind == "new")
+        {
+            <InlineName S="S" Placeholder="Sub-task title" />
+            return;
+        }
+        if (S.Task(item.Key) is not { } t || _node is not { } n) return;
+        var id = t.Id;
+        var kids = S.TaskKids(id).Where(k => _ids.Contains(k.Id)).ToList();
+        var recs = t.Recordings.Count;
+        var pending = S.Proj(ProjectOf(t))?.Editing == id;
+        var outside = _filtering && !S.TaskSubtree(id).Any(x => S.Task(x) is { } y && S.TaskInPeriod(y));
+        var meta = string.Join(" · ", new[]
+        {
+            t.Parent is null && t.Node != n.Id ? S.Node(t.Node)?.Name : null,
+            t.PartOf is not null && S.Task(t.PartOf) is { } whole ? $"part of “{whole.Title}”" : null,
+            S.IsPlanning(id) ? "planning" : S.Running.Contains(id) ? "Claude Code is working" : null,
+            t.Plan is not null ? "plan to review" : null,
+            t is { Queued: not null, Done: false } && t.Plan is null && !S.Running.Contains(id) ? "waits for its turn in the plan" : null,
+            pending ? "edits not recorded yet" : null,
+            recs > 1 ? $"{recs} recordings" : null,
+            S.NotPushed(t) ? "not pushed" : null,
+            kids.Count > 0 ? $"{kids.Count(k => k.Done)}/{kids.Count} sub-tasks done" : null,
+            When(t.Time),
+        }.Where(x => !string.IsNullOrEmpty(x)));
+        <Grid ColumnDefinitions="@("Auto,*")" Classes="@(outside ? "task out" : "task")">
+            <Button Classes="@(t.Done ? "check on" : "check")" ToolTip.Tip="@(t.Done ? "Mark as not done, to give it more prompts (Space)" : $"Mark as done: records its edits into /{FeatureOf(t)} (Space)")" OnClick="() => S.ToggleDone(id)" IsEnabled="@(!S.Running.Contains(id) && !S.IsBuilding(t))" VerticalAlignment="VerticalAlignment.Top"
+                    Margin="@(new A.Thickness(0, 5, 6, 0))">
+                <TextBlock Text="@(t.Done ? "✓" : "")" />
+            </Button>
+            @if (S.Edit is { Kind: 't', IsNew: false } e && e.Id == id)
+            {
+                <Border Grid.Column="1"><InlineName S="S" Value="@t.Title" /></Border>
+            }
+            else
+            {
+                <StackPanel Grid.Column="1" Margin="@(new A.Thickness(0, 3))">
+                    <TextBlock Classes="@(t.Done ? "done" : "")" Text="@t.Title" TextWrapping="TextWrapping.Wrap" />
+                    <TextBlock Classes="meta" Text="@meta" />
+                </StackPanel>
+            }
+        </Grid>
+    };
+
+    public sealed record PlaceOption(string Feature, string Text)
+    {
+        public override string ToString() => Text;
+    }
+
+    readonly Dictionary<string, ImmutableList<PlaceOption>> _places = [];
+
+    /// <summary>
+    /// Where a part of a plan can go: where it is now (first), then every feature that's there. The same list is kept
+    /// while its entries are the same, so the drop-down doesn't select again by itself.
+    /// </summary>
+    ImmutableList<PlaceOption> PlaceOptions(string taskId, PlanPart part)
+    {
+        var all = S.Sol(S.Task(taskId) is { } t ? ProjectOf(t) : null)?.Features().Select(f => f.Name).Order(StringComparer.Ordinal).ToList() ?? [];
+        var list = new List<PlaceOption> { new(part.Feature, "/" + part.Feature + (part.New ? "  (new)" : "")) };
+        list.AddRange(all.Where(f => f != part.Feature).Select(f => new PlaceOption(f, "/" + f)));
+        var key = taskId + "|" + part.Feature;
+        if (!_places.TryGetValue(key, out var kept) || !kept.SequenceEqual(list)) _places[key] = kept = [.. list];
+        return kept;
+    }
+
+    void Place(string taskId, string from, AC.SelectionChangedEventArgs e)
+    {
+        if (e.AddedItems.Count == 0 || e.AddedItems[0] is not PlaceOption o || o.Feature == from) return;
+        S.MovePart(taskId, from, o.Feature);
+    }
+
+    /// <summary>Where Claude Code suggests a new task's work goes, in build order, with Go ahead, All here and Cancel.</summary>
+    RenderFragment PlanCard(WorkTask t, List<PlanPart> plan) => __builder =>
+    {
+        var id = t.Id;
+        var own = FeatureOf(t);
+        var step = 0;
+        <Border Classes="plan">
+            <StackPanel Spacing="6">
+                <TextBlock Classes="h3" Text="Where this work goes" />
+                <TextBlock Classes="meta" TextWrapping="TextWrapping.Wrap"
+                           Text="Built in this order. Each part in another feature becomes its own task there, recorded when Claude Code finishes it; this task comes last and builds on them." />
+                @foreach (var x in plan)
+                {
+                    var n = x.Work.Length > 0 || x.Feature == own ? ++step : 0;
+                    <Border Classes="part">
+                        <StackPanel Spacing="2">
+                            <DockPanel>
+                                @if (x.New)
+                                {
+                                    <Border DockPanel.Dock="@AC.Dock.Right" Classes="tag new"><TextBlock Text="new feature" /></Border>
+                                }
+                                else if (x.Feature == own)
+                                {
+                                    <Border DockPanel.Dock="@AC.Dock.Right" Classes="tag"><TextBlock Text="this task" /></Border>
+                                }
+                                <TextBlock Classes="mono" TextWrapping="TextWrapping.Wrap" VerticalAlignment="VerticalAlignment.Center"
+                                           Text="@((n > 0 ? $"{n}. " : "") + "/" + x.Feature)" />
+                            </DockPanel>
+                            @if (x.New && x.Purpose.Length > 0)
+                            {
+                                <TextBlock Classes="meta" TextWrapping="TextWrapping.Wrap" Text="@x.Purpose" />
+                            }
+                            <TextBlock TextWrapping="TextWrapping.Wrap"
+                                       Text="@(x.Work.Length > 0 ? x.Work : x.Feature == own ? "The rest of the task." : "Holds the new features below.")" />
+                            @if (x.Feature != own && x.Work.Length > 0)
+                            {
+                                var from = x.Feature;
+                                var options = PlaceOptions(t.Id, x);
+                                <DockPanel>
+                                    <TextBlock DockPanel.Dock="@AC.Dock.Left" Classes="meta" VerticalAlignment="VerticalAlignment.Center" Text="Put it in" Margin="@(new A.Thickness(0, 0, 6, 0))" />
+                                    <ComboBox T="PlaceOption" ItemsSource="@options" SelectedIndex="0" HorizontalAlignment="HorizontalAlignment.Stretch"
+                                              AutomationProperties.Name="@("Put it in, for /" + from)"
+                                              ToolTip.Tip="The feature this part goes in: the one Claude Code suggests, or any feature that's there"
+                                              OnSelectionChanged="e => Place(id, from, e)" />
+                                </DockPanel>
+                            }
+                            @if (x.Uses.Count > 0)
+                            {
+                                <TextBlock Classes="meta" TextWrapping="TextWrapping.Wrap" Text="@("Uses " + string.Join(", ", x.Uses.Select(f => "/" + f)))" />
+                            }
+                        </StackPanel>
+                    </Border>
+                }
+                <StackPanel Orientation="Orientation.Horizontal" Spacing="6" HorizontalAlignment="HorizontalAlignment.Right">
+                    <Button Classes="ghost" OnClick="() => S.CancelTaskPlan(id)" ToolTip.Tip="Drop this task: nothing has been made"><Icon Of="Icons.Dismiss" Text="Cancel" /></Button>
+                    <Button Classes="ghost" OnClick="() => S.AllHere(id)" ToolTip.Tip="@($"Ignore the plan: Claude Code does all of it in /{own}")"><TextBlock Text="@("All in " + (S.Node(t.Node)?.Name ?? own))" /></Button>
+                    <Button Classes="primary" OnClick="() => S.ApproveTaskPlan(id)" ToolTip.Tip="Make the new features and the parts' tasks, and build them in order"><Icon Of="Icons.Check" Text="Go ahead" /></Button>
+                </StackPanel>
+            </StackPanel>
+        </Border>
+    };
+
+    /// <summary>
+    /// Whether the chat takes a prompt: a feature is picked (not the project), the picked task, if any, is not done,
+    /// and Claude Code isn't already working in the solution.
+    /// </summary>
+    bool CanChat => S.Node(S.U.Node) is { Feature.Length: > 0 } n && S.Task(S.U.Task) is not ({ Done: true } or { Plan: not null } or { Queued: not null })
+                    && !S.IsRunningIn(n.Project);
+
+    string Placeholder(FeatureNode? n, WorkTask? t)
+        => t is { Done: true } ? $"This {Kind(t)} is done. Mark it as not done to add to it."
+            : t is { Plan: not null } ? "Review the plan above first."
+            : t is { Queued: not null } ? "This task waits for its turn in the plan."
+            : n is { } node && S.IsRunningIn(node.Project) ? "Claude Code is working in this solution…"
+            : t is not null ? $"Add to this {Kind(t)}… (Enter sends, Shift+Enter for a new line)"
+            : n is { Feature.Length: > 0 } ? "Describe a new task…"
+            : n is not null ? "Pick a feature to start a task in it." : "";
+
+    static string Who(string who) => who switch
+    {
+        "you" => "You",
+        "claude" => "Claude Code",
+        "tool" => "Claude Code used a tool",
+        "step" => "Claude Code, working",
+        "error" => "Problem",
+        _ => "Workspace",
+    };
+
+    static string Kind(WorkTask t) => t.Parent is not null ? "sub-task" : "task";
+
+    void Send()
+    {
+        if (!CanChat) return;
+        var text = _draft ?? "";
+        if (text.Trim().Length == 0) return;
+        // A prompt that wasn't sent (the reason shows above the blades) stays in the box.
+        if (S.Start(text) is not null) _draft = "";
+    }
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        // Enter sends and Shift+Enter starts a new line: catch Enter before the text box takes it.
+        if (!_keysHooked && _input?.NativeControl is { } box)
+        {
+            _keysHooked = true;
+            box.AddHandler(AI.InputElement.KeyDownEvent, (_, e) =>
+            {
+                if (e.Key == AI.Key.Enter && (e.KeyModifiers & AI.KeyModifiers.Shift) == 0)
+                {
+                    e.Handled = true;
+                    Send();
+                }
+            }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        }
+        // Show the newest message when the task or its messages change.
+        var t = S.Task(S.U.Task);
+        if (t?.Id != _shownTask || (t?.Messages.Count ?? 0) != _shownCount)
+        {
+            _shownTask = t?.Id;
+            _shownCount = t?.Messages.Count ?? 0;
+            var sv = _messages?.NativeControl;
+            Avalonia.Threading.Dispatcher.UIThread.Post(() => sv?.ScrollToEnd(), Avalonia.Threading.DispatcherPriority.Background);
+        }
+    }
+}

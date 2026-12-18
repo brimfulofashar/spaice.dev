@@ -1,0 +1,104 @@
+@* The frame every blade shares: a title, a line under it, actions, an optional close button, then the body.
+   A handle on its right edge resizes it; a collapsible blade can fold to a narrow strip. *@
+@if (Collapsible && S.U.Collapsed.Contains(Title))
+{
+    <Border Classes="blade shut" @ref="_border">
+        <DockPanel>
+            <Button DockPanel.Dock="@AC.Dock.Top" Classes="x" ToolTip.Tip="@($"Expand {Title}")" AutomationProperties.Name="@($"Expand {Title}")" OnClick="() => S.SetCollapsed(Title, false)"
+                    HorizontalAlignment="HorizontalAlignment.Center" Margin="@(new A.Thickness(0, 8, 0, 0))">
+                <Icon Of="Icons.Expand" />
+            </Button>
+            <LayoutTransformControl LayoutTransform="@Rotate" VerticalAlignment="VerticalAlignment.Top" HorizontalAlignment="HorizontalAlignment.Center"
+                                    Margin="@(new A.Thickness(0, 10, 0, 0))">
+                <TextBlock Classes="title" Text="@Title" />
+            </LayoutTransformControl>
+        </DockPanel>
+    </Border>
+}
+else
+{
+    <DockPanel>
+        <BladeGrip DockPanel.Dock="@AC.Dock.Right" Classes="grip" TargetWidth="@Current" MinTargetWidth="@MinWidth"
+                   ToolTip.Tip="@($"Drag to resize {Title}")" AutomationProperties.Name="@($"Resize {Title}")" TargetWidthChanged="Resizing" OnIsDraggingChanged="e => DragChanged(e.NewValue is true)" />
+        <Border Classes="blade" Width="@Current" @ref="_border">
+            <DockPanel>
+                <Border DockPanel.Dock="@AC.Dock.Top" Classes="head">
+                    <StackPanel Spacing="4">
+                        <DockPanel>
+                            @if (OnClose.HasDelegate)
+                            {
+                                <Button DockPanel.Dock="@AC.Dock.Right" Classes="x" ToolTip.Tip="@($"Close {Title}")" AutomationProperties.Name="@($"Close {Title}")" OnClick="OnClose"><Icon Of="Icons.Dismiss" /></Button>
+                            }
+                            @if (Collapsible)
+                            {
+                                <Button DockPanel.Dock="@AC.Dock.Right" Classes="x" ToolTip.Tip="@($"Collapse {Title} to a strip")" AutomationProperties.Name="@($"Collapse {Title}")" OnClick="() => S.SetCollapsed(Title, true)"><Icon Of="Icons.Collapse" /></Button>
+                            }
+                            <TextBlock Classes="title" Text="@Title" VerticalAlignment="VerticalAlignment.Center" />
+                        </DockPanel>
+                        @if (!string.IsNullOrEmpty(Sub))
+                        {
+                            <TextBlock Classes="sub" Text="@Sub" />
+                        }
+                        @if (Actions is not null)
+                        {
+                            <WrapPanel ItemSpacing="4" LineSpacing="4">@Actions</WrapPanel>
+                        }
+                    </StackPanel>
+                </Border>
+                @ChildContent
+            </DockPanel>
+        </Border>
+    </DockPanel>
+}
+
+@code {
+    static readonly Avalonia.Media.RotateTransform Rotate = new(90);
+
+    Blazonia.Components.Border? _border;
+    double? _dragged;
+
+    [Parameter, EditorRequired] public WorkspaceStore S { get; set; } = default!;
+    [Parameter] public string Title { get; set; } = "";
+    [Parameter] public string? Sub { get; set; }
+
+    /// <summary>The width until the user resizes the blade; after that, the width they gave it.</summary>
+    [Parameter] public double Width { get; set; }
+
+    /// <summary>The narrowest the handle makes the blade.</summary>
+    [Parameter] public double MinWidth { get; set; } = 160;
+
+    /// <summary>Shows a button that folds the blade to a strip.</summary>
+    [Parameter] public bool Collapsible { get; set; }
+
+    [Parameter] public RenderFragment? Actions { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    /// <summary>The blade's control, to scroll it into view.</summary>
+    public AC.Control? Control => _border?.NativeControl;
+
+    double Current => _dragged ?? (S.U.Widths.TryGetValue(Title, out var w) ? Math.Max(MinWidth, w) : Width);
+
+    // While dragging, only this blade renders; the width is saved when the drag ends. A key press saves at once.
+    void Resizing(double? width)
+    {
+        if (width is not { } w || Math.Abs(w - Current) < 0.5) return;
+        _dragged = w;
+        if (!_dragging) Save();
+    }
+
+    bool _dragging;
+
+    void DragChanged(bool dragging)
+    {
+        _dragging = dragging;
+        if (!_dragging) Save();
+    }
+
+    void Save()
+    {
+        if (_dragged is not { } w) return;
+        _dragged = null;
+        S.SetBladeWidth(Title, w);
+    }
+}

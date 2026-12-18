@@ -1,0 +1,15 @@
+@* A button's content: an icon, then its label if it has one. *@
+<StackPanel Classes="icon-label" Orientation="Orientation.Horizontal">
+    <PathIcon Classes="icon" Data="@Of" />
+    @if (!string.IsNullOrEmpty(Text))
+    {
+        <TextBlock Text="@Text" VerticalAlignment="VerticalAlignment.Center" />
+    }
+</StackPanel>
+
+@code {
+    /// <summary>The icon, one of <see cref="Icons"/>.</summary>
+    [Parameter, EditorRequired] public Avalonia.Media.Geometry Of { get; set; } = default!;
+
+    [Parameter] public string? Text { get; set; }
+}

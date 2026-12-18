@@ -1,0 +1,226 @@
+<?brackets ( ) [ ] { }?>
+
+/**
+ * Ruby outline grammar: Ruby 4.0 (December 2025).
+ *
+ * Ruby's only formal grammar is ISO/IEC 30170 (Ruby 1.9); the reference implementation's grammar is
+ * the Prism parser. Production names follow ISO/IEC 30170 (program, class-definition,
+ * module-definition, method-definition, …) with '_' for '-', extended with what Ruby added since:
+ * endless method definitions (def m = expr) and pattern matching (case/in).
+ *
+ * Ruby closes blocks with 'end', so the grammar follows every block (if, unless, while, until, case,
+ * begin, for, do, def, class, module) to match each 'end'. A keyword that follows an expression on
+ * the same line is a modifier (x if y), not a block. Heredocs, %-literals, regular expressions and
+ * character literals (?a) are found by built-in scanners.
+ *
+ * Paste this file into https://www.bottlecaps.de/rr/ui to see the railroad diagrams.
+ */
+/** A statement starts a line, or follows ';' or a section keyword (then, else, do …) on the same line;
+    that is what makes 'x if y' a modifier rather than the start of an if block. */
+program  ::= ( <?eol?> statement | ';' statement? | stray )* EOF
+
+statement
+         ::= definition
+           | compound_statement
+           | expression_statement
+
+definition
+         ::= module_definition
+           | class_definition
+           | method_definition
+           | endless_method_definition
+           | constant_assignment
+
+/** @unit module @name class_path @container */
+module_definition
+         ::= 'module' class_path body 'end'
+
+/** @unit class @name class_path @container */
+class_definition
+         ::= 'class' class_path ( '<' superclass )? body 'end'
+
+superclass
+         ::= condition
+
+class_path
+         ::= '::'? ( Constant ++ '::' )
+
+/** class << self … end: its methods belong to the enclosing class, not units of their own. */
+singleton_class
+         ::= 'class' '<<' condition body 'end'
+
+/** @unit method @name method_name */
+method_definition
+         ::= ( visibility <?sameline?> )? 'def' singleton? method_name parameters? body 'end'
+
+/** def name(args) = expression
+    @unit method @name method_name */
+endless_method_definition
+         ::= ( visibility <?sameline?> )? 'def' singleton? method_name parameters? '=' expression_line
+
+/** private def m … end: a visibility call taking the method definition as its argument. */
+visibility
+         ::= 'private' | 'public' | 'protected' | 'module_function' | 'private_class_method' | 'public_class_method'
+
+singleton
+         ::= ( 'self' | Identifier | Constant ) '.'
+
+method_name
+         ::= ( Identifier | Constant | keyword ) setter_suffix?
+           | operator_method
+
+/** name= (a setter) is written without a space; def name = expr (endless) has one. */
+setter_suffix
+         ::= <?adjacent?> '='
+
+operator_method
+         ::= '[' ']' '='? | '==' | '===' | '!=' | '=~' | '!~' | '<=>' | '<' | '<=' | '>' | '>=' | '+' | '-' | '*' | '/' | '%' | '**' | '<<' | '>>' | '&' | '|' | '^' | '~' | '!' | '+@' | '-@' | '`'
+
+parameters
+         ::= <?sameline?> '(' Group* ')'
+           | ( <?sameline?> ( Group - ( ';' | '=' | block_keyword ) ) )+
+
+/** CONSTANT = value
+    @unit constant @name Constant */
+constant_assignment
+         ::= Constant '=' ( value_compound | expression_line )
+
+/** The statements between a header and its 'end' (also the 'then', 'else', 'when', 'rescue'
+    sections of an if, case or begin). */
+body     ::= ( ( ';' | section_keyword ) statement? | <?eol?> statement )*
+
+section_keyword
+         ::= 'then' | 'else' | 'elsif' | 'when' | 'in' | 'rescue' | 'ensure' | 'do'
+
+/** if, unless, while, until, case, begin, for … end at the start of a statement. */
+compound_statement
+         ::= ( 'if' | 'unless' | 'while' | 'until' | 'case' | 'for' ) condition? body 'end' modifier_clause*
+           | 'begin' body 'end' modifier_clause*
+           | singleton_class
+
+/** The rest of a header line: if x, case y, while z (a following 'do' or 'then' starts the body). */
+condition
+         ::= condition_part ( <?sameline?> condition_part )*
+
+condition_part
+         ::= method_call_name
+           | Group - ( ';' | block_keyword | section_keyword | 'end' )
+
+/** A statement on one line (it goes on after an operator, ',' or before '.'), followed by modifiers
+    (x if y) and possibly ending in a do … end block. */
+expression_statement
+         ::= expression_line modifier_clause*
+
+expression_line
+         ::= expression_part ( <?sameline?> expression_part | <?sameline?> value_operator value_compound | <?sameline?> operator <?eol?> expression_part | <?eol?> ( '.' | '&.' ) expression_part )*
+
+modifier_clause
+         ::= <?sameline?> ( 'if' | 'unless' | 'while' | 'until' | 'rescue' ) expression_line
+
+expression_part
+         ::= 'do' block_parameters? body 'end'
+           | method_call_name
+           | Group - ( ';' | block_keyword | section_keyword | 'end' | 'if' | 'unless' | 'while' | 'until' | 'rescue' )
+
+/** After '.', '&.' or '::' a keyword is a method name: self.class, x.then, obj.end. */
+method_call_name
+         ::= ( '.' | '&.' | '::' ) ( keyword | Identifier | Constant )
+
+/** if/case/begin used as a value: x = if a then b else c end */
+value_compound
+         ::= ( 'if' | 'unless' | 'case' | 'while' | 'until' ) condition? body 'end'
+           | 'begin' body 'end'
+
+/** do |a, b| … */
+block_parameters
+         ::= <?sameline?> '|' ( Group - '|' )* '|'
+
+value_operator
+         ::= '=' | '||=' | '&&=' | '+=' | '-=' | '<<' | 'return' | '(' | ',' | '?' | ':' | '||' | '&&' | 'and' | 'or' | 'not' | '!'
+
+operator ::= ',' | '+' | '-' | '*' | '/' | '%' | '**' | '==' | '!=' | '<' | '>' | '<=' | '>=' | '&&' | '||' | 'and' | 'or' | '=' | '||=' | '&&=' | '+=' | '-=' | '<<' | '|' | '&' | '?' | ':' | '\' | '.' | '&.' | '=>'
+
+block_keyword
+         ::= 'class' | 'module' | 'def' | 'if' | 'unless' | 'while' | 'until' | 'case' | 'begin' | 'for' | 'do' | 'end'
+
+keyword  ::= 'alias' | 'and' | 'begin' | 'break' | 'case' | 'class' | 'def' | 'defined?' | 'do' | 'else' | 'elsif' | 'end' | 'ensure' | 'false' | 'for' | 'if' | 'in' | 'module' | 'next' | 'nil' | 'not' | 'or' | 'redo' | 'rescue' | 'retry' | 'return' | 'self' | 'super' | 'then' | 'true' | 'undef' | 'unless' | 'until' | 'when' | 'while' | 'yield'
+
+/** A closing bracket or 'end' without its opener.
+    @water */
+stray    ::= Closer
+           | 'end'
+
+/** A token, or a whole bracketed group.
+    @builtin group */
+Group    ::= '(' Group* ')'
+           | '[' Group* ']'
+           | '{' Group* '}'
+           | Token
+
+/** @builtin closer */
+Closer   ::= ')' | ']' | '}'
+
+<?TOKENS?>
+
+/** Local names and method names, which may end in ? or !.
+    @identifier */
+Identifier
+         ::= ( [a-z_] | [#x80-#xFFFF] ) ( [A-Za-z0-9_] | [#x80-#xFFFF] )* [?!]?
+
+/** @identifier */
+Constant ::= [A-Z] ( [A-Za-z0-9_] | [#x80-#xFFFF] )* [?!]?
+
+Variable ::= ( '@' '@'? | '$' ) ( [A-Za-z_] [A-Za-z0-9_]* | [0-9]+ | [!@&`'+~=/\,;.<>_*$?:"] )
+
+Symbol   ::= ':' ( [A-Za-z_] [A-Za-z0-9_]* [?!=]? | '@'+ [A-Za-z_] [A-Za-z0-9_]* | '$' [A-Za-z_] [A-Za-z0-9_]* )
+           | ':' ( '[]=' | '[]' | '<=>' | '==' | '===' | '=~' | '!=' | '!~' | '<<' | '>>' | '<=' | '>=' | '**' | '+@' | '-@' | [+#x2D*/%<>!~^&|] )
+
+Number   ::= [0-9] [0-9_]* ( '.' [0-9] [0-9_]* )? ( [eE] [+#x2D]? [0-9_]+ )? [ri]*
+           | '0' [xXoObBdD] [0-9a-fA-F_]+
+
+SingleQuoted
+         ::= "'" ( [^'\] | '\' . )* "'"
+
+/** "…", `…` and :"…" interpolate #{ expression }. */
+DoubleQuoted
+         ::= '"' ( [^"\] | '\' . )* '"' <?scanner interpolated open=" close=" escape=\ hole=#{...} multiline=yes?>
+
+Backtick ::= '`' ( [^`\] | '\' . )* '`' <?scanner interpolated open=` close=` escape=\ hole=#{...} multiline=yes?>
+
+/** <<~TAG, <<-TAG, <<TAG, with optional quotes: the body starts on the next line. */
+Heredoc  ::= '<<' [~#x2D]? ( [A-Za-z_] [A-Za-z0-9_]* | "'" [^']+ "'" | '"' [^"]+ '"' | '`' [^`]+ '`' ) <?scanner heredoc style=ruby?>
+
+/** %w[…], %i(…), %q{…}, %Q<…>, %r!…!, %(…) */
+PercentLiteral
+         ::= '%' [qQwWiIrsx]? [^A-Za-z0-9 ] .* <?scanner percent-literal?>
+
+Regex    ::= '/' [^/#xA]+ '/' [a-z]* <?scanner regex after=if,unless,while,until,when,and,or,not,return,puts,p?>
+
+/** ?a, ?\n */
+CharacterLiteral
+         ::= '?' ( [^\s#x20#x9#xA] | '\' [^#xA] ) & [^A-Za-z0-9_]
+
+Token    ::= Identifier | Constant | Variable | Symbol | Number | SingleQuoted | DoubleQuoted | Backtick | Heredoc | PercentLiteral | Regex | CharacterLiteral | Punctuator
+
+Punctuator
+         ::= '::' | '&.' | '=>' | '->' | '==' | '===' | '!=' | '=~' | '!~' | '<=>' | '<=' | '>=' | '**' | '&&' | '||' | '||=' | '&&=' | '+=' | '-=' | '<<' | '..' | '...' | [^#x20#x9#xA#xD]
+
+Whitespace
+         ::= S | Comment | EmbeddedDocument | DataSection
+          /* ws: definition */
+
+S        ::= [#x20#x9#xD#xA#xC#xB]+ | '\' #xD? #xA
+
+/** @comment */
+Comment  ::= '#' [^#xA]*
+
+/** =begin … =end at the start of a line.
+    @comment */
+EmbeddedDocument
+         ::= '=begin' ( [^#xA]* #xA )* '=end' [^#xA]*
+
+/** Everything after __END__ is data, not code. */
+DataSection
+         ::= '__END__' #xD? #xA .*
+
+EOF      ::= $

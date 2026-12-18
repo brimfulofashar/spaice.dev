@@ -1,0 +1,263 @@
+<?brackets ( ) [ ] { }?>
+
+/**
+ * Swift outline grammar: Swift 6.4 (The Swift Programming Language, "Summary of the Grammar",
+ * September 2026).
+ *
+ * Production names follow the grammar summary (top-level-declaration, class-declaration,
+ * protocol-declaration, extension-declaration, function-declaration, variable-declaration,
+ * initializer-declaration …) with '_' for '-'. Statements end at line breaks; <?eol?> and <?sameline?>
+ * say where a line break may or may not come. Compiler-control lines (#if, #else, #endif) are skipped
+ * like comments. Bodies and expressions are matched as balanced groups of tokens.
+ *
+ * Paste this file into https://www.bottlecaps.de/rr/ui to see the railroad diagrams.
+ */
+top_level_declaration
+         ::= ( import_declaration | declaration | top_level_variable | ';' | other | stray )* EOF
+
+import_declaration
+         ::= attributes? 'import' ( 'typealias' | 'struct' | 'class' | 'enum' | 'protocol' | 'let' | 'var' | 'func' )? import_path
+
+import_path
+         ::= ( Identifier | Operator ) ( <?sameline?> '.' ( Identifier | Operator ) )*
+
+declaration
+         ::= class_declaration
+           | struct_declaration
+           | enum_declaration
+           | protocol_declaration
+           | extension_declaration
+           | actor_declaration
+           | function_declaration
+           | typealias_declaration
+           | macro_declaration
+           | operator_declaration
+
+/** @unit class @name type_name @container */
+class_declaration
+         ::= attributes? modifiers 'class' type_name generic_parameter_clause? type_inheritance_clause? generic_where_clause? type_body
+
+/** @unit struct @name type_name @container */
+struct_declaration
+         ::= attributes? modifiers 'struct' type_name generic_parameter_clause? type_inheritance_clause? generic_where_clause? type_body
+
+/** @unit actor @name type_name @container */
+actor_declaration
+         ::= attributes? modifiers 'actor' type_name generic_parameter_clause? type_inheritance_clause? generic_where_clause? type_body
+
+/** @unit enum @name type_name @container */
+enum_declaration
+         ::= attributes? modifiers 'indirect'? 'enum' type_name generic_parameter_clause? type_inheritance_clause? generic_where_clause? type_body
+
+/** @unit protocol @name type_name @container */
+protocol_declaration
+         ::= attributes? modifiers 'protocol' type_name type_inheritance_clause? generic_where_clause? type_body
+
+/** @unit extension @name extended_type @container */
+extension_declaration
+         ::= attributes? modifiers 'extension' extended_type type_inheritance_clause? generic_where_clause? type_body
+
+extended_type
+         ::= type_identifier
+
+type_body
+         ::= '{' ( member | ';' | other )* '}'
+
+member   ::= declaration
+           | property_declaration
+           | initializer_declaration
+           | deinitializer_declaration
+           | subscript_declaration
+           | enum_case
+           | associatedtype_declaration
+
+/** var and let inside a type.
+    @unit property @name pattern_name */
+property_declaration
+         ::= attributes? modifiers ( 'var' | 'let' ) variable_rest
+
+/** var and let at the top level.
+    @unit variable @name pattern_name */
+top_level_variable
+         ::= attributes? modifiers ( 'var' | 'let' ) variable_rest
+
+variable_rest
+         ::= pattern_name ( ':' type )? ( '=' expression )? accessor_block? ( ',' Group ( <?sameline?> Group )* )*
+
+pattern_name
+         ::= identifier
+           | '(' Group* ')'
+
+accessor_block
+         ::= '{' Group* '}'
+
+/** @unit function @name function_name */
+function_declaration
+         ::= attributes? modifiers 'func' function_name generic_parameter_clause? '(' Group* ')' function_effects ( '->' type )? generic_where_clause? code_block?
+
+function_name
+         ::= identifier
+           | Operator
+
+function_effects
+         ::= ( 'async' | 'throws' ( '(' Group* ')' )? | 'rethrows' | 'reasync' )*
+
+/** @unit init @name "init" */
+initializer_declaration
+         ::= attributes? modifiers 'init' ( '?' | '!' )? generic_parameter_clause? '(' Group* ')' function_effects generic_where_clause? code_block?
+
+/** @unit deinit @name "deinit" */
+deinitializer_declaration
+         ::= attributes? modifiers 'deinit' code_block
+
+/** @unit subscript @name "subscript" */
+subscript_declaration
+         ::= attributes? modifiers 'subscript' generic_parameter_clause? '(' Group* ')' '->' type generic_where_clause? accessor_block?
+
+/** case a, b and case c = "c" and case node(Tree): named by the first case.
+    @unit case @name case_name */
+enum_case
+         ::= attributes? 'indirect'? 'case' case_name ( '(' Group* ')' )? ( '=' expression )? ( ',' Group ( <?sameline?> Group )* )*
+
+case_name
+         ::= identifier
+
+/** @unit associatedtype @name identifier */
+associatedtype_declaration
+         ::= attributes? modifiers 'associatedtype' identifier ( ':' type )? ( '=' type )? generic_where_clause?
+
+/** @unit typealias @name identifier */
+typealias_declaration
+         ::= attributes? modifiers 'typealias' identifier generic_parameter_clause? '=' type
+
+/** @unit macro @name identifier */
+macro_declaration
+         ::= attributes? modifiers 'macro' identifier generic_parameter_clause? '(' Group* ')' ( '->' type )? ( '=' expression )? generic_where_clause?
+
+operator_declaration
+         ::= ( 'prefix' | 'postfix' | 'infix' ) 'operator' Operator ( ':' identifier )?
+           | 'precedencegroup' identifier '{' Group* '}'
+
+/** : Superclass, Protocol, … — a list may go on over line breaks after ',' or before '.'. */
+type_inheritance_clause
+         ::= ':' type_part ( <?sameline?> type_part | ',' type_part | <?eol?> '.' type_part )*
+
+generic_where_clause
+         ::= 'where' ( Group - ( code_block | type_body ) )+
+
+generic_parameter_clause
+         ::= angle_list
+
+type_name
+         ::= identifier
+
+type_identifier
+         ::= ( identifier angle_list? ) ++ '.'
+
+/** A type on one line: up to '=', '{', 'where' or the end of the line. */
+type     ::= type_part ( <?sameline?> type_part )*
+
+type_part
+         ::= angle_list
+           | Group - ( '=' | '{' | code_block | 'where' | ';' | '<' | '>' | ',' )
+
+angle_list
+         ::= '<' ( angle_list | Group - ( '<' | '>' | code_block | ';' ) )* '>'
+
+expression
+         ::= expression_part ( <?sameline?> expression_part | <?eol?> continuation | <?sameline?> operator <?eol?> expression_part )*
+
+expression_part
+         ::= Group - ( ';' | ',' | accessor_block )
+
+continuation
+         ::= ( '.' | '?.' | '??' | '&&' | '||' | '?' | ':' ) expression_part?
+
+operator ::= Operator
+           | '=' | '.' | ','
+
+code_block
+         ::= '{' Group* '}'
+
+attributes
+         ::= ( '@' Identifier ( <?sameline?> '(' Group* ')' )? )+
+
+modifiers
+         ::= modifier*
+
+modifier ::= 'class' - ( 'class' Identifier ) | 'convenience' | 'dynamic' | 'final' | 'infix' | 'lazy' | 'optional' | 'override' | 'postfix' | 'prefix' | 'required' | 'static' | 'unowned' ( '(' Group* ')' )? | 'weak' | 'mutating' | 'nonmutating' | 'nonisolated' ( '(' Group* ')' )? | 'isolated' | 'distributed' | 'consuming' | 'borrowing' | 'sending' | 'package'
+           | ( 'private' | 'fileprivate' | 'internal' | 'public' | 'open' ) ( '(' 'set' ')' )?
+
+identifier
+         ::= Identifier - keyword
+
+/** Swift's declaration keywords, less the access levels (open, internal), which code uses as names. */
+keyword  ::= 'associatedtype' | 'class' | 'deinit' | 'enum' | 'extension' | 'fileprivate' | 'func' | 'import' | 'init' | 'inout' | 'let' | 'operator' | 'private' | 'precedencegroup' | 'protocol' | 'public' | 'rethrows' | 'static' | 'struct' | 'subscript' | 'typealias' | 'var' | 'break' | 'case' | 'catch' | 'continue' | 'default' | 'defer' | 'do' | 'else' | 'fallthrough' | 'for' | 'guard' | 'if' | 'in' | 'repeat' | 'return' | 'throw' | 'switch' | 'where' | 'while' | 'as' | 'false' | 'is' | 'nil' | 'self' | 'Self' | 'super' | 'throws' | 'true' | 'try'
+
+/** Anything else is skipped a line at a time, never a unit.
+    @water */
+other    ::= Group ( <?sameline?> ( Group - ';' ) )* ';'?
+
+/** An unmatched closing bracket at the top level.
+    @water */
+stray    ::= Closer
+
+/** A token, or a whole bracketed group.
+    @builtin group */
+Group    ::= '(' Group* ')'
+           | '[' Group* ']'
+           | '{' Group* '}'
+           | Token
+
+/** @builtin closer */
+Closer   ::= ')' | ']' | '}'
+
+<?TOKENS?>
+
+/** Identifiers, `backticked` identifiers and implicit parameters ($0).
+    @identifier */
+Identifier
+         ::= ( [A-Za-z_] | [#x80-#xFFFF] ) ( [A-Za-z0-9_] | [#x80-#xFFFF] )*
+           | '`' [^`#xA]+ '`'
+           | '$' [A-Za-z0-9_]+
+
+Number   ::= [0-9] [0-9_]* ( '.' [0-9] [0-9_]* )? ( [eE] [+#x2D]? [0-9_]+ )?
+           | '0' [xXoObB] [0-9a-fA-F_.]+ ( [pP] [+#x2D]? [0-9_]+ )?
+
+/** "…" and """…""" with \( expression ) interpolation. */
+String   ::= '"' ( [^"\] | '\' . )* '"' <?scanner interpolated open=" close=" escape=\ hole=\(...)?>
+
+MultilineString
+         ::= '"""' .* '"""' <?scanner interpolated open=""" close=""" escape=\ hole=\(...) multiline=yes?>
+
+/** #"…"#, ##"""…"""## — closed by the same number of '#'. */
+RawString
+         ::= '#'+ '"' .* '"' '#'+ <?scanner swift-raw-string?>
+
+Operator ::= ( [/=#x2D+!*%<>&|^~?] )+ - ( '->' | '//' | '/*' | '=' | '<' | '>' | '&&' | '||' | '?' | '!' | '??' | '?.' | '.' | '..' | '...' | '..<' )
+           | '...' | '..<'
+
+Token    ::= Identifier | Number | String | MultilineString | RawString | Punctuator
+
+Punctuator
+         ::= '->' | '?.' | '??' | '&&' | '||' | [^#x20#x9#xA#xD]
+
+Whitespace
+         ::= S | Comment | BlockComment | CompilerControl
+          /* ws: definition */
+
+S        ::= [#x20#x9#xD#xA#xC#x0B#x00]+
+
+/** @comment */
+Comment  ::= '//' [^#xA]*
+
+/** Block comments nest.
+    @comment */
+BlockComment
+         ::= '/*' .* '*/' <?scanner nested-comment /* */?>
+
+/** #if, #elseif, #else, #endif and #sourceLocation lines. */
+CompilerControl
+         ::= '#' ( 'if' | 'elseif' | 'else' | 'endif' | 'sourceLocation' ) [^#xA]*
+
+EOF      ::= $

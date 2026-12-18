@@ -1,0 +1,207 @@
+<?brackets ( )?>
+<?case-insensitive?>
+
+/**
+ * SQL outline grammar: the schema definition statements of ISO/IEC 9075-2:2023 (SQL:2023), with the
+ * dialect forms of PostgreSQL, MySQL and MariaDB, SQL Server (T-SQL), SQLite and Oracle: OR REPLACE and
+ * OR ALTER, IF NOT EXISTS, TEMPORARY/UNLOGGED/VIRTUAL tables, MATERIALIZED views, DEFINER = …,
+ * "quoted", `quoted` and [quoted] names, $$ bodies, BEGIN … END bodies, and GO and / batch separators.
+ * Keywords are not case-sensitive.
+ *
+ * Every CREATE statement names its unit; everything else (INSERT, ALTER, GRANT, …) is skipped a
+ * statement at a time. A statement ends at ';', at a GO or '/' line, or where the next line starts
+ * with CREATE (T-SQL scripts often have no semicolons).
+ *
+ * Paste this file into https://www.bottlecaps.de/rr/ui to see the railroad diagrams.
+ */
+script   ::= ( create_statement | separator | other | stray )* EOF
+
+create_statement
+         ::= 'CREATE' ( 'OR' ( 'REPLACE' | 'ALTER' ) )? ( 'EDITIONABLE' | 'NONEDITIONABLE' )? definer? definition
+
+/** DEFINER = user@host, ALGORITHM = MERGE, SQL SECURITY INVOKER (MySQL) */
+definer  ::= ( ( 'DEFINER' | 'ALGORITHM' ) '=' ( Group - ( 'VIEW' | 'FUNCTION' | 'PROCEDURE' | 'TRIGGER' | 'EVENT' ) )+ | 'SQL' 'SECURITY' ( 'DEFINER' | 'INVOKER' ) )+
+
+definition
+         ::= schema
+           | table
+           | view
+           | index
+           | function
+           | procedure
+           | trigger
+           | type
+           | sequence
+           | domain
+           | aggregate
+           | operator_class
+           | operator_family
+           | extension
+           | policy
+           | package
+
+if_not_exists
+         ::= 'IF' 'NOT' 'EXISTS'
+
+/** @unit schema @name qualified_name */
+schema   ::= 'SCHEMA' if_not_exists? qualified_name statement_rest
+
+/** @unit table @name qualified_name */
+table    ::= ( 'GLOBAL' | 'LOCAL' )? ( 'TEMPORARY' | 'TEMP' | 'UNLOGGED' | 'VIRTUAL' )? 'TABLE' if_not_exists? qualified_name statement_rest
+
+/** @unit view @name qualified_name */
+view     ::= ( 'TEMPORARY' | 'TEMP' )? 'RECURSIVE'? 'MATERIALIZED'? 'VIEW' if_not_exists? qualified_name statement_rest
+
+/** CREATE INDEX name ON …; an index without a name (CREATE INDEX ON t (…)) is not a unit.
+    @unit index @name qualified_name */
+index    ::= 'UNIQUE'? ( 'CLUSTERED' | 'NONCLUSTERED' )? 'INDEX' 'CONCURRENTLY'? if_not_exists? qualified_name statement_rest
+
+/** @unit function @name qualified_name */
+function ::= 'FUNCTION' if_not_exists? qualified_name routine_rest
+
+/** @unit procedure @name qualified_name */
+procedure
+         ::= ( 'PROCEDURE' | 'PROC' ) if_not_exists? qualified_name routine_rest
+
+/** @unit trigger @name qualified_name */
+trigger  ::= 'CONSTRAINT'? 'TRIGGER' if_not_exists? qualified_name routine_rest
+
+/** @unit type @name qualified_name */
+type     ::= 'TYPE' 'BODY'? qualified_name routine_rest
+
+/** @unit sequence @name qualified_name */
+sequence ::= ( 'TEMPORARY' | 'TEMP' )? 'SEQUENCE' if_not_exists? qualified_name statement_rest
+
+/** @unit domain @name qualified_name */
+domain   ::= 'DOMAIN' qualified_name statement_rest
+
+/** @unit aggregate @name qualified_name */
+aggregate
+         ::= 'AGGREGATE' qualified_name statement_rest
+
+/** @unit "operator class" @name qualified_name */
+operator_class
+         ::= 'OPERATOR' 'CLASS' qualified_name statement_rest
+
+/** @unit "operator family" @name qualified_name */
+operator_family
+         ::= 'OPERATOR' 'FAMILY' qualified_name statement_rest
+
+/** @unit extension @name qualified_name */
+extension
+         ::= 'EXTENSION' if_not_exists? qualified_name statement_rest
+
+/** @unit policy @name qualified_name */
+policy   ::= 'POLICY' qualified_name statement_rest
+
+/** Oracle packages and package bodies.
+    @unit package @name qualified_name */
+package  ::= 'PACKAGE' 'BODY'? qualified_name routine_rest
+
+/** shop.orders, "Line Items", [dbo].[Orders], `db`.`t` */
+qualified_name
+         ::= ( name_part ++ '.' )
+
+name_part
+         ::= ( Identifier - ( 'IF' | 'ON' | 'AS' | 'NOT' ) ) | QuotedIdentifier
+
+/** The rest of a statement, up to and including its ';'. */
+statement_rest
+         ::= statement_part* & statement_end ';'?
+
+/** A routine's body may be a BEGIN … END block with ';' inside it. */
+routine_rest
+         ::= ( compound_statement | statement_part )* & statement_end ';'?
+
+/** What follows a whole statement. */
+statement_end
+         ::= ';'
+           | batch_separator
+           | <?eol?> 'CREATE'
+           | Closer
+           | EOF
+
+/** BEGIN … END, BEGIN ATOMIC … END, BEGIN TRY … END TRY: statements inside, with nested blocks,
+    IF … END IF, LOOP … END LOOP and CASE … END. */
+compound_statement
+         ::= 'BEGIN' ( 'ATOMIC' | 'TRY' | 'CATCH' )? compound_item* 'END' ( 'TRY' | 'CATCH' )?
+
+compound_item
+         ::= compound_statement
+           | case_expression
+           | 'END' ( 'IF' | 'LOOP' | 'WHILE' | 'REPEAT' | 'FOR' )
+           | Group - ( 'END' | 'CASE' )
+
+case_expression
+         ::= 'CASE' ( case_expression | Group - ( 'END' | 'CASE' ) )* 'END' 'CASE'?
+
+/** A token of a statement: anything but its end. */
+statement_part
+         ::= Group - ( ';' | batch_separator | <?eol?> 'CREATE' )
+
+separator
+         ::= ';'
+           | batch_separator
+
+/** GO (T-SQL, with an optional count) and / (Oracle) on a line of their own. */
+batch_separator
+         ::= <?eol?> 'GO' ( <?sameline?> Number )? <?eol?>
+           | <?eol?> '/' <?eol?>
+
+/** Any other statement (also a CREATE of something that is not a unit, like CREATE OPERATOR):
+    skipped, never a unit.
+    @water */
+other    ::= ( Group - separator ) statement_part* ';'?
+
+/** An unmatched closing bracket at the top level.
+    @water */
+stray    ::= Closer
+
+/** A token, or a whole bracketed group.
+    @builtin group */
+Group    ::= '(' Group* ')'
+           | Token
+
+/** @builtin closer */
+Closer   ::= ')'
+
+<?TOKENS?>
+
+/** @identifier */
+Identifier
+         ::= ( [A-Za-z_] | [#x80-#xFFFF] ) ( [A-Za-z0-9_$#x23@] | [#x80-#xFFFF] )*
+           | [#x23@] [A-Za-z0-9_$#x23@]+
+
+QuotedIdentifier
+         ::= '"' ( [^"] | '""' )* '"'
+           | '`' ( [^`] | '``' )* '`'
+           | '[' [^#x5D#xA]* ']'
+
+String   ::= [NnBbXx]? "'" ( [^'] | "''" )* "'"
+           | [Ee] "'" ( [^'\] | "''" | '\' . )* "'"
+
+/** $$ … $$ and $tag$ … $tag$ (PostgreSQL function bodies). */
+DollarQuoted
+         ::= '$' ( [A-Za-z_] [A-Za-z0-9_]* )? '$' .* <?scanner dollar-quote?>
+
+Number   ::= ( [0-9]+ ( '.' [0-9]* )? | '.' [0-9]+ ) ( [eE] [+#x2D]? [0-9]+ )?
+
+Token    ::= Identifier | QuotedIdentifier | String | DollarQuoted | Number | Punctuator
+
+Punctuator
+         ::= '::' | '<=' | '>=' | '<>' | '!=' | '||' | ':=' | '=>' | '->' | '->>' | [^#x20#x9#xA#xD]
+
+Whitespace
+         ::= S | Comment | BlockComment
+          /* ws: definition */
+
+S        ::= [#x20#x9#xD#xA]+
+
+/** @comment */
+Comment  ::= '--' [^#xA]*
+
+/** Block comments nest (PostgreSQL, SQL:2023). @comment */
+BlockComment
+         ::= '/*' ( [^*] | '*'+ [^*/] )* '*'+ '/' <?scanner nested-comment /* */?>
+
+EOF      ::= $

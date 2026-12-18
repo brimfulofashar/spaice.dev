@@ -1,0 +1,160 @@
+@implements IDisposable
+@inject WorkspaceStore S
+
+<Panel>
+    <DockPanel>
+        <Border DockPanel.Dock="@AC.Dock.Top" Classes="topbar">
+            <DockPanel>
+                @if (S.Busy is { } busy)
+                {
+                    <TextBlock DockPanel.Dock="@AC.Dock.Right" Classes="muted" Text="@busy" VerticalAlignment="VerticalAlignment.Center" />
+                }
+                <TextBlock Classes="brand" Text="AI Workspace" VerticalAlignment="VerticalAlignment.Center" Margin="@(new A.Thickness(0, 0, 16, 0))" />
+                <StackPanel Orientation="Orientation.Horizontal" VerticalAlignment="VerticalAlignment.Center">
+                    @foreach (var (crumb, i) in Crumbs().Select((c, i) => (c, i)))
+                    {
+                        if (i > 0)
+                        {
+                            <TextBlock Classes="muted" Text="›" VerticalAlignment="VerticalAlignment.Center" Margin="@(new A.Thickness(2, 0))" />
+                        }
+                        var blade = crumb.Blade;
+                        <Button Classes="crumb" ToolTip.Tip="@($"Scroll to the {blade} blade")" OnClick="() => S.Show(blade)">
+                            <TextBlock Text="@crumb.Text" />
+                        </Button>
+                    }
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        @if (S.Problem is { } problem)
+        {
+            <Border DockPanel.Dock="@AC.Dock.Top" Classes="@(problem.Good ? "problem good" : "problem")">
+                <DockPanel>
+                    <Button DockPanel.Dock="@AC.Dock.Right" Classes="ghost" ToolTip.Tip="Dismiss" AutomationProperties.Name="Dismiss" OnClick="S.DismissProblem"><Icon Of="Icons.Dismiss" /></Button>
+                    @if (problem.ActionLabel is { } label)
+                    {
+                        <Button DockPanel.Dock="@AC.Dock.Right" Classes="ghost" OnClick="S.SolveProblem"><TextBlock Text="@label" /></Button>
+                    }
+                    <TextBlock Text="@problem.Text" TextWrapping="TextWrapping.Wrap" VerticalAlignment="VerticalAlignment.Center" />
+                </DockPanel>
+            </Border>
+        }
+
+        <Border Classes="app">
+            <ScrollViewer HorizontalScrollBarVisibility="AC.Primitives.ScrollBarVisibility.Auto"
+                          VerticalScrollBarVisibility="AC.Primitives.ScrollBarVisibility.Disabled"
+                          OnSizeChanged="e => Resized(e.NewSize)">
+                <StackPanel Orientation="Orientation.Horizontal" Margin="@(new A.Thickness(6, 6, 0, 6))">
+                    <ProjectsBlade S="S" @ref="_projects" />
+                    <FeaturesBlade S="S" @ref="_features" />
+                    <TasksBlade S="S" LowerHeight="LowerHeight" @ref="_tasks" />
+                    <ChangesBlade S="S" LowerHeight="LowerHeight" @ref="_changes" />
+                    <ContextBlade S="S" Width="ContextWidth" @ref="_context" />
+                </StackPanel>
+            </ScrollViewer>
+        </Border>
+    </DockPanel>
+
+    @if (S.PForm is not null)
+    {
+        <ProjectDialog S="S" />
+    }
+    @if (S.Confirm is { } c)
+    {
+        <Border Classes="scrim">
+            <Border Classes="dialog">
+                <StackPanel Spacing="10">
+                    <TextBlock Classes="title" Text="@c.Title" />
+                    <TextBlock Text="@c.Text" TextWrapping="TextWrapping.Wrap" />
+                    <StackPanel Orientation="Orientation.Horizontal" Spacing="8" HorizontalAlignment="HorizontalAlignment.Right">
+                        <Button Classes="ghost" IsCancel="true" ToolTip.Tip="Keep everything as it is (Esc)" OnClick="() => S.Answer(false)"><Icon Of="Icons.Dismiss" Text="Cancel" /></Button>
+                        <Button Classes="primary" ToolTip.Tip="@c.Title" OnClick="() => S.Answer(true)"><Icon Of="@(c.Verb switch { "Remove" => Icons.Remove, "Discard" => Icons.Reset, "Create" => Icons.Add, _ => Icons.Delete })" Text="@c.Verb" /></Button>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </Border>
+    }
+</Panel>
+
+@code {
+    // The first four blades' widths, as in the prototype, until the user resizes them; Context takes the rest of the window.
+    // Each blade's resize handle is the 6 px gap after it.
+    static readonly (string Title, double Width)[] Defaults = [("Projects", 210), ("Features", 330), ("Tasks", 370), ("Changes", 340)];
+    const double Grip = 6, Margin = 6, Strip = 34;
+
+    ProjectsBlade? _projects;
+    FeaturesBlade? _features;
+    TasksBlade? _tasks;
+    ChangesBlade? _changes;
+    ContextBlade? _context;
+    double _viewport = 1600, _height = 900;
+    Blade? _reveal;
+
+    double ContextWidth
+    {
+        get
+        {
+            var used = Margin + Defaults.Sum(b => S.U.Collapsed.Contains(b.Title) ? Strip + Grip : (S.U.Widths.TryGetValue(b.Title, out var w) ? w : b.Width) + Grip);
+            return Math.Max(640, _viewport - used - Grip);
+        }
+    }
+
+    /// <summary>
+    /// The height of the chat in Tasks and of History in Changes: the same, so the two line up across the blades.
+    /// </summary>
+    double LowerHeight => Math.Max(240, Math.Round((_height - 2 * Margin) * 0.45));
+
+    protected override void OnInitialized()
+    {
+        S.Changed += OnChanged;
+        S.Reveal += OnReveal;
+        // Open where the user left off: the deepest blade with something picked.
+        _reveal = S.U.File is not null ? Blade.Context : S.U.Task is not null ? Blade.Changes : Blade.Tasks;
+    }
+
+    public void Dispose()
+    {
+        S.Changed -= OnChanged;
+        S.Reveal -= OnReveal;
+    }
+
+    void OnChanged() => InvokeAsync(StateHasChanged);
+
+    void OnReveal(Blade blade)
+    {
+        _reveal = blade;
+        InvokeAsync(StateHasChanged);
+    }
+
+    void Resized(A.Size size)
+    {
+        if (Math.Abs(size.Width - _viewport) < 1 && Math.Abs(size.Height - _height) < 1) return;
+        (_viewport, _height) = (size.Width, size.Height);
+        StateHasChanged();
+    }
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (_reveal is not { } blade) return;
+        _reveal = null;
+        AC.Control? target = blade switch
+        {
+            Blade.Projects => _projects?.Control,
+            Blade.Features => _features?.Control,
+            Blade.Tasks => _tasks?.Control,
+            Blade.Changes => _changes?.Control,
+            _ => _context?.Control,
+        };
+        // After the layout pass, so a blade that just filled in has its size.
+        Avalonia.Threading.Dispatcher.UIThread.Post(() => { if (target is not null) AC.ControlExtensions.BringIntoView(target); }, Avalonia.Threading.DispatcherPriority.Background);
+    }
+
+    IEnumerable<(Blade Blade, string Text)> Crumbs()
+    {
+        yield return (Blade.Projects, S.Proj(S.U.Project)?.Name ?? "Projects");
+        if (S.Node(S.U.Node) is { } n && (n.Parent is not null || n.Name != S.Proj(n.Project)?.Name)) yield return (Blade.Features, n.Name);
+        if (S.Task(S.U.Task) is { } t)
+            foreach (var x in S.TaskChain(t)) yield return (Blade.Tasks, x.Title);
+        if (S.U.File is { } f) yield return (Blade.Changes, f);
+    }
+}

@@ -1,0 +1,22 @@
+interface User  4-9
+  property id  5-5
+  property name  6-6
+  method greet  7-7
+  property [key: string]  8-8
+type Id  11-11
+enum Color  13-16
+class UserService  18-45
+  property cache  23-23
+  property instances  24-24
+  property #secret  25-25
+  method constructor  27-29
+  method load  31-34
+  method size  36-38
+  method render  40-40
+  property handler  42-44
+namespace Utils  47-52
+  function clamp  48-50
+  variable PI  51-51
+function main  54-56
+variable VERSION  58-58
+variable counter  59-59

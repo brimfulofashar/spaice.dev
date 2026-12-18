@@ -1,0 +1,240 @@
+<?brackets ( ) [ ] { }?>
+
+/**
+ * Dart outline grammar: Dart 3.14 (Dart Programming Language Specification, with the language features
+ * released since: class modifiers (3.0), extension types (3.3), dot shorthands (3.10) and primary
+ * constructors (3.13)).
+ *
+ * Production names follow the specification (libraryDefinition, topLevelDefinition, classDeclaration,
+ * mixinDeclaration, extensionDeclaration, enumType, typeAlias, functionSignature …) in lower case with
+ * underscores. Bodies, initializer lists and expressions are matched as balanced groups of tokens.
+ *
+ * Paste this file into https://www.bottlecaps.de/rr/ui to see the railroad diagrams.
+ */
+library_definition
+         ::= ( directive | top_level_definition | ';' | other | stray )* EOF
+
+directive
+         ::= metadata ( 'library' | 'import' | 'export' | 'part' ) ( Group - ';' )* ';'
+
+top_level_definition
+         ::= class_declaration
+           | mixin_declaration
+           | extension_declaration
+           | extension_type_declaration
+           | enum_type
+           | type_alias
+           | function_declaration
+           | getter_declaration
+           | setter_declaration
+           | top_level_variable
+
+/** @unit class @name type_identifier @container */
+class_declaration
+         ::= metadata class_modifiers 'class' 'const'? type_identifier type_parameters? ( '.' identifier )? primary_parameters? superclass? interfaces? ( class_body | ';' )
+
+class_modifiers
+         ::= ( 'abstract' | 'base' | 'final' | 'interface' | 'sealed' | 'mixin' | 'augment' )*
+
+superclass
+         ::= 'extends' type ( 'with' ( type ++ ',' ) )?
+           | 'with' ( type ++ ',' )
+
+interfaces
+         ::= 'implements' ( type ++ ',' )
+
+/** @unit mixin @name type_identifier @container */
+mixin_declaration
+         ::= metadata 'base'? 'mixin' type_identifier type_parameters? ( 'on' ( type ++ ',' ) )? interfaces? class_body
+
+/** @unit extension @name type_identifier @container */
+extension_declaration
+         ::= metadata 'extension' type_identifier? type_parameters? 'on' type class_body
+
+/** @unit extension @name type_identifier @container */
+extension_type_declaration
+         ::= metadata 'extension' 'type' 'const'? type_identifier type_parameters? ( '.' identifier )? '(' Group* ')' interfaces? class_body
+
+/** @unit enum @name type_identifier */
+enum_type
+         ::= metadata 'enum' type_identifier type_parameters? primary_parameters? ( 'with' ( type ++ ',' ) )? interfaces? '{' Group* '}'
+
+/** @unit typedef @name type_identifier */
+type_alias
+         ::= metadata 'typedef' ( type_identifier type_parameters? '=' ( Group - ';' )+ | ( Any - ( ';' | '(' | '=' ) )* type_identifier type_parameters? '(' Group* ')' ) ';'
+
+primary_parameters
+         ::= '(' Group* ')'
+
+class_body
+         ::= '{' ( member_declaration | ';' | other )* '}'
+
+member_declaration
+         ::= constructor_declaration
+           | factory_constructor
+           | getter_declaration
+           | setter_declaration
+           | operator_declaration
+           | method_declaration
+           | field_declaration
+           | primary_constructor_body
+
+/** Name(…), Name.named(…), const Name(…), new(…) and new named(…) (3.13), with an initializer list.
+    @unit constructor @name constructor_name */
+constructor_declaration
+         ::= metadata ( 'external' | 'const' | 'augment' )* constructor_name '(' Group* ')' initializers? ( function_body | ';' )
+
+constructor_name
+         ::= identifier '.' identifier
+           | 'new' identifier?
+
+factory_name
+         ::= constructor_name
+           | identifier
+
+/** @unit constructor @name factory_name */
+factory_constructor
+         ::= metadata ( 'external' | 'const' )* 'factory' factory_name '(' Group* ')' ( '=' ( Group - ';' )+ ';' | function_body )
+
+/** this : assert(…) in a class with a primary constructor (3.13) */
+primary_constructor_body
+         ::= 'this' initializers? ( function_body | ';' )
+
+initializers
+         ::= ':' ( Group - ( function_body | ';' | '=>' ) )+
+
+/** @unit getter @name declaration_name */
+getter_declaration
+         ::= metadata member_modifier* type? 'get' declaration_name function_body
+
+/** @unit setter @name declaration_name */
+setter_declaration
+         ::= metadata member_modifier* type? 'set' declaration_name '(' Group* ')' function_body
+
+/** @unit operator @name "operator" */
+operator_declaration
+         ::= metadata member_modifier* type? 'operator' ( Any - '(' )+ '(' Group* ')' function_body
+
+/** A method; one without a return type and named like its class is a constructor.
+    @unit method @name declaration_name @kind-if-named-like-parent constructor */
+method_declaration
+         ::= metadata member_modifier* type? declaration_name type_parameters? '(' Group* ')' initializers? ( 'async' | 'sync' )? '*'? function_body
+
+/** @unit field @name declaration_name */
+field_declaration
+         ::= metadata member_modifier* ( 'var' | 'final' type? | 'const' type? | type ) declaration_name ( '=' ( Group - ';' )+ )? ';'
+
+/** @unit function @name declaration_name */
+function_declaration
+         ::= metadata 'external'? type? declaration_name type_parameters? '(' Group* ')' ( 'async' | 'sync' )? '*'? function_body
+
+/** @unit variable @name declaration_name */
+top_level_variable
+         ::= metadata ( 'external' | 'late' )* ( 'var' | 'final' type? | 'const' type? | type ) declaration_name ( '=' ( Group - ';' )+ )? ';'
+
+member_modifier
+         ::= 'static' | 'abstract' | 'external' | 'late' | 'covariant' | 'augment' | 'const'
+
+function_body
+         ::= ( 'async' | 'sync' )? '*'? '{' Group* '}'
+           | 'async'? '=>' ( Group - ';' )+ ';'
+           | ';'
+
+metadata ::= ( '@' qualified_name ( '.' identifier )? type_arguments? ( '(' Group* ')' )? )*
+
+/** A type: a name with type arguments, a function type, a record type, or void; '?' makes it
+    nullable. */
+type     ::= ( qualified_name type_arguments? | 'void' | '(' Group* ')' ) ( 'Function' type_parameters? '(' Group* ')' )* '?'?
+           | 'Function' type_parameters? '(' Group* ')' '?'?
+
+type_parameters
+         ::= type_arguments
+
+type_arguments
+         ::= '<' ( type_arguments | Group - ( '<' | '>' | ';' | function_body ) )* '>'
+
+type_identifier
+         ::= identifier
+
+/** The name a member or top-level declaration introduces (a later ', name' is not split off). */
+declaration_name
+         ::= identifier
+
+qualified_name
+         ::= identifier ++ '.'
+
+identifier
+         ::= Identifier - reserved_word
+
+reserved_word
+         ::= 'assert' | 'break' | 'case' | 'catch' | 'class' | 'const' | 'continue' | 'default' | 'do' | 'else' | 'enum' | 'extends' | 'false' | 'final' | 'finally' | 'for' | 'if' | 'in' | 'is' | 'new' | 'null' | 'rethrow' | 'return' | 'super' | 'switch' | 'this' | 'throw' | 'true' | 'try' | 'var' | 'void' | 'while' | 'with' | 'get' | 'set' | 'operator' | 'factory'
+
+/** Anything else is skipped a statement at a time (up to ';' or a block), never a unit.
+    @water */
+other    ::= ( Group - ( ';' | function_body ) )* ( ';' | function_body )
+           / Group
+
+/** An unmatched closing bracket at the top level.
+    @water */
+stray    ::= Closer
+
+/** A token, or a whole bracketed group.
+    @builtin group */
+Group    ::= '(' Group* ')'
+           | '[' Group* ']'
+           | '{' Group* '}'
+           | Token
+
+/** Any single token.
+    @builtin any */
+Any      ::= Token
+
+/** @builtin closer */
+Closer   ::= ')' | ']' | '}'
+
+<?TOKENS?>
+
+/** @identifier */
+Identifier
+         ::= ( [A-Za-z_$] | [#x80-#xFFFF] ) ( [A-Za-z0-9_$] | [#x80-#xFFFF] )*
+
+Number   ::= ( [0-9] [0-9_]* ( '.' [0-9_]+ )? | '.' [0-9] [0-9_]* ) ( [eE] [+#x2D]? [0-9_]+ )?
+           | '0' [xX] [0-9a-fA-F_]+
+
+/** Raw strings (r'…') take no interpolation. */
+RawString
+         ::= 'r' ( "'''" ( [^'] | "'" [^'] | "''" [^'] )* "'''" | '"""' ( [^"] | '"' [^"] | '""' [^"] )* '"""' | "'" [^'#xA]* "'" | '"' [^"#xA]* '"' )
+
+/** '…' and "…" with ${expression}. */
+String   ::= "'" ( [^'\] | '\' . )* "'" <?scanner interpolated open=' close=' escape=\ hole=${...}?>
+
+DoubleString
+         ::= '"' ( [^"\] | '\' . )* '"' <?scanner interpolated open=" close=" escape=\ hole=${...}?>
+
+TripleString
+         ::= "'''" .* "'''" <?scanner interpolated open=''' close=''' escape=\ hole=${...} multiline=yes?>
+
+TripleDoubleString
+         ::= '"""' .* '"""' <?scanner interpolated open=""" close=""" escape=\ hole=${...} multiline=yes?>
+
+Token    ::= Identifier | Number | RawString | String | DoubleString | TripleString | TripleDoubleString | Punctuator
+
+Punctuator
+         ::= '=>' | '?.' | '??' | '...' | '..' | '?..' | [^#x20#x9#xA#xD]
+
+Whitespace
+         ::= S | Comment | BlockComment
+          /* ws: definition */
+
+S        ::= [#x20#x9#xD#xA]+
+
+/** @comment */
+Comment  ::= '//' [^#xA]*
+           | '#!' [^#xA]*
+
+/** Block comments nest.
+    @comment */
+BlockComment
+         ::= '/*' .* '*/' <?scanner nested-comment /* */?>
+
+EOF      ::= $

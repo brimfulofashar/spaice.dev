@@ -1,0 +1,221 @@
+@using System.Collections.Immutable
+@{
+    var P = S.Proj(S.U.Project);
+    var N = S.Node(S.U.Node);
+}
+<BladeFrame S="S" Title="Features" Sub="@(P is null ? null : "In " + P.Name)" Width="330" MinWidth="240" @ref="_frame"
+            OnClose="() => S.SelectProject(null)">
+    <Actions>
+        @if (N is not null)
+        {
+            var nid = N.Id;
+            <Button Classes="ghost" ToolTip.Tip="Add a sub-feature to the picked feature, built on it" IsEnabled="@(S.Sol(N.Project) is not null)" OnClick="() => S.BeginEdit(new InlineEdit('n', true, Parent: nid))"><Icon Of="Icons.Add" Text="Sub-feature" /></Button>
+            @if (N.Parent is not null)
+            {
+                <Button Classes="ghost" ToolTip.Tip="Rename the picked feature (F2)" OnClick="() => S.BeginEdit(new InlineEdit('n', false, nid))"><Icon Of="Icons.Rename" Text="Rename" /></Button>
+                <Button Classes="ghost" ToolTip.Tip="Delete the picked feature, its sub-features and tasks; ChangeGraph keeps the recorded changes (Delete; asks first)" OnClick="S.AskDeleteNode"><Icon Of="Icons.Delete" Text="Delete" /></Button>
+            }
+        }
+    </Actions>
+    <ChildContent>
+        @if (P is null)
+        {
+            <TextBlock Classes="empty" Text="Pick a project to see its features." />
+        }
+        else if (S.ProjectProblem(P.Id) is { } problem)
+        {
+            <TextBlock Classes="empty" Text="@("This solution can't be opened. " + problem)" />
+        }
+        else
+        {
+            <DockPanel>
+                <Border DockPanel.Dock="@AC.Dock.Bottom"><Timeline S="S" /></Border>
+                @{ Prepare(P, N); }
+                @if (_checked.Count > 0)
+                {
+                    @Ship(P)
+                }
+                @if (S.HasDependencies(P.Id))
+                {
+                    <Border Classes="legend" DockPanel.Dock="@AC.Dock.Bottom">
+                        <TextBlock Classes="muted symbols" Text="@(N is not null ? $"Links of {N.Name}:  ↗ depends on  ·  ↙ depended on by  ·  ⇅ both" : "Pick a feature to mark what it depends on.")" />
+                    </Border>
+                }
+                <TreeView T="TreeItem" Classes="tree" ScrollViewer.HorizontalScrollBarVisibility="@AC.Primitives.ScrollBarVisibility.Disabled" ItemsSource="@_tree.Roots" ItemChildren="i => i.Children"
+                          IsItemExpanded="IsOpen" OnItemExpandedChanged="e => S.SetFold(e.Item.Key, e.IsExpanded)"
+                          SelectedItem="@_tree.Find(S.U.Node)" OnSelectionChanged="Picked" OnKeyDown="Keys"
+                          Margin="@(new A.Thickness(2, 4))">
+                    <ItemTemplate>@Row(context)</ItemTemplate>
+                </TreeView>
+            </DockPanel>
+        }
+    </ChildContent>
+</BladeFrame>
+
+@code {
+    BladeFrame? _frame;
+    readonly TreeItems _tree = new();
+    HashSet<string> _folded = [], _selSub = [], _uses = [], _by = [], _usedNodes = [];
+    List<string> _checked = [], _used = [];
+    string _release = "";
+    bool _filtering;
+
+    [Parameter] public WorkspaceStore S { get; set; } = default!;
+
+    public AC.Control? Control => _frame?.Control;
+
+    void Prepare(Project p, FeatureNode? n)
+    {
+        _folded = S.U.Folded.ToHashSet();
+        _selSub = n is null ? [] : S.Subtree(n.Id).ToHashSet();
+        (_uses, _by) = n is not null && S.HasDependencies(p.Id) ? S.LinksOf(n.Id) : ([], []);
+        _filtering = S.Filtering;
+        (_checked, _used) = S.Selection(p.Id);
+        _usedNodes = _used.Select(f => WorkspaceStore.NodeId(p.Id, f)).ToHashSet();
+        if (S.RForm is null) _release = "";
+        _tree.Update(S.TopNodes(p.Id).SelectMany(Items).ToImmutableList());
+    }
+
+    /// <summary>The project's features as tree items, with a slot for a sub-feature being added.</summary>
+    ImmutableList<TreeItem> Items(FeatureNode n)
+    {
+        var kids = S.Kids(n.Id).SelectMany(Items).ToImmutableList();
+        if (S.Edit is { Kind: 'n', IsNew: true } e && e.Parent == n.Id)
+            kids = kids.Add(new TreeItem("new", "+" + n.Id));
+        return [new TreeItem("node", n.Id, kids)];
+    }
+
+    bool IsOpen(TreeItem item)
+        => item.Kind == "node" && (!_folded.Contains(item.Key) || S.Edit is { Kind: 'n', IsNew: true } e && e.Parent == item.Key);
+
+    void Picked(AC.SelectionChangedEventArgs e)
+    {
+        if (e.AddedItems is [TreeItem { Kind: "node" } item] && item.Key != S.U.Node)
+            S.SelectNode(item.Key);
+    }
+
+    /// <summary>F2 renames the picked feature and Delete removes it (after asking).</summary>
+    void Keys(AI.KeyEventArgs e)
+    {
+        if (e.Source is AC.TextBox || S.Node(S.U.Node) is not { } n) return;
+        if (e.Key == AI.Key.F2 && n.Parent is not null) S.BeginEdit(new InlineEdit('n', false, n.Id));
+        else if (e.Key == AI.Key.Delete && n.Parent is not null) S.AskDeleteNode();
+    }
+
+    int TaskCount(string id)
+    {
+        var s = S.Subtree(id).ToHashSet();
+        return S.D.Tasks.Count(t => s.Contains(t.Node) && (!_filtering || S.TaskInPeriod(t)));
+    }
+
+    /// <summary>↗ the picked feature depends on this, ↙ this depends on it, ⇅ both.</summary>
+    (string Mark, string Tip)? Dep(string id)
+    {
+        if ((_uses.Count == 0 && _by.Count == 0) || _selSub.Contains(id)) return null;
+        var st = S.Subtree(id);
+        bool u = st.Any(_uses.Contains), b = st.Any(_by.Contains);
+        return u && b ? ("⇅", "Depends on it, and it depends on this")
+            : u ? ("↗", "The picked feature depends on this")
+            : b ? ("↙", "This depends on the picked feature")
+            : null;
+    }
+
+    string TickTip(FeatureNode n, Tick tick)
+    {
+        var used = _usedNodes.Contains(n.Id) ? " The ticked features use it, so it goes with them." : "";
+        return tick == Tick.Full ? "Ticked, with every feature under it: click to untick them" + "." + used
+            : (tick == Tick.Part ? (S.Subtree(n.Id).Any(S.U.Checked.Contains) ? "Some of the features here are ticked." : "Not ticked.") + used + " " : "")
+              + "Tick it and every feature under it, to publish or release them";
+    }
+
+    /// <summary>What is ticked, with Publish and Release; or the box to name the release.</summary>
+    RenderFragment Ship(Project p) => __builder =>
+    {
+        var summary = $"{_checked.Count} ticked" + (_used.Count > 0 ? $" · {_used.Count} more they use (half ticked): " + string.Join(", ", _used.Select(f => "/" + f)) : "");
+        <Border Classes="legend ship" DockPanel.Dock="@AC.Dock.Bottom">
+            <StackPanel Spacing="4">
+                <TextBlock Classes="muted" Text="@summary" TextWrapping="TextWrapping.Wrap" />
+                @if (S.RForm is { } draft && draft.Project == p.Id)
+                {
+                    var problem = S.ReleaseNameProblem(_release);
+                    <TextBox Text="@_release" TextChanged='v => _release = v ?? ""' PlaceholderText="Release name, for example v1.0" OnKeyDown="ReleaseKeys" />
+                    @if (problem is not null)
+                    {
+                        <TextBlock Classes="meta warn" Text="@problem" TextWrapping="TextWrapping.Wrap" />
+                    }
+                    <StackPanel Orientation="Orientation.Horizontal" Spacing="4">
+                        <Button Classes="primary" IsEnabled="@(_release.Trim().Length > 0 && problem is null && S.Busy is null)"
+                                ToolTip.Tip="@(p.Remote is null ? "Create the release: the previous release plus these features" : "Create the release (the previous release plus these features) and publish it to GitHub's main branch, tagged with its name")"
+                                OnClick="() => S.Release(_release)"><Icon Of="Icons.Save" Text="Release" /></Button>
+                        <Button Classes="ghost" ToolTip.Tip="Don't release (Esc)" OnClick="S.CancelRelease"><TextBlock Text="Cancel" /></Button>
+                    </StackPanel>
+                }
+                else
+                {
+                    <StackPanel Orientation="Orientation.Horizontal" Spacing="4">
+                        <Button Classes="ghost" IsEnabled="@(p.Remote is not null && S.Busy is null)" OnClick="S.AskPublish"
+                                ToolTip.Tip="@(p.Remote is null ? "Set the project's GitHub repository in its settings to publish" : "Publish the ticked features and those they use to GitHub, each as its own branch (asks first)")"><Icon Of="Icons.Open" Text="Publish" /></Button>
+                        <Button Classes="ghost" IsEnabled="@(S.Busy is null)" OnClick="S.BeginRelease"
+                                ToolTip.Tip="Release the ticked features and those they use: name it, then it's created and published to GitHub"><Icon Of="Icons.Save" Text="Release…" /></Button>
+                        <Button Classes="ghost" ToolTip.Tip="Untick every feature" OnClick="S.ClearChecks"><Icon Of="Icons.Dismiss" Text="Clear" /></Button>
+                    </StackPanel>
+                }
+            </StackPanel>
+        </Border>
+    };
+
+    void ReleaseKeys(AI.KeyEventArgs e)
+    {
+        if (e.Key == AI.Key.Enter) { e.Handled = true; _ = S.Release(_release); }
+        else if (e.Key == AI.Key.Escape) { e.Handled = true; S.CancelRelease(); }
+    }
+
+    /// <summary>A feature's row: its name, its task count and its dependency mark; or a box to name a new one.</summary>
+    RenderFragment Row(TreeItem item) => __builder =>
+    {
+        if (item.Kind == "new")
+        {
+            <InlineName S="S" Placeholder="Name: letters, digits, - _ ." />
+            return;
+        }
+        var id = item.Key;
+        var n = S.Node(id);
+        if (n is null) return;
+        var count = TaskCount(id);
+        var dep = Dep(id);
+        @if (S.Edit is { Kind: 'n', IsNew: false } e && e.Id == id)
+        {
+            <InlineName S="S" Value="@n.Name" />
+        }
+        else
+        {
+            var tick = S.TickOf(id, _usedNodes);
+            <DockPanel Classes="node" Background="@("Transparent")" ToolTip.Tip="@S.PurposeOf(n)">
+                <Button Classes="@(tick switch { Tick.Full => "check tick on", Tick.Part => "check tick part", _ => "check tick" })"
+                        ToolTip.Tip="@TickTip(n, tick)" AutomationProperties.Name="@("Tick " + n.Name)" OnClick="() => S.ToggleCheck(id)">
+                    @if (tick == Tick.Part)
+                    {
+                        <Border Classes="half" />
+                    }
+                    else
+                    {
+                        <TextBlock Text="@(tick == Tick.Full ? "✓" : "")" />
+                    }
+                </Button>
+                @if (S.Sol(n.Project)?.Head == n.Feature)
+                {
+                    <TextBlock DockPanel.Dock="@AC.Dock.Right" Classes="head" Text="in folder" ToolTip.Tip="The solution folder holds this feature's files" />
+                }
+                @if (dep is { } d)
+                {
+                    <TextBlock DockPanel.Dock="@AC.Dock.Right" Classes="dep" Text="@d.Mark" />
+                }
+                @if (count > 0)
+                {
+                    <Border DockPanel.Dock="@AC.Dock.Right" Classes="count"><TextBlock Text="@count.ToString()" /></Border>
+                }
+                <TextBlock Text="@n.Name" TextTrimming="TextTrimming.CharacterEllipsis" VerticalAlignment="VerticalAlignment.Center" />
+            </DockPanel>
+        }
+    };
+}

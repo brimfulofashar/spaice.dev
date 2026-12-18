@@ -1,0 +1,322 @@
+<?brackets ( ) [ ] { }?>
+
+/**
+ * C# 15 (.NET 11) outline grammar.
+ *
+ * Derived from the C# language specification (ECMA-334 7th edition, the C# standard draft on
+ * github.com/dotnet/csharpstandard) and the feature specifications for later versions: records (9),
+ * file-scoped namespaces (10), primary constructors (12), extension blocks (14), union declarations and
+ * closed classes (15). Production names follow the specification. Only declarations are spelled out;
+ * method bodies, initializers and expressions are matched as balanced groups of tokens.
+ *
+ * Paste this file into https://www.bottlecaps.de/rr/ui to see the railroad diagrams.
+ */
+compilation_unit
+         ::= ( extern_alias_directive | using_directive | global_attributes | namespace_member_declaration | other | stray )* EOF
+
+namespace_member_declaration
+         ::= namespace_declaration
+           | file_scoped_namespace_declaration
+           | type_declaration
+
+/** @unit namespace @name qualified_identifier @container */
+namespace_declaration
+         ::= 'namespace' qualified_identifier namespace_body ';'?
+
+/** @unit namespace @name qualified_identifier @container */
+file_scoped_namespace_declaration
+         ::= 'namespace' qualified_identifier ';' ( extern_alias_directive | using_directive | type_declaration | other )*
+
+namespace_body
+         ::= '{' ( extern_alias_directive | using_directive | namespace_member_declaration | other )* '}'
+
+extern_alias_directive
+         ::= 'extern' 'alias' identifier ';'
+
+using_directive
+         ::= 'global'? 'using' 'static'? ( identifier '=' )? ( Group - ';' )+ ';'
+
+global_attributes
+         ::= '[' ( 'assembly' | 'module' ) ':' Group* ']'
+
+type_declaration
+         ::= class_declaration
+           | struct_declaration
+           | interface_declaration
+           | enum_declaration
+           | delegate_declaration
+           | record_declaration
+           | union_declaration
+
+/** @unit class @name type_name @container */
+class_declaration
+         ::= attributes? modifier* 'class' type_name type_parameter_list? parameter_list? class_base? type_parameter_constraints_clause* class_body ';'?
+
+/** @unit struct @name type_name @container */
+struct_declaration
+         ::= attributes? modifier* 'ref'? 'struct' type_name type_parameter_list? parameter_list? class_base? type_parameter_constraints_clause* class_body ';'?
+
+/** @unit interface @name type_name @container */
+interface_declaration
+         ::= attributes? modifier* 'interface' type_name type_parameter_list? class_base? type_parameter_constraints_clause* class_body ';'?
+
+/** @unit record @name type_name @container */
+record_declaration
+         ::= attributes? modifier* 'record' ( 'class' | 'struct' )? type_name type_parameter_list? parameter_list? class_base? type_parameter_constraints_clause* class_body ';'?
+
+/** C# 15: union Pet(Cat, Dog, Bird); with an optional body.
+    @unit union @name type_name @container */
+union_declaration
+         ::= attributes? modifier* 'union' type_name type_parameter_list? parameter_list type_parameter_constraints_clause* class_body ';'?
+
+/** @unit enum @name type_name */
+enum_declaration
+         ::= attributes? modifier* 'enum' type_name ( ':' type )? '{' Group* '}' ';'?
+
+/** @unit delegate @name type_name */
+delegate_declaration
+         ::= attributes? modifier* 'delegate' return_type type_name type_parameter_list? parameter_list type_parameter_constraints_clause* ';'
+
+class_base
+         ::= ':' ( ( type parameter_list? ) ++ ',' )
+
+type_parameter_list
+         ::= '<' ( ( attributes? ( 'in' | 'out' )? identifier ) ++ ',' ) '>'
+
+type_parameter_constraints_clause
+         ::= 'where' identifier ':' ( type_parameter_constraint ++ ',' )
+
+type_parameter_constraint
+         ::= 'class' '?'?
+           | 'struct'
+           | 'unmanaged'
+           | 'notnull'
+           | 'default'
+           | 'new' '(' ')'
+           | 'allows' 'ref' 'struct'
+           | type
+
+class_body
+         ::= '{' ( class_member_declaration | other )* '}'
+           | ';'
+
+/** Earlier alternatives win when a member could be read two ways (a record is not a method
+    returning 'record'). */
+class_member_declaration
+         ::= type_declaration
+           | extension_declaration
+           | constant_declaration
+           | event_declaration
+           | indexer_declaration
+           | operator_declaration
+           | finalizer_declaration
+           | method_declaration
+           | property_declaration
+           | field_declaration
+           | constructor_declaration
+
+/** @unit field @name member_name */
+constant_declaration
+         ::= attributes? modifier* 'const' type ( variable_declarator ++ ',' ) ';'
+
+/** @unit field @name member_name */
+field_declaration
+         ::= attributes? modifier* type ( variable_declarator ++ ',' ) ';'
+
+variable_declarator
+         ::= member_name ( '[' Group* ']' )? ( '=' expression )?
+
+/** @unit method @name member_name */
+method_declaration
+         ::= attributes? modifier* return_type ( interface_type '.' )? member_name type_parameter_list? parameter_list type_parameter_constraints_clause* method_body
+
+/** @unit property @name member_name */
+property_declaration
+         ::= attributes? modifier* type ( interface_type '.' )? member_name ( accessor_block ( '=' expression ';' )? | '=>' expression ';' )
+
+/** @unit event @name member_name */
+event_declaration
+         ::= attributes? modifier* 'event' type ( ( variable_declarator ++ ',' ) ';' | ( interface_type '.' )? member_name accessor_block )
+
+/** @unit indexer @name "indexer" */
+indexer_declaration
+         ::= attributes? modifier* type ( interface_type '.' )? 'this' '[' Group* ']' ( accessor_block | '=>' expression ';' )
+
+/** @unit operator @name "operator" */
+operator_declaration
+         ::= attributes? modifier* ( type 'operator' 'checked'? overloadable_operator | ( 'implicit' | 'explicit' ) 'operator' 'checked'? type ) parameter_list method_body
+
+overloadable_operator
+         ::= ( Any - '(' )+
+
+/** @unit constructor @name member_name */
+constructor_declaration
+         ::= attributes? modifier* member_name parameter_list constructor_initializer? method_body
+
+constructor_initializer
+         ::= ':' ( 'base' | 'this' ) '(' Group* ')'
+
+/** @unit finalizer @name member_name */
+finalizer_declaration
+         ::= attributes? modifier* '~' member_name '(' ')' method_body
+
+/** C# 14 extension block: extension(string s) { members }
+    @unit extension @name parameter_list @container */
+extension_declaration
+         ::= attributes? 'extension' type_parameter_list? parameter_list type_parameter_constraints_clause* class_body
+
+method_body
+         ::= block
+           | '=>' expression ';'
+           | ';'
+
+accessor_block
+         ::= '{' Group* '}'
+
+block    ::= '{' Group* '}'
+
+parameter_list
+         ::= '(' Group* ')'
+
+attributes
+         ::= ( '[' Group* ']' )+
+
+modifier ::= 'new'
+           | 'public'
+           | 'protected'
+           | 'internal'
+           | 'private'
+           | 'abstract'
+           | 'sealed'
+           | 'static'
+           | 'readonly'
+           | 'unsafe'
+           | 'volatile'
+           | 'virtual'
+           | 'override'
+           | 'extern'
+           | 'async'
+           | 'partial'
+           | 'required'
+           | 'file'
+           | 'closed'
+           | 'fixed'
+
+return_type
+         ::= type
+           | 'void'
+
+type     ::= ( 'ref' 'readonly'? )? ( named_type | predefined_type | tuple_type ) type_suffix*
+
+named_type
+         ::= ( identifier '::' )? identifier type_argument_list? ( '.' identifier type_argument_list? )*
+
+interface_type
+         ::= named_type
+
+predefined_type
+         ::= 'bool' | 'byte' | 'char' | 'decimal' | 'double' | 'float' | 'int' | 'long' | 'object' | 'sbyte' | 'short' | 'string' | 'uint' | 'ulong' | 'ushort' | 'nint' | 'nuint' | 'dynamic'
+
+tuple_type
+         ::= '(' Group* ')'
+
+type_suffix
+         ::= '?'
+           | '*'
+           | '[' ','* ']'
+
+type_argument_list
+         ::= '<' ( type ** ',' ) '>'
+
+/** The text of a declaration's name. */
+member_name
+         ::= identifier
+
+type_name
+         ::= identifier
+
+qualified_identifier
+         ::= identifier ++ '.'
+
+identifier
+         ::= Identifier - keyword
+
+/** An initializer or expression body: everything up to the next ';' at this level. */
+expression
+         ::= ( Group - ';' )+
+
+/** Anything else (top-level statements, unknown syntax) is skipped a statement at a time: up to the next
+    ';' or block, or one token or bracketed group where no statement ends before the closing bracket.
+    A group never contains its closing bracket, so a body cannot run past its end.
+    @water */
+other    ::= ( Group - ( ';' | block ) )* ( ';' | block )
+           / Group
+
+/** An unmatched closing bracket at the top level.
+    @water */
+stray    ::= Closer
+
+keyword  ::= 'abstract' | 'as' | 'base' | 'bool' | 'break' | 'byte' | 'case' | 'catch' | 'char' | 'checked' | 'class' | 'const' | 'continue' | 'decimal' | 'default' | 'delegate' | 'do' | 'double' | 'else' | 'enum' | 'event' | 'explicit' | 'extern' | 'false' | 'finally' | 'fixed' | 'float' | 'for' | 'foreach' | 'goto' | 'if' | 'implicit' | 'in' | 'int' | 'interface' | 'internal' | 'is' | 'lock' | 'long' | 'namespace' | 'new' | 'null' | 'object' | 'operator' | 'out' | 'override' | 'params' | 'private' | 'protected' | 'public' | 'readonly' | 'ref' | 'return' | 'sbyte' | 'sealed' | 'short' | 'sizeof' | 'stackalloc' | 'static' | 'string' | 'struct' | 'switch' | 'this' | 'throw' | 'true' | 'try' | 'typeof' | 'uint' | 'ulong' | 'unchecked' | 'unsafe' | 'ushort' | 'using' | 'virtual' | 'void' | 'volatile' | 'while'
+
+/** A token, or a whole bracketed group ( … ), [ … ], { … }.
+    @builtin group */
+Group    ::= '(' Group* ')'
+           | '[' Group* ']'
+           | '{' Group* '}'
+           | Token
+
+/** Any single token.
+    @builtin any */
+Any      ::= Token
+
+/** A closing bracket.
+    @builtin closer */
+Closer   ::= ')' | ']' | '}'
+
+<?TOKENS?>
+
+/** @identifier */
+Identifier
+         ::= '@'? IdentifierStart IdentifierPart*
+
+IdentifierStart
+         ::= [A-Za-z_] | [#x80-#xFFFF]
+
+IdentifierPart
+         ::= [A-Za-z0-9_] | [#x80-#xFFFF]
+
+Number   ::= ( Digits ( '.' Digits )? | '.' Digits ) ( [eE] [+#x2D]? Digits )? Suffix?
+           | '0' [xX] [0-9a-fA-F_]+ Suffix?
+           | '0' [bB] [01_]+ Suffix?
+
+Digits   ::= [0-9] [0-9_]*
+
+Suffix   ::= [uUlLfFdDmM]+
+
+String   ::= '"' ( [^"\#xA] | '\' [^#xA] )* '"'
+
+/** Interpolated $"…{x}…", verbatim @"…", and raw """…""" strings (holes can hold any code, so a scanner
+    finds their end). */
+SpecialString
+         ::= ( '$'+ | '@' | '$'+ '@' | '@' '$'+ )? '"' .* '"' <?scanner csharp-string?>
+
+Character
+         ::= "'" ( [^'\#xA] | '\' [^#xA]+ ) "'"
+
+Token    ::= Identifier | Number | String | SpecialString | Character | [^#x20#x9#xA#xD]
+
+Whitespace
+         ::= S | Comment | Directive
+          /* ws: definition */
+
+S        ::= [#x20#x9#xD#xA#xC]+
+
+/** @comment */
+Comment  ::= '//' [^#xA]*
+           | '/*' ( [^*] | '*'+ [^*/] )* '*'+ '/'
+
+/** Pre-processing directives (#region, #if, #nullable ...) take a whole line. */
+Directive
+         ::= '#' [^#xA]*
+
+EOF      ::= $

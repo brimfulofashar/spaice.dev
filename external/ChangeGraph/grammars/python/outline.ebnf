@@ -1,0 +1,125 @@
+<?brackets ( ) [ ] { } INDENT DEDENT?>
+<?layout offside indent=INDENT dedent=DEDENT newline=NEWLINE?>
+
+/**
+ * Python outline grammar: Python 3.15 (The Python Language Reference, "Full Grammar specification",
+ * October 2026), including type parameter lists and the type statement (3.12) and lazy imports (3.15).
+ *
+ * Production names follow the reference grammar (file, statement, function_def, class_def, block,
+ * decorators, assignment …). The tokenizer's NEWLINE, INDENT and DEDENT tokens come from the
+ * <?layout offside?> instruction, following "Lexical analysis: Line structure" (logical lines end
+ * outside brackets; a backslash joins lines). An indented block is one bracketed group from INDENT to
+ * DEDENT, so a function body is skipped whole; class bodies are parsed for their members.
+ *
+ * Paste this file into https://www.bottlecaps.de/rr/ui to see the railroad diagrams.
+ */
+file     ::= ( module_statement | statement | NEWLINE | stray )* EOF
+
+module_statement
+         ::= assignment
+           | type_alias
+
+statement
+         ::= function_def
+           | class_def
+           | other
+
+/** @unit function @name NAME */
+function_def
+         ::= decorators? 'async'? 'def' NAME type_params? '(' Group* ')' ( '->' ( Group - ':' )+ )? ':' block
+
+/** @unit class @name NAME @container */
+class_def
+         ::= decorators? 'class' NAME type_params? ( '(' Group* ')' )? ':' class_block
+
+class_block
+         ::= NEWLINE INDENT ( statement | NEWLINE )* DEDENT
+           | simple_statements
+
+/** A suite: an indented block (one group from INDENT to DEDENT) or statements on the same line. */
+block    ::= NEWLINE indented_block
+           | simple_statements
+
+indented_block
+         ::= INDENT Group* DEDENT
+
+decorators
+         ::= ( '@' ( Group - NEWLINE )+ NEWLINE )+
+
+type_params
+         ::= '[' Group* ']'
+
+/** Module-level assignments: the first target names the unit.
+    @unit variable @name NAME */
+assignment
+         ::= NAME ( ':' ( Group - ( '=' | NEWLINE ) )+ )? '=' ( Group - NEWLINE )+ NEWLINE
+           | NAME ( ',' NAME )+ ','? '=' ( Group - NEWLINE )+ NEWLINE
+
+/** type Point = tuple[float, float]
+    @unit type @name NAME */
+type_alias
+         ::= 'type' NAME type_params? '=' ( Group - NEWLINE )+ NEWLINE
+
+simple_statements
+         ::= ( Group - ( NEWLINE | indented_block ) )+ NEWLINE
+
+/** Anything else (imports, expressions, if/for/while/with/try/match and their blocks) is skipped a
+    logical line at a time, with the block that follows it.
+    @water */
+other    ::= ( Group - ( NEWLINE | indented_block ) )+ NEWLINE indented_block?
+           / Group
+
+/** An unmatched closing bracket at the top level.
+    @water */
+stray    ::= Closer
+
+NAME     ::= Identifier - keyword
+
+keyword  ::= 'False' | 'None' | 'True' | 'and' | 'as' | 'assert' | 'async' | 'await' | 'break' | 'class' | 'continue' | 'def' | 'del' | 'elif' | 'else' | 'except' | 'finally' | 'for' | 'from' | 'global' | 'if' | 'import' | 'in' | 'is' | 'lambda' | 'nonlocal' | 'not' | 'or' | 'pass' | 'raise' | 'return' | 'try' | 'while' | 'with' | 'yield'
+
+/** A token, or a whole bracketed group (an indented block is a group too).
+    @builtin group */
+Group    ::= '(' Group* ')'
+           | '[' Group* ']'
+           | '{' Group* '}'
+           | INDENT Group* DEDENT
+           | Token
+
+/** @builtin closer */
+Closer   ::= ')' | ']' | '}' | DEDENT
+
+<?TOKENS?>
+
+/** @identifier */
+Identifier
+         ::= ( [A-Za-z_] | [#x80-#xFFFF] ) ( [A-Za-z0-9_] | [#x80-#xFFFF] )*
+
+Number   ::= ( [0-9] [0-9_]* ( '.' [0-9_]* )? | '.' [0-9] [0-9_]* ) ( [eE] [+#x2D]? [0-9_]+ )? [jJ]?
+           | '0' [xXoObB] [0-9a-fA-F_]+
+
+/** All string literals: prefixes r, b, u, f, t in any case and order, single or triple quotes;
+    f- and t-strings hold expressions in { } (which may contain quotes since 3.12). */
+String   ::= [rRbBuUfFtT]* ( "'" [^']* "'" | '"' [^"]* '"' | "'''" .* "'''" | '"""' .* '"""' ) <?scanner python-string?>
+
+/** Logical line ends and indentation changes, made by the layout rule; never read from the text. */
+NEWLINE  ::= #xA <?scanner virtual?>
+
+INDENT   ::= ' '+ <?scanner virtual?>
+
+DEDENT   ::= <?scanner virtual?>
+
+Token    ::= Identifier | Number | String | Punctuator
+
+Punctuator
+         ::= '->' | ':=' | '**' | '//' | [^#x20#x9#xA#xD]
+
+Whitespace
+         ::= S | Comment
+          /* ws: definition */
+
+S        ::= [#x20#x9#xD#xA#xC]+ | '\' #xD? #xA
+
+/** @comment */
+Comment  ::= '#' [^#xA]*
+
+EOF      ::= $

@@ -1,0 +1,22 @@
+namespace shop  4-46
+  namespace detail  5-7
+    prototype helper  6-6
+  class Cart  9-32
+    constructor Cart  13-13
+    constructor Cart  14-14
+    destructor ~Cart  15-15
+    method add  17-17
+    method size  18-18
+    operator operator  19-19
+    field kMax  21-21
+    struct Line  24-27
+      field item  25-25
+      field qty  26-26
+    field items_  30-30
+    field note_  31-31
+  enum Status  34-34
+  alias Price  36-36
+  function Cart<T>::add  38-41
+  extern C  43-45
+    prototype c_api  44-44
+function main  48-51

@@ -1,0 +1,149 @@
+<?brackets ( ) { } $( )?>
+
+/**
+ * Bash outline grammar: GNU Bash 5.3 (Bash Reference Manual, "Shell Syntax", "Shell Functions",
+ * "Shell Parameters") over the POSIX.1-2024 shell command language.
+ *
+ * Units are top-level function definitions, in both forms (name () compound-command and
+ * function name [()] compound-command), and top-level variable assignments, alone on their line or
+ * after export, readonly, declare, typeset or local. Commands are skipped a line (or a ';') at a time.
+ *
+ * The lexical constructs that are not regular come from built-in scanners: here-documents
+ * (<<EOF … EOF, whose body is not code), "…" strings with $( ) and ${ } inside, and case patterns,
+ * whose ')' has no '('.
+ *
+ * Paste this file into https://www.bottlecaps.de/rr/ui to see the railroad diagrams.
+ */
+script   ::= ( function_definition | variable_assignment | separator | control_flow | command | stray )* EOF
+
+/** name () compound-command, or function name [()] compound-command.
+    @unit function @name function_name */
+function_definition
+         ::= function_name '(' ')' <?eol?>? compound_command
+           | 'function' function_name ( '(' ')' )? <?eol?>? compound_command
+
+function_name
+         ::= Word - reserved_word
+
+/** The body: { list; }, ( list ), or (rarely) any other compound command. */
+compound_command
+         ::= '{' Group* '}'
+           | '(' Group* ')'
+           | conditional
+           | loop
+
+/** if, case and loops at the top level are skipped whole: what they assign is not a declaration.
+    @water */
+control_flow
+         ::= conditional
+           | loop
+
+conditional
+         ::= 'if' compound_body 'fi'
+           | 'case' compound_body 'esac'
+           | '[[' ( Group - ']]' )* ']]'
+
+loop     ::= ( 'while' | 'until' | 'for' | 'select' ) ( Group - 'do' )* 'do' compound_body 'done'
+
+compound_body
+         ::= ( conditional | loop | Group - ( 'fi' | 'esac' | 'done' ) )*
+
+/** VERSION="1.0", export TARGET=${TARGET:-prod}, readonly MAX=10. An assignment that prefixes a command
+    (LANG=C sort) is not a variable.
+    @unit variable @name Assignment @until = */
+variable_assignment
+         ::= ( declaration_command option* )? Assignment value ( <?sameline?> ( option | Assignment value | Word ) )* & ( <?eol?> | separator )
+
+declaration_command
+         ::= 'export' | 'readonly' | 'declare' | 'typeset' | 'local'
+
+option   ::= Option
+
+/** The words written right after '=' with no space between them. */
+value    ::= ( <?adjacent?> ( Group - ';' ) )*
+
+separator
+         ::= ';' | '&' | '&&' | '||' | '|'
+
+reserved_word
+         ::= 'if' | 'then' | 'else' | 'elif' | 'fi' | 'do' | 'done' | 'case' | 'esac' | 'while' | 'until' | 'for' | 'select' | 'in' | 'function' | 'time' | 'coproc' | '!' | '[[' | ']]'
+
+/** A command, or a compound command's keyword: skipped up to the end of the line, a ';' or a '&'
+    (cmd && NAME=value is not a declaration).
+    @water */
+command  ::= ( Group - separator ) ( <?sameline?> ( Group - ( ';' | '&' ) ) )*
+
+/** An unmatched closing bracket at the top level.
+    @water */
+stray    ::= Closer
+
+/** A token, or a whole bracketed group.
+    @builtin group */
+Group    ::= '(' Group* ')'
+           | '{' Group* '}'
+           | '$(' Group* ')'
+           | Token
+
+/** @builtin closer */
+Closer   ::= ')' | '}'
+
+<?TOKENS?>
+
+/** NAME= (an assignment word; the value follows it). */
+Assignment
+         ::= Name '='
+
+/** a[i]=, a+=: assignments that change a variable rather than declare one. */
+Update   ::= Name ( '[' [^#x5D#xA]* ']' )? '+'? '='
+
+Name     ::= [A-Za-z_] [A-Za-z0-9_]*
+
+/** A word: anything up to a blank or an operator character; '#' starts a comment only at the start of
+    a word. */
+Word     ::= ( WordChar | Escape ) ( WordChar | Escape | '#' )*
+
+WordChar ::= [^ #x9#xA#xD;&|()<>"'`$\#x23{}=]
+
+Escape   ::= '\' .
+
+/** -euo, --force */
+Option   ::= '-' [A-Za-z0-9_#x2D]* | '+' [A-Za-z]+
+
+/** $name, $1, $#, $?, ${…}; $( opens a bracket ($(( is $( and ( ). */
+Parameter
+         ::= '$' ( Name | [0-9#x23?@*!$_] | '-' )
+           | '${' ( [^{}"'] | '"' [^"]* '"' | "'" [^']* "'" | '${' [^}]* '}' )* '}'
+
+String   ::= '"' ( [^"\] | '\' . )* '"' <?scanner interpolated open=" close=" escape=\ hole=$(...) hole=`...` multiline=yes?>
+
+RawString
+         ::= "'" [^']* "'"
+           | "$'" ( [^'\] | '\' . )* "'"
+           | '$"' ( [^"\] | '\' . )* '"'
+
+Backtick ::= '`' ( [^`\] | '\' . )* '`'
+
+/** <<EOF, <<-EOF, <<'EOF', << "EOF": the lines up to the tag are the document's body. */
+Heredoc  ::= '<<' '-'? [ #x9]* ( Name | "'" [^']+ "'" | '"' [^"]+ '"' ) <?scanner heredoc style=shell?>
+
+/** A case pattern up to its ')': prod), *), (dev|test) */
+CasePattern
+         ::= '('? [^)#xA]+ ')' <?scanner pattern after=in,;;,;&,;;& close=)?>
+
+Token    ::= Assignment | Update | Word | Option | Parameter | String | RawString | Backtick | Heredoc | CasePattern | Number | Punctuator
+
+Number   ::= [0-9]+
+
+Punctuator
+         ::= '&&' | '||' | ';;' | ';&' | ';;&' | '|&' | '<<<' | '<<' | '>>' | '<&' | '>&' | '<>' | '>|' | '&>' | '&>>' | '[[' | ']]' | [^#x20#x9#xA#xD#x23]
+
+Whitespace
+         ::= S | Comment
+          /* ws: definition */
+
+S        ::= [#x20#x9#xD#xA]+
+
+/** @comment */
+Comment  ::= '#' [^#xA]*
+
+EOF      ::= $

@@ -1,0 +1,18 @@
+class Order  5-27
+  property total  11-12
+  property note  14-14
+  function compareTo  16-17
+  function add  19-21
+  object Companion  23-26
+    property MAX  24-24
+    function empty  25-25
+interface Event  29-31
+  function describe  30-30
+object Registry  33-36
+  property orders  34-34
+  function register  35-35
+enum Status  38-38
+typealias Handler  40-40
+function second  42-42
+property defaultOrder  44-44
+function load  46-51

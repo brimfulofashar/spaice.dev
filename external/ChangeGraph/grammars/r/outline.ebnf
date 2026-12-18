@@ -1,0 +1,122 @@
+<?brackets ( ) [ ] { }?>
+
+/**
+ * R outline grammar: R 4.6 (The R Language Definition, and the grammar of the reference implementation,
+ * src/main/gram.y), including the native pipe |> and the \(x) lambda (4.1) and raw strings (4.0).
+ *
+ * Units are top-level assignments: functions (name <- function(…) …), other values, and the class
+ * systems' declarations: setClass, setRefClass and setGeneric (S4), setMethod, and R6Class. A statement
+ * ends at a line break unless it is incomplete (an open bracket, or an operator at the end of the line).
+ *
+ * Paste this file into https://www.bottlecaps.de/rr/ui to see the railroad diagrams.
+ */
+prog     ::= ( top_level | ';' | other | stray )* EOF
+
+top_level
+         ::= function_assignment
+           | class_assignment
+           | s4_class
+           | s4_generic
+           | s4_method
+           | variable_assignment
+
+/** name <- function(…) body, also with =, <<- and the \(…) shorthand.
+    @unit function @name symbol */
+function_assignment
+         ::= symbol assign ( 'function' | '\' ) '(' Group* ')' <?eol?>? expression
+
+/** Name <- R6::R6Class("Name", …) and Name <- setRefClass("Name", …)
+    @unit class @name symbol */
+class_assignment
+         ::= symbol assign ( Identifier '::' )? ( 'R6Class' | 'setRefClass' ) '(' Group* ')'
+
+/** setClass("Name", …)
+    @unit class @name String @unquote */
+s4_class ::= 'setClass' '(' String Group* ')'
+
+/** setGeneric("name", …)
+    @unit generic @name String @unquote */
+s4_generic
+         ::= 'setGeneric' '(' String Group* ')'
+
+/** setMethod("name", …)
+    @unit method @name String @unquote */
+s4_method
+         ::= 'setMethod' '(' String Group* ')'
+
+/** @unit variable @name symbol */
+variable_assignment
+         ::= symbol assign expression
+
+assign   ::= '<-' | '<<-' | '='
+
+symbol   ::= Identifier - keyword
+
+keyword  ::= 'if' | 'else' | 'repeat' | 'while' | 'function' | 'for' | 'next' | 'break' | 'TRUE' | 'FALSE' | 'NULL' | 'Inf' | 'NaN' | 'NA' | 'NA_integer_' | 'NA_real_' | 'NA_character_' | 'in'
+
+/** An expression: parts on the same line; it goes on after an operator, or when a brace or 'else'
+    continues it. */
+expression
+         ::= expression_part ( <?sameline?> expression_part | <?sameline?> operator <?eol?> expression_part | <?eol?> 'else' expression_part )*
+
+expression_part
+         ::= Group - ';'
+
+operator ::= '+' | '-' | '*' | '/' | '^' | '<' | '>' | '<=' | '>=' | '==' | '!=' | '&' | '&&' | '|' | '||' | '~' | '<-' | '<<-' | '=' | '|>' | ',' | '$' | '@' | ':' | '::' | SpecialOperator
+
+/** Anything else is skipped a line at a time, never a unit.
+    @water */
+other    ::= Group ( <?sameline?> ( Group - ';' ) | <?sameline?> operator <?eol?> Group )*
+
+/** An unmatched closing bracket at the top level.
+    @water */
+stray    ::= Closer
+
+/** A token, or a whole bracketed group.
+    @builtin group */
+Group    ::= '(' Group* ')'
+           | '[' Group* ']'
+           | '{' Group* '}'
+           | Token
+
+/** @builtin closer */
+Closer   ::= ')' | ']' | '}'
+
+<?TOKENS?>
+
+/** Names: letters, digits, '.' and '_' (not starting with a digit or '_'), or `backquoted`.
+    @identifier */
+Identifier
+         ::= ( [A-Za-z] | [#x80-#xFFFF] | '.' [A-Za-z._] ) ( [A-Za-z0-9._] | [#x80-#xFFFF] )*
+           | '.'
+           | '`' ( [^`\] | '\' . )+ '`'
+
+Number   ::= ( [0-9]+ ( '.' [0-9]* )? | '.' [0-9]+ ) ( [eE] [+#x2D]? [0-9]+ )? [Li]?
+           | '0' [xX] [0-9a-fA-F]+ ( [pP] [+#x2D]? [0-9]+ )? [Li]?
+
+String   ::= '"' ( [^"\] | '\' . )* '"'
+           | "'" ( [^'\] | '\' . )* "'"
+
+/** r"(…)", R'[…]', r"{…}" (dashes in the delimiter are not counted). */
+RawString
+         ::= [rR] ( '"' | "'" ) #x2D* ( '(' ( [^)] | ')' [^"'#x2D] )* ')' | '[' ( [^#x5D] | ']' [^"'#x2D] )* ']' | '{' ( [^}] | '}' [^"'#x2D] )* '}' ) #x2D* ( '"' | "'" )
+
+/** %in%, %>%, %o% … */
+SpecialOperator
+         ::= '%' [^%#xA]* '%'
+
+Token    ::= Identifier | Number | String | RawString | SpecialOperator | Punctuator
+
+Punctuator
+         ::= '<-' | '<<-' | '->' | '->>' | '|>' | '<=' | '>=' | '==' | '!=' | '&&' | '||' | '::' | ':::' | [^#x20#x9#xA#xD]
+
+Whitespace
+         ::= S | Comment
+          /* ws: definition */
+
+S        ::= [#x20#x9#xD#xA#xC]+
+
+/** @comment */
+Comment  ::= '#' [^#xA]*
+
+EOF      ::= $

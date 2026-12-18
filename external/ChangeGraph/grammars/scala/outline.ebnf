@@ -1,0 +1,215 @@
+<?brackets ( ) [ ] { } INDENT DEDENT?>
+<?layout offside after=:,=,=>,?=>,<-,then,else,do,with,yield,try,catch,finally,match,return,throw braces=open?>
+
+/**
+ * Scala outline grammar: Scala 3.9 LTS (Scala 3 Reference, "Scala 3 Syntax Summary").
+ *
+ * Production names follow the syntax summary (CompilationUnit, TmplDef, ClassDef, ObjectDef, TraitDef,
+ * EnumDef, Def, PatVarDef, TypeDef, GivenDef, Extension …) in lower case with underscores. Both brace
+ * syntax and Scala 3's optional braces are covered: an indentation region (after ':' or '=' and the
+ * other tokens listed in the <?layout offside?> instruction, as in "Optional Braces") is a group from
+ * INDENT to DEDENT. Statements end at line breaks; bodies and expressions are balanced groups.
+ *
+ * Paste this file into https://www.bottlecaps.de/rr/ui to see the railroad diagrams.
+ */
+compilation_unit
+         ::= ( package_clause | import_clause | top_stat | ';' | other | stray )* EOF
+
+package_clause
+         ::= 'package' qualified_id ( template_body )?
+
+import_clause
+         ::= ( 'import' | 'export' ) ( <?sameline?> ( Group - ';' ) )+
+
+top_stat ::= tmpl_def
+           | def
+           | extension
+
+tmpl_def ::= class_def
+           | object_def
+           | trait_def
+           | enum_def
+           | given_def
+
+/** class, case class, abstract class …
+    @unit class @name declared_name @container */
+class_def
+         ::= annotations modifiers 'case'? 'class' declared_name type_params? constructor_modifiers? param_clauses template
+
+/** object, case object, package object
+    @unit object @name declared_name @container */
+object_def
+         ::= annotations modifiers ( 'case' | 'package' )? 'object' declared_name template
+
+/** @unit trait @name declared_name @container */
+trait_def
+         ::= annotations modifiers 'trait' declared_name type_params? param_clauses template
+
+/** @unit enum @name declared_name */
+enum_def ::= annotations modifiers 'enum' declared_name type_params? param_clauses template
+
+/** given name: Type with { … } and given name: Type = … (Scala 3)
+    @unit given @name declared_name */
+given_def
+         ::= annotations modifiers 'given' declared_name type_params? param_clauses ':' ( Group - ( '=' | template_body | 'with' ) )+ ( '=' expression | 'with' template_body? )?
+
+/** extension (x: T) def … or a block of them.
+    @unit extension @name extension_parameters @container */
+extension
+         ::= 'extension' type_params? extension_parameters ( '(' Group* ')' )* ( def | template_body )
+
+extension_parameters
+         ::= '(' Group* ')'
+
+template ::= ( 'extends' parents )? ( 'derives' ( qualified_id ++ ',' ) )? template_body?
+
+parents  ::= parent_part ( <?sameline?> parent_part | 'with' parent_part | ',' parent_part )*
+
+parent_part
+         ::= Group - ( template_body | 'with' | 'derives' | ':' | ',' )
+
+/** { … } or, with optional braces, ':' and an indented block. */
+template_body
+         ::= '{' template_stat* '}'
+           | ':' INDENT template_stat* DEDENT
+
+template_stat
+         ::= tmpl_def
+           | def
+           | extension
+           | ';'
+           | other
+
+def      ::= def_def
+           | val_def
+           | var_def
+           | type_def
+
+/** @unit def @name def_name */
+def_def  ::= annotations modifiers 'def' def_name type_params? param_clauses ( ':' type )? ( '=' expression )?
+
+/** val, lazy val, implicit val; a pattern (val (a, b) = …) is named by its text.
+    @unit val @name pattern_name */
+val_def  ::= annotations modifiers 'val' pattern_name ( ',' Identifier )* ( ':' type )? ( '=' expression )?
+
+/** @unit var @name pattern_name */
+var_def  ::= annotations modifiers 'var' pattern_name ( ',' Identifier )* ( ':' type )? ( '=' expression )?
+
+/** @unit type @name declared_name */
+type_def ::= annotations modifiers 'opaque'? 'type' declared_name type_params? ( ( '<:' | '>:' ) type )* ( '=' expression )?
+
+def_name ::= Identifier
+           | Operator
+
+declared_name
+         ::= Identifier
+
+pattern_name
+         ::= Identifier
+           | '(' Group* ')'
+
+param_clauses
+         ::= ( <?sameline?> '(' Group* ')' )*
+
+type_params
+         ::= '[' Group* ']'
+
+constructor_modifiers
+         ::= annotations ( 'private' | 'protected' ) ( '[' Group* ']' )?
+
+/** A type, on one line. */
+type     ::= type_part ( <?sameline?> type_part )*
+
+type_part
+         ::= Group - ( '=' | ';' | template_body )
+
+/** An expression: an indented block, a braced block, or parts on one line (it goes on after an
+    operator or before '.'). */
+expression
+         ::= expression_part ( <?sameline?> expression_part | <?eol?> '.' expression_part | <?sameline?> Operator <?eol?> expression_part )*
+
+expression_part
+         ::= Group - ';'
+
+annotations
+         ::= ( '@' qualified_id ( '[' Group* ']' )? ( <?sameline?> '(' Group* ')' )* )*
+
+modifiers
+         ::= modifier*
+
+modifier ::= 'abstract' | 'final' | 'sealed' | 'implicit' | 'lazy' | 'override' | 'open' | 'transparent' | 'inline' | 'infix' | 'opaque' | 'erased' | 'tracked' | 'into'
+           | ( 'private' | 'protected' ) ( '[' Group* ']' )?
+
+qualified_id
+         ::= Identifier ++ '.'
+
+/** Anything else is skipped a line at a time, never a unit.
+    @water */
+other    ::= Group ( <?sameline?> ( Group - ';' ) )* ';'?
+
+/** An unmatched closing bracket at the top level.
+    @water */
+stray    ::= Closer
+
+/** A token, or a whole bracketed group (an indentation region is a group too).
+    @builtin group */
+Group    ::= '(' Group* ')'
+           | '[' Group* ']'
+           | '{' Group* '}'
+           | INDENT Group* DEDENT
+           | Token
+
+/** @builtin closer */
+Closer   ::= ')' | ']' | '}' | DEDENT
+
+<?TOKENS?>
+
+/** Alphanumeric identifiers (which may end in _op), and `backquoted` ones.
+    @identifier */
+Identifier
+         ::= ( [A-Za-z_$] | [#x80-#xFFFF] ) ( [A-Za-z0-9_$] | [#x80-#xFFFF] )* ( '_' OperatorChars )?
+           | '`' [^`#xA]+ '`'
+
+/** Operator identifiers: +, ::, :+, ==, <=, =>, <- … */
+Operator ::= OperatorChars
+
+OperatorChars
+         ::= [!#x23%&*+#x2D/:<=>?@\^|~]+
+
+Number   ::= ( [0-9] [0-9_]* ( '.' [0-9] [0-9_]* )? | '.' [0-9] [0-9_]* ) ( [eE] [+#x2D]? [0-9_]+ )? [lLfFdD]?
+           | '0' [xX] [0-9a-fA-F_]+ [lL]?
+
+/** "…" and s"…", f"…", raw"…" (the prefix is an identifier) with ${expression}. */
+String   ::= '"' ( [^"\#xA] | '\' . )* '"' <?scanner interpolated open=" close=" escape=\ hole=${...}?>
+
+MultilineString
+         ::= '"""' .* '"""' <?scanner interpolated open=""" close=""" escape=none hole=${...} multiline=yes?>
+
+Character
+         ::= "'" ( [^'\#xA] | '\' [^#xA]+ ) "'"
+
+/** Virtual tokens made by the layout rule. */
+INDENT   ::= <?scanner virtual?>
+
+DEDENT   ::= <?scanner virtual?>
+
+Token    ::= Identifier | Operator | Number | String | MultilineString | Character | Punctuator
+
+Punctuator
+         ::= [^#x20#x9#xA#xD]
+
+Whitespace
+         ::= S | Comment | BlockComment
+          /* ws: definition */
+
+S        ::= [#x20#x9#xD#xA#xC]+
+
+/** @comment */
+Comment  ::= '//' [^#xA]*
+
+/** Block comments nest.
+    @comment */
+BlockComment
+         ::= '/*' .* '*/' <?scanner nested-comment /* */?>
+
+EOF      ::= $

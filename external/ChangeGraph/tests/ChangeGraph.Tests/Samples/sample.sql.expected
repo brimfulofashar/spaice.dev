@@ -1,0 +1,8 @@
+schema shop  1-2
+table shop.orders  4-9
+index idx_orders_total  11-11
+view shop.big_orders  13-14
+function shop.order_total  16-21
+table "Line Items"  25-25
+trigger orders_audit  29-30
+type shop.status  32-32
