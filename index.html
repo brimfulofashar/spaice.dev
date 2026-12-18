@@ -1,305 +1,367 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>AI Workspace</title>
-<meta name="claude:search" content="The home page of AI Workspace, a Windows desktop app for building software feature by feature with Claude Code and the ChangeGraph version control. It walks through the workflow, the window's five panels, the main capabilities with screenshots, a download button for the Windows exe, and how to build it. A product landing page in sky blue and white with orange highlights.">
-<meta name="description" content="A Windows desktop app for building software feature by feature with Claude Code, with every change recorded in the feature it belongs to.">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0b1726">
+<title>spaice</title>
+<meta name="claude:search" content="The marketing home page of spaice, a Windows desktop app that gives AI coding agents' work a place in your codebase: tasks land in the feature they belong to and every change says why it was made. It leads with benefits, a dark problem statement, screenshot-led sections, a before and after comparison, a grid of smaller wins, an FAQ and download buttons. A dark product landing page in deep navy with sky blue and orange.">
+<meta name="description" content="A Windows app for building with an AI coding agent one feature at a time: work goes where it belongs, existing code gets reused, and every file keeps a note of why it changed. Free download.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light dark;
-  --sky:light-dark(#4fb3e8,#123a5c);--bg:light-dark(#ffffff,#0b1726);--soft:light-dark(#eef7fd,#102236);
-  --ink:light-dark(#10223a,#e8f1f8);--mute:light-dark(#43566e,#a9bccd);--line:light-dark(#cfe3f1,#23405c);
-  --accent:#ff7a1a;--accentInk:light-dark(#b34d00,#ffa15c);--card:light-dark(#ffffff,#132a42);--code:light-dark(#10223a,#06101c)}
+  --sky:light-dark(#4fb3e8,#14406a);--skySoft:light-dark(#e6f4fc,#0f2a44);--bg:light-dark(#ffffff,#0b1726);
+  --ink:light-dark(#10223a,#e8f1f8);--mute:light-dark(#46596f,#a9bccd);--line:light-dark(#d4e6f3,#23405c);
+  --night:#0b1726;--nightLine:#22405e;--accent:#ff7a1a;--accentHi:#ff9142;--accentInk:light-dark(#b34d00,#ffa15c);--card:light-dark(#ffffff,#122a43)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
-html{scroll-padding-top:72px;scroll-behavior:smooth}
-@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
-body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.6 Inter,system-ui,"Segoe UI",sans-serif;overflow-x:clip}
-h1,h2,h3{font-family:Outfit,Inter,system-ui,sans-serif;font-weight:600;line-height:1.08;margin:0}
-h1{font-size:clamp(40px,6vw,60px);letter-spacing:-.01em}
-h2{font-size:clamp(30px,4vw,44px);margin-bottom:14px}
-h3{font-size:22px;margin-bottom:8px}
-p{margin:0 0 12px;max-width:68ch}
-a{color:inherit;text-decoration-color:var(--accent);text-underline-offset:3px}
-a:focus-visible,button:focus-visible{outline:3px solid var(--accent);outline-offset:3px;border-radius:4px}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 Inter,system-ui,"Segoe UI",sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Outfit,Inter,system-ui,sans-serif;font-weight:600;line-height:1.05;margin:0;letter-spacing:-.015em}
+h1{font-size:clamp(42px,6.4vw,78px)}
+h2{font-size:clamp(32px,4.4vw,54px)}
+h3{font-size:clamp(22px,2.2vw,26px);line-height:1.15}
+p{margin:0 0 14px}
+a{color:inherit;text-underline-offset:3px;text-decoration-color:var(--accent)}
+a:focus-visible,button:focus-visible,summary:focus-visible{outline:3px solid var(--accent);outline-offset:3px;border-radius:6px}
 img{max-width:100%;height:auto;display:block}
-code{font:14px/1.5 "Cascadia Code",Consolas,monospace;overflow-wrap:anywhere}
-.band{padding-block:clamp(40px,6vw,88px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+code{font:.9em "Cascadia Code",Consolas,monospace}
+.band{padding-block:clamp(56px,8vw,120px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
 .wrap{max-width:1240px;margin:0 auto}
-.lede{font-size:clamp(18px,2vw,21px);color:var(--mute);max-width:60ch}
+.lede{font-size:clamp(18px,1.8vw,21px);color:var(--mute);max-width:58ch}
+.center{text-align:center}.center .lede{margin-inline:auto}
 
-/* top */
-nav{position:sticky;top:0;z-index:5;background:var(--sky);border-bottom:1px solid color-mix(in srgb,var(--ink) 12%,transparent)}
-nav .wrap{display:flex;align-items:center;gap:24px;min-height:56px}
-nav b{font-family:Outfit,sans-serif;font-size:20px;font-weight:700;margin-inline-end:auto;color:#10223a;white-space:nowrap}
-@media(max-width:640px){nav .wrap{flex-wrap:wrap;gap:0 20px;padding-top:10px}nav .scroll{width:100%}nav .scroll a{padding:8px 0 10px}}
-:root[data-theme=dark] nav b{color:#e8f1f8}
-@media(prefers-color-scheme:dark){:root:not([data-theme=light]) nav b{color:#e8f1f8}}
-.scroll{display:flex;gap:20px;overflow-x:auto;scrollbar-width:none}
-.scroll a{flex:none;text-decoration:none;font-weight:500;font-size:15px;padding:14px 0}
-.scroll a:hover{text-decoration:underline}
-.hero{background:var(--sky);padding-bottom:0}
-.hero .wrap{display:grid;gap:28px}
-.hero h1 span{display:block}
-.hero .lede{color:inherit;opacity:.88}
-.facts{display:flex;flex-wrap:wrap;gap:10px 28px;margin:4px 0 0;padding:0;list-style:none;font-weight:500}
-.facts li::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--accent);margin-inline-end:8px;vertical-align:2px}
-.shot{border-radius:10px 10px 0 0;overflow:hidden;box-shadow:0 -1px 0 rgba(16,34,58,.12),0 18px 48px rgba(16,34,58,.28);background:#f4f4f4}
-.hero .shot{margin-top:8px}
+/* buttons */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:52px;padding:0 24px;border-radius:999px;font:600 17px Outfit,Inter,sans-serif;text-decoration:none;white-space:nowrap}
+.btn svg{width:20px;height:20px;flex:none}
+.btn.dl{background:var(--accent);color:#10223a;box-shadow:0 6px 20px rgba(255,122,26,.35)}
+.btn.dl:hover{background:var(--accentHi)}
+.btn.ghost{border:1.5px solid currentColor;color:inherit}
+.btn.ghost:hover{background:color-mix(in srgb,currentColor 8%,transparent)}
+.ctas{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.fine{font-size:14px;opacity:.8;margin-top:14px}
+
+/* nav */
+nav{position:sticky;top:0;z-index:10;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+nav .wrap{display:flex;align-items:center;gap:22px;min-height:64px}
+.logo{display:flex;align-items:center;gap:10px;font:700 24px Outfit,sans-serif;text-decoration:none;margin-inline-end:auto;letter-spacing:-.02em}
+.logo svg{width:30px;height:30px;flex:none}
+nav .links{display:flex;gap:22px;overflow-x:auto;scrollbar-width:none}
+nav .links a{flex:none;text-decoration:none;font-weight:500;font-size:15px;color:var(--mute)}
+nav .links a:hover{color:var(--ink)}
+nav .btn{min-height:40px;padding:0 18px;font-size:15px}
+@media(max-width:700px){nav .links{display:none}}
+
+/* hero */
+.hero{background:linear-gradient(180deg,var(--skySoft),var(--bg) 92%);padding-bottom:clamp(40px,6vw,80px)}
+.hero h1 span{color:var(--accentInk)}
+.hero .lede{margin:22px 0 30px;color:var(--ink);opacity:.85;font-size:clamp(19px,2vw,23px)}
+.stage{position:relative;margin-top:clamp(40px,6vw,72px)}
+.window{border-radius:14px;overflow:hidden;background:#f4f4f4;border:1px solid var(--line);box-shadow:0 30px 80px rgba(16,34,58,.22),0 4px 14px rgba(16,34,58,.08)}
+.window .bar{display:flex;gap:7px;padding:11px 14px;background:light-dark(#e9edf1,#1a3350);border-bottom:1px solid light-dark(#d7dde3,#23405c)}
+.window .bar i{width:11px;height:11px;border-radius:50%;background:light-dark(#c9d1d9,#3b5a7a)}
+.chip{position:absolute;display:flex;gap:12px;align-items:flex-start;max-width:300px;padding:13px 16px;border-radius:12px;background:var(--card);color:var(--ink);border:1px solid var(--line);box-shadow:0 14px 34px rgba(16,34,58,.2);font-size:14.5px;line-height:1.4}
+.chip b{display:block;font-family:Outfit,sans-serif;font-size:16px;margin-bottom:2px}
+.chip .dot{flex:none;width:30px;height:30px;border-radius:8px;display:grid;place-items:center;color:#fff;font:700 15px Outfit,sans-serif}
+.c1{left:-2%;top:22%}.c1 .dot{background:#3a8fd0}
+.c2{right:-2%;top:8%}.c2 .dot{background:var(--accent)}
+.c3{right:6%;bottom:-6%}.c3 .dot{background:#2f9e6e}
+@media(max-width:900px){.chip{position:static;max-width:none}.chips{display:grid;gap:10px;margin-top:16px}}
+@media(min-width:901px){.chips{display:contents}}
+
+/* problem */
+.dark{background:#050c16;color:#e8f1f8;border-block:1px solid #1a3350}
+.dark .lede{color:#a9bccd}
+.manifesto{font:500 clamp(26px,3.4vw,42px)/1.22 Outfit,Inter,sans-serif;max-width:26ch;letter-spacing:-.01em}
+.manifesto em{font-style:normal;color:#ff9a4d}
+.pains{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;margin-top:clamp(36px,5vw,56px)}
+.pains div{border-top:1px solid var(--nightLine);padding-top:18px}
+.pains b{display:block;font:600 20px Outfit,sans-serif;color:#fff;margin-bottom:6px}
+.pains p{color:#a9bccd;font-size:16px;margin:0}
+@media(max-width:760px){.pains{grid-template-columns:minmax(0,1fr)}}
+
+/* benefits */
+.benefit{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(28px,5vw,80px);align-items:center;padding-block:clamp(40px,6vw,80px)}
+.benefit.flip .copy{order:2}
+.benefit:first-child{padding-top:0}.benefit:last-child{padding-bottom:0}
+.benefit .copy h2{margin:10px 0 18px}
+.kicker{font:600 15px Outfit,sans-serif;color:var(--accentInk)}
+.benefit ul{list-style:none;padding:0;margin:20px 0 0;display:grid;gap:12px}
+.benefit li{display:flex;gap:12px;align-items:flex-start;color:var(--mute)}
+.benefit li::before{content:"";flex:none;width:20px;height:20px;margin-top:3px;border-radius:50%;background:var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M5.5 10.5l3 3 6-6.5' fill='none' stroke='%2310223a' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/16px no-repeat}
+.frame{border-radius:16px;padding:clamp(18px,3vw,40px);background:var(--skySoft);display:flex;justify-content:center}
+.frame img{border-radius:10px;border:1px solid var(--line);box-shadow:0 18px 44px rgba(16,34,58,.18);max-height:600px;width:auto}
+@media(max-width:860px){.benefit{grid-template-columns:minmax(0,1fr)}.benefit.flip .copy{order:0}}
+
+/* before / after */
+.soft{background:var(--skySoft)}
+.compare{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0;margin-top:40px;border-radius:16px;overflow:hidden;border:1px solid var(--line);background:var(--card)}
+.compare > div{padding:clamp(22px,3vw,36px)}
+.compare h3{display:flex;align-items:center;gap:10px;margin-bottom:18px}
+.compare .with{background:var(--night);color:#e8f1f8}
+.compare ul{list-style:none;padding:0;margin:0;display:grid;gap:14px}
+.compare li{display:flex;gap:12px;font-size:16px}
+.compare .without li{color:var(--mute)}
+.compare .without li::before{content:"×";flex:none;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;background:var(--line);color:var(--mute);font-weight:700}
+.compare .with li::before{content:"✓";flex:none;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;background:var(--accent);color:#10223a;font-weight:700;font-size:13px}
+@media(max-width:760px){.compare{grid-template-columns:minmax(0,1fr)}}
+
+/* wins grid */
+.wins{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-top:40px}
+.win{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:22px}
+.win svg{width:28px;height:28px;color:var(--accentInk);margin-bottom:12px}
+.win b{display:block;font:600 18px Outfit,sans-serif;margin-bottom:6px}
+.win p{font-size:15px;color:var(--mute);margin:0}
+@media(max-width:1000px){.wins{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:520px){.wins{grid-template-columns:minmax(0,1fr)}}
 
 /* steps */
-.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:0;margin-top:28px;counter-reset:s}
-.step{padding:22px 22px 22px 0;border-top:3px solid var(--line);position:relative}
-.step::before{counter-increment:s;content:counter(s);position:absolute;top:-17px;left:0;width:32px;height:32px;border-radius:50%;background:var(--bg);border:3px solid var(--sky);display:grid;place-items:center;font:600 15px Outfit,sans-serif}
-.step.key{border-top-color:var(--accent)}.step.key::before{border-color:var(--accent)}
-.step h3{font-size:19px;margin-top:14px}
-.step p{font-size:15px;color:var(--mute);margin:0}
+.steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(18px,3vw,40px);margin-top:44px;counter-reset:s}
+.step b{display:flex;align-items:center;gap:12px;font:600 22px Outfit,sans-serif;margin-bottom:8px}
+.step b::before{counter-increment:s;content:counter(s);width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:var(--accent);color:#10223a;font-size:17px;flex:none}
+.step p{color:var(--mute);margin:0}
+@media(max-width:760px){.steps{grid-template-columns:minmax(0,1fr)}}
 
-/* blades */
-.soft{background:var(--soft)}
-.blades{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-top:26px}
-.blade{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:16px 16px 18px}
-.blade b{display:block;font-family:Outfit,sans-serif;font-size:19px;margin-bottom:6px}
-.blade p{font-size:14.5px;color:var(--mute);margin:0}
-.arrow{font-size:14px;color:var(--mute);margin-top:12px}
-@media(max-width:900px){.blades{grid-template-columns:repeat(2,minmax(0,1fr))}.blades .blade:last-child{grid-column:1/-1}}
-@media(max-width:480px){.blades{grid-template-columns:minmax(0,1fr)}}
+/* faq */
+.faq{max-width:860px;margin:36px auto 0}
+details{border-bottom:1px solid var(--line)}
+summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;gap:16px;padding:20px 0;font:600 19px Outfit,sans-serif;min-height:44px}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"+";font:400 26px/1 Inter,sans-serif;color:var(--accentInk);flex:none}
+details[open] summary::after{content:"−"}
+details p{color:var(--mute);margin:0 0 20px;max-width:70ch}
 
-/* features */
-.feature{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:clamp(24px,4vw,56px);align-items:center;padding-block:clamp(28px,4vw,48px);border-top:1px solid var(--line)}
-.feature:first-of-type{border-top:0}
-.feature.flip .text{order:2}
-.feature figure{margin:0;display:flex;justify-content:center}
-.feature figure img{border-radius:8px;border:1px solid var(--line);box-shadow:0 10px 30px rgba(16,34,58,.12);max-height:620px;width:auto}
-.feature ul{margin:6px 0 0;padding-inline-start:20px;color:var(--mute)}
-.feature li{margin-bottom:6px}
-.tag{display:inline-block;font-size:13px;font-weight:600;color:var(--accentInk);margin-bottom:10px}
-@media(max-width:820px){.feature{grid-template-columns:minmax(0,1fr)}.feature.flip .text{order:0}}
-
-/* stack */
-.parts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px 40px;margin-top:22px}
-@media(max-width:600px){.parts{grid-template-columns:minmax(0,1fr)}}
-.parts div{border-top:2px solid var(--line);padding-top:14px}
-.parts b{font-family:Outfit,sans-serif;font-size:19px;display:block;margin-bottom:4px}
-.parts p{font-size:15px;color:var(--mute);margin:0}
-
-/* get started */
-.start{background:var(--code);color:#e8f1f8}
-.start .lede{color:#a9bccd}
-.start h3{color:#fff}
-.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:clamp(24px,4vw,56px);margin-top:24px}
-@media(max-width:820px){.cols{grid-template-columns:minmax(0,1fr)}}
-.needs{list-style:none;padding:0;margin:0}
-.needs li{padding:12px 0;border-bottom:1px solid #23405c}
-.needs b{color:#fff}
-.needs span{display:block;color:#a9bccd;font-size:15px}
-.cmd{margin:0 0 18px}
-.cmd .head{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:14px;color:#a9bccd;margin-bottom:6px}
-pre{margin:0;background:#020a14;border:1px solid #23405c;border-radius:8px;padding:14px 16px;overflow-x:auto;color:#e8f1f8}
-pre code{font-size:14px;overflow-wrap:normal;white-space:pre}
-button.copy{font:500 14px Inter,sans-serif;color:#10223a;background:#4fb3e8;border:0;border-radius:6px;min-height:36px;padding:0 14px;cursor:pointer}
-button.copy:hover{background:#7cc8ef}
-.note{font-size:15px;color:#a9bccd}
-.get{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;margin-top:4px}
-a.dl{display:inline-flex;align-items:center;gap:10px;min-height:48px;padding:0 22px;border-radius:8px;background:var(--accent);color:#10223a;font:600 17px Outfit,Inter,sans-serif;text-decoration:none;box-shadow:0 2px 0 rgba(16,34,58,.25)}
-a.dl:hover{background:#ff9142}
-a.dl svg{width:20px;height:20px;flex:none}
-.get small{font-size:14px;opacity:.85}
-nav a.navdl{flex:none;font-weight:600;text-decoration:none;background:#10223a;color:#fff;border-radius:6px;padding:6px 12px;font-size:14px}
-.download{border:1px solid #23405c;border-radius:10px;padding:18px 20px;margin-bottom:22px;background:#0b1a2b}
-.download p{margin:8px 0 0;color:#a9bccd;font-size:15px}
-footer{background:var(--sky);font-size:15px}
-footer .wrap{display:flex;flex-wrap:wrap;gap:8px 28px;justify-content:space-between}
+/* final cta */
+.final{background:var(--sky);text-align:center}
+.final h2{max-width:18ch;margin:0 auto 18px;color:#10223a}
+.final p{color:#10223a;opacity:.85;margin:0 auto 30px;max-width:52ch;font-size:19px}
+.final .ctas{justify-content:center}
+.final .btn.ghost{color:#10223a}
+:root[data-theme=dark] .final h2,:root[data-theme=dark] .final p,:root[data-theme=dark] .final .btn.ghost{color:#e8f1f8}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .final h2,:root:not([data-theme=light]) .final p,:root:not([data-theme=light]) .final .btn.ghost{color:#e8f1f8}}
+footer{background:var(--night);color:#a9bccd;font-size:15px}
+footer .wrap{display:flex;flex-wrap:wrap;gap:10px 32px;justify-content:space-between;align-items:center}
 footer p{margin:0}
+footer a{color:#e8f1f8}
 </style>
 </head>
 <body>
 
 <nav>
   <div class="wrap band" style="padding-block:0">
-    <b>AI Workspace</b>
-    <div class="scroll">
-      <a class="navdl" href="https://github.com/brimfulofashar/spaice.dev/releases/latest/download/spaice.exe">Download</a>
+    <a class="logo" href="#top" aria-label="spaice home">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#1d4670"/><circle cx="10" cy="9.5" r="3" fill="#4fb3e8"/><circle cx="22" cy="16" r="3" fill="#ff7a1a"/><circle cx="10" cy="22.5" r="3" fill="#4fb3e8"/><path d="M10 12.5v7M12.6 11l6.8 3.6M12.6 21l6.8-3.6" stroke="#e8f1f8" stroke-width="1.8" stroke-linecap="round" fill="none"/></svg>
+      spaice
+    </a>
+    <div class="links">
+      <a href="#why">Why spaice</a>
       <a href="#how">How it works</a>
-      <a href="#window">The window</a>
-      <a href="#features">Features</a>
-      <a href="#inside">Inside</a>
-      <a href="#start">Get started</a>
+      <a href="#faq">FAQ</a>
     </div>
+    <a class="btn dl" href="https://github.com/brimfulofashar/spaice.dev/releases/latest/download/spaice.exe">Download</a>
   </div>
 </nav>
 
-<header class="band hero">
+<header class="band hero" id="top">
   <div class="wrap">
-    <h1><span>Build software feature by feature,</span><span>with Claude Code doing the work.</span></h1>
-    <p class="lede">AI Workspace is a Windows desktop app that keeps a project's work organised. You give Claude Code tasks in the feature they belong to, and every change it makes is recorded in that feature with ChangeGraph. You can then see why each file changed, what each feature depends on, and what goes to GitHub.</p>
-    <div class="get">
-      <a class="dl" href="https://github.com/brimfulofashar/spaice.dev/releases/latest/download/spaice.exe"><svg viewBox="0 0 20 20" aria-hidden="true"><path fill="currentColor" d="M10 2a1 1 0 0 1 1 1v8.6l2.8-2.8a1 1 0 1 1 1.4 1.4l-4.5 4.5a1 1 0 0 1-1.4 0L4.8 10.2a1 1 0 1 1 1.4-1.4L9 11.6V3a1 1 0 0 1 1-1ZM3 16a1 1 0 0 1 1-1h12a1 1 0 1 1 0 2H4a1 1 0 0 1-1-1Z"/></svg>Download for Windows</a>
-      <small>spaice.exe · 104 MB · 64-bit Windows · <a href="https://github.com/brimfulofashar/spaice.dev/releases/latest">release notes</a></small>
+    <h1>Build with an AI agent<br><span>without losing track of your code.</span></h1>
+    <p class="lede">spaice is a Windows app for working with an AI coding agent one feature at a time. Each request gets filed under the part of the app it belongs to, the agent reuses what you already have, and months later you can open any file and see which request changed it.</p>
+    <div class="ctas">
+      <a class="btn dl" href="https://github.com/brimfulofashar/spaice.dev/releases/latest/download/spaice.exe"><svg viewBox="0 0 20 20" aria-hidden="true"><path fill="currentColor" d="M10 2a1 1 0 0 1 1 1v8.6l2.8-2.8a1 1 0 1 1 1.4 1.4l-4.5 4.5a1 1 0 0 1-1.4 0L4.8 10.2a1 1 0 1 1 1.4-1.4L9 11.6V3a1 1 0 0 1 1-1ZM3 16a1 1 0 0 1 1-1h12a1 1 0 1 1 0 2H4a1 1 0 0 1-1-1Z"/></svg>Download for Windows</a>
+      <a class="btn ghost" href="#how">How it works</a>
     </div>
-    <ul class="facts">
-      <li>Windows desktop app</li>
-      <li>Runs Claude Code's own command-line program</li>
-      <li>Change history kept by ChangeGraph</li>
-      <li>One exe, no install</li>
-    </ul>
-    <div class="shot"><img src="images/workspace.png" width="1700" height="1000" alt="The AI Workspace window: a features tree, a feature's tasks with the chat with Claude Code, the files a task changed with their history, and a file's diff with the reason it changed."></div>
+    <p class="fine">Free · 64-bit Windows · A single .exe, no installer · Runs on your own AI account</p>
+
+    <div class="stage">
+      <div class="window">
+        <div class="bar"><i></i><i></i><i></i></div>
+        <img src="images/workspace.png" width="1700" height="1000" alt="The spaice window: a tree of features, a feature's tasks with the chat with the AI agent, the files a task changed with their history, and a file's diff with the reason it changed.">
+      </div>
+      <div class="chips">
+        <div class="chip c1"><span class="dot">1</span><div><b>Filed under Banner</b>Both banner tasks are kept in /main/Banner, marked done.</div></div>
+        <div class="chip c2"><span class="dot">2</span><div><b>Saved with its task</b>The two files it touched are recorded against the task that changed them.</div></div>
+        <div class="chip c3"><span class="dot">3</span><div><b>The reason, in the agent's words</b>“Added a gold banner above the heading, styled in banner.css.”</div></div>
+      </div>
+    </div>
   </div>
 </header>
 
-<section class="band" id="how">
+<section class="band dark" id="why">
   <div class="wrap">
-    <h2>How it works</h2>
-    <p class="lede">A project is a folder with a ChangeGraph repository. Its features form a tree under <code>main</code>, and all work happens in a feature.</p>
+    <p class="manifesto">Getting an AI agent to write code is the easy part now. <em>Keeping a project in shape</em> after a few weeks of it is harder.</p>
+    <div class="pains">
+      <div><b>Duplicates creep in</b><p>Ask for a hero section and there's a fair chance you get a brand-new button with it, even though the project already has one. Over a few weeks that adds up.</p></div>
+      <div><b>You forget why things changed</b><p>Two weeks later you're looking at a modified file with no idea which request it came from. The chat that explained it is long gone.</p></div>
+      <div><b>Shipping part of it is risky</b><p>You release one feature and only find out afterwards that it relied on something you didn't include.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="band">
+  <div class="wrap">
+    <article class="benefit">
+      <div class="copy">
+        <span class="kicker">Reuse</span>
+        <h2>It checks what you've already got first</h2>
+        <p class="lede">Before the agent writes anything, spaice has it work out where the change should live. If a feature for it already exists, that's where it goes. It only suggests a new feature when nothing you have fits.</p>
+        <ul>
+          <li>You see the plan before anything is created, and you can move any part of it somewhere else.</li>
+          <li>Pieces other parts of the app will want, like a button, get a feature of their own so they can be reused.</li>
+          <li>Parts are built one after another, so later ones can use what the earlier ones made.</li>
+        </ul>
+      </div>
+      <div class="frame"><img src="images/task-plan.png" width="710" height="920" alt="A task's plan in the chat: an icon part, a call-to-action part that uses it, and the hero task last, with Cancel, All in Hero and Go ahead buttons."></div>
+    </article>
+
+    <article class="benefit flip">
+      <div class="copy">
+        <span class="kicker">History</span>
+        <h2>Every file remembers why it changed</h2>
+        <p class="lede">When you mark a task as done, its changes are recorded against its feature. Click any file later on and you'll see what it's for, the diff, and the request that led to it.</p>
+        <ul>
+          <li>The agent writes a short description of each file it adds or changes, and each version keeps its own.</li>
+          <li>You can diff any two versions, side by side or in a single column.</li>
+          <li>From any change you can jump back to the task and the conversation behind it.</li>
+        </ul>
+      </div>
+      <div class="frame"><img src="images/file-history.png" width="640" height="700" alt="What a file is for, a diff of index.html adding a close button, and why it changed, with the task's title and the agent's summary."></div>
+    </article>
+
+    <article class="benefit">
+      <div class="copy">
+        <span class="kicker">Releases</span>
+        <h2>Ship a feature and what it depends on comes too</h2>
+        <p class="lede">spaice keeps track of which features rely on which. When you pick something to publish, the features it needs are picked along with it, so a missing piece doesn't catch you out later.</p>
+        <ul>
+          <li>The feature tree shows what each feature uses and what uses it.</li>
+          <li>Publish a feature to its own GitHub branch, or make a tagged release on main.</li>
+          <li>Nothing goes to GitHub until you press push.</li>
+        </ul>
+      </div>
+      <div class="frame"><img src="images/feature-uses.png" width="335" height="400" alt="A features tree with Hero ticked and the features it uses half ticked, ready to publish or release."></div>
+    </article>
+
+    <article class="benefit flip">
+      <div class="copy">
+        <span class="kicker">Getting started</span>
+        <h2>Start from a description instead of an empty folder</h2>
+        <p class="lede">Write a few sentences about what you're making. The agent suggests how to split it into features, each with a one-line purpose, and you untick whatever you don't want.</p>
+        <ul>
+          <li>It works on existing code too: open the folder and describe what's in it.</li>
+          <li>The purposes stay attached to the features and help steer later requests to the right place.</li>
+        </ul>
+      </div>
+      <div class="frame"><img src="images/proposed-features.png" width="640" height="330" alt="Proposed features: Catalog, Checkout with Payment under it, and Admin, each with a one-line purpose."></div>
+    </article>
+
+    <article class="benefit">
+      <div class="copy">
+        <span class="kicker">Control</span>
+        <h2>The agent only runs commands you've allowed</h2>
+        <p class="lede">For each project you choose which commands the agent may run, such as <code>dotnet build</code> or <code>npm test</code>. Anything else is refused.</p>
+        <ul>
+          <li>Common commands are listed for you, each with a note on what allowing it means.</li>
+          <li>Only one task can have unsaved edits at a time, which keeps each change easy to review.</li>
+          <li>You can stop the agent partway through, or throw away edits you don't like.</li>
+        </ul>
+      </div>
+      <div class="frame"><img src="images/commands.png" width="640" height="600" alt="The commands the AI agent may run: a tree of .NET, Node, Python, Git and other commands, with dotnet build, dotnet test and git status ticked."></div>
+    </article>
+  </div>
+</section>
+
+<section class="band soft">
+  <div class="wrap center">
+    <h2>What it changes day to day</h2>
+    <p class="lede">Same agent, same code. This is the difference.</p>
+    <div class="compare" style="text-align:start">
+      <div class="without">
+        <h3>Using an agent directly</h3>
+        <ul>
+          <li>A fresh session has to read through the code again to get its bearings</li>
+          <li>You end up with two components doing the same job</li>
+          <li>A day's work turns up as one big diff</li>
+          <li>The reason for a change is in a chat you've since closed</li>
+          <li>Working out what a release needs is down to you</li>
+        </ul>
+      </div>
+      <div class="with">
+        <h3>Using it through spaice</h3>
+        <ul>
+          <li>Each request comes with a summary of what the feature already has</li>
+          <li>Work goes into the feature that ought to own it</li>
+          <li>Each task is recorded separately, in its own feature</li>
+          <li>Every version of a file keeps a note of why it changed</li>
+          <li>Releases include whatever the feature depends on</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band">
+  <div class="wrap center">
+    <h2>Smaller things worth knowing</h2>
+    <div class="wins" style="text-align:start">
+      <div class="win"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h7"/><circle cx="18" cy="17" r="3"/></svg><b>It remembers earlier work</b><p>A new task starts with notes on what earlier tasks in that feature did.</p></div>
+      <div class="win"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3v12"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="6" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></svg><b>A branch per feature</b><p>Any feature can go to GitHub as its own branch, along with the features it uses.</p></div>
+      <div class="win"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12l-8 8-9-9V3h8z"/><circle cx="7.5" cy="7.5" r="1.5"/></svg><b>Tagged releases</b><p>Give a release a name and it's committed to <code>main</code> and tagged.</p></div>
+      <div class="win"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg><b>Deleting can be undone</b><p>Removing a feature doesn't throw its history away, so you can bring it back.</p></div>
+      <div class="win"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 9l-4 3 4 3M16 9l4 3-4 3M14 5l-4 14"/></svg><b>Reads 20 languages</b><p>C#, TypeScript, Python, Go, Rust, Java, Swift and more, to tell which changes depend on each other.</p></div>
+      <div class="win"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M5 21h14"/></svg><b>Outside changes show up</b><p>Work recorded from the command line or on another machine appears as tasks too.</p></div>
+      <div class="win"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 10h2M11 10h2M15 10h2M7 14h10"/></svg><b>Keyboard shortcuts</b><p>F2 renames, Space marks a task done, Delete removes it, and Enter sends.</p></div>
+      <div class="win"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/></svg><b>Just an .exe</b><p>There's no installer, and no runtime to set up first.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="band soft" id="how">
+  <div class="wrap">
+    <h2>Getting going</h2>
     <div class="steps">
-      <div class="step"><h3>Describe the project</h3><p>Start a new project or open a folder. Claude Code reads it and proposes a tree of features, each with a one-line purpose, for you to review.</p></div>
-      <div class="step"><h3>Give a feature a task</h3><p>Pick a feature and type a prompt. The first line becomes the task's title, and each later prompt adds to the task.</p></div>
-      <div class="step key"><h3>Claude Code plans, then builds</h3><p>A new task is planned among the features first. Work that belongs elsewhere becomes linked tasks in those features, built in order.</p></div>
-      <div class="step"><h3>Done records it</h3><p>Marking a task as done records its edits into its feature, and Claude Code describes each file it created or changed.</p></div>
-      <div class="step"><h3>Push, publish, release</h3><p>Push sends the recordings to GitHub. Publish puts ticked features on their own branches, and a release goes to <code>main</code> with a tag.</p></div>
+      <div class="step"><b>Describe the project</b><p>Start a new one or open a folder you already have, then keep the features you like from the agent's suggestions.</p></div>
+      <div class="step"><b>Ask for something</b><p>Pick a feature and type what you want. spaice works out where it should go, and the agent does the work.</p></div>
+      <div class="step"><b>Mark it done, then ship</b><p>Marking a task done records it. Push, publish or release to GitHub whenever you're ready.</p></div>
     </div>
   </div>
 </section>
 
-<section class="band soft" id="window">
+<section class="band" id="faq">
   <div class="wrap">
-    <h2>One window, five panels</h2>
-    <p class="lede">The panels sit side by side, and each shows what you picked in the one to its left. Drag their edges to resize them, and the app remembers the layout.</p>
-    <div class="blades">
-      <div class="blade"><b>Projects</b><p>Your solution folders. New, Open, Clone from GitHub, and Settings for the name, the repository and the commands Claude Code may run.</p></div>
-      <div class="blade"><b>Features</b><p>The repository's features as a tree. Add, rename, delete, tick to publish or release, see links between features, and filter by period.</p></div>
-      <div class="blade"><b>Tasks</b><p>The feature's tasks and sub-tasks, with the chat with Claude Code. You see its tool use as it works, and its final reply at the end.</p></div>
-      <div class="blade"><b>Changes and History</b><p>The files a task created, edited or deleted, as a list or a tree. History lists every recording that changed the picked file, in any feature.</p></div>
-      <div class="blade"><b>Context</b><p>What the file is for, its diff (side by side or inline) against any version, and why it changed: the task and Claude Code's reply.</p></div>
-    </div>
-    <p class="arrow">Projects → Features → Tasks → Changes → Context</p>
-  </div>
-</section>
-
-<section class="band" id="features">
-  <div class="wrap">
-    <h2>What it does for you</h2>
-
-    <article class="feature">
-      <div class="text">
-        <span class="tag">Starting a project</span>
-        <h3>A feature tree from a description</h3>
-        <p>Describe what you're building. Claude Code reads the folder without changing anything and proposes features and sub-features, each with a purpose. Untick what you don't want, ask again, or create the project without features.</p>
-        <p>The purposes appear as hints on the features, and every later prompt to Claude Code includes them.</p>
-      </div>
-      <figure><img src="images/proposed-features.png" width="640" height="330" alt="The Proposed features dialog listing Catalog, Checkout with Payment under it, and Admin, each ticked with a one-line purpose."></figure>
-    </article>
-
-    <article class="feature flip">
-      <div class="text">
-        <span class="tag">Planning a task</span>
-        <h3>Work goes in the feature it belongs to</h3>
-        <p>Before building anything, Claude Code checks every feature's name, purpose and files. It reuses a feature that fits, and proposes a new one only when none does. When a task spreads across features, the plan appears in the chat:</p>
-        <ul>
-          <li>Each part shows its feature, with a <b>Put it in</b> list to move it to any feature already there.</li>
-          <li><b>Go ahead</b> builds the parts in order, each as its own task in its own feature, recorded when it finishes.</li>
-          <li>Each part first takes in the recorded work of the features it uses, so it builds on that work instead of rewriting it.</li>
-        </ul>
-      </div>
-      <figure><img src="images/task-plan.png" width="710" height="920" alt="A task's plan in the chat: an Icon part, a CallToAction part that uses Icon, and the Hero task itself last, each with a Put it in drop-down, and Cancel, All in Hero and Go ahead buttons."></figure>
-    </article>
-
-    <article class="feature">
-      <div class="text">
-        <span class="tag">Dependencies</span>
-        <h3>Features know what they use</h3>
-        <p>Arrows in the tree mark the features the picked one depends on, and the ones that depend on it. A link comes from code that ChangeGraph can follow, or from work one feature took in from another.</p>
-        <p>Tick a feature to publish or release it, and everything it uses is half ticked and goes with it, so a release is never missing a piece.</p>
-      </div>
-      <figure><img src="images/feature-uses.png" width="335" height="400" alt="The features tree with Hero ticked; main, Components, CallToAction and Icon half ticked because Hero uses them, with arrows marking the links."></figure>
-    </article>
-
-    <article class="feature flip">
-      <div class="text">
-        <span class="tag">Every file explains itself</span>
-        <h3>See what changed and why</h3>
-        <p>Pick a file to see what it's for, its diff and why it changed. Each version keeps the description Claude Code wrote when it was recorded.</p>
-        <ul>
-          <li>Side-by-side or inline diffs, with changed words and characters highlighted.</li>
-          <li>Compare with any earlier version, from any task in any feature.</li>
-          <li>Recordings made outside the app, with the <code>cg</code> command line, show up as done tasks too.</li>
-        </ul>
-      </div>
-      <figure><img src="images/file-history.png" width="640" height="700" alt="The Context panel: About this file, an inline diff of index.html adding a close button, and Why it changed with the task's title and Claude Code's summary."></figure>
-    </article>
-
-    <article class="feature">
-      <div class="text">
-        <span class="tag">You stay in control</span>
-        <h3>Claude Code runs only the commands you allow</h3>
-        <p>Each project lists the commands Claude Code may run. Popular ones are grouped by tool, with a hint on what allowing each one means, and the box below takes any others, with suggestions as you type. Claude Code can edit the project's files, but any command not on the list is refused.</p>
-        <p>Only one task at a time can have unrecorded edits, so each task's changes stay separate.</p>
-      </div>
-      <figure><img src="images/commands.png" width="640" height="600" alt="The project dialog's Popular commands flyout: a tree of .NET, Node, Python, Git and Other commands, with dotnet build, dotnet test and git status ticked."></figure>
-    </article>
-  </div>
-</section>
-
-<section class="band soft" id="inside">
-  <div class="wrap">
-    <h2>What's inside</h2>
-    <p class="lede">A .NET 10 desktop app whose interface is written in Razor and drawn by Avalonia.</p>
-    <div class="parts">
-      <div><b><a href="https://github.com/brimfulofashar/ChangeGraph">ChangeGraph</a></b><p>Version control by change rather than by commit. It records work into features, links changes that depend on each other, and pushes, publishes and releases to GitHub.</p></div>
-      <div><b><a href="https://code.claude.com/docs">Claude Code</a></b><p>Run as its own command-line program in the project folder. Each task keeps its own session, and each prompt carries a brief of the feature's earlier work.</p></div>
-      <div><b><a href="https://avaloniaui.net">Avalonia 12</a> and <a href="https://github.com/Blazonia/Blazonia">Blazonia</a></b><p>A cross-platform UI toolkit, with the panels written as Razor components.</p></div>
-      <div><b><a href="https://github.com/Kryptos-FR/MarkView.Avalonia">MarkView</a> and <a href="https://github.com/lzinga/BlazorTextDiff">BlazorTextDiff</a></b><p>Markdown for descriptions and replies, and diffs, both adapted to run as native Avalonia controls.</p></div>
+    <h2 class="center">Questions</h2>
+    <div class="faq">
+      <details><summary>Which AI agents can I use?</summary><p>At the moment, Claude Code. spaice talks to the agent through a small interface rather than being built around one tool, so it isn't locked to a single provider.</p></details>
+      <details><summary>What do I need to run it?</summary><p>64-bit Windows and a supported AI coding agent that's signed in on your computer. For Claude Code, that means <code>claude</code> on your PATH, or the copy the Claude desktop app keeps (run it once in a terminal and type <code>/login</code>). If you want to push to GitHub, you'll also need git set up with your GitHub credentials.</p></details>
+      <details><summary>Will it use my AI subscription?</summary><p>Yes. spaice runs the agent's own command-line tool, so usage counts against your account exactly as it would if you ran the agent in a terminal yourself.</p></details>
+      <details><summary>Where does my code go?</summary><p>spaice runs locally and keeps its own data on your machine. Your code is sent wherever your AI agent sends it, and to GitHub when you push, publish or release.</p></details>
+      <details><summary>What's ChangeGraph?</summary><p>It's the version control spaice uses under the hood. Rather than commits, it records changes by feature and keeps track of which changes depend on which. It still publishes ordinary git branches and tags, so the rest of your team can carry on using git.</p></details>
+      <details><summary>Can I use it on an existing project?</summary><p>Yes. Open the folder and describe what's in it, and the agent will suggest features based on the code that's there. Changes recorded outside spaice get picked up as well.</p></details>
+      <details><summary>Windows warned me about the app. Is that normal?</summary><p>For now, yes. The .exe isn't code-signed yet, so SmartScreen may warn you the first time you run it. Click <b>More info</b>, then <b>Run anyway</b>.</p></details>
+      <details><summary>Is there a Mac or Linux version?</summary><p>Not at the moment. The download is Windows only.</p></details>
     </div>
   </div>
 </section>
 
-<section class="band start" id="start">
+<section class="band final">
   <div class="wrap">
-    <h2>Get started</h2>
-    <p class="lede">Download the app, or build it from source.</p>
-    <div class="download">
-      <div class="get"><a class="dl" href="https://github.com/brimfulofashar/spaice.dev/releases/latest/download/spaice.exe"><svg viewBox="0 0 20 20" aria-hidden="true"><path fill="currentColor" d="M10 2a1 1 0 0 1 1 1v8.6l2.8-2.8a1 1 0 1 1 1.4 1.4l-4.5 4.5a1 1 0 0 1-1.4 0L4.8 10.2a1 1 0 1 1 1.4-1.4L9 11.6V3a1 1 0 0 1 1-1ZM3 16a1 1 0 0 1 1-1h12a1 1 0 1 1 0 2H4a1 1 0 0 1-1-1Z"/></svg>Download spaice.exe</a><small>104 MB, one file: no install and no .NET needed.</small></div>
-      <p>The exe isn't code-signed, so Windows SmartScreen may warn the first time you run it: choose <b>More info</b>, then <b>Run anyway</b>.</p>
-    </div>
-    <div class="cols">
-      <ul class="needs">
-        <li><b>Windows, 64-bit</b><span>Add <code>-r win-arm64</code> when publishing for ARM computers.</span></li>
-        <li><b>.NET 10 SDK</b><span>Only to build from source. The download includes the runtime.</span></li>
-        <li><b>Claude Code, signed in</b><span><code>claude</code> on the PATH, or the copy the Claude desktop app keeps. Run it once in a terminal and type <code>/login</code>.</span></li>
-        <li><b>git</b><span>For pushing to GitHub, with your own git credentials. Without a GitHub repository, recordings stay in the folder.</span></li>
-      </ul>
-      <div>
-        <div class="cmd"><div class="head"><span>Run from source</span><button class="copy" type="button" id="copy-run">Copy</button></div><pre><code>dotnet run --project src/AIWorkspace.App</code></pre></div>
-        <div class="cmd"><div class="head"><span>Publish one exe (about 104 MB) to <code>dist</code></span><button class="copy" type="button" id="copy-publish">Copy</button></div><pre><code>dotnet publish src/AIWorkspace.App -c Release -o dist</code></pre></div>
-        <div class="cmd"><div class="head"><span>Run the tests</span><button class="copy" type="button" id="copy-test">Copy</button></div><pre><code>dotnet test --project tests/AIWorkspace.App.Tests</code></pre></div>
-        <p class="note">The workspace (projects, tasks, chats, descriptions) is saved to <code>%LOCALAPPDATA%\AIWorkspace\workspace.json</code>. Features and file changes live in each project's ChangeGraph repository.</p>
-      </div>
+    <h2>Try it on your next project</h2>
+    <p>It's one download. Point it at a folder and see what your agent's work looks like once it's organised by feature.</p>
+    <div class="ctas">
+      <a class="btn dl" href="https://github.com/brimfulofashar/spaice.dev/releases/latest/download/spaice.exe"><svg viewBox="0 0 20 20" aria-hidden="true"><path fill="currentColor" d="M10 2a1 1 0 0 1 1 1v8.6l2.8-2.8a1 1 0 1 1 1.4 1.4l-4.5 4.5a1 1 0 0 1-1.4 0L4.8 10.2a1 1 0 1 1 1.4-1.4L9 11.6V3a1 1 0 0 1 1-1ZM3 16a1 1 0 0 1 1-1h12a1 1 0 1 1 0 2H4a1 1 0 0 1-1-1Z"/></svg>Download for Windows</a>
+      <a class="btn ghost" href="https://github.com/brimfulofashar/spaice.dev/releases/latest">Release notes</a>
     </div>
   </div>
 </section>
 
-<footer class="band" style="padding-block:24px">
+<footer class="band" style="padding-block:28px">
   <div class="wrap">
-    <p><b>AI Workspace</b>: a desktop app for building with Claude Code, feature by feature.</p>
-    <p>Icons from Microsoft's <a href="https://github.com/microsoft/fluentui-system-icons">Fluent UI System Icons</a> (MIT).</p>
+    <p><b style="color:#e8f1f8">spaice</b>: AI-assisted coding, organised by feature.</p>
+    <p><a href="https://github.com/brimfulofashar/spaice.dev">Source on GitHub</a> · Built on <a href="https://github.com/brimfulofashar/ChangeGraph">ChangeGraph</a> and <a href="https://avaloniaui.net">Avalonia</a>. Icons in the app: <a href="https://github.com/microsoft/fluentui-system-icons">Fluent UI System Icons</a> (MIT).</p>
   </div>
 </footer>
 
-<script>
-{
-  for (const b of document.querySelectorAll('button.copy')) {
-    b.addEventListener('click', async () => {
-      const text = b.closest('.cmd').querySelector('pre code').textContent;
-      try { await navigator.clipboard.writeText(text); b.textContent = 'Copied'; }
-      catch { b.textContent = 'Select and copy'; }
-      setTimeout(() => { b.textContent = 'Copy'; }, 1600);
-    });
-  }
-}
-</script>
 </body>
 </html>
