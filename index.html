@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AI Workspace</title>
-<meta name="claude:search" content="The home page of AI Workspace, a Windows desktop app for building software feature by feature with Claude Code and the ChangeGraph version control. It walks through the workflow, the window's five panels, the main capabilities with screenshots, and how to build and run it. A product landing page in sky blue and white with orange highlights.">
+<meta name="claude:search" content="The home page of AI Workspace, a Windows desktop app for building software feature by feature with Claude Code and the ChangeGraph version control. It walks through the workflow, the window's five panels, the main capabilities with screenshots, a download button for the Windows exe, and how to build it. A product landing page in sky blue and white with orange highlights.">
 <meta name="description" content="A Windows desktop app for building software feature by feature with Claude Code, with every change recorded in the feature it belongs to.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -104,6 +104,14 @@ pre code{font-size:14px;overflow-wrap:normal;white-space:pre}
 button.copy{font:500 14px Inter,sans-serif;color:#10223a;background:#4fb3e8;border:0;border-radius:6px;min-height:36px;padding:0 14px;cursor:pointer}
 button.copy:hover{background:#7cc8ef}
 .note{font-size:15px;color:#a9bccd}
+.get{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;margin-top:4px}
+a.dl{display:inline-flex;align-items:center;gap:10px;min-height:48px;padding:0 22px;border-radius:8px;background:var(--accent);color:#10223a;font:600 17px Outfit,Inter,sans-serif;text-decoration:none;box-shadow:0 2px 0 rgba(16,34,58,.25)}
+a.dl:hover{background:#ff9142}
+a.dl svg{width:20px;height:20px;flex:none}
+.get small{font-size:14px;opacity:.85}
+nav a.navdl{flex:none;font-weight:600;text-decoration:none;background:#10223a;color:#fff;border-radius:6px;padding:6px 12px;font-size:14px}
+.download{border:1px solid #23405c;border-radius:10px;padding:18px 20px;margin-bottom:22px;background:#0b1a2b}
+.download p{margin:8px 0 0;color:#a9bccd;font-size:15px}
 footer{background:var(--sky);font-size:15px}
 footer .wrap{display:flex;flex-wrap:wrap;gap:8px 28px;justify-content:space-between}
 footer p{margin:0}
@@ -115,6 +123,7 @@ footer p{margin:0}
   <div class="wrap band" style="padding-block:0">
     <b>AI Workspace</b>
     <div class="scroll">
+      <a class="navdl" href="https://github.com/brimfulofashar/spaice.dev/releases/latest/download/spaice.exe">Download</a>
       <a href="#how">How it works</a>
       <a href="#window">The window</a>
       <a href="#features">Features</a>
@@ -128,6 +137,10 @@ footer p{margin:0}
   <div class="wrap">
     <h1><span>Build software feature by feature,</span><span>with Claude Code doing the work.</span></h1>
     <p class="lede">AI Workspace is a Windows desktop app that keeps a project's work organised. You give Claude Code tasks in the feature they belong to, and every change it makes is recorded in that feature with ChangeGraph. You can then see why each file changed, what each feature depends on, and what goes to GitHub.</p>
+    <div class="get">
+      <a class="dl" href="https://github.com/brimfulofashar/spaice.dev/releases/latest/download/spaice.exe"><svg viewBox="0 0 20 20" aria-hidden="true"><path fill="currentColor" d="M10 2a1 1 0 0 1 1 1v8.6l2.8-2.8a1 1 0 1 1 1.4 1.4l-4.5 4.5a1 1 0 0 1-1.4 0L4.8 10.2a1 1 0 1 1 1.4-1.4L9 11.6V3a1 1 0 0 1 1-1ZM3 16a1 1 0 0 1 1-1h12a1 1 0 1 1 0 2H4a1 1 0 0 1-1-1Z"/></svg>Download for Windows</a>
+      <small>spaice.exe · 104 MB · 64-bit Windows · <a href="https://github.com/brimfulofashar/spaice.dev/releases/latest">release notes</a></small>
+    </div>
     <ul class="facts">
       <li>Windows desktop app</li>
       <li>Runs Claude Code's own command-line program</li>
@@ -247,11 +260,15 @@ footer p{margin:0}
 <section class="band start" id="start">
   <div class="wrap">
     <h2>Get started</h2>
-    <p class="lede">Build it from source, run it, or publish it as a single exe.</p>
+    <p class="lede">Download the app, or build it from source.</p>
+    <div class="download">
+      <div class="get"><a class="dl" href="https://github.com/brimfulofashar/spaice.dev/releases/latest/download/spaice.exe"><svg viewBox="0 0 20 20" aria-hidden="true"><path fill="currentColor" d="M10 2a1 1 0 0 1 1 1v8.6l2.8-2.8a1 1 0 1 1 1.4 1.4l-4.5 4.5a1 1 0 0 1-1.4 0L4.8 10.2a1 1 0 1 1 1.4-1.4L9 11.6V3a1 1 0 0 1 1-1ZM3 16a1 1 0 0 1 1-1h12a1 1 0 1 1 0 2H4a1 1 0 0 1-1-1Z"/></svg>Download spaice.exe</a><small>104 MB, one file: no install and no .NET needed.</small></div>
+      <p>The exe isn't code-signed, so Windows SmartScreen may warn the first time you run it: choose <b>More info</b>, then <b>Run anyway</b>.</p>
+    </div>
     <div class="cols">
       <ul class="needs">
         <li><b>Windows, 64-bit</b><span>Add <code>-r win-arm64</code> when publishing for ARM computers.</span></li>
-        <li><b>.NET 10 SDK</b><span>Only to build. The published exe includes the runtime.</span></li>
+        <li><b>.NET 10 SDK</b><span>Only to build from source. The download includes the runtime.</span></li>
         <li><b>Claude Code, signed in</b><span><code>claude</code> on the PATH, or the copy the Claude desktop app keeps. Run it once in a terminal and type <code>/login</code>.</span></li>
         <li><b>git</b><span>For pushing to GitHub, with your own git credentials. Without a GitHub repository, recordings stay in the folder.</span></li>
       </ul>
