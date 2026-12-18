@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Workspace</title>
+<meta name="claude:search" content="The home page of AI Workspace, a Windows desktop app for building software feature by feature with Claude Code and the ChangeGraph version control. It walks through the workflow, the window's five panels, the main capabilities with screenshots, and how to build and run it. A product landing page in sky blue and white with orange highlights.">
+<meta name="description" content="A Windows desktop app for building software feature by feature with Claude Code, with every change recorded in the feature it belongs to.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+  --sky:light-dark(#4fb3e8,#123a5c);--bg:light-dark(#ffffff,#0b1726);--soft:light-dark(#eef7fd,#102236);
+  --ink:light-dark(#10223a,#e8f1f8);--mute:light-dark(#43566e,#a9bccd);--line:light-dark(#cfe3f1,#23405c);
+  --accent:#ff7a1a;--accentInk:light-dark(#b34d00,#ffa15c);--card:light-dark(#ffffff,#132a42);--code:light-dark(#10223a,#06101c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px;scroll-behavior:smooth}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.6 Inter,system-ui,"Segoe UI",sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Outfit,Inter,system-ui,sans-serif;font-weight:600;line-height:1.08;margin:0}
+h1{font-size:clamp(40px,6vw,60px);letter-spacing:-.01em}
+h2{font-size:clamp(30px,4vw,44px);margin-bottom:14px}
+h3{font-size:22px;margin-bottom:8px}
+p{margin:0 0 12px;max-width:68ch}
+a{color:inherit;text-decoration-color:var(--accent);text-underline-offset:3px}
+a:focus-visible,button:focus-visible{outline:3px solid var(--accent);outline-offset:3px;border-radius:4px}
+img{max-width:100%;height:auto;display:block}
+code{font:14px/1.5 "Cascadia Code",Consolas,monospace;overflow-wrap:anywhere}
+.band{padding-block:clamp(40px,6vw,88px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+.lede{font-size:clamp(18px,2vw,21px);color:var(--mute);max-width:60ch}
+
+/* top */
+nav{position:sticky;top:0;z-index:5;background:var(--sky);border-bottom:1px solid color-mix(in srgb,var(--ink) 12%,transparent)}
+nav .wrap{display:flex;align-items:center;gap:24px;min-height:56px}
+nav b{font-family:Outfit,sans-serif;font-size:20px;font-weight:700;margin-inline-end:auto;color:#10223a;white-space:nowrap}
+@media(max-width:640px){nav .wrap{flex-wrap:wrap;gap:0 20px;padding-top:10px}nav .scroll{width:100%}nav .scroll a{padding:8px 0 10px}}
+:root[data-theme=dark] nav b{color:#e8f1f8}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) nav b{color:#e8f1f8}}
+.scroll{display:flex;gap:20px;overflow-x:auto;scrollbar-width:none}
+.scroll a{flex:none;text-decoration:none;font-weight:500;font-size:15px;padding:14px 0}
+.scroll a:hover{text-decoration:underline}
+.hero{background:var(--sky);padding-bottom:0}
+.hero .wrap{display:grid;gap:28px}
+.hero h1 span{display:block}
+.hero .lede{color:inherit;opacity:.88}
+.facts{display:flex;flex-wrap:wrap;gap:10px 28px;margin:4px 0 0;padding:0;list-style:none;font-weight:500}
+.facts li::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--accent);margin-inline-end:8px;vertical-align:2px}
+.shot{border-radius:10px 10px 0 0;overflow:hidden;box-shadow:0 -1px 0 rgba(16,34,58,.12),0 18px 48px rgba(16,34,58,.28);background:#f4f4f4}
+.hero .shot{margin-top:8px}
+
+/* steps */
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:0;margin-top:28px;counter-reset:s}
+.step{padding:22px 22px 22px 0;border-top:3px solid var(--line);position:relative}
+.step::before{counter-increment:s;content:counter(s);position:absolute;top:-17px;left:0;width:32px;height:32px;border-radius:50%;background:var(--bg);border:3px solid var(--sky);display:grid;place-items:center;font:600 15px Outfit,sans-serif}
+.step.key{border-top-color:var(--accent)}.step.key::before{border-color:var(--accent)}
+.step h3{font-size:19px;margin-top:14px}
+.step p{font-size:15px;color:var(--mute);margin:0}
+
+/* blades */
+.soft{background:var(--soft)}
+.blades{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-top:26px}
+.blade{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:16px 16px 18px}
+.blade b{display:block;font-family:Outfit,sans-serif;font-size:19px;margin-bottom:6px}
+.blade p{font-size:14.5px;color:var(--mute);margin:0}
+.arrow{font-size:14px;color:var(--mute);margin-top:12px}
+@media(max-width:900px){.blades{grid-template-columns:repeat(2,minmax(0,1fr))}.blades .blade:last-child{grid-column:1/-1}}
+@media(max-width:480px){.blades{grid-template-columns:minmax(0,1fr)}}
+
+/* features */
+.feature{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:clamp(24px,4vw,56px);align-items:center;padding-block:clamp(28px,4vw,48px);border-top:1px solid var(--line)}
+.feature:first-of-type{border-top:0}
+.feature.flip .text{order:2}
+.feature figure{margin:0;display:flex;justify-content:center}
+.feature figure img{border-radius:8px;border:1px solid var(--line);box-shadow:0 10px 30px rgba(16,34,58,.12);max-height:620px;width:auto}
+.feature ul{margin:6px 0 0;padding-inline-start:20px;color:var(--mute)}
+.feature li{margin-bottom:6px}
+.tag{display:inline-block;font-size:13px;font-weight:600;color:var(--accentInk);margin-bottom:10px}
+@media(max-width:820px){.feature{grid-template-columns:minmax(0,1fr)}.feature.flip .text{order:0}}
+
+/* stack */
+.parts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px 40px;margin-top:22px}
+@media(max-width:600px){.parts{grid-template-columns:minmax(0,1fr)}}
+.parts div{border-top:2px solid var(--line);padding-top:14px}
+.parts b{font-family:Outfit,sans-serif;font-size:19px;display:block;margin-bottom:4px}
+.parts p{font-size:15px;color:var(--mute);margin:0}
+
+/* get started */
+.start{background:var(--code);color:#e8f1f8}
+.start .lede{color:#a9bccd}
+.start h3{color:#fff}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:clamp(24px,4vw,56px);margin-top:24px}
+@media(max-width:820px){.cols{grid-template-columns:minmax(0,1fr)}}
+.needs{list-style:none;padding:0;margin:0}
+.needs li{padding:12px 0;border-bottom:1px solid #23405c}
+.needs b{color:#fff}
+.needs span{display:block;color:#a9bccd;font-size:15px}
+.cmd{margin:0 0 18px}
+.cmd .head{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:14px;color:#a9bccd;margin-bottom:6px}
+pre{margin:0;background:#020a14;border:1px solid #23405c;border-radius:8px;padding:14px 16px;overflow-x:auto;color:#e8f1f8}
+pre code{font-size:14px;overflow-wrap:normal;white-space:pre}
+button.copy{font:500 14px Inter,sans-serif;color:#10223a;background:#4fb3e8;border:0;border-radius:6px;min-height:36px;padding:0 14px;cursor:pointer}
+button.copy:hover{background:#7cc8ef}
+.note{font-size:15px;color:#a9bccd}
+footer{background:var(--sky);font-size:15px}
+footer .wrap{display:flex;flex-wrap:wrap;gap:8px 28px;justify-content:space-between}
+footer p{margin:0}
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="wrap band" style="padding-block:0">
+    <b>AI Workspace</b>
+    <div class="scroll">
+      <a href="#how">How it works</a>
+      <a href="#window">The window</a>
+      <a href="#features">Features</a>
+      <a href="#inside">Inside</a>
+      <a href="#start">Get started</a>
+    </div>
+  </div>
+</nav>
+
+<header class="band hero">
+  <div class="wrap">
+    <h1><span>Build software feature by feature,</span><span>with Claude Code doing the work.</span></h1>
+    <p class="lede">AI Workspace is a Windows desktop app that keeps a project's work organised. You give Claude Code tasks in the feature they belong to, and every change it makes is recorded in that feature with ChangeGraph. You can then see why each file changed, what each feature depends on, and what goes to GitHub.</p>
+    <ul class="facts">
+      <li>Windows desktop app</li>
+      <li>Runs Claude Code's own command-line program</li>
+      <li>Change history kept by ChangeGraph</li>
+      <li>One exe, no install</li>
+    </ul>
+    <div class="shot"><img src="images/workspace.png" width="1700" height="1000" alt="The AI Workspace window: a features tree, a feature's tasks with the chat with Claude Code, the files a task changed with their history, and a file's diff with the reason it changed."></div>
+  </div>
+</header>
+
+<section class="band" id="how">
+  <div class="wrap">
+    <h2>How it works</h2>
+    <p class="lede">A project is a folder with a ChangeGraph repository. Its features form a tree under <code>main</code>, and all work happens in a feature.</p>
+    <div class="steps">
+      <div class="step"><h3>Describe the project</h3><p>Start a new project or open a folder. Claude Code reads it and proposes a tree of features, each with a one-line purpose, for you to review.</p></div>
+      <div class="step"><h3>Give a feature a task</h3><p>Pick a feature and type a prompt. The first line becomes the task's title, and each later prompt adds to the task.</p></div>
+      <div class="step key"><h3>Claude Code plans, then builds</h3><p>A new task is planned among the features first. Work that belongs elsewhere becomes linked tasks in those features, built in order.</p></div>
+      <div class="step"><h3>Done records it</h3><p>Marking a task as done records its edits into its feature, and Claude Code describes each file it created or changed.</p></div>
+      <div class="step"><h3>Push, publish, release</h3><p>Push sends the recordings to GitHub. Publish puts ticked features on their own branches, and a release goes to <code>main</code> with a tag.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="band soft" id="window">
+  <div class="wrap">
+    <h2>One window, five panels</h2>
+    <p class="lede">The panels sit side by side, and each shows what you picked in the one to its left. Drag their edges to resize them, and the app remembers the layout.</p>
+    <div class="blades">
+      <div class="blade"><b>Projects</b><p>Your solution folders. New, Open, Clone from GitHub, and Settings for the name, the repository and the commands Claude Code may run.</p></div>
+      <div class="blade"><b>Features</b><p>The repository's features as a tree. Add, rename, delete, tick to publish or release, see links between features, and filter by period.</p></div>
+      <div class="blade"><b>Tasks</b><p>The feature's tasks and sub-tasks, with the chat with Claude Code. You see its tool use as it works, and its final reply at the end.</p></div>
+      <div class="blade"><b>Changes and History</b><p>The files a task created, edited or deleted, as a list or a tree. History lists every recording that changed the picked file, in any feature.</p></div>
+      <div class="blade"><b>Context</b><p>What the file is for, its diff (side by side or inline) against any version, and why it changed: the task and Claude Code's reply.</p></div>
+    </div>
+    <p class="arrow">Projects → Features → Tasks → Changes → Context</p>
+  </div>
+</section>
+
+<section class="band" id="features">
+  <div class="wrap">
+    <h2>What it does for you</h2>
+
+    <article class="feature">
+      <div class="text">
+        <span class="tag">Starting a project</span>
+        <h3>A feature tree from a description</h3>
+        <p>Describe what you're building. Claude Code reads the folder without changing anything and proposes features and sub-features, each with a purpose. Untick what you don't want, ask again, or create the project without features.</p>
+        <p>The purposes appear as hints on the features, and every later prompt to Claude Code includes them.</p>
+      </div>
+      <figure><img src="images/proposed-features.png" width="640" height="330" alt="The Proposed features dialog listing Catalog, Checkout with Payment under it, and Admin, each ticked with a one-line purpose."></figure>
+    </article>
+
+    <article class="feature flip">
+      <div class="text">
+        <span class="tag">Planning a task</span>
+        <h3>Work goes in the feature it belongs to</h3>
+        <p>Before building anything, Claude Code checks every feature's name, purpose and files. It reuses a feature that fits, and proposes a new one only when none does. When a task spreads across features, the plan appears in the chat:</p>
+        <ul>
+          <li>Each part shows its feature, with a <b>Put it in</b> list to move it to any feature already there.</li>
+          <li><b>Go ahead</b> builds the parts in order, each as its own task in its own feature, recorded when it finishes.</li>
+          <li>Each part first takes in the recorded work of the features it uses, so it builds on that work instead of rewriting it.</li>
+        </ul>
+      </div>
+      <figure><img src="images/task-plan.png" width="710" height="920" alt="A task's plan in the chat: an Icon part, a CallToAction part that uses Icon, and the Hero task itself last, each with a Put it in drop-down, and Cancel, All in Hero and Go ahead buttons."></figure>
+    </article>
+
+    <article class="feature">
+      <div class="text">
+        <span class="tag">Dependencies</span>
+        <h3>Features know what they use</h3>
+        <p>Arrows in the tree mark the features the picked one depends on, and the ones that depend on it. A link comes from code that ChangeGraph can follow, or from work one feature took in from another.</p>
+        <p>Tick a feature to publish or release it, and everything it uses is half ticked and goes with it, so a release is never missing a piece.</p>
+      </div>
+      <figure><img src="images/feature-uses.png" width="335" height="400" alt="The features tree with Hero ticked; main, Components, CallToAction and Icon half ticked because Hero uses them, with arrows marking the links."></figure>
+    </article>
+
+    <article class="feature flip">
+      <div class="text">
+        <span class="tag">Every file explains itself</span>
+        <h3>See what changed and why</h3>
+        <p>Pick a file to see what it's for, its diff and why it changed. Each version keeps the description Claude Code wrote when it was recorded.</p>
+        <ul>
+          <li>Side-by-side or inline diffs, with changed words and characters highlighted.</li>
+          <li>Compare with any earlier version, from any task in any feature.</li>
+          <li>Recordings made outside the app, with the <code>cg</code> command line, show up as done tasks too.</li>
+        </ul>
+      </div>
+      <figure><img src="images/file-history.png" width="640" height="700" alt="The Context panel: About this file, an inline diff of index.html adding a close button, and Why it changed with the task's title and Claude Code's summary."></figure>
+    </article>
+
+    <article class="feature">
+      <div class="text">
+        <span class="tag">You stay in control</span>
+        <h3>Claude Code runs only the commands you allow</h3>
+        <p>Each project lists the commands Claude Code may run. Popular ones are grouped by tool, with a hint on what allowing each one means, and the box below takes any others, with suggestions as you type. Claude Code can edit the project's files, but any command not on the list is refused.</p>
+        <p>Only one task at a time can have unrecorded edits, so each task's changes stay separate.</p>
+      </div>
+      <figure><img src="images/commands.png" width="640" height="600" alt="The project dialog's Popular commands flyout: a tree of .NET, Node, Python, Git and Other commands, with dotnet build, dotnet test and git status ticked."></figure>
+    </article>
+  </div>
+</section>
+
+<section class="band soft" id="inside">
+  <div class="wrap">
+    <h2>What's inside</h2>
+    <p class="lede">A .NET 10 desktop app whose interface is written in Razor and drawn by Avalonia.</p>
+    <div class="parts">
+      <div><b><a href="https://github.com/brimfulofashar/ChangeGraph">ChangeGraph</a></b><p>Version control by change rather than by commit. It records work into features, links changes that depend on each other, and pushes, publishes and releases to GitHub.</p></div>
+      <div><b><a href="https://code.claude.com/docs">Claude Code</a></b><p>Run as its own command-line program in the project folder. Each task keeps its own session, and each prompt carries a brief of the feature's earlier work.</p></div>
+      <div><b><a href="https://avaloniaui.net">Avalonia 12</a> and <a href="https://github.com/Blazonia/Blazonia">Blazonia</a></b><p>A cross-platform UI toolkit, with the panels written as Razor components.</p></div>
+      <div><b><a href="https://github.com/Kryptos-FR/MarkView.Avalonia">MarkView</a> and <a href="https://github.com/lzinga/BlazorTextDiff">BlazorTextDiff</a></b><p>Markdown for descriptions and replies, and diffs, both adapted to run as native Avalonia controls.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="band start" id="start">
+  <div class="wrap">
+    <h2>Get started</h2>
+    <p class="lede">Build it from source, run it, or publish it as a single exe.</p>
+    <div class="cols">
+      <ul class="needs">
+        <li><b>Windows, 64-bit</b><span>Add <code>-r win-arm64</code> when publishing for ARM computers.</span></li>
+        <li><b>.NET 10 SDK</b><span>Only to build. The published exe includes the runtime.</span></li>
+        <li><b>Claude Code, signed in</b><span><code>claude</code> on the PATH, or the copy the Claude desktop app keeps. Run it once in a terminal and type <code>/login</code>.</span></li>
+        <li><b>git</b><span>For pushing to GitHub, with your own git credentials. Without a GitHub repository, recordings stay in the folder.</span></li>
+      </ul>
+      <div>
+        <div class="cmd"><div class="head"><span>Run from source</span><button class="copy" type="button" id="copy-run">Copy</button></div><pre><code>dotnet run --project src/AIWorkspace.App</code></pre></div>
+        <div class="cmd"><div class="head"><span>Publish one exe (about 104 MB) to <code>dist</code></span><button class="copy" type="button" id="copy-publish">Copy</button></div><pre><code>dotnet publish src/AIWorkspace.App -c Release -o dist</code></pre></div>
+        <div class="cmd"><div class="head"><span>Run the tests</span><button class="copy" type="button" id="copy-test">Copy</button></div><pre><code>dotnet test --project tests/AIWorkspace.App.Tests</code></pre></div>
+        <p class="note">The workspace (projects, tasks, chats, descriptions) is saved to <code>%LOCALAPPDATA%\AIWorkspace\workspace.json</code>. Features and file changes live in each project's ChangeGraph repository.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<footer class="band" style="padding-block:24px">
+  <div class="wrap">
+    <p><b>AI Workspace</b>: a desktop app for building with Claude Code, feature by feature.</p>
+    <p>Icons from Microsoft's <a href="https://github.com/microsoft/fluentui-system-icons">Fluent UI System Icons</a> (MIT).</p>
+  </div>
+</footer>
+
+<script>
+{
+  for (const b of document.querySelectorAll('button.copy')) {
+    b.addEventListener('click', async () => {
+      const text = b.closest('.cmd').querySelector('pre code').textContent;
+      try { await navigator.clipboard.writeText(text); b.textContent = 'Copied'; }
+      catch { b.textContent = 'Select and copy'; }
+      setTimeout(() => { b.textContent = 'Copy'; }, 1600);
+    });
+  }
+}
+</script>
+</body>
+</html>
