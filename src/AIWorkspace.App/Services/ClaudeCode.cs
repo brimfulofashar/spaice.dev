@@ -16,7 +16,10 @@ public enum AgentMode { Edit, ReadOnly }
 public sealed record AgentRequest(string Folder, string Prompt, string? Session, IReadOnlyList<string> Commands, AgentMode Mode,
     string? System = null, bool Fork = false, string? Schema = null);
 
-/// <summary>Something Claude Code did while it worked: "session" (its id), "text" (what it said) or "tool" (a tool it used).</summary>
+/// <summary>
+/// Something Claude Code did while it worked: "session" (its id), "text" (what it said), "tool" (a tool it used) or
+/// "commands" (its slash commands, one per line).
+/// </summary>
 public sealed record AgentEvent(string Kind, string Text);
 
 /// <param name="Reply">Its final reply.</param>
@@ -145,7 +148,7 @@ public sealed class ClaudeCodeAgent : IAgent
                     case "structured": structured = e.Text; break;
                     case "failed": failure = e.Text; break;
                 }
-                if (e.Kind is "session" or "text" or "tool") onEvent(e);
+                if (e.Kind is "session" or "text" or "tool" or "commands") onEvent(e);
             }
         }
         await process.WaitForExitAsync(CancellationToken.None);
@@ -177,8 +180,13 @@ public sealed class ClaudeCodeAgent : IAgent
             var root = doc.RootElement;
             var events = new List<AgentEvent>();
             var type = Str(root, "type");
-            if (type == "system" && Str(root, "subtype") == "init" && Str(root, "session_id") is { } sid)
-                events.Add(new("session", sid));
+            if (type == "system" && Str(root, "subtype") == "init")
+            {
+                if (Str(root, "session_id") is { } sid) events.Add(new("session", sid));
+                // The slash commands it has (built in, the project's and the user's), for passing them through from the prompt.
+                if (root.TryGetProperty("slash_commands", out var sc) && sc.ValueKind == JsonValueKind.Array)
+                    events.Add(new("commands", string.Join("\n", sc.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String).Select(x => x.GetString()))));
+            }
             else if (type == "assistant" && root.TryGetProperty("message", out var message)
                      && message.TryGetProperty("content", out var content) && content.ValueKind == JsonValueKind.Array)
             {

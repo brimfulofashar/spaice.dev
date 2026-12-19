@@ -718,8 +718,8 @@ public class WorkspaceWindowTests
         box.Text = "A draft written before the task was done";
         app.Pump();
 
-        // Done: the box and Send are off, the box says why, and nothing can be added to the task.
-        Assert.False(box.IsEnabled);
+        // Done: Send is off, the box says why, and nothing can be added to the task. The box still takes commands.
+        Assert.True(box.IsEnabled);
         Assert.False(send.IsEnabled);
         Assert.Equal("This task is done. Mark it as not done to add to it.", box.PlaceholderText);
         var messages = task.Messages.Count;
@@ -727,7 +727,14 @@ public class WorkspaceWindowTests
         Assert.Equal(messages, task.Messages.Count);
         app.Screenshot("15-done-task-chat");
 
-        // Marking it as not done with its tick turns both back on, with the draft kept.
+        // A command can be sent: /reopen would give it more prompts.
+        box.Text = "/reopen";
+        app.Pump();
+        Assert.True(send.IsEnabled);
+        box.Text = "A draft written before the task was done";
+        app.Pump();
+
+        // Marking it as not done with its tick turns Send back on, with the draft kept.
         app.Click(app.All<Button>().First(b => ToolTip.GetTip(b) as string == "Mark as not done, to give it more prompts (Space)"));
         Assert.False(task.Done);
         Assert.True(box.IsEnabled);
@@ -735,11 +742,10 @@ public class WorkspaceWindowTests
         Assert.StartsWith("Add to this task", box.PlaceholderText);
         Assert.Equal("A draft written before the task was done", box.Text);
 
-        // Marking it as done again turns them off again.
+        // Marking it as done again turns Send off again.
         app.Done(task.Id);
         app.Pump();
         Assert.True(task.Done);
-        Assert.False(box.IsEnabled);
         Assert.False(send.IsEnabled);
     }
 

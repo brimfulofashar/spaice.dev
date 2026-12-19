@@ -1,6 +1,6 @@
 @* The frame every blade shares: a title, a line under it, actions, an optional close button, then the body.
    A handle on its right edge resizes it; a collapsible blade can fold to a narrow strip. *@
-@if (Collapsible && S.U.Collapsed.Contains(Title))
+@if (Collapsible && !S.PromptView && S.U.Collapsed.Contains(Title))
 {
     <Border Classes="blade shut" @ref="_border">
         <DockPanel>
@@ -29,7 +29,7 @@ else
                             {
                                 <Button DockPanel.Dock="@AC.Dock.Right" Classes="x" ToolTip.Tip="@($"Close {Title}")" AutomationProperties.Name="@($"Close {Title}")" OnClick="OnClose"><Icon Of="Icons.Dismiss" /></Button>
                             }
-                            @if (Collapsible)
+                            @if (Collapsible && !S.PromptView)
                             {
                                 <Button DockPanel.Dock="@AC.Dock.Right" Classes="x" ToolTip.Tip="@($"Collapse {Title} to a strip")" AutomationProperties.Name="@($"Collapse {Title}")" OnClick="() => S.SetCollapsed(Title, true)"><Icon Of="Icons.Collapse" /></Button>
                             }

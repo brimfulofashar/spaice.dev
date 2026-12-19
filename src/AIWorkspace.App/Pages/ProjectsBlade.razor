@@ -25,7 +25,7 @@
                     var id = p.Id;
                     var count = S.D.Tasks.Count(t => ProjectOf(t) == id);
                     var problem = S.ProjectProblem(id);
-                    <Button Classes="@(id == S.U.Project ? "row on" : "row")" OnClick="() => S.SelectProject(id)"
+                    <Button Classes="@(id == S.U.Project ? "row on" : "row")" OnClick='() => { S.Echo("/cd " + S.Proj(id)?.Name + ":"); S.SelectProject(id); }'
                             ToolTip.Tip="@(problem ?? p.Folder)">
                         <StackPanel>
                             <DockPanel>

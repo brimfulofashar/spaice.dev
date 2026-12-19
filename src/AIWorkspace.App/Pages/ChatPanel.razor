@@ -1,0 +1,420 @@
+@using System.Collections.Immutable
+@* The chat and the prompt, the same in both views: under the task tree in the blades view, filling the window in the
+   prompt view. Plain text goes to the agent, /commands to spaice (or the agent's own), !commands run allowed commands. *@
+@{
+    var N = S.Node(S.U.Node);
+    var T = S.Task(S.U.Task);
+    var canChat = S.PromptBlocked() is null;
+    var draft = S.Draft;
+    var command = draft.TrimStart().StartsWith('/') || draft.TrimStart().StartsWith('!');
+    var suggestions = Shown(draft);
+    var running = T is not null && S.Running.Contains(T.Id);
+}
+<Border Classes="@(Wide ? "chat wide" : "chat")">
+    <DockPanel>
+        <Border DockPanel.Dock="@AC.Dock.Top" Classes="chat-title">
+            <TextBlock Classes="h3" TextTrimming="TextTrimming.CharacterEllipsis"
+                       Text="@(T is not null ? (T.Parent is not null ? "Sub-task: " : "") + T.Title : N is not null ? "New task in " + N.Name : "Chat")" />
+        </Border>
+        <Border DockPanel.Dock="@AC.Dock.Bottom" Classes="cin">
+            <DockPanel>
+                @if (suggestions.Count > 0)
+                {
+                    <Border DockPanel.Dock="@AC.Dock.Top" Classes="suggest">
+                        <StackPanel Spacing="1">
+                            @{ var first = Math.Max(0, Math.Min(_pick - (Rows - 1), suggestions.Count - Rows)); }
+                            @for (var k = first; k < Math.Min(suggestions.Count, first + Rows); k++)
+                            {
+                                var x = suggestions[k];
+                                @* Not focusable: a click takes the entry and the keyboard stays in the box. *@
+                                <Button Classes="@(k == _pick ? "sugg on" : "sugg")" Focusable="false" OnClick="() => Take(x)">
+                                    <DockPanel>
+                                        @if (x.From.Length > 0)
+                                        {
+                                            <Border DockPanel.Dock="@AC.Dock.Right" Classes="@("tag " + x.From)"><TextBlock Text="@x.From" /></Border>
+                                        }
+                                        <TextBlock Classes="mono" TextTrimming="TextTrimming.CharacterEllipsis"
+                                                   Text="@(x.Help.Length > 0 ? $"{x.Label}   {x.Help}" : x.Label)" />
+                                    </DockPanel>
+                                </Button>
+                            }
+                            <TextBlock Classes="meta" Text="@((suggestions.Count <= Rows ? "" : _pick >= 0 ? $"{_pick + 1} of {suggestions.Count} · " : $"{suggestions.Count} in all · ") + "↑ ↓ choose · Tab or Enter takes it · Esc hides the list")" />
+                        </StackPanel>
+                    </Border>
+                }
+                <TextBlock DockPanel.Dock="@AC.Dock.Top" Classes="ps" TextTrimming="TextTrimming.CharacterEllipsis"
+                           Text="@(_search is not null ? $"search history: “{_search}”  (Ctrl+R for older, Esc to stop)" : S.PromptPath + " ›")" />
+                @if (running || S.CommandRunning is not null)
+                {
+                    <Button DockPanel.Dock="@AC.Dock.Right" Classes="send" ToolTip.Tip="Stop it (/stop or Esc). What the agent already changed stays in the folder" OnClick="Stop"><Icon Of="Icons.Dismiss" Text="Stop" /></Button>
+                }
+                else
+                {
+                    <Button DockPanel.Dock="@AC.Dock.Right" Classes="send" ToolTip.Tip="Send (Enter): a prompt starts a task or adds to the picked one; /help lists the commands" IsEnabled="@(canChat || command)" OnClick="Send"><Icon Of="Icons.Send" Text="Send" /></Button>
+                }
+                <TextBox @ref="_input" Classes="chat-in" Text="@draft" TextChanged="Typed" AcceptsReturn="true" TextWrapping="TextWrapping.Wrap"
+                         PlaceholderText="@Placeholder(N, T)" />
+            </DockPanel>
+        </Border>
+        <ScrollViewer @ref="_messages">
+            <StackPanel Margin="@(new A.Thickness(10, 4))" Spacing="6">
+                @if (T is null)
+                {
+                    <TextBlock Classes="empty" Text="@(N is { Feature.Length: > 0 } ? $"Type what needs doing, for example “Add a banner to the home page”. Sending it starts a task in {N.Name}, and Claude Code makes the changes in the solution folder. Mark the task as done to record them in the feature." : "Pick a feature first, or type /cd to go to one. /help lists the commands.")" />
+                }
+                else if (T.Messages.Count == 0)
+                {
+                    <TextBlock Classes="empty" Text="No prompts yet. What you send goes to Claude Code, which changes the solution's files for this task." />
+                }
+                @foreach (var (m, line) in Stream(T))
+                {
+                    if (m is not null)
+                    {
+                        var inside = S.InPeriod(m.Time);
+                        <Border Classes="@("msg " + m.Who + (inside ? "" : " out"))">
+                            <StackPanel Spacing="3">
+                                <TextBlock Classes="body" Text="@m.Text" />
+                                <TextBlock Classes="meta" Text="@($"{Who(m.Who)} · {When(m.Time)}")" />
+                            </StackPanel>
+                        </Border>
+                    }
+                    else if (line is { Who: "cmd" })
+                    {
+                        <TextBlock Classes="sh cmd" TextWrapping="TextWrapping.Wrap" Text="@("› " + line.Text)" />
+                    }
+                    else if (line is { Who: "diff" })
+                    {
+                        <Border Classes="sh diff">
+                            <StackPanel>
+                                @foreach (var l in line.Text.Split('\n').Select(x => x.TrimEnd('\r')))
+                                {
+                                    <TextBlock Classes="@(l.StartsWith("+ ") ? "plus" : l.StartsWith("- ") ? "minus" : "mono ctx")" TextWrapping="TextWrapping.Wrap" Text="@l" />
+                                }
+                            </StackPanel>
+                        </Border>
+                    }
+                    else if (line is not null && line.Text.Length > 0)
+                    {
+                        @* "res", not "out": that class greys out what falls outside the period. *@
+                        <SelectableTextBlock Classes="@(line.Who == "err" ? "sh err" : "sh res")" TextWrapping="TextWrapping.Wrap" Text="@line.Text" />
+                    }
+                }
+                @if (T is not null)
+                {
+                    if (S.IsPlanning(T.Id))
+                    {
+                        <TextBlock Classes="meta" Text="Claude Code is planning where this work goes among the features…" />
+                    }
+                    else if (running)
+                    {
+                        <TextBlock Classes="meta" Text="Claude Code is working… (Esc or /stop stops it)" />
+                    }
+                    if (T.Plan is { } plan)
+                    {
+                        @PlanCard(T, plan)
+                    }
+                    else if (S.PlanStatus(T) is var (status, waiting))
+                    {
+                        var tid = T.Id;
+                        <Border Classes="planstatus">
+                            <StackPanel Spacing="6">
+                                <TextBlock TextWrapping="TextWrapping.Wrap" Text="@status" />
+                                @if (waiting is not null)
+                                {
+                                    var wid = waiting.Id;
+                                    var wnode = waiting.Node;
+                                    <Button Classes="ghost" HorizontalAlignment="HorizontalAlignment.Left" OnClick="() => { S.SelectNode(wnode); S.SelectTask(wid); }"
+                                            ToolTip.Tip="Go to that part's task, in its feature"><Icon Of="Icons.Open" Text="Open that task" /></Button>
+                                }
+                                else if (S.CanContinuePlan(T))
+                                {
+                                    <Button Classes="primary" HorizontalAlignment="HorizontalAlignment.Left" OnClick="() => S.ContinuePlan(tid)"
+                                            ToolTip.Tip="Build the plan's next parts, in order (/plan next)"><Icon Of="Icons.Send" Text="Continue the plan" /></Button>
+                                }
+                            </StackPanel>
+                        </Border>
+                    }
+                }
+                @if (S.CommandRunning is { } cmd)
+                {
+                    <TextBlock Classes="meta" Text="@($"Running {cmd}… (Esc or /stop stops it)")" />
+                }
+            </StackPanel>
+        </ScrollViewer>
+    </DockPanel>
+</Border>
+
+@code {
+    Blazonia.Components.TextBox? _input;
+    Blazonia.Components.ScrollViewer? _messages;
+    bool _keysHooked;
+    string? _shownTask;
+    long _shown = -1;
+    // Going through the history: the entry shown (-1: none), what was typed before, the Ctrl+R term, the text last put in the box.
+    int _hist = -1;
+    string? _stash, _search, _set;
+    // The completion list: the entry chosen with ↑ ↓ (-1: none), and the text it was hidden for with Esc.
+    int _pick = -1;
+    string? _hidden;
+    const int Rows = 8;
+
+    /// <summary>The completions shown for what's typed: none once Esc hid them, until the text changes.</summary>
+    List<Suggestion> Shown(string text) => text == _hidden ? [] : S.Suggest(text);
+
+    /// <summary>Puts a completion in the box (a click, or Tab or Enter on the chosen one); the keyboard stays there.</summary>
+    void Take(Suggestion x)
+    {
+        _pick = -1;
+        if (_input?.NativeControl is not AC.TextBox box) return;
+        Put(box, x.Insert);
+        box.Focus();
+    }
+
+    [Parameter] public WorkspaceStore S { get; set; } = default!;
+
+    /// <summary>Fills the window (the prompt view): the prompt takes the keyboard when it opens.</summary>
+    [Parameter] public bool Wide { get; set; }
+
+    /// <summary>The task's messages and the prompt's lines, in the order they came; on a tie the prompt's line first.</summary>
+    IEnumerable<(Message? M, ShellLine? L)> Stream(WorkTask? t)
+    {
+        var ms = t?.Messages ?? [];
+        var ls = S.Shell;
+        int i = 0, j = 0;
+        while (i < ms.Count || j < ls.Count)
+        {
+            if (j >= ls.Count || i < ms.Count && ms[i].Time < ls[j].Time) yield return (ms[i++], null);
+            else yield return (null, ls[j++]);
+        }
+    }
+
+    public sealed record PlaceOption(string Feature, string Text)
+    {
+        public override string ToString() => Text;
+    }
+
+    readonly Dictionary<string, ImmutableList<PlaceOption>> _places = [];
+
+    /// <summary>
+    /// Where a part of a plan can go: where it is now (first), then every feature that's there. The same list is kept
+    /// while its entries are the same, so the drop-down doesn't select again by itself.
+    /// </summary>
+    ImmutableList<PlaceOption> PlaceOptions(string taskId, PlanPart part)
+    {
+        var all = S.Sol(S.Task(taskId) is { } t ? ProjectOf(t) : null)?.Features().Select(f => f.Name).Order(StringComparer.Ordinal).ToList() ?? [];
+        var list = new List<PlaceOption> { new(part.Feature, "/" + part.Feature + (part.New ? "  (new)" : "")) };
+        list.AddRange(all.Where(f => f != part.Feature).Select(f => new PlaceOption(f, "/" + f)));
+        var key = taskId + "|" + part.Feature;
+        if (!_places.TryGetValue(key, out var kept) || !kept.SequenceEqual(list)) _places[key] = kept = [.. list];
+        return kept;
+    }
+
+    void Place(string taskId, string from, AC.SelectionChangedEventArgs e)
+    {
+        if (e.AddedItems.Count == 0 || e.AddedItems[0] is not PlaceOption o || o.Feature == from) return;
+        S.MovePart(taskId, from, o.Feature);
+    }
+
+    /// <summary>Where Claude Code suggests a new task's work goes, in build order, with Go ahead, All here and Cancel.</summary>
+    RenderFragment PlanCard(WorkTask t, List<PlanPart> plan) => __builder =>
+    {
+        var id = t.Id;
+        var own = FeatureOf(t);
+        var step = 0;
+        <Border Classes="plan">
+            <StackPanel Spacing="6">
+                <TextBlock Classes="h3" Text="Where this work goes" />
+                <TextBlock Classes="meta" TextWrapping="TextWrapping.Wrap"
+                           Text="Built in this order. Each part in another feature becomes its own task there, recorded when Claude Code finishes it; this task comes last and builds on them." />
+                @foreach (var x in plan)
+                {
+                    var n = x.Work.Length > 0 || x.Feature == own ? ++step : 0;
+                    <Border Classes="part">
+                        <StackPanel Spacing="2">
+                            <DockPanel>
+                                @if (x.New)
+                                {
+                                    <Border DockPanel.Dock="@AC.Dock.Right" Classes="tag new"><TextBlock Text="new feature" /></Border>
+                                }
+                                else if (x.Feature == own)
+                                {
+                                    <Border DockPanel.Dock="@AC.Dock.Right" Classes="tag"><TextBlock Text="this task" /></Border>
+                                }
+                                <TextBlock Classes="mono" TextWrapping="TextWrapping.Wrap" VerticalAlignment="VerticalAlignment.Center"
+                                           Text="@((n > 0 ? $"{n}. " : "") + "/" + x.Feature)" />
+                            </DockPanel>
+                            @if (x.New && x.Purpose.Length > 0)
+                            {
+                                <TextBlock Classes="meta" TextWrapping="TextWrapping.Wrap" Text="@x.Purpose" />
+                            }
+                            <TextBlock TextWrapping="TextWrapping.Wrap"
+                                       Text="@(x.Work.Length > 0 ? x.Work : x.Feature == own ? "The rest of the task." : "Holds the new features below.")" />
+                            @if (x.Feature != own && x.Work.Length > 0)
+                            {
+                                var from = x.Feature;
+                                var options = PlaceOptions(t.Id, x);
+                                <DockPanel>
+                                    <TextBlock DockPanel.Dock="@AC.Dock.Left" Classes="meta" VerticalAlignment="VerticalAlignment.Center" Text="Put it in" Margin="@(new A.Thickness(0, 0, 6, 0))" />
+                                    <ComboBox T="PlaceOption" ItemsSource="@options" SelectedIndex="0" HorizontalAlignment="HorizontalAlignment.Stretch"
+                                              AutomationProperties.Name="@("Put it in, for /" + from)"
+                                              ToolTip.Tip="The feature this part goes in: the one Claude Code suggests, or any feature that's there"
+                                              OnSelectionChanged="e => Place(id, from, e)" />
+                                </DockPanel>
+                            }
+                            @if (x.Uses.Count > 0)
+                            {
+                                <TextBlock Classes="meta" TextWrapping="TextWrapping.Wrap" Text="@("Uses " + string.Join(", ", x.Uses.Select(f => "/" + f)))" />
+                            }
+                        </StackPanel>
+                    </Border>
+                }
+                <StackPanel Orientation="Orientation.Horizontal" Spacing="6" HorizontalAlignment="HorizontalAlignment.Right">
+                    <Button Classes="ghost" OnClick="() => S.CancelTaskPlan(id)" ToolTip.Tip="Drop this task: nothing has been made (/plan cancel)"><Icon Of="Icons.Dismiss" Text="Cancel" /></Button>
+                    <Button Classes="ghost" OnClick="() => S.AllHere(id)" ToolTip.Tip="@($"Ignore the plan: Claude Code does all of it in /{own} (/plan here)")"><TextBlock Text="@("All in " + (S.Node(t.Node)?.Name ?? own))" /></Button>
+                    <Button Classes="primary" OnClick="() => S.ApproveTaskPlan(id)" ToolTip.Tip="Make the new features and the parts' tasks, and build them in order (/plan go)"><Icon Of="Icons.Check" Text="Go ahead" /></Button>
+                </StackPanel>
+            </StackPanel>
+        </Border>
+    };
+
+    string Placeholder(FeatureNode? n, WorkTask? t)
+        => t is { Done: true } ? $"This {Kind(t)} is done. Mark it as not done to add to it."
+            : t is { Plan: not null } ? "Review the plan above first."
+            : t is { Queued: not null } ? "This task waits for its turn in the plan."
+            : n is { } node && S.IsRunningIn(node.Project) ? "Claude Code is working in this solution…"
+            : t is not null ? $"Add to this {Kind(t)}… (Enter sends, Shift+Enter for a new line)"
+            : n is { Feature.Length: > 0 } ? "Describe a new task…"
+            : n is not null ? "Pick a feature to start a task in it." : "/help lists the commands; /cd goes to a feature";
+
+    static string Who(string who) => who switch
+    {
+        "you" => "You",
+        "claude" => "Claude Code",
+        "tool" => "Claude Code used a tool",
+        "step" => "Claude Code, working",
+        "error" => "Problem",
+        _ => "Workspace",
+    };
+
+    static string Kind(WorkTask t) => t.Parent is not null ? "sub-task" : "task";
+
+    void Typed(string? value)
+    {
+        S.Draft = value ?? "";
+        // Typing leaves the history; text the history put in the box doesn't.
+        if (value != _set) { _hist = -1; _search = null; _pick = -1; }
+    }
+
+    /// <summary>Puts text in the box, with the caret at its end.</summary>
+    void Put(AC.TextBox box, string text)
+    {
+        _set = text;
+        S.Draft = text;
+        box.Text = text;
+        box.CaretIndex = text.Length;
+        StateHasChanged();
+    }
+
+    void Send()
+    {
+        var text = S.Draft;
+        if (text.Trim().Length == 0) return;
+        _hist = -1;
+        _search = null;
+        // Cleared first: a command that finishes at once has already redrawn the page when Submit returns.
+        // A prompt that wasn't taken (the reason shows in the stream) goes back in the box.
+        S.Draft = "";
+        if (S.Submit(text) is null) S.Draft = text;
+        StateHasChanged();
+    }
+
+    void Stop()
+    {
+        S.Echo("/stop");
+        S.StopWork();
+    }
+
+    void Key(AC.TextBox box, AI.KeyEventArgs e)
+    {
+        var text = box.Text ?? "";
+        var mods = e.KeyModifiers;
+        var history = S.U.History;
+        // While the completion list shows (and the box isn't going through the history), ↑ ↓ choose in it.
+        var list = _hist < 0 && _search is null ? Shown(text) : [];
+        var chosen = _pick >= 0 && _pick < list.Count ? list[_pick] : null;
+        switch (e.Key)
+        {
+            case AI.Key.Down when mods == AI.KeyModifiers.None && list.Count > 0:
+                e.Handled = true;
+                _pick = (_pick + 1) % list.Count;
+                StateHasChanged();
+                break;
+            case AI.Key.Up when mods == AI.KeyModifiers.None && list.Count > 0:
+                e.Handled = true;
+                _pick = _pick <= 0 ? list.Count - 1 : _pick - 1;
+                StateHasChanged();
+                break;
+            case AI.Key.Enter or AI.Key.Tab when mods == AI.KeyModifiers.None && chosen is not null:
+                e.Handled = true;
+                Take(chosen);
+                break;
+            case AI.Key.Escape when mods == AI.KeyModifiers.None && list.Count > 0:
+                e.Handled = true;
+                _hidden = text;
+                _pick = -1;
+                StateHasChanged();
+                break;
+            // Enter sends and Shift+Enter starts a new line: caught before the text box takes it.
+            case AI.Key.Enter when (mods & AI.KeyModifiers.Shift) == 0:
+                e.Handled = true;
+                Send();
+                break;
+            case AI.Key.Tab when mods == AI.KeyModifiers.None && text.StartsWith('/'):
+                e.Handled = true;
+                Put(box, S.Complete(text));
+                break;
+            case AI.Key.Up when mods == AI.KeyModifiers.None && !text.Contains('\n') && history.Count > 0:
+                e.Handled = true;
+                if (_hist < 0) { _stash = text; _hist = history.Count; }
+                if (_hist > 0) Put(box, history[--_hist]);
+                break;
+            case AI.Key.Down when mods == AI.KeyModifiers.None && _hist >= 0:
+                e.Handled = true;
+                if (++_hist >= history.Count) { _hist = -1; Put(box, _stash ?? ""); }
+                else Put(box, history[_hist]);
+                break;
+            case AI.Key.R when mods == AI.KeyModifiers.Control:
+                e.Handled = true;
+                _search ??= text;
+                var i = S.FindInHistory(_search, _hist < 0 ? history.Count : _hist);
+                if (i >= 0) { _hist = i; Put(box, history[i]); }
+                else StateHasChanged();
+                break;
+            case AI.Key.Escape when _search is not null:
+                e.Handled = true;
+                _search = null;
+                StateHasChanged();
+                break;
+        }
+    }
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (!_keysHooked && _input?.NativeControl is { } box)
+        {
+            _keysHooked = true;
+            box.AddHandler(AI.InputElement.KeyDownEvent, (_, e) => Key(box, e), Avalonia.Interactivity.RoutingStrategies.Tunnel);
+            if (Wide) Avalonia.Threading.Dispatcher.UIThread.Post(() => box.Focus(), Avalonia.Threading.DispatcherPriority.Background);
+        }
+        // Show the newest line when the task, its messages or the prompt's lines change.
+        var t = S.Task(S.U.Task);
+        var shown = (t?.Messages.Count ?? 0) * 1_000_003L + S.Shell.Count * 1_009L + (S.Shell.Count > 0 ? S.Shell[^1].Text.Length : 0);
+        if (t?.Id != _shownTask || shown != _shown)
+        {
+            _shownTask = t?.Id;
+            _shown = shown;
+            var sv = _messages?.NativeControl;
+            Avalonia.Threading.Dispatcher.UIThread.Post(() => sv?.ScrollToEnd(), Avalonia.Threading.DispatcherPriority.Background);
+        }
+    }
+}

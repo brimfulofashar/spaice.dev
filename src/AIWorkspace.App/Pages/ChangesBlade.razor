@@ -41,7 +41,7 @@
                             {
                                 var path = c.Path;
                                 var (pl, mi) = S.StatOf(c);
-                                <Button Classes="@(path == S.U.File ? "row on" : "row")" OnClick="() => S.SelectFile(path)">
+                                <Button Classes="@(path == S.U.File ? "row on" : "row")" OnClick='() => { S.Echo("/diff " + path); S.SelectFile(path); }'>
                                     <DockPanel>
                                         <Badge Act="@c.Act" />
                                         <StackPanel DockPanel.Dock="@AC.Dock.Right" Orientation="Orientation.Horizontal" Spacing="4" VerticalAlignment="VerticalAlignment.Center" Margin="@(new A.Thickness(6, 0, 0, 0))">
@@ -222,7 +222,10 @@
     {
         if (e.AddedItems is [TreeItem { Kind: "file" } item] && item.Key[2..] is var path && path != S.U.File
             && S.Changes() is { } view && view.Rows.Any(c => c.Path == path))
+        {
+            S.Echo("/diff " + path);
             S.SelectFile(path);
+        }
     }
 
     /// <summary>A folder with its count of changed files, or a file: badged and coloured when the task changed it.</summary>

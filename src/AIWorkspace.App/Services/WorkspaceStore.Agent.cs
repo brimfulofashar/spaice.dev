@@ -109,6 +109,7 @@ public sealed partial class WorkspaceStore
                 case "session": task.Session = e.Text; break;
                 case "text": Say(task, "step", e.Text); break;
                 case "tool": Say(task, "tool", e.Text); break;
+                case "commands": SetAgentCommands(e.Text); break;
             }
             Commit();
         });

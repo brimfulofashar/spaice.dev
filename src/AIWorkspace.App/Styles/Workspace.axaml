@@ -584,6 +584,98 @@
   <Style Selector="Border.msg.error"><Setter Property="Background" Value="{DynamicResource WsDel}" /></Style>
   <Style Selector="Border.msg.error TextBlock.body"><Setter Property="Foreground" Value="{DynamicResource WsDelInk}" /></Style>
 
+  <!-- the prompt: where it is, completions, and the lines its commands put in the stream -->
+  <Style Selector="TextBlock.ps">
+    <Setter Property="FontFamily" Value="{StaticResource WsMono}" />
+    <Setter Property="FontSize" Value="11.5" />
+    <Setter Property="Foreground" Value="{DynamicResource WsSelB}" />
+    <Setter Property="Margin" Value="2,0,0,5" />
+  </Style>
+  <Style Selector="Border.suggest">
+    <Setter Property="Background" Value="{DynamicResource WsBlade}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource WsLine}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="Padding" Value="8,5" />
+    <Setter Property="Margin" Value="0,0,0,6" />
+  </Style>
+  <Style Selector="Border.suggest TextBlock.mono"><Setter Property="FontSize" Value="11.5" /></Style>
+  <Style Selector="Button.sugg">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="Padding" Value="6,2" />
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="CornerRadius" Value="3" />
+  </Style>
+  <Style Selector="Button.sugg.on"><Setter Property="Background" Value="{DynamicResource WsSel}" /></Style>
+  <Style Selector="Button.sugg.on /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource WsSel}" /></Style>
+  <Style Selector="Border.tag.agent"><Setter Property="Background" Value="{DynamicResource WsModBg}" /></Style>
+  <Style Selector="Border.tag.agent TextBlock"><Setter Property="Foreground" Value="{DynamicResource WsMod}" /></Style>
+  <Style Selector="Border.tag.spaice"><Setter Property="Background" Value="{DynamicResource WsSel}" /></Style>
+  <Style Selector="TextBlock.sh, SelectableTextBlock.sh">
+    <Setter Property="FontFamily" Value="{StaticResource WsMono}" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="Foreground" Value="{DynamicResource WsInk}" />
+    <Setter Property="Margin" Value="10,0" />
+  </Style>
+  <Style Selector="TextBlock.sh.cmd"><Setter Property="Foreground" Value="{DynamicResource WsMuted}" /></Style>
+  <Style Selector="SelectableTextBlock.sh.err"><Setter Property="Foreground" Value="{DynamicResource WsDelInk}" /></Style>
+  <Style Selector="Border.sh.diff">
+    <Setter Property="Background" Value="{DynamicResource WsBlade}" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="Padding" Value="8,5" />
+    <Setter Property="Margin" Value="10,0" />
+  </Style>
+  <Style Selector="Border.sh.diff TextBlock.ctx"><Setter Property="Foreground" Value="{DynamicResource WsMuted}" /><Setter Property="FontSize" Value="11.5" /></Style>
+
+  <!-- the prompt view: the chat fills the window, read like a terminal; the blades fold to a rail and slide out over it -->
+  <Style Selector="Border.chat.wide">
+    <Setter Property="Margin" Value="0" />
+    <Setter Property="BorderThickness" Value="0" />
+  </Style>
+  <Style Selector="Border.chat.wide Border.msg">
+    <Setter Property="Margin" Value="0" />
+    <Setter Property="MaxWidth" Value="980" />
+  </Style>
+  <Style Selector="Border.chat.wide Border.msg.you">
+    <Setter Property="HorizontalAlignment" Value="Left" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Padding" Value="10,2" />
+  </Style>
+  <Style Selector="Border.chat.wide Border.msg.you TextBlock.body">
+    <Setter Property="FontFamily" Value="{StaticResource WsMono}" />
+    <Setter Property="Foreground" Value="{DynamicResource WsSelB}" />
+  </Style>
+  <Style Selector="Border.rail">
+    <Setter Property="Background" Value="{DynamicResource WsBlade}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource WsLine}" />
+    <Setter Property="BorderThickness" Value="0,0,1,0" />
+    <Setter Property="Padding" Value="5,8" />
+    <Setter Property="Width" Value="84" />
+  </Style>
+  <Style Selector="Button.railbtn">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="Padding" Value="4,7" />
+    <Setter Property="CornerRadius" Value="6" />
+  </Style>
+  <Style Selector="Button.railbtn.on"><Setter Property="Background" Value="{DynamicResource WsSel}" /></Style>
+  <Style Selector="TextBlock.railname"><Setter Property="FontSize" Value="11" /><Setter Property="FontWeight" Value="SemiBold" /></Style>
+  <Style Selector="TextBlock.badge">
+    <Setter Property="FontSize" Value="10.5" />
+    <Setter Property="Foreground" Value="{DynamicResource WsMuted}" />
+    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    <Setter Property="MaxWidth" Value="70" />
+  </Style>
+  <Style Selector="Border.peek">
+    <Setter Property="Background" Value="{DynamicResource WsBg}" />
+    <Setter Property="HorizontalAlignment" Value="Left" />
+    <Setter Property="Padding" Value="6,6,0,6" />
+    <Setter Property="BoxShadow" Value="6 0 22 0 #55000000" />
+  </Style>
+
   <!-- forms and the confirmation dialog -->
   <Style Selector="Border.form">
     <Setter Property="Background" Value="{DynamicResource WsBox}" />

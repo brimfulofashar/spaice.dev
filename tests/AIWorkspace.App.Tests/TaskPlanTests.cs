@@ -94,7 +94,9 @@ public class TaskPlanTests
         Assert.False(app.Store.Sol(app.Project.Id)!.HasFeature("main/Components/Icon"));
         Assert.NotEmpty(app.Texts("Where this work goes"));
         Assert.NotEmpty(app.Texts("new feature"));
-        Assert.False(app.All<TextBox>().Single(t => t.Classes.Contains("chat-in")).IsEnabled);
+        // No more prompts until it's settled; the box still takes commands (/plan go, /plan here, /plan cancel).
+        Assert.False(app.ButtonWithText("Send").IsEnabled);
+        Assert.Equal("Review the plan first: /plan go, /plan here or /plan cancel.", app.Store.PromptBlocked());
         app.Screenshot("25-task-plan");
 
         app.Click(app.ButtonWithText("Go ahead"));

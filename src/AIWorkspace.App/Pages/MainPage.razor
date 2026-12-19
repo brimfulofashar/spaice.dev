@@ -1,10 +1,14 @@
 @implements IDisposable
 @inject WorkspaceStore S
 
-<Panel>
+<Panel @ref="_root">
     <DockPanel>
         <Border DockPanel.Dock="@AC.Dock.Top" Classes="topbar">
             <DockPanel>
+                <Button DockPanel.Dock="@AC.Dock.Right" Classes="ghost" AutomationProperties.Name="Switch view" OnClick="S.ToggleView"
+                        ToolTip.Tip="@(S.PromptView ? "Back to the blades, side by side (Ctrl+.)" : "The prompt view: the chat fills the window, the blades fold to a rail (Ctrl+.)")">
+                    <Icon Of="@(S.PromptView ? Icons.SideBySide : Icons.Inline)" Text="@(S.PromptView ? "Blades" : "Prompt")" />
+                </Button>
                 @if (S.Busy is { } busy)
                 {
                     <TextBlock DockPanel.Dock="@AC.Dock.Right" Classes="muted" Text="@busy" VerticalAlignment="VerticalAlignment.Center" />
@@ -18,7 +22,7 @@
                             <TextBlock Classes="muted" Text="›" VerticalAlignment="VerticalAlignment.Center" Margin="@(new A.Thickness(2, 0))" />
                         }
                         var blade = crumb.Blade;
-                        <Button Classes="crumb" ToolTip.Tip="@($"Scroll to the {blade} blade")" OnClick="() => S.Show(blade)">
+                        <Button Classes="crumb" ToolTip.Tip="@(S.PromptView ? $"Show the {blade} blade" : $"Scroll to the {blade} blade")" OnClick="() => Crumb(blade)">
                             <TextBlock Text="@crumb.Text" />
                         </Button>
                     }
@@ -41,6 +45,57 @@
         }
 
         <Border Classes="app">
+            @if (S.PromptView)
+            {
+                <DockPanel>
+                    @* The blades folded to a rail: each shows how things stand, and slides out over the stream. *@
+                    <Border DockPanel.Dock="@AC.Dock.Left" Classes="rail">
+                        <StackPanel Spacing="4">
+                            @foreach (var (blade, icon, badge, i) in Rail())
+                            {
+                                <Button Classes="@(S.Peek == blade ? "railbtn on" : "railbtn")" AutomationProperties.Name="@($"Show {blade}")"
+                                        ToolTip.Tip="@($"{blade} (Alt+{i}): slides it over the stream; Esc folds it")" OnClick="() => S.TogglePeek(blade)">
+                                    <StackPanel Spacing="2" HorizontalAlignment="HorizontalAlignment.Center">
+                                        <PathIcon Classes="icon" Data="@icon" HorizontalAlignment="HorizontalAlignment.Center" />
+                                        <TextBlock Classes="railname" Text="@blade.ToString()" HorizontalAlignment="HorizontalAlignment.Center" />
+                                        <TextBlock Classes="badge" Text="@badge" HorizontalAlignment="HorizontalAlignment.Center" />
+                                    </StackPanel>
+                                </Button>
+                            }
+                        </StackPanel>
+                    </Border>
+                    <Panel>
+                        <ChatPanel S="S" Wide="true" />
+                        @if (S.Peek is { } peek)
+                        {
+                            <Border Classes="peek">
+                                @if (peek == Blade.Projects)
+                                {
+                                    <ProjectsBlade S="S" />
+                                }
+                                else if (peek == Blade.Features)
+                                {
+                                    <FeaturesBlade S="S" />
+                                }
+                                else if (peek == Blade.Tasks)
+                                {
+                                    <TasksBlade S="S" ShowChat="false" />
+                                }
+                                else if (peek == Blade.Changes)
+                                {
+                                    <ChangesBlade S="S" LowerHeight="LowerHeight" />
+                                }
+                                else
+                                {
+                                    <ContextBlade S="S" Width="@Math.Min(900, Math.Max(560, _viewport * 0.62))" />
+                                }
+                            </Border>
+                        }
+                    </Panel>
+                </DockPanel>
+            }
+            else
+            {
             <ScrollViewer HorizontalScrollBarVisibility="AC.Primitives.ScrollBarVisibility.Auto"
                           VerticalScrollBarVisibility="AC.Primitives.ScrollBarVisibility.Disabled"
                           OnSizeChanged="e => Resized(e.NewSize)">
@@ -52,6 +107,7 @@
                     <ContextBlade S="S" Width="ContextWidth" @ref="_context" />
                 </StackPanel>
             </ScrollViewer>
+            }
         </Border>
     </DockPanel>
 
@@ -82,6 +138,9 @@
     static readonly (string Title, double Width)[] Defaults = [("Projects", 210), ("Features", 330), ("Tasks", 370), ("Changes", 340)];
     const double Grip = 6, Margin = 6, Strip = 34;
 
+    Blazonia.Components.Panel? _root;
+    AC.TopLevel? _top;
+    string _view = "";
     ProjectsBlade? _projects;
     FeaturesBlade? _features;
     TasksBlade? _tasks;
@@ -116,12 +175,83 @@
     {
         S.Changed -= OnChanged;
         S.Reveal -= OnReveal;
+        _top?.RemoveHandler(AI.InputElement.KeyDownEvent, OnKey);
+    }
+
+    /// <summary>
+    /// The window's keys, before the focused control sees them: Ctrl+. switches view, Alt+1–5 shows a blade (slid over
+    /// the stream, or scrolled to), Esc folds the blade that's out or, from the prompt, stops what's running.
+    /// </summary>
+    void OnKey(object? sender, AI.KeyEventArgs e)
+    {
+        var mods = e.KeyModifiers;
+        if (e.Key == AI.Key.OemPeriod && mods == AI.KeyModifiers.Control)
+        {
+            e.Handled = true;
+            S.ToggleView();
+        }
+        else if (mods == AI.KeyModifiers.Alt && e.Key is >= AI.Key.D1 and <= AI.Key.D5)
+        {
+            e.Handled = true;
+            var blade = (Blade)(e.Key - AI.Key.D1);
+            if (S.PromptView) S.TogglePeek(blade);
+            else S.Show(blade);
+        }
+        else if (e.Key == AI.Key.Escape && mods == AI.KeyModifiers.None && S.Confirm is null && S.PForm is null)
+        {
+            // Other text boxes (a name being edited) keep Esc for themselves.
+            var fromPrompt = e.Source is AC.TextBox box && box.Classes.Contains("chat-in");
+            if (e.Source is AC.TextBox && !fromPrompt) return;
+            if (S.Peek is not null)
+            {
+                e.Handled = true;
+                S.ClosePeek();
+            }
+            else if (fromPrompt && (S.CommandRunning is not null || S.Task(S.U.Task) is { } t && S.Running.Contains(t.Id)))
+            {
+                e.Handled = true;
+                S.Echo("/stop");
+                S.StopWork();
+            }
+        }
+    }
+
+    /// <summary>Listens to the window's keys once the page is in it; returns whether it does.</summary>
+    bool HookKeys()
+    {
+        if (_top is not null) return true;
+        if (_root?.NativeControl is not { } root || AC.TopLevel.GetTopLevel(root) is not { } top) return false;
+        _top = top;
+        top.AddHandler(AI.InputElement.KeyDownEvent, OnKey, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        return true;
+    }
+
+    void Crumb(Blade blade)
+    {
+        if (S.PromptView) S.TogglePeek(blade);
+        else S.Show(blade);
+    }
+
+    /// <summary>The rail's blades, each with its icon, how things stand in it, and its Alt+ number.</summary>
+    IEnumerable<(Blade Blade, Avalonia.Media.Geometry Icon, string Badge, int Key)> Rail()
+    {
+        var n = S.Node(S.U.Node);
+        var t = S.Task(S.U.Task);
+        var tasks = n is null ? [] : S.D.Tasks.Where(x => S.Subtree(n.Id).Contains(x.Node)).ToList();
+        yield return (Blade.Projects, Icons.Folder, S.D.Projects.Count.ToString(), 1);
+        yield return (Blade.Features, Icons.TreeView, n?.Name ?? "–", 2);
+        yield return (Blade.Tasks, Icons.ListView,
+            n is null ? "–" : (S.IsRunningIn(n.Project) ? "● " : "") + $"{tasks.Count(x => !x.Done)} open", 3);
+        yield return (Blade.Changes, Icons.SideBySide, t is null ? "–" : $"{S.Changes()?.Rows.Count ?? 0} files", 4);
+        yield return (Blade.Context, Icons.Open, S.U.File is { } f ? Path.GetFileName(f) : "–", 5);
     }
 
     void OnChanged() => InvokeAsync(StateHasChanged);
 
     void OnReveal(Blade blade)
     {
+        // The prompt view doesn't slide blades out by itself: picking things there shows in the rail.
+        if (S.PromptView) return;
         _reveal = blade;
         InvokeAsync(StateHasChanged);
     }
@@ -135,7 +265,14 @@
 
     protected override void OnAfterRender(bool firstRender)
     {
-        if (_reveal is not { } blade) return;
+        if (!HookKeys()) Avalonia.Threading.Dispatcher.UIThread.Post(() => HookKeys(), Avalonia.Threading.DispatcherPriority.Background);
+        // Back in the blades view: show where the user is, as when the app opens.
+        if (S.U.View != _view)
+        {
+            if (_view == "prompt" && !S.PromptView) _reveal = S.U.File is not null ? Blade.Context : S.U.Task is not null ? Blade.Changes : Blade.Tasks;
+            _view = S.U.View;
+        }
+        if (S.PromptView || _reveal is not { } blade) return;
         _reveal = null;
         AC.Control? target = blade switch
         {

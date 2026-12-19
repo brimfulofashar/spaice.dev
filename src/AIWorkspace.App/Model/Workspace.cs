@@ -152,4 +152,10 @@ public sealed class UiState
     [JsonPropertyName("ctxShut")] public Dictionary<string, bool> ContextShut { get; set; } = [];
     /// <summary>The period filter per project: [from, to] in Unix milliseconds, null for an open end.</summary>
     [JsonPropertyName("range")] public Dictionary<string, long?[]> Range { get; set; } = [];
+    /// <summary>"blades" (every blade side by side) or "prompt" (the chat fills the window; the blades fold to a rail).</summary>
+    [JsonPropertyName("view")] public string View { get; set; } = "blades";
+    /// <summary>What was typed in the prompt, oldest first: ↑ and ↓ go through it, Ctrl+R searches it.</summary>
+    [JsonPropertyName("hist")] public List<string> History { get; set; } = [];
+    /// <summary>The slash commands the agent said it has (in its first event), without the "/".</summary>
+    [JsonPropertyName("agentCmds")] public List<string> AgentCommands { get; set; } = [];
 }

@@ -91,7 +91,10 @@
     void Picked(AC.SelectionChangedEventArgs e)
     {
         if (e.AddedItems is [TreeItem { Kind: "node" } item] && item.Key != S.U.Node)
+        {
+            S.Echo("/cd /" + S.Node(item.Key)?.Feature);
             S.SelectNode(item.Key);
+        }
     }
 
     /// <summary>F2 renames the picked feature and Delete removes it (after asking).</summary>
