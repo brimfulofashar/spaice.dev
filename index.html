@@ -102,7 +102,21 @@ nav .btn{min-height:40px;padding:0 18px;font-size:15px}
 .benefit li::before{content:"";flex:none;width:20px;height:20px;margin-top:3px;border-radius:50%;background:var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M5.5 10.5l3 3 6-6.5' fill='none' stroke='%2310223a' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/16px no-repeat}
 .frame{border-radius:16px;padding:clamp(18px,3vw,40px);background:var(--skySoft);display:flex;justify-content:center}
 .frame img{border-radius:10px;border:1px solid var(--line);box-shadow:0 18px 44px rgba(16,34,58,.18);max-height:600px;width:auto}
-@media(max-width:860px){.benefit{grid-template-columns:minmax(0,1fr)}.benefit.flip .copy{order:0}}
+.benefit.flip{grid-template-columns:minmax(0,7fr) minmax(0,5fr)}
+.frame.pair{padding:clamp(14px,1.6vw,20px)}
+.pair{gap:16px;align-items:flex-start}
+.pair figure{margin:0;flex:var(--a) 1 0;min-width:0;display:grid;gap:10px}
+.pair.stack{flex-direction:column;align-items:stretch}
+.pair.stack figure{flex:none}
+.pair img{display:block;width:100%;height:auto;max-height:none}
+.pair figcaption{font:600 13px Outfit,sans-serif;color:var(--mute);text-align:center;letter-spacing:.03em}
+.zoom{all:unset;display:block;cursor:zoom-in;border-radius:10px}
+.zoom:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+.lightbox{padding:0;border:0;background:transparent;max-width:96vw;max-height:94vh;overflow:visible}
+.lightbox::backdrop{background:rgba(5,12,22,.85)}
+.lightbox img{display:block;max-width:96vw;max-height:94vh;width:auto;height:auto;border-radius:10px;cursor:zoom-out}
+@media(max-width:860px){.benefit,.benefit.flip{grid-template-columns:minmax(0,1fr)}.benefit.flip .copy{order:0}}
+@media(max-width:520px){.pair{flex-direction:column;align-items:stretch}.pair figure{flex:none}}
 
 /* branch-based releases */
 .dark .kicker{color:#ff9a4d}
@@ -234,76 +248,7 @@ footer a{color:#e8f1f8}
 
 <section class="band">
   <div class="wrap">
-    <article class="benefit">
-      <div class="copy">
-        <span class="kicker">Reuse not Rebuild</span>
-        <h2>It checks what you've already got first</h2>
-        <p class="lede">Before the agent writes anything, spaice has it work out where the change should live. If a feature for it already exists, that's where it goes. It only suggests a new feature when nothing you have fits.</p>
-        <ul>
-          <li>You see the plan before anything is created, and you can move any part of it somewhere else.</li>
-          <li>Pieces other parts of the app will want, like a button, get a feature of their own so they can be reused.</li>
-          <li>Parts are built one after another, so later ones can use what the earlier ones made.</li>
-        </ul>
-      </div>
-      <div class="frame"><img src="images/task-plan.png" width="710" height="920" alt="A task's plan in the chat: an icon part, a call-to-action part that uses it, and the hero task last, with Cancel, All in Hero and Go ahead buttons."></div>
-    </article>
-
-    <article class="benefit flip">
-      <div class="copy">
-        <span class="kicker">Remember not Rediscover</span>
-        <h2>Every file remembers why it changed</h2>
-        <p class="lede">When you mark a task as done, its changes are recorded against its feature. Click any file later on and you'll see what it's for, the diff, and the request that led to it.</p>
-        <ul>
-          <li>The agent writes a short description of each file it adds or changes, and each version keeps its own.</li>
-          <li>You can diff any two versions, side by side or in a single column.</li>
-          <li>From any change you can jump back to the task and the conversation behind it.</li>
-        </ul>
-      </div>
-      <div class="frame"><img src="images/file-history.png" width="640" height="700" alt="What a file is for, a diff of index.html adding a close button, and why it changed, with the task's title and the agent's summary."></div>
-    </article>
-
-    <article class="benefit">
-      <div class="copy">
-        <span class="kicker">Whole not Half</span>
-        <h2>Ship a feature and what it depends on comes too</h2>
-        <p class="lede">spaice keeps track of which features rely on which. When you pick something to publish, the features it needs are picked along with it, so a missing piece doesn't catch you out later.</p>
-        <ul>
-          <li>The feature tree shows what each feature uses and what uses it.</li>
-          <li>Publish a feature to its own GitHub branch, or make a tagged release on main.</li>
-          <li>Nothing goes to GitHub until you press push.</li>
-        </ul>
-      </div>
-      <div class="frame"><img src="images/feature-uses.png" width="335" height="400" alt="A features tree with Hero ticked and the features it uses half ticked, ready to publish or release."></div>
-    </article>
-
-    <article class="benefit flip">
-      <div class="copy">
-        <span class="kicker">Structure not Sprawl</span>
-        <h2>Start from a description instead of an empty folder</h2>
-        <p class="lede">Write a few sentences about what you're making. The agent suggests how to split it into features, each with a one-line purpose, and you untick whatever you don't want.</p>
-        <ul>
-          <li>It works on existing code too: open the folder and describe what's in it.</li>
-          <li>The purposes stay attached to the features and help steer later requests to the right place.</li>
-        </ul>
-      </div>
-      <div class="frame"><img src="images/proposed-features.png" width="640" height="330" alt="Proposed features: Catalog, Checkout with Payment under it, and Admin, each with a one-line purpose."></div>
-    </article>
-
-    <article class="benefit">
-      <div class="copy">
-        <span class="kicker">Permission not Forgiveness</span>
-        <h2>The agent only runs commands you've allowed</h2>
-        <p class="lede">For each project you choose which commands the agent may run, such as <code>dotnet build</code> or <code>npm test</code>. Anything else is refused.</p>
-        <ul>
-          <li>Common commands are listed for you, each with a note on what allowing it means.</li>
-          <li>Only one task can have unsaved edits at a time, which keeps each change easy to review.</li>
-          <li>You can stop the agent partway through, or throw away edits you don't like.</li>
-        </ul>
-      </div>
-      <div class="frame"><img src="images/commands.png" width="640" height="600" alt="The commands the AI agent may run: a tree of .NET, Node, Python, Git and other commands, with dotnet build, dotnet test and git status ticked."></div>
-    </article>
-
-    <article class="benefit flip" id="prompt">
+    <article class="benefit" id="prompt">
       <div class="copy">
         <span class="kicker">Keys or Clicks</span>
         <h2>Start in one view, carry on in the other</h2>
@@ -317,6 +262,80 @@ footer a{color:#e8f1f8}
         </ul>
       </div>
       <div class="frame"><img src="images/prompt-view.png" width="720" height="640" alt="The prompt view of the same task shown in the blades: the chat fills the window with a rail of blades on the left. /ls lists the feature's tasks, /diff shows the lines a task added to index.html, and typing /c offers the agent's /compact alongside spaice's /cd and /clear."></div>
+    </article>
+
+    <article class="benefit flip">
+      <div class="copy">
+        <span class="kicker">Reuse not Rebuild</span>
+        <h2>It checks what you've already got first</h2>
+        <p class="lede">Before the agent writes anything, spaice has it work out where the change should live. If a feature for it already exists, that's where it goes. It only suggests a new feature when nothing you have fits.</p>
+        <ul>
+          <li><span>You see the plan before anything is created, and you can move any part of it somewhere else.</span></li>
+          <li><span>Answer it with the buttons, or type <code>/plan go</code>, <code>/plan here</code> or <code>/plan cancel</code>.</span></li>
+          <li><span>Pieces other parts of the app will want, like a button, get a feature of their own so they can be reused.</span></li>
+          <li><span>Parts are built one after another, so later ones can use what the earlier ones made.</span></li>
+        </ul>
+      </div>
+      <div class="frame pair"><figure style="--a:0.772"><button class="zoom" type="button" aria-label="Enlarge: Blades"><img src="images/task-plan.png" width="710" height="920" alt="A task's plan in the chat: an icon part, a call-to-action part that uses it, and the hero task last, with Cancel, All in Hero and Go ahead buttons."></button><figcaption>Blades</figcaption></figure><figure style="--a:0.800"><button class="zoom" type="button" aria-label="Enlarge: Prompt"><img src="images/prompt-plan.png" width="720" height="900" alt="The same plan in the prompt view: the parts in build order, with /plan offering go, here, cancel and next."></button><figcaption>Prompt</figcaption></figure></div>
+    </article>
+
+    <article class="benefit">
+      <div class="copy">
+        <span class="kicker">Remember not Rediscover</span>
+        <h2>Every file remembers why it changed</h2>
+        <p class="lede">When you mark a task as done, its changes are recorded against its feature. Click any file later on and you'll see what it's for, the diff, and the request that led to it.</p>
+        <ul>
+          <li><span>The agent writes a short description of each file it adds or changes, and each version keeps its own.</span></li>
+          <li><span>You can diff any two versions, side by side or in a single column.</span></li>
+          <li><span>From any change you can jump back to the task and the conversation behind it.</span></li>
+          <li><span>At the prompt, <code>/log</code> lists a file's versions and <code>/why</code> prints the reason for one.</span></li>
+        </ul>
+      </div>
+      <div class="frame pair"><figure style="--a:0.914"><button class="zoom" type="button" aria-label="Enlarge: Blades"><img src="images/file-history.png" width="640" height="700" alt="What a file is for, a diff of index.html adding a close button, and why it changed, with the task's title and the agent's summary."></button><figcaption>Blades</figcaption></figure><figure style="--a:1.029"><button class="zoom" type="button" aria-label="Enlarge: Prompt"><img src="images/prompt-history.png" width="720" height="700" alt="The prompt view: /log index.html lists the file's versions and /why index.html prints why this one changed."></button><figcaption>Prompt</figcaption></figure></div>
+    </article>
+
+    <article class="benefit flip">
+      <div class="copy">
+        <span class="kicker">Whole not Half</span>
+        <h2>Ship a feature and what it depends on comes too</h2>
+        <p class="lede">spaice keeps track of which features rely on which. When you pick something to publish, the features it needs are picked along with it, so a missing piece doesn't catch you out later.</p>
+        <ul>
+          <li><span>The feature tree shows what each feature uses and what uses it.</span></li>
+          <li><span>Publish a feature to its own GitHub branch, or make a tagged release on main.</span></li>
+          <li><span>Nothing goes to GitHub until you press push.</span></li>
+          <li><span><code>/publish</code> and <code>/release</code> do the same from the prompt, starting with the feature you're in.</span></li>
+        </ul>
+      </div>
+      <div class="frame pair"><figure style="--a:0.838"><button class="zoom" type="button" aria-label="Enlarge: Blades"><img src="images/feature-uses.png" width="335" height="400" alt="A features tree with Hero ticked and the features it uses half ticked, ready to publish or release."></button><figcaption>Blades</figcaption></figure><figure style="--a:1.125"><button class="zoom" type="button" aria-label="Enlarge: Prompt"><img src="images/prompt-publish.png" width="720" height="640" alt="The prompt view: /cd /Checkout then /publish lists Checkout and the features it uses, each going to its own branch."></button><figcaption>Prompt</figcaption></figure></div>
+    </article>
+
+    <article class="benefit">
+      <div class="copy">
+        <span class="kicker">Structure not Sprawl</span>
+        <h2>Start from a description instead of an empty folder</h2>
+        <p class="lede">Write a few sentences about what you're making. The agent suggests how to split it into features, each with a one-line purpose, and you untick whatever you don't want.</p>
+        <ul>
+          <li><span>It works on existing code too: open the folder and describe what's in it.</span></li>
+          <li><span>The purposes stay attached to the features and help steer later requests to the right place.</span></li>
+          <li><span>It opens over whichever view you're in.</span></li>
+        </ul>
+      </div>
+      <div class="frame pair stack"><figure style="--a:1.939"><button class="zoom" type="button" aria-label="Enlarge: Blades"><img src="images/proposed-features.png" width="640" height="330" alt="Proposed features: Catalog, Checkout with Payment under it, and Admin, each with a one-line purpose."></button><figcaption>Blades</figcaption></figure><figure style="--a:1.462"><button class="zoom" type="button" aria-label="Enlarge: Prompt"><img src="images/prompt-propose.png" width="760" height="520" alt="The same proposed features, opened over the prompt view."></button><figcaption>Prompt</figcaption></figure></div>
+    </article>
+
+    <article class="benefit flip">
+      <div class="copy">
+        <span class="kicker">Permission not Forgiveness</span>
+        <h2>The agent only runs commands you've allowed</h2>
+        <p class="lede">For each project you choose which commands the agent may run, such as <code>dotnet build</code> or <code>npm test</code>. Anything else is refused.</p>
+        <ul>
+          <li><span>Common commands are listed for you, each with a note on what allowing it means.</span></li>
+          <li><span>Only one task can have unsaved edits at a time, which keeps each change easy to review.</span></li>
+          <li><span>You can stop the agent partway through, or throw away edits you don't like.</span></li>
+          <li><span>The same list applies to you at the prompt: <code>!dotnet test</code> runs if it's allowed, and anything else, or anything chained with <code>&amp;</code> or <code>|</code>, is refused.</span></li>
+        </ul>
+      </div>
+      <div class="frame pair"><figure style="--a:1.067"><button class="zoom" type="button" aria-label="Enlarge: Blades"><img src="images/commands.png" width="640" height="600" alt="The commands the AI agent may run: a tree of .NET, Node, Python, Git and other commands, with dotnet build, dotnet test and git status ticked."></button><figcaption>Blades</figcaption></figure><figure style="--a:1.125"><button class="zoom" type="button" aria-label="Enlarge: Prompt"><img src="images/prompt-commands.png" width="720" height="640" alt="The prompt view: ! lists the allowed commands, !dotnet build --version runs, and !del index.html and a chained command are refused."></button><figcaption>Prompt</figcaption></figure></div>
     </article>
   </div>
 </section>
@@ -447,5 +466,17 @@ footer a{color:#e8f1f8}
   </div>
 </footer>
 
+<dialog class="lightbox" aria-label="Enlarged screenshot"><img alt=""></dialog>
+<script>
+(() => {
+  const box = document.querySelector('.lightbox'), big = box.querySelector('img');
+  document.querySelectorAll('.zoom').forEach(b => b.addEventListener('click', () => {
+    const img = b.querySelector('img');
+    big.src = img.src; big.alt = img.alt;
+    box.showModal();
+  }));
+  box.addEventListener('click', () => box.close());
+})();
+</script>
 </body>
 </html>
