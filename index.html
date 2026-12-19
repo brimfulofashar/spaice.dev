@@ -62,13 +62,21 @@ nav .btn{min-height:40px;padding:0 18px;font-size:15px}
 .stage{position:relative;margin-top:clamp(40px,6vw,72px)}
 .window{border-radius:14px;overflow:hidden;background:#f4f4f4;border:1px solid var(--line);box-shadow:0 30px 80px rgba(16,34,58,.22),0 4px 14px rgba(16,34,58,.08)}
 .window .bar{display:flex;gap:7px;padding:11px 14px;background:light-dark(#e9edf1,#1a3350);border-bottom:1px solid light-dark(#d7dde3,#23405c)}
+.window .bar{position:relative}
 .window .bar i{width:11px;height:11px;border-radius:50%;background:light-dark(#c9d1d9,#3b5a7a)}
+.window .view{position:absolute;top:50%;transform:translate(-50%,-50%);font:600 13px Outfit,sans-serif;letter-spacing:.02em;color:light-dark(#4a6178,#a9bccd)}
+.window .v1{left:25%}.window .v2{left:75%}
+.split{position:relative;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:3px;background:var(--accent)}
+.split img{display:block;width:100%;height:auto}
+.swap{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;align-items:center;gap:6px;padding:7px 12px;border-radius:999px;background:var(--accent);color:#10223a;font:700 14px ui-monospace,Consolas,monospace;box-shadow:0 8px 22px rgba(16,34,58,.3);white-space:nowrap}
+.swap svg{width:16px;height:16px}
+@media(max-width:600px){.swap{font-size:11px;padding:5px 9px}.swap svg{width:12px;height:12px}.window .view{font-size:11px}}
 .chip{position:absolute;display:flex;gap:12px;align-items:flex-start;max-width:300px;padding:13px 16px;border-radius:12px;background:var(--card);color:var(--ink);border:1px solid var(--line);box-shadow:0 14px 34px rgba(16,34,58,.2);font-size:14.5px;line-height:1.4}
 .chip b{display:block;font-family:Outfit,sans-serif;font-size:16px;margin-bottom:2px}
 .chip .dot{flex:none;width:30px;height:30px;border-radius:8px;display:grid;place-items:center;color:#fff;font:700 15px Outfit,sans-serif}
-.c1{left:-2%;top:22%}.c1 .dot{background:#3a8fd0}
-.c2{right:-2%;top:8%}.c2 .dot{background:var(--accent)}
-.c3{right:6%;bottom:-6%}.c3 .dot{background:#2f9e6e}
+.c1{left:-2%;top:42%}.c1 .dot{background:#3a8fd0}
+.c2{right:-2%;top:47%}.c2 .dot{background:var(--accent)}
+.c3{left:19%;bottom:-8%}.c3 .dot{background:#2f9e6e}
 @media(max-width:900px){.chip{position:static;max-width:none}.chips{display:grid;gap:10px;margin-top:16px}}
 @media(min-width:901px){.chips{display:contents}}
 
@@ -197,12 +205,16 @@ footer a{color:#e8f1f8}
 
     <div class="stage">
       <div class="window">
-        <div class="bar"><i></i><i></i><i></i></div>
-        <img src="images/workspace.png" width="1700" height="1000" alt="The spaice window: a tree of features, a feature's tasks with the chat with the AI agent, the files a task changed with their history, and a file's diff with the reason it changed.">
+        <div class="bar"><i></i><i></i><i></i><span class="view v1">Blades</span><span class="view v2">Prompt</span></div>
+        <div class="split">
+          <img src="images/hero-blades.png" width="1110" height="1000" alt="The blades view: a tree of features, the Banner feature's tasks with the chat with the AI agent, and the files the task changed with their history.">
+          <img src="images/hero-prompt.png" width="1110" height="1000" alt="The prompt view of the same task: the chat fills the window, /ls lists the feature's tasks, /diff shows the lines the task added to index.html, and typing /c offers matching commands.">
+          <span class="swap" aria-hidden="true"><svg viewBox="0 0 20 20"><path d="M3 7h13l-3-3M17 13H4l3 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Ctrl+.</span>
+        </div>
       </div>
       <div class="chips">
         <div class="chip c1"><span class="dot">1</span><div><b>Filed under Banner</b>Both banner tasks are kept in /main/Banner, marked done.</div></div>
-        <div class="chip c2"><span class="dot">2</span><div><b>Saved with its task</b>The two files it touched are recorded against the task that changed them.</div></div>
+        <div class="chip c2"><span class="dot">2</span><div><b>Same task, two views</b>Click through it in the blades, or type <code>/ls</code> and <code>/diff</code> at the prompt. <code>Ctrl+.</code> swaps between them.</div></div>
         <div class="chip c3"><span class="dot">3</span><div><b>The reason, in the agent's words</b>“Added a gold banner above the heading, styled in banner.css.”</div></div>
       </div>
     </div>
