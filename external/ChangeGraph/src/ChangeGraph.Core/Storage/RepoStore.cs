@@ -319,4 +319,14 @@ public sealed class RepoStore
     }
 }
 
-public sealed class CgException(string message) : Exception(message);
+public class CgException(string message) : Exception(message);
+
+/// <summary>
+/// Publishing would replace work on the branch that did not come from ChangeGraph: commits made outside it, or changes
+/// imported from such commits that the release leaves out. Publishing again with force replaces them.
+/// </summary>
+public sealed class OutsideChangesException(string message, IReadOnlyList<string> items) : CgException(message)
+{
+    /// <summary>What would be replaced, one per line: "1a2b3c4d5 Fix the typo", or a count of imported changes.</summary>
+    public IReadOnlyList<string> Items { get; } = items;
+}

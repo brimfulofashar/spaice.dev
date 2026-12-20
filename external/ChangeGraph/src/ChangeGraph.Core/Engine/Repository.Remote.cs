@@ -644,6 +644,8 @@ public sealed partial class Repository
             }
 
             var lines = new List<string>();
+            var refusals = new List<string>();
+            var outside = new List<string>();
             if (tip != null)
             {
                 var (foreign, imported) = ForeignCommits(git, tip);
@@ -652,21 +654,28 @@ public sealed partial class Repository
                 {
                     var holders = Store.AllFeatures().Where(x => x.Changes.Any(undone.Contains)).Select(x => "/" + x.Name).ToList();
                     if (!force)
-                        throw new CgException($"{branch} on {info.Name} has commits imported into ChangeGraph that release {name} does not contain " +
-                                              $"({undone.Count} change(s), in {(holders.Count > 0 ? string.Join(", ", holders) : "no feature")}); publishing it " +
-                                              "would undo them. Make a release that includes that feature, or publish anyway with --force.");
-                    lines.Add($"warning: undoing {undone.Count} imported change(s) that release {name} does not contain");
+                    {
+                        refusals.Add($"{branch} on {info.Name} has commits imported into ChangeGraph that release {name} does not contain " +
+                                     $"({undone.Count} change(s), in {(holders.Count > 0 ? string.Join(", ", holders) : "no feature")}); publishing it " +
+                                     "would undo them. Make a release that includes that feature, or publish anyway with --force.");
+                        outside.Add($"{undone.Count} change(s) imported from {branch}" + (holders.Count > 0 ? $" into {string.Join(", ", holders)}" : ""));
+                    }
+                    else lines.Add($"warning: undoing {undone.Count} imported change(s) that release {name} does not contain");
                 }
                 if (foreign.Count > 0)
                 {
                     var list = string.Join("; ", foreign.Take(5).Select(c => $"{c.Sha[..9]} {c.Subject}")) + (foreign.Count > 5 ? "; …" : "");
                     if (!force)
-                        throw new CgException($"{branch} on {info.Name} has {foreign.Count} commit(s) that did not come from ChangeGraph: {list}. " +
-                                              $"Bring them in with 'cg remote import {info.Name}/{branch} --into <feature>' and release that feature, " +
-                                              "or publish anyway with --force (the release then replaces their files).");
-                    lines.Add($"warning: replacing the files of {foreign.Count} commit(s) not from ChangeGraph: {list}");
+                    {
+                        refusals.Add($"{branch} on {info.Name} has {foreign.Count} commit(s) that did not come from ChangeGraph: {list}. " +
+                                     $"Bring them in with 'cg remote import {info.Name}/{branch} --into <feature>' and release that feature, " +
+                                     "or publish anyway with --force (the release then replaces their files).");
+                        outside.AddRange(foreign.Select(c => $"{c.Sha[..9]} {c.Subject}"));
+                    }
+                    else lines.Add($"warning: replacing the files of {foreign.Count} commit(s) not from ChangeGraph: {list}");
                 }
             }
+            if (refusals.Count > 0) throw new OutsideChangesException(string.Join(" ", refusals), outside);
 
             var files = TreeWith(git, tip, ReleaseFiles(rel));
             var message = ReleaseMessage(rel);

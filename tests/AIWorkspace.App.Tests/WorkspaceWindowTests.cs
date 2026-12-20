@@ -380,6 +380,45 @@ public class WorkspaceWindowTests
         Assert.Contains("navy", AppHarness.Git(app.Remote!, "show", "v1.0:css/banner.css"));   // the old release is still there
     }
 
+    [AvaloniaFact]
+    public void A_commit_made_on_main_outside_spaice_is_named_and_replaced_only_once_you_say_so()
+    {
+        using var app = new AppHarness(remote: true);
+        app.Store.ToggleCheck(app.BannerNode);
+        app.Store.BeginRelease();
+        app.Wait(app.Store.Release("v1.0"));
+
+        // Someone commits straight to main, outside spaice.
+        var clone = Path.Combine(Path.GetDirectoryName(app.Folder)!, "someone");
+        AppHarness.Git(Path.GetDirectoryName(app.Folder)!, "clone", "--quiet", "--branch", "main", app.Remote!, clone);
+        File.WriteAllText(Path.Combine(clone, "notes.txt"), "a note\n");
+        AppHarness.Git(clone, "add", "notes.txt");
+        AppHarness.Git(clone, "-c", "user.name=Someone", "-c", "user.email=someone@example.invalid", "commit", "--quiet", "-m", "Add a note");
+        AppHarness.Git(clone, "push", "--quiet", "origin", "main");
+        Assert.Contains("notes.txt", AppHarness.Git(app.Remote!, "ls-tree", "-r", "--name-only", "main"));
+
+        app.Store.BeginRelease();
+        app.Wait(app.Store.Release("v1.1"));
+        Assert.NotNull(app.Store.Confirm);
+        Assert.Contains("Add a note", app.Store.Confirm!.Text);
+        Assert.Equal("Publish anyway", app.Store.Confirm.Verb);
+        app.Store.Answer(false);
+        Assert.Contains("not published", app.Store.Problem!.Text);
+        Assert.DoesNotContain("v1.1", AppHarness.Git(app.Remote!, "tag", "--list"));
+
+        app.Store.Problem.Action!();   // Try again: still there, so it asks again
+        app.WaitIdle();
+        Assert.Contains("Add a note", app.Store.Confirm!.Text);
+        app.Store.Answer(true);
+        app.WaitIdle();
+
+        Assert.True(app.Store.Problem is { Good: true }, app.Store.Problem?.Text);
+        Assert.Contains("replaced the changes made there outside spaice", app.Store.Problem!.Text);
+        Assert.Contains("v1.1", AppHarness.Git(app.Remote!, "tag", "--list"));
+        Assert.DoesNotContain("notes.txt", AppHarness.Git(app.Remote!, "ls-tree", "-r", "--name-only", "main"));
+        Assert.Contains("Add a note", AppHarness.Git(app.Remote!, "log", "--format=%s", "main"));   // still in main's history
+    }
+
     /// <summary>Adds /main/Checkout, which pulls /main/Banner's banner and makes it blue: it uses Banner.</summary>
     private static string UsingBanner(AppHarness app)
     {

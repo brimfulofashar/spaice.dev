@@ -190,6 +190,11 @@ public sealed partial class WorkspaceStore
                 ? " No GitHub repository is set, so it stays in this folder."
                 : $" Published to {p.Remote} as {published.Branch}, tagged {name}."), Good: true);
         }
+        catch (OutsideChangesException ex) when (created)
+        {
+            Busy = null;
+            AskReplace(p, s, name, ex);
+        }
         catch (Exception ex) when (ex is CgException or IOException or InvalidOperationException)
         {
             Busy = null;
@@ -204,14 +209,39 @@ public sealed partial class WorkspaceStore
     private static string Original(ChangeGraph.Engine.Repository r)
         => r.Store.AllReleases().First(x => x.BaseRelease is null).Name;
 
-    private async Task PublishRelease(Project p, Solution s, string name)
+    /// <summary>
+    /// main only ever holds releases, so changes made there outside spaice are a slip: says what they are, and asks before
+    /// publishing the release over them. Until then the release stays in this folder.
+    /// </summary>
+    private void AskReplace(Project p, Solution s, string name, OutsideChangesException e)
+    {
+        Problem = new Problem($"Released {name} in this folder, but not published: main on GitHub has changes that weren't made by spaice.",
+            "Try again", () => _ = PublishRelease(p, s, name));
+        const int shown = 8;
+        Ask("Replace changes on GitHub",
+            $"main on {p.Remote} has changes that weren't made by spaice:\n"
+            + string.Join("\n", e.Items.Take(shown).Select(x => "• " + x))
+            + (e.Items.Count > shown ? $"\n• and {e.Items.Count - shown} more" : "")
+            + $"\n\nmain only holds releases, so publishing {name} replaces what they changed with the release's files. They stay in main's history.",
+            () => _ = PublishRelease(p, s, name, replace: true), "Publish anyway");
+    }
+
+    private async Task PublishRelease(Project p, Solution s, string name, bool replace = false)
     {
         Busy = $"Publishing {name}…";
         Commit();
         try
         {
-            var published = await System.Threading.Tasks.Task.Run(() => s.Change(r => r.ReleasePublish(name)));
-            Problem = new Problem($"Published {name} to {p.Remote} as {published.Branch}, tagged {name}.", Good: true);
+            var published = await System.Threading.Tasks.Task.Run(() => s.Change(r => r.ReleasePublish(name, force: replace)));
+            Problem = new Problem($"Published {name} to {p.Remote} as {published.Branch}, tagged {name}."
+                + (replace ? " It replaced the changes made there outside spaice." : ""), Good: true);
+        }
+        catch (OutsideChangesException ex)
+        {
+            Busy = null;
+            AskReplace(p, s, name, ex);
+            Commit();
+            return;
         }
         catch (Exception ex) when (ex is CgException or IOException or InvalidOperationException)
         {
