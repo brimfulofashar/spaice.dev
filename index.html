@@ -242,16 +242,17 @@ footer a{color:#e8f1f8}
       <div class="copy">
         <span class="kicker">Keys or Clicks</span>
         <h2>Every click has a command</h2>
-        <p class="lede">Anything you can click, you can also type in the chat box, without your hands leaving the keyboard. Commands start with <code>/</code>, plain text goes to the agent, and whichever you use, the blades update alongside. Click a button and the chat shows the command it stands for, so you pick them up as you go.</p>
+        <p class="lede">Anything you can click, you can also type in the chat box, without your hands leaving the keyboard. Commands start with <code>/</code>, plain text goes to the agent, and whichever you use, the blades update alongside. Click a button and the chat shows the command it stands for, so you pick them up as you go. Once you know a few, put several on one line.</p>
         <ul>
           <li><span>Move around with <code>/cd</code> and <code>/ls</code>, then work on the open task with <code>/task sub</code>, <code>/task rename</code> or <code>/task delete</code>.</span></li>
+          <li><span>Chain commands with <code>;</code> and they run in order: <code>/cd /main/Banner; /tick; /release v1.2</code> goes to the feature, ticks it and releases it in one go.</span></li>
+          <li><span>If one command in a chain fails, the rest don't run, so a mistyped <code>/cd</code> never lets <code>/release</code> act on the wrong feature. A question can be answered in the same line: <code>/feature delete; /yes</code>.</span></li>
           <li><span>Narrow everything to some days with <code>/period 7d</code> or <code>/period 18 Dec..20 Dec</code>, and set up a project with <code>/project new</code>.</span></li>
-          <li><span>Anything that asks first waits for <code>/yes</code> or <code>/no</code>.</span></li>
           <li><span>The agent's own slash commands go straight through to it, and <code>!npm test</code> runs one of the project's allowed commands.</span></li>
           <li><span>Tab completes commands, options, features and files. ↑ and ↓ bring back what you typed, and <code>Ctrl+R</code> searches it.</span></li>
         </ul>
       </div>
-      <div class="frame"><button class="zoom" type="button" aria-label="Enlarge"><img src="images/chat-commands.png" width="750" height="860" alt="The Tasks blade's chat: /task sub added a sub-task, /task rename renamed it, clicking Tree showed as /files tree, and typing /period offers all, today, yesterday, 7d and 30d."></button></div>
+      <div class="frame"><button class="zoom" type="button" aria-label="Enlarge"><img src="images/chat-chain.png" width="750" height="860" alt="The Tasks blade's chat: one line ran /task sub, /task rename and /files tree in order; a second line stopped at /cd /main/Nowhere, saying /untick all didn't run; and /cd /main/Banner; /tick; /release v1.2 is typed in the box."></button></div>
     </article>
 
     <article class="benefit flip">
