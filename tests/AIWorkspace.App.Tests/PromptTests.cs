@@ -176,7 +176,8 @@ public class PromptTests
         Assert.Contains(app.All<TextBlock>(), t => t.Text?.StartsWith("/view [prompt | blades]") == true);
         app.PressKey(Key.Tab, PhysicalKey.Tab);
         Assert.Equal("/view ", box.Text);
-        Assert.Equal("/peek ", app.Store.Complete("/pe"));
+        Assert.Equal("/peek ", app.Store.Complete("/pee"));
+        Assert.Equal("/pe", app.Store.Complete("/pe"));   // /peek and /period
         Assert.Equal("/cd /main/Banner/", app.Store.Complete("/cd /main/B"));
     }
 

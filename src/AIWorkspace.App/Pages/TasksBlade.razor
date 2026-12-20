@@ -4,7 +4,7 @@
     var T = S.Task(S.U.Task);
     var filtering = S.Filtering;
 }
-<BladeFrame S="S" Title="Tasks" Width="370" MinWidth="280" @ref="_frame" OnClose="() => S.SelectNode(null)"
+<BladeFrame S="S" Title="Tasks" Width="370" MinWidth="280" @ref="_frame" OnClose='() => { S.Echo("/close tasks"); S.SelectNode(null); }'
             Sub="@(N is null ? null : "In " + N.Name + (S.Kids(N.Id).Any() ? " and below" : "") + (filtering ? " · greyed: outside the period" : ""))">
     <Actions>
         @if (N is not null)
@@ -17,7 +17,7 @@
                 <Button Classes="ghost" ToolTip.Tip="@(S.Proj(ProjectOf(T))?.Remote is null ? "Set the project's GitHub repository in its settings to push" : T.Recordings.Count == 0 ? "Nothing recorded yet: mark the task as done first" : "Push to GitHub: sends this task's recordings, with everything else recorded so far (/push)")"
                         IsEnabled="@S.CanPush(T)" OnClick='() => { S.Echo("/push"); return S.PushTask(tid); }'><Icon Of="Icons.Send" Text="Push" /></Button>
                 <Button Classes="ghost" ToolTip.Tip="Rename the picked task (F2)" OnClick="() => S.BeginEdit(new InlineEdit('t', false, tid))"><Icon Of="Icons.Rename" Text="Rename" /></Button>
-                <Button Classes="ghost" ToolTip.Tip="Delete the picked task and its sub-tasks. What they recorded stays in the feature (Delete; asks first)" OnClick="S.AskDeleteTask"><Icon Of="Icons.Delete" Text="Delete" /></Button>
+                <Button Classes="ghost" ToolTip.Tip="Delete the picked task and its sub-tasks. What they recorded stays in the feature (Delete; asks first)" OnClick='() => { S.Echo("/task delete"); S.AskDeleteTask(); }'><Icon Of="Icons.Delete" Text="Delete" /></Button>
             }
         }
     </Actions>
@@ -112,7 +112,7 @@
         if (e.Source is AC.TextBox || S.Task(S.U.Task) is not { } t) return;
         if (e.Key == AI.Key.F2) S.BeginEdit(new InlineEdit('t', false, t.Id));
         else if (e.Key == AI.Key.Space) _ = S.ToggleDone(t.Id);
-        else if (e.Key == AI.Key.Delete) S.AskDeleteTask();
+        else if (e.Key == AI.Key.Delete) { S.Echo("/task delete"); S.AskDeleteTask(); }
     }
 
     /// <summary>The done box: the open task's shows as /done or /reopen in the stream.</summary>

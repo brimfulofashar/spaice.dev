@@ -106,8 +106,8 @@
                          MinimumPrefixLength="1" MaxDropDownHeight="220" @ref="_commands"
                          ToolTip.Tip="One command per line. Suggestions follow the line you're typing: pick one with the arrow keys and Enter, or the mouse." />
         <StackPanel Orientation="Orientation.Horizontal" Spacing="6" HorizontalAlignment="HorizontalAlignment.Right" Margin="@(new A.Thickness(0, 14, 0, 0))">
-            <Button Classes="ghost" IsCancel="true" OnClick="S.CancelProjectForm" ToolTip.Tip="Close without changing anything (Esc)"><Icon Of="Icons.Dismiss" Text="Cancel" /></Button>
-            <Button Classes="primary" OnClick="S.SaveProjectForm" IsEnabled="@(S.Busy is null)"><Icon Of="Icons.Save" Text="@(f.Mode switch { "new" => "Next", "open" => "Open", "clone" => "Clone", _ => "Save" })" /></Button>
+            <Button Classes="ghost" IsCancel="true" OnClick='() => { S.Echo("/project cancel"); S.CancelProjectForm(); }' ToolTip.Tip="Close without changing anything (Esc)"><Icon Of="Icons.Dismiss" Text="Cancel" /></Button>
+            <Button Classes="primary" OnClick="() => { S.EchoProjectForm(); S.SaveProjectForm(); }" IsEnabled="@(S.Busy is null)"><Icon Of="Icons.Save" Text="@(f.Mode switch { "new" => "Next", "open" => "Open", "clone" => "Clone", _ => "Save" })" /></Button>
         </StackPanel>
     };
 
@@ -128,11 +128,11 @@
             <TextBlock Classes="muted" Margin="@(new A.Thickness(0, 8, 0, 0))" Text="Claude Code is reading the folder and planning the features…" />
         }
         <DockPanel Margin="@(new A.Thickness(0, 14, 0, 0))">
-            <Button DockPanel.Dock="@AC.Dock.Left" Classes="ghost" IsEnabled="@(!planning)" OnClick="S.BackToDetails" ToolTip.Tip="Back to the folder, name and commands"><TextBlock Text="Back" /></Button>
+            <Button DockPanel.Dock="@AC.Dock.Left" Classes="ghost" IsEnabled="@(!planning)" OnClick='() => { S.Echo("/project back"); S.BackToDetails(); }' ToolTip.Tip="Back to the folder, name and commands"><TextBlock Text="Back" /></Button>
             <StackPanel Orientation="Orientation.Horizontal" Spacing="6" HorizontalAlignment="HorizontalAlignment.Right">
-                <Button Classes="ghost" IsCancel="true" OnClick="S.CancelProjectForm" ToolTip.Tip="Close without creating anything (Esc)"><Icon Of="Icons.Dismiss" Text="Cancel" /></Button>
-                <Button Classes="ghost" IsEnabled="@(!planning)" OnClick="() => S.CreateProject(false)" ToolTip.Tip="Create the repository with just main; add features yourself later"><Icon Of="Icons.Add" Text="Create without features" /></Button>
-                <Button Classes="primary" IsEnabled="@(!planning && f.Description.Trim().Length > 0)" OnClick="S.PlanFeatures" ToolTip.Tip="Claude Code proposes the features; nothing is created until you confirm them"><Icon Of="Icons.Send" Text="@(planning ? "Planning…" : "Suggest features")" /></Button>
+                <Button Classes="ghost" IsCancel="true" OnClick='() => { S.Echo("/project cancel"); S.CancelProjectForm(); }' ToolTip.Tip="Close without creating anything (Esc)"><Icon Of="Icons.Dismiss" Text="Cancel" /></Button>
+                <Button Classes="ghost" IsEnabled="@(!planning)" OnClick='() => { S.Echo("/project create bare"); S.CreateProject(false); }' ToolTip.Tip="Create the repository with just main; add features yourself later"><Icon Of="Icons.Add" Text="Create without features" /></Button>
+                <Button Classes="primary" IsEnabled="@(!planning && f.Description.Trim().Length > 0)" OnClick="() => { S.EchoProjectForm(); return S.PlanFeatures(); }" ToolTip.Tip="Claude Code proposes the features; nothing is created until you confirm them"><Icon Of="Icons.Send" Text="@(planning ? "Planning…" : "Suggest features")" /></Button>
             </StackPanel>
         </DockPanel>
     };
@@ -153,7 +153,7 @@
                     <DockPanel Margin="@(new A.Thickness(14 + 18 * x.Depth, 2, 0, 2))">
                         <Button DockPanel.Dock="@AC.Dock.Left" Classes="@(keep ? "check tick on" : "check tick")" IsEnabled="@(!planning)" VerticalAlignment="VerticalAlignment.Top"
                                 AutomationProperties.Name="@("Keep " + x.Name)" ToolTip.Tip="@(keep ? "Don't create it, or anything under it" : "Create it, and the features above it")"
-                                OnClick="() => S.KeepPlanned(path, !keep)">
+                                OnClick='() => { S.Echo((keep ? "/project drop " : "/project keep ") + path); S.KeepPlanned(path, !keep); }'>
                             <TextBlock Text="@(keep ? "✓" : "")" />
                         </Button>
                         <StackPanel Classes="@(keep ? "" : "out")">
@@ -172,11 +172,11 @@
             <TextBlock Classes="muted" Margin="@(new A.Thickness(0, 8, 0, 0))" Text="Claude Code is planning the features again…" />
         }
         <DockPanel Margin="@(new A.Thickness(0, 14, 0, 0))">
-            <Button DockPanel.Dock="@AC.Dock.Left" Classes="ghost" IsEnabled="@(!planning)" OnClick="S.BackToDescription" ToolTip.Tip="Change the description, then ask again"><TextBlock Text="Back" /></Button>
+            <Button DockPanel.Dock="@AC.Dock.Left" Classes="ghost" IsEnabled="@(!planning)" OnClick='() => { S.Echo("/project back"); S.BackToDescription(); }' ToolTip.Tip="Change the description, then ask again"><TextBlock Text="Back" /></Button>
             <StackPanel Orientation="Orientation.Horizontal" Spacing="6" HorizontalAlignment="HorizontalAlignment.Right">
-                <Button Classes="ghost" IsCancel="true" OnClick="S.CancelProjectForm" ToolTip.Tip="Close without creating anything (Esc)"><Icon Of="Icons.Dismiss" Text="Cancel" /></Button>
-                <Button Classes="ghost" IsEnabled="@(!planning)" OnClick="S.PlanFeatures" ToolTip.Tip="Ask Claude Code for another proposal from the same description"><Icon Of="Icons.Reset" Text="Suggest again" /></Button>
-                <Button Classes="primary" IsEnabled="@(!planning)" OnClick="() => S.CreateProject(true)"
+                <Button Classes="ghost" IsCancel="true" OnClick='() => { S.Echo("/project cancel"); S.CancelProjectForm(); }' ToolTip.Tip="Close without creating anything (Esc)"><Icon Of="Icons.Dismiss" Text="Cancel" /></Button>
+                <Button Classes="ghost" IsEnabled="@(!planning)" OnClick='() => { S.Echo("/project suggest"); return S.PlanFeatures(); }' ToolTip.Tip="Ask Claude Code for another proposal from the same description"><Icon Of="Icons.Reset" Text="Suggest again" /></Button>
+                <Button Classes="primary" IsEnabled="@(!planning)" OnClick='() => { S.Echo("/project create"); S.CreateProject(true); }'
                         ToolTip.Tip="Create the repository, and the ticked features under main"><Icon Of="Icons.Add" Text="@(kept == 0 ? "Create without features" : $"Create with {Plural(kept, "feature")}")" /></Button>
             </StackPanel>
         </DockPanel>

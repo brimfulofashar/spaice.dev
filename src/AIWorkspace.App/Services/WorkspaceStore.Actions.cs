@@ -249,29 +249,41 @@ public sealed partial class WorkspaceStore
         switch (e)
         {
             case { Kind: 'p' }:
+                Add("cmd", "/project rename " + val);
                 if (Proj(e.Id) is { } p) p.Name = val;
                 break;
             case { Kind: 'n' } when FeatureNameProblem(val) is { } problem:
                 Fail(problem);
                 return;
             case { Kind: 'n', IsNew: true }:
+                Add("cmd", "/feature new " + val);
                 NewFeature(e.Parent, val);
                 return;
             case { Kind: 'n' }:
+                Add("cmd", "/feature rename " + val);
                 RenameFeature(e.Id, val);
                 return;
             case { Kind: 't', IsNew: true }:
-                if (Task(e.Parent) is not { } parent) break;
-                StretchPeriodToNow();
-                var tid = NewId("t-");
-                D.Tasks.Add(new WorkTask { Id = tid, Node = parent.Node, Parent = parent.Id, Title = val, Time = Now });
-                SelectTask(tid);
+                Add("cmd", "/task sub " + val);
+                if (AddSubTask(e.Parent, val) is null) break;
                 return;
             case { Kind: 't' }:
+                Add("cmd", "/task rename " + val);
                 if (Task(e.Id) is { } t) t.Title = val;
                 break;
         }
         Commit();
+    }
+
+    /// <summary>Adds a sub-task under a task, in its feature, and picks it. Null when there's no such task.</summary>
+    private string? AddSubTask(string? parentId, string title)
+    {
+        if (Task(parentId) is not { } parent) return null;
+        StretchPeriodToNow();
+        var tid = NewId("t-");
+        D.Tasks.Add(new WorkTask { Id = tid, Node = parent.Node, Parent = parent.Id, Title = title, Time = Now });
+        SelectTask(tid);
+        return tid;
     }
 
     /// <summary>Creates a ChangeGraph feature: top level (on the latest release) under the project, else under its parent.</summary>

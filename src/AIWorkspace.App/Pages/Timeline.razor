@@ -8,7 +8,7 @@
     <Border Classes="timeline">
         <StackPanel Spacing="2" OnSizeChanged="e => _width = e.NewSize.Width">
             <DockPanel>
-                <Button DockPanel.Dock="@AC.Dock.Right" Classes="ghost" ToolTip.Tip="Stop filtering: show every day" IsEnabled="filtering" OnClick="S.ClearPeriod"><Icon Of="Icons.AllTime" Text="All time" /></Button>
+                <Button DockPanel.Dock="@AC.Dock.Right" Classes="ghost" ToolTip.Tip="Stop filtering: show every day" IsEnabled="filtering" OnClick='() => { S.Echo("/period all"); S.ClearPeriod(); }'><Icon Of="Icons.AllTime" Text="All time" /></Button>
                 <TextBlock Classes="h3" Text="Period" VerticalAlignment="VerticalAlignment.Center" Margin="@(new A.Thickness(0, 0, 8, 0))" />
                 <TextBlock Classes="muted" VerticalAlignment="VerticalAlignment.Center"
                            Text="@(!filtering ? "All time" : a == b ? FormatDay(DayStart(span.Start, a)) : FormatDay(DayStart(span.Start, a)) + " – " + FormatDay(DayStart(span.Start, b)))" />
@@ -55,5 +55,6 @@
         var day = (int)Math.Round(v);
         if (from ? day == a : day == b) return;
         S.SetPeriod(span, from ? day : a, from ? b : day, from);
+        S.EchoReplacing(S.PeriodCommand());
     }
 }

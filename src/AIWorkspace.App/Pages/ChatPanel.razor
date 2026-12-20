@@ -123,12 +123,12 @@
                                 {
                                     var wid = waiting.Id;
                                     var wnode = waiting.Node;
-                                    <Button Classes="ghost" HorizontalAlignment="HorizontalAlignment.Left" OnClick="() => { S.SelectNode(wnode); S.SelectTask(wid); }"
+                                    <Button Classes="ghost" HorizontalAlignment="HorizontalAlignment.Left" OnClick='() => { S.Echo("/plan open"); S.SelectNode(wnode); S.SelectTask(wid); }'
                                             ToolTip.Tip="Go to that part's task, in its feature"><Icon Of="Icons.Open" Text="Open that task" /></Button>
                                 }
                                 else if (S.CanContinuePlan(T))
                                 {
-                                    <Button Classes="primary" HorizontalAlignment="HorizontalAlignment.Left" OnClick="() => S.ContinuePlan(tid)"
+                                    <Button Classes="primary" HorizontalAlignment="HorizontalAlignment.Left" OnClick='() => { S.Echo("/plan next"); return S.ContinuePlan(tid); }'
                                             ToolTip.Tip="Build the plan's next parts, in order (/plan next)"><Icon Of="Icons.Send" Text="Continue the plan" /></Button>
                                 }
                             </StackPanel>
@@ -212,6 +212,8 @@
     void Place(string taskId, string from, AC.SelectionChangedEventArgs e)
     {
         if (e.AddedItems.Count == 0 || e.AddedItems[0] is not PlaceOption o || o.Feature == from) return;
+        var n = S.Task(taskId)?.Plan?.FindIndex(x => x.Feature == from) ?? -1;
+        S.Echo($"/plan move {n + 1} /{o.Feature}");
         S.MovePart(taskId, from, o.Feature);
     }
 
@@ -269,9 +271,9 @@
                     </Border>
                 }
                 <StackPanel Orientation="Orientation.Horizontal" Spacing="6" HorizontalAlignment="HorizontalAlignment.Right">
-                    <Button Classes="ghost" OnClick="() => S.CancelTaskPlan(id)" ToolTip.Tip="Drop this task: nothing has been made (/plan cancel)"><Icon Of="Icons.Dismiss" Text="Cancel" /></Button>
-                    <Button Classes="ghost" OnClick="() => S.AllHere(id)" ToolTip.Tip="@($"Ignore the plan: Claude Code does all of it in /{own} (/plan here)")"><TextBlock Text="@("All in " + (S.Node(t.Node)?.Name ?? own))" /></Button>
-                    <Button Classes="primary" OnClick="() => S.ApproveTaskPlan(id)" ToolTip.Tip="Make the new features and the parts' tasks, and build them in order (/plan go)"><Icon Of="Icons.Check" Text="Go ahead" /></Button>
+                    <Button Classes="ghost" OnClick='() => { S.Echo("/plan cancel"); S.CancelTaskPlan(id); }' ToolTip.Tip="Drop this task: nothing has been made (/plan cancel)"><Icon Of="Icons.Dismiss" Text="Cancel" /></Button>
+                    <Button Classes="ghost" OnClick='() => { S.Echo("/plan here"); return S.AllHere(id); }' ToolTip.Tip="@($"Ignore the plan: Claude Code does all of it in /{own} (/plan here)")"><TextBlock Text="@("All in " + (S.Node(t.Node)?.Name ?? own))" /></Button>
+                    <Button Classes="primary" OnClick='() => { S.Echo("/plan go"); return S.ApproveTaskPlan(id); }' ToolTip.Tip="Make the new features and the parts' tasks, and build them in order (/plan go)"><Icon Of="Icons.Check" Text="Go ahead" /></Button>
                 </StackPanel>
             </StackPanel>
         </Border>

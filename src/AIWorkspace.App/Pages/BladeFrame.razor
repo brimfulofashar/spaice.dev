@@ -4,7 +4,7 @@
 {
     <Border Classes="blade shut" @ref="_border">
         <DockPanel>
-            <Button DockPanel.Dock="@AC.Dock.Top" Classes="x" ToolTip.Tip="@($"Expand {Title}")" AutomationProperties.Name="@($"Expand {Title}")" OnClick="() => S.SetCollapsed(Title, false)"
+            <Button DockPanel.Dock="@AC.Dock.Top" Classes="x" ToolTip.Tip="@($"Expand {Title}")" AutomationProperties.Name="@($"Expand {Title}")" OnClick='() => { S.Echo("/unfold " + Title.ToLowerInvariant()); S.SetCollapsed(Title, false); }'
                     HorizontalAlignment="HorizontalAlignment.Center" Margin="@(new A.Thickness(0, 8, 0, 0))">
                 <Icon Of="Icons.Expand" />
             </Button>
@@ -31,7 +31,7 @@ else
                             }
                             @if (Collapsible && !S.PromptView)
                             {
-                                <Button DockPanel.Dock="@AC.Dock.Right" Classes="x" ToolTip.Tip="@($"Collapse {Title} to a strip")" AutomationProperties.Name="@($"Collapse {Title}")" OnClick="() => S.SetCollapsed(Title, true)"><Icon Of="Icons.Collapse" /></Button>
+                                <Button DockPanel.Dock="@AC.Dock.Right" Classes="x" ToolTip.Tip="@($"Collapse {Title} to a strip")" AutomationProperties.Name="@($"Collapse {Title}")" OnClick='() => { S.Echo("/fold " + Title.ToLowerInvariant()); S.SetCollapsed(Title, true); }'><Icon Of="Icons.Collapse" /></Button>
                             }
                             <TextBlock Classes="title" Text="@Title" VerticalAlignment="VerticalAlignment.Center" />
                         </DockPanel>

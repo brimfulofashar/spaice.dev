@@ -5,7 +5,7 @@
     <DockPanel>
         <Border DockPanel.Dock="@AC.Dock.Top" Classes="topbar">
             <DockPanel>
-                <Button DockPanel.Dock="@AC.Dock.Right" Classes="ghost" AutomationProperties.Name="Switch view" OnClick="S.ToggleView"
+                <Button DockPanel.Dock="@AC.Dock.Right" Classes="ghost" AutomationProperties.Name="Switch view" OnClick='() => { S.Echo(S.PromptView ? "/view blades" : "/view prompt"); S.ToggleView(); }'
                         ToolTip.Tip="@(S.PromptView ? "Back to the blades, side by side (Ctrl+.)" : "The prompt view: the chat fills the window, the blades fold to a rail (Ctrl+.)")">
                     <Icon Of="@(S.PromptView ? Icons.SideBySide : Icons.Inline)" Text="@(S.PromptView ? "Blades" : "Prompt")" />
                 </Button>
@@ -34,10 +34,10 @@
         {
             <Border DockPanel.Dock="@AC.Dock.Top" Classes="@(problem.Good ? "problem good" : "problem")">
                 <DockPanel>
-                    <Button DockPanel.Dock="@AC.Dock.Right" Classes="ghost" ToolTip.Tip="Dismiss" AutomationProperties.Name="Dismiss" OnClick="S.DismissProblem"><Icon Of="Icons.Dismiss" /></Button>
+                    <Button DockPanel.Dock="@AC.Dock.Right" Classes="ghost" ToolTip.Tip="Dismiss" AutomationProperties.Name="Dismiss" OnClick='() => { S.Echo("/problem dismiss"); S.DismissProblem(); }'><Icon Of="Icons.Dismiss" /></Button>
                     @if (problem.ActionLabel is { } label)
                     {
-                        <Button DockPanel.Dock="@AC.Dock.Right" Classes="ghost" OnClick="S.SolveProblem"><TextBlock Text="@label" /></Button>
+                        <Button DockPanel.Dock="@AC.Dock.Right" Classes="ghost" OnClick='() => { S.Echo("/problem fix"); S.SolveProblem(); }'><TextBlock Text="@label" /></Button>
                     }
                     <TextBlock Text="@problem.Text" TextWrapping="TextWrapping.Wrap" VerticalAlignment="VerticalAlignment.Center" />
                 </DockPanel>
@@ -54,7 +54,7 @@
                             @foreach (var (blade, icon, badge, i) in Rail())
                             {
                                 <Button Classes="@(S.Peek == blade ? "railbtn on" : "railbtn")" AutomationProperties.Name="@($"Show {blade}")"
-                                        ToolTip.Tip="@($"{blade} (Alt+{i}): slides it over the stream; Esc folds it")" OnClick="() => S.TogglePeek(blade)">
+                                        ToolTip.Tip="@($"{blade} (Alt+{i}): slides it over the stream; Esc folds it")" OnClick='() => { if (S.Peek != blade) S.Echo("/peek " + blade.ToString().ToLowerInvariant()); S.TogglePeek(blade); }'>
                                     <StackPanel Spacing="2" HorizontalAlignment="HorizontalAlignment.Center">
                                         <PathIcon Classes="icon" Data="@icon" HorizontalAlignment="HorizontalAlignment.Center" />
                                         <TextBlock Classes="railname" Text="@blade.ToString()" HorizontalAlignment="HorizontalAlignment.Center" />
@@ -123,8 +123,8 @@
                     <TextBlock Classes="title" Text="@c.Title" />
                     <TextBlock Text="@c.Text" TextWrapping="TextWrapping.Wrap" />
                     <StackPanel Orientation="Orientation.Horizontal" Spacing="8" HorizontalAlignment="HorizontalAlignment.Right">
-                        <Button Classes="ghost" IsCancel="true" ToolTip.Tip="Keep everything as it is (Esc)" OnClick="() => S.Answer(false)"><Icon Of="Icons.Dismiss" Text="Cancel" /></Button>
-                        <Button Classes="primary" ToolTip.Tip="@c.Title" OnClick="() => S.Answer(true)"><Icon Of="@(c.Verb switch { "Remove" => Icons.Remove, "Discard" => Icons.Reset, "Create" => Icons.Add, _ => Icons.Delete })" Text="@c.Verb" /></Button>
+                        <Button Classes="ghost" IsCancel="true" ToolTip.Tip="Keep everything as it is (Esc)" OnClick='() => { S.Echo("/no"); S.Answer(false); }'><Icon Of="Icons.Dismiss" Text="Cancel" /></Button>
+                        <Button Classes="primary" ToolTip.Tip="@c.Title" OnClick='() => { S.Echo("/yes"); S.Answer(true); }'><Icon Of="@(c.Verb switch { "Remove" => Icons.Remove, "Discard" => Icons.Reset, "Create" => Icons.Add, _ => Icons.Delete })" Text="@c.Verb" /></Button>
                     </StackPanel>
                 </StackPanel>
             </Border>

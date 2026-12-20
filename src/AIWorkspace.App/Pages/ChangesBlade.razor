@@ -5,14 +5,14 @@
     var history = S.History();
     var tree = S.U.FilesView == "tree";
 }
-<BladeFrame S="S" Title="Changes" Width="340" MinWidth="260" @ref="_frame" OnClose="() => S.SelectTask(null)"
+<BladeFrame S="S" Title="Changes" Width="340" MinWidth="260" @ref="_frame" OnClose='() => { S.Echo("/close changes"); S.SelectTask(null); }'
             Sub="@(T is null ? null : "Changed by " + T.Title + (view!.SubTasks.Count > 1 ? " and its sub-tasks" : ""))">
     <Actions>
         @if (T is not null)
         {
             <StackPanel Orientation="Orientation.Horizontal">
-                <ToggleButton Classes="seg" ToolTip.Tip="Only the changed files, in a list" IsChecked="@(!tree)" OnClick='() => S.SetFilesView("list")' CornerRadius="@(new A.CornerRadius(3, 0, 0, 3))"><Icon Of="Icons.ListView" Text="List" /></ToggleButton>
-                <ToggleButton Classes="seg" ToolTip.Tip="The whole solution as a tree, with the new, edited and deleted files highlighted" IsChecked="@tree" OnClick='() => S.SetFilesView("tree")' CornerRadius="@(new A.CornerRadius(0, 3, 3, 0))"><Icon Of="Icons.TreeView" Text="Tree" /></ToggleButton>
+                <ToggleButton Classes="seg" ToolTip.Tip="Only the changed files, in a list" IsChecked="@(!tree)" OnClick='() => { S.Echo("/files list"); S.SetFilesView("list"); }' CornerRadius="@(new A.CornerRadius(3, 0, 0, 3))"><Icon Of="Icons.ListView" Text="List" /></ToggleButton>
+                <ToggleButton Classes="seg" ToolTip.Tip="The whole solution as a tree, with the new, edited and deleted files highlighted" IsChecked="@tree" OnClick='() => { S.Echo("/files tree"); S.SetFilesView("tree"); }' CornerRadius="@(new A.CornerRadius(0, 3, 3, 0))"><Icon Of="Icons.TreeView" Text="Tree" /></ToggleButton>
             </StackPanel>
             @if (S.Proj(ProjectOf(T)) is { Editing: not null } p && S.Sol(p.Id) is { IsDirty: true } && S.TaskSubtree(T.Id).Contains(p.Editing))
             {
@@ -96,8 +96,9 @@
                             var x = hv.Shown[i];
                             var id = x.Id;
                             var picked = i == hv.Selected;
+                            var num = i + 1;
                             @* One entry, as in the web version: the tags and "Open task" sit inside it, stacked on the right. *@
-                            <Button Classes="@(picked ? "row hist on" : "row hist")" OnClick="() => S.SelectVersion(id)">
+                            <Button Classes="@(picked ? "row hist on" : "row hist")" OnClick='() => { S.Echo("/version " + num); S.SelectVersion(id); }'>
                                 <DockPanel>
                                     <Badge Act="@x.Act" />
                                     <StackPanel DockPanel.Dock="@AC.Dock.Right" Classes="tags">
@@ -119,7 +120,7 @@
                                         }
                                         @if (x.Task is not null && x.Task != S.U.Task && x.Id != Pending)
                                         {
-                                            <Button Classes="ghost sm" ToolTip.Tip="Go to the task that made this version" OnClick="() => S.OpenVersion(id)"><Icon Of="Icons.Open" Text="Open task" /></Button>
+                                            <Button Classes="ghost sm" ToolTip.Tip="Go to the task that made this version" OnClick='() => { S.Echo($"/version {num} open"); S.OpenVersion(id); }'><Icon Of="Icons.Open" Text="Open task" /></Button>
                                         }
                                     </StackPanel>
                                     <StackPanel>

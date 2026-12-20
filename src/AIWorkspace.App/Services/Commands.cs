@@ -16,22 +16,43 @@ public static class SpaiceCommands
     public static readonly IReadOnlyList<SpaiceCommand> All =
     [
         new("help", "[command]", "List the commands, or explain one", (s, a) => s.CmdHelp(a)),
+        // where you are
         new("cd", "[project:][/path | name | ..]", "Go to a feature (or a project); on its own, the root feature", (s, a) => s.CmdCd(a)),
         new("ls", "", "List the sub-features and the tasks of this feature", (s, a) => s.CmdLs(a)),
-        new("task", "<number | title>", "Open a task listed by /ls; on its own, show the open task", (s, a) => s.CmdTask(a)),
+        new("project", "[<what> …]", "Show the project. new <name> [in <folder>], open <folder>, clone <url> <folder>, settings, rename <name>, remote <url | none>, allow|deny <command>, remove; while adding one: describe <text>, suggest, keep|drop <feature>, create [bare], back, cancel", (s, a) => s.CmdProject(a)),
+        new("feature", "[new <name> | rename <name> | delete]", "Show the feature, add a sub-feature, rename or delete it", (s, a) => s.CmdFeature(a)),
+        new("period", "[all | today | <n>d | <day>[..<day>]]", "Show only the work of some days (the Period slider)", (s, a) => s.CmdPeriod(a)),
+        // tasks
+        new("task", "[<number | title> | sub <title> | rename <title> | delete]", "Open a task listed by /ls, add a sub-task, rename or delete it", (s, a) => s.CmdTask(a)),
         new("new", "", "Start a new task: your next prompt starts it", (s, a) => s.CmdNew(a)),
-        new("log", "[file | number]", "List the files the task changed; with a file, its versions", (s, a) => s.CmdLog(a)),
-        new("diff", "[file | number]", "Show a file's changes in the Context blade", (s, a) => s.CmdDiff(a)),
-        new("why", "[file | number]", "Say why the picked version of a file changed", (s, a) => s.CmdWhy(a)),
+        new("plan", "[go | here | cancel | next | move <n> <feature> | open]", "Show the task's plan, or answer it", (s, a) => s.CmdPlan(a)),
         new("done", "", "Mark the task as done: records its edits into the feature", (s, a) => s.CmdDone(a)),
         new("reopen", "", "Mark the task as not done, to give it more prompts", (s, a) => s.CmdReopen(a)),
         new("stop", "", "Stop the agent, or the command that's running", (s, a) => s.CmdStop(a)),
+        new("discard", "", "Throw away the edits not recorded yet (asks first)", (s, a) => s.CmdDiscard(a)),
+        // files
+        new("log", "[file | number]", "List the files the task changed; with a file, its versions", (s, a) => s.CmdLog(a)),
+        new("files", "[list | tree]", "Show the changed files as a list, or the whole solution as a tree", (s, a) => s.CmdFiles(a)),
+        new("diff", "[file | number]", "Show a file's changes in the Context blade", (s, a) => s.CmdDiff(a)),
+        new("version", "[<number> [open]]", "List the picked file's versions, pick one, or open the task that made it", (s, a) => s.CmdVersion(a)),
+        new("compare", "[before | <number>]", "Compare the picked version with the one before it, or another one", (s, a) => s.CmdCompare(a)),
+        new("diffview", "[inline | side | whole | changes]", "Draw the diff in one column or two, the whole file or just the changes", (s, a) => s.CmdDiffView(a)),
+        new("why", "[file | number]", "Say why the picked version of a file changed", (s, a) => s.CmdWhy(a)),
+        // shipping
+        new("tick", "[feature]", "Tick a feature (and those under it) to publish or release", (s, a) => s.CmdTick(a, true)),
+        new("untick", "[feature | all]", "Untick a feature, or all of them", (s, a) => s.CmdTick(a, false)),
         new("push", "", "Push the task's recordings to the project's GitHub repository", (s, a) => s.CmdPush(a)),
         new("publish", "", "Publish the ticked features (or this one), each as its own branch", (s, a) => s.CmdPublish(a)),
         new("release", "<name>", "Release the ticked features (or this one) as <name>", (s, a) => s.CmdRelease(a)),
-        new("plan", "[go | here | cancel | next]", "Show the task's plan, or answer it", (s, a) => s.CmdPlan(a)),
+        // answers and the window
+        new("yes", "", "Answer yes to the question that's showing", (s, a) => s.CmdAnswer(true)),
+        new("no", "", "Answer no to the question that's showing", (s, a) => s.CmdAnswer(false)),
+        new("problem", "[fix | dismiss]", "Show the problem bar's message, act on it, or dismiss it", (s, a) => s.CmdProblem(a)),
         new("view", "[prompt | blades]", "Switch between the prompt and the blades (Ctrl+.)", (s, a) => s.CmdView(a)),
         new("peek", "<projects | features | tasks | changes | context>", "Slide a blade over the prompt (Alt+1–5); Esc folds it", (s, a) => s.CmdPeek(a)),
+        new("close", "<features | tasks | changes | context>", "Close a blade, as its × does", (s, a) => s.CmdClose(a)),
+        new("fold", "projects", "Fold the Projects blade to a strip", (s, a) => s.CmdFold(a, true)),
+        new("unfold", "projects", "Open the Projects blade again", (s, a) => s.CmdFold(a, false)),
         new("clear", "", "Clear the command lines from the stream", (s, a) => s.CmdClear(a)),
     ];
 

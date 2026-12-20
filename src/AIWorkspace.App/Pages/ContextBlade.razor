@@ -3,7 +3,7 @@
     var h = S.History();
 }
 <BladeFrame S="S" Title="Context" Sub="@(h is not null ? S.U.File : null)" Width="@Width" MinWidth="480" @ref="_frame"
-            OnClose="() => S.SelectFile(null)">
+            OnClose='() => { S.Echo("/close context"); S.SelectFile(null); }'>
     <ChildContent>
         @if (h is not { } hv)
         {
@@ -34,15 +34,15 @@
                                     <DockPanel Classes="diff-bar">
                                         <StackPanel DockPanel.Dock="@AC.Dock.Right" Orientation="Orientation.Horizontal" Margin="@(new A.Thickness(6, 0, 0, 0))">
                                             <ToggleButton Classes="seg" ToolTip.Tip="Side by side: the old text on the left, the new on the right" AutomationProperties.Name="Side by side"
-                                                          IsChecked="@(!S.U.InlineDiff)" OnClick="() => S.SetInlineDiff(false)" CornerRadius="@(new A.CornerRadius(3, 0, 0, 3))"><Icon Of="Icons.SideBySide" /></ToggleButton>
+                                                          IsChecked="@(!S.U.InlineDiff)" OnClick='() => { S.Echo("/diffview side"); S.SetInlineDiff(false); }' CornerRadius="@(new A.CornerRadius(3, 0, 0, 3))"><Icon Of="Icons.SideBySide" /></ToggleButton>
                                             <ToggleButton Classes="seg" ToolTip.Tip="Inline: one column, each change's removed lines before its added ones" AutomationProperties.Name="Inline"
-                                                          IsChecked="@S.U.InlineDiff" OnClick="() => S.SetInlineDiff(true)" CornerRadius="@(new A.CornerRadius(0, 3, 3, 0))"><Icon Of="Icons.Inline" /></ToggleButton>
+                                                          IsChecked="@S.U.InlineDiff" OnClick='() => { S.Echo("/diffview inline"); S.SetInlineDiff(true); }' CornerRadius="@(new A.CornerRadius(0, 3, 3, 0))"><Icon Of="Icons.Inline" /></ToggleButton>
                                         </StackPanel>
                                         <StackPanel DockPanel.Dock="@AC.Dock.Right" Orientation="Orientation.Horizontal" Margin="@(new A.Thickness(6, 0, 0, 0))">
                                             <ToggleButton Classes="seg" ToolTip.Tip="Changes only: unchanged lines away from a change fold away" AutomationProperties.Name="Changes"
-                                                          IsChecked="@(!S.U.WholeFile)" OnClick="() => S.SetWholeFile(false)" CornerRadius="@(new A.CornerRadius(3, 0, 0, 3))"><Icon Of="Icons.ChangesOnly" /></ToggleButton>
+                                                          IsChecked="@(!S.U.WholeFile)" OnClick='() => { S.Echo("/diffview changes"); S.SetWholeFile(false); }' CornerRadius="@(new A.CornerRadius(3, 0, 0, 3))"><Icon Of="Icons.ChangesOnly" /></ToggleButton>
                                             <ToggleButton Classes="seg" ToolTip.Tip="Whole file: every line" AutomationProperties.Name="Whole file"
-                                                          IsChecked="@S.U.WholeFile" OnClick="() => S.SetWholeFile(true)" CornerRadius="@(new A.CornerRadius(0, 3, 3, 0))"><Icon Of="Icons.WholeFile" /></ToggleButton>
+                                                          IsChecked="@S.U.WholeFile" OnClick='() => { S.Echo("/diffview whole"); S.SetWholeFile(true); }' CornerRadius="@(new A.CornerRadius(0, 3, 3, 0))"><Icon Of="Icons.WholeFile" /></ToggleButton>
                                         </StackPanel>
                                         <ComboBox T="CompareOption" DockPanel.Dock="@AC.Dock.Right" ItemsSource="@options" SelectedIndex="@SelectedOption(options, hv)"
                                                   MinWidth="150" MaxWidth="240" Margin="@(new A.Thickness(6, 0, 0, 0))"
@@ -155,6 +155,9 @@
     {
         if (e.AddedItems.Count == 0 || e.AddedItems[0] is not CompareOption o) return;
         if (o.Id == S.U.Compare) return;
+        var hv = S.History();
+        var at = o.Id is null || hv is null ? -1 : hv.Shown.FindIndex(v => v.Id == o.Id);
+        S.Echo(at < 0 ? "/compare before" : "/compare " + (at + 1));
         S.SetCompare(o.Id);
     }
 }

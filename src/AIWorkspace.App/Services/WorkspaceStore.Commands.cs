@@ -1,0 +1,475 @@
+using System.Globalization;
+using System.Text;
+using AIWorkspace.App.Model;
+using ChangeGraph.Storage;
+
+namespace AIWorkspace.App.Services;
+
+// The commands for everything else the blades let you click: projects, features, tasks, ticks, the period, the files
+// view, versions, the diff, questions, problems and the blades themselves. Each does what its button does, so a click
+// and its command can't drift apart.
+public sealed partial class WorkspaceStore
+{
+    private List<string> _listedVersions = [];
+
+    /// <summary>"rename My task" → ("rename", "My task"). The word is lower case; the rest is trimmed.</summary>
+    private static (string Verb, string Tail) Word(string args)
+    {
+        var a = args.Trim();
+        var i = a.IndexOf(' ');
+        return i < 0 ? (a.ToLowerInvariant(), "") : (a[..i].ToLowerInvariant(), a[(i + 1)..].Trim());
+    }
+
+    private static string Unquote(string s) => s.Trim().Trim('"');
+
+    /// <summary>After a command that asks first: says how to answer.</summary>
+    private void SayAnswer()
+    {
+        if (Confirm is { } c) Out($"{c.Title}: {c.Text}\nAnswer with /yes or /no.");
+    }
+
+    // ---------- projects ----------
+
+    internal async Task CmdProject(string args)
+    {
+        var (verb, rest) = Word(args);
+        var p = Proj(U.Project);
+        switch (verb)
+        {
+            case "":
+                if (PForm is { } open) { Out(FormStatus(open)); return; }
+                if (p is null) { Out(D.Projects.Count == 0 ? "No projects yet: /project new <name>, /project open <folder> or /project clone <url> <folder>." : "No project is picked: /cd <project>:"); return; }
+                Out($"{p.Name}:  {p.Folder}\nGitHub: {p.Remote ?? "none (/project remote <url>)"}\nAllowed commands: " + (p.Commands.Count > 0 ? string.Join(", ", p.Commands) : "none (/project allow <command>)"));
+                return;
+
+            case "new":
+                BeginProjectForm("new");
+                if (rest.Length == 0) { Out("Name it in the dialog, or: /project new <name> [in <folder>]"); return; }
+                var at = rest.LastIndexOf(" in ", StringComparison.OrdinalIgnoreCase);
+                PForm!.Name = at < 0 ? rest : rest[..at].Trim();
+                if (at >= 0) PForm.Location = Unquote(rest[(at + 4)..]);
+                Changed?.Invoke();   // the dialog's boxes show them first, as if typed: a box going away keeps what it shows
+                SaveProjectForm();
+                if (PForm is { Step: "describe" } made) Out($"Made {made.Folder}. Describe it: /project describe <what it is and does>, or /project create bare.");
+                return;
+
+            case "open":
+                BeginProjectForm("open");
+                if (rest.Length == 0) { Out("Choose the folder in the dialog, or: /project open <folder>"); return; }
+                PickedFolder(Unquote(rest));
+                SaveProjectForm();
+                if (PForm is { Step: "describe" }) Out("It has no ChangeGraph repository yet. Describe it: /project describe <what it is and does>, or /project create bare.");
+                return;
+
+            case "clone":
+            {
+                var parts = SplitArgs(rest);
+                BeginProjectForm("clone");
+                if (parts.Count == 0) { Out("Fill in the dialog, or: /project clone <url> <folder>"); return; }
+                PForm!.Remote = parts[0];
+                if (parts.Count > 1)
+                {
+                    PForm.Folder = string.Join(" ", parts.Skip(1));
+                    PForm.Name = Path.GetFileName(PForm.Folder.TrimEnd('\\', '/'));
+                    Changed?.Invoke();
+                    SaveProjectForm();
+                }
+                else Out("Choose the folder to clone into in the dialog, or: /project clone <url> <folder>");
+                return;
+            }
+
+            case "settings":
+                if (p is null) { Err("Pick a project first."); return; }
+                BeginProjectForm("settings");
+                return;
+
+            case "rename":
+                if (p is null) { Err("Pick a project first."); return; }
+                if (rest.Length == 0) { Err("/project rename <name>"); return; }
+                p.Name = rest;
+                return;
+
+            case "remote":
+                if (p is null) { Err("Pick a project first."); return; }
+                if (rest.Length == 0) { Out($"GitHub: {p.Remote ?? "none"}"); return; }
+                var url = rest.Equals("none", StringComparison.OrdinalIgnoreCase) ? "" : rest;
+                try { Sol(p.Id)?.SetRemote(url); }
+                catch (CgException ex) { Err(ex.Message); return; }
+                p.Remote = url.Length > 0 ? url : null;
+                Out(p.Remote is null ? "No GitHub repository now." : $"GitHub: {p.Remote}");
+                return;
+
+            case "allow" or "deny":
+                if (p is null) { Err("Pick a project first."); return; }
+                if (rest.Length == 0) { Err($"/project {verb} <command>, e.g. /project {verb} npm test"); return; }
+                var had = p.Commands.Any(c => c.Equals(rest, StringComparison.OrdinalIgnoreCase));
+                if (verb == "allow" && !had) p.Commands.Add(rest);
+                if (verb == "deny") p.Commands.RemoveAll(c => c.Equals(rest, StringComparison.OrdinalIgnoreCase));
+                Out("Allowed commands: " + (p.Commands.Count > 0 ? string.Join(", ", p.Commands) : "none"));
+                return;
+
+            case "remove":
+                if (p is null) { Err("Pick a project first."); return; }
+                AskRemoveProject();
+                SayAnswer();
+                return;
+
+            case "describe":
+                if (PForm is not { Step: "describe" or "review" } f) { Err("Start one first: /project new <name> or /project open <folder>."); return; }
+                if (rest.Length == 0) { Err("/project describe <what the project is and what it should do>"); return; }
+                f.Step = "describe";
+                f.Description = rest;
+                Changed?.Invoke();
+                Out("Claude Code is reading the folder and planning the features…");
+                Commit();
+                await PlanFeatures();
+                if (PForm is { Step: "review" } r) Out(PlanList(r));
+                return;
+
+            case "suggest":
+                if (PForm is not { Step: "describe" or "review" }) { Err("Describe the project first: /project describe <text>"); return; }
+                await PlanFeatures();
+                if (PForm is { Step: "review" } again) Out(PlanList(again));
+                return;
+
+            case "keep" or "drop":
+                if (PForm is not { Step: "review" } review) { Err("There are no proposed features to keep or drop."); return; }
+                var path = rest.Trim('/');
+                if (path.StartsWith("main/", StringComparison.OrdinalIgnoreCase)) path = path[5..];
+                var x = review.Plan.FirstOrDefault(x => x.Path.Equals(path, StringComparison.OrdinalIgnoreCase));
+                if (x is null) { Err($"No proposed feature “{rest}”. " + PlanList(review)); return; }
+                KeepPlanned(x.Path, verb == "keep");
+                Out(PlanList(review));
+                return;
+
+            case "create":
+                if (PForm is not { Step: "describe" or "review" } c) { Err("Start one first: /project new <name> or /project open <folder>."); return; }
+                var bare = rest.Equals("bare", StringComparison.OrdinalIgnoreCase) || c.Step == "describe";
+                CreateProject(!bare);
+                return;
+
+            case "back":
+                if (PForm is not { } b) { Err("No project dialog is open."); return; }
+                if (b.Step == "review") BackToDescription();
+                else if (b.Step == "describe") BackToDetails();
+                else CancelProjectForm();
+                return;
+
+            case "cancel":
+                if (PForm is null) { Err("No project dialog is open."); return; }
+                CancelProjectForm();
+                return;
+
+            default:
+                Err("/project [new | open | clone | settings | rename | remote | allow | deny | remove | describe | suggest | keep | drop | create | back | cancel]");
+                return;
+        }
+    }
+
+    /// <summary>What pressing the project dialog's Next, Open, Clone, Save or Suggest features amounts to, as commands.</summary>
+    public void EchoProjectForm()
+    {
+        if (PForm is not { } f) return;
+        static string Q(string s) => s.Contains(' ') ? """ + s + """ : s;
+        var name = f.Name.Trim();
+        var remote = f.Remote.Trim();
+        if (f.Step == "describe") { Add("cmd", "/project describe " + f.Description.Trim().ReplaceLineEndings(" ")); return; }
+        switch (f.Mode)
+        {
+            case "new": Add("cmd", $"/project new {name} in {f.Location.Trim()}"); break;
+            case "open": Add("cmd", "/project open " + f.Folder.Trim().Trim('"')); break;
+            case "clone": Add("cmd", $"/project clone {remote} {Q(f.Folder.Trim().Trim('"'))}"); break;
+            case "settings" when Proj(f.ProjectId) is { } p:
+                if (name.Length > 0 && name != p.Name) Add("cmd", "/project rename " + name);
+                if ((p.Remote ?? "") != remote) Add("cmd", "/project remote " + (remote.Length > 0 ? remote : "none"));
+                var commands = f.Commands.Split('\n').Select(c => c.Trim()).Where(c => c.Length > 0).Distinct().ToList();
+                foreach (var c in commands.Where(c => !p.Commands.Contains(c))) Add("cmd", "/project allow " + c);
+                foreach (var c in p.Commands.Where(c => !commands.Contains(c))) Add("cmd", "/project deny " + c);
+                break;
+        }
+    }
+
+    private static string FormStatus(ProjectForm f) => f.Step switch
+    {
+        "describe" => $"Setting up {f.Folder}: /project describe <text>, or /project create bare.",
+        "review" => PlanList(f),
+        _ => $"The {f.Mode} project dialog is open: /project cancel closes it.",
+    };
+
+    private static string PlanList(ProjectForm f)
+        => "Proposed features under main ([x] kept):\n"
+           + string.Join("\n", f.Plan.Select(x => $"  [{(x.Keep ? "x" : " ")}] {x.Path}  {x.Purpose}"))
+           + "\n/project keep|drop <feature>, /project suggest, then /project create (or /project create bare).";
+
+    // ---------- features ----------
+
+    internal Task CmdFeature(string args)
+    {
+        var (verb, rest) = Word(args);
+        if (U.Project is not { } pid) { Err("Pick a project first: /cd <project>:"); return Done; }
+        var n = Node(U.Node);
+        switch (verb)
+        {
+            case "":
+                if (n is null) { Err("No feature is picked: /cd <feature>"); return Done; }
+                var purpose = Proj(pid)?.Purposes.GetValueOrDefault(n.Feature);
+                Out($"/{n.Feature}" + (purpose is { Length: > 0 } ? $"\n{purpose}" : "")
+                    + $"\n{Plural(Kids(n.Id).Count(), "sub-feature")}, {Plural(D.Tasks.Count(t => t.Node == n.Id), "task")}");
+                return Done;
+            case "new":
+                if (rest.Length == 0) { Err("/feature new <name>"); return Done; }
+                if (FeatureNameProblem(rest) is { } bad) { Err(bad); return Done; }
+                NewFeature((n ?? RootOf(pid))?.Id, rest);
+                return Done;
+            case "rename":
+                if (n is not { Parent: not null }) { Err(n is null ? "Pick a feature first: /cd <feature>" : "The root feature can't be renamed."); return Done; }
+                if (rest.Length == 0) { Err("/feature rename <name>"); return Done; }
+                if (FeatureNameProblem(rest) is { } bad2) { Err(bad2); return Done; }
+                RenameFeature(n.Id, rest);
+                return Done;
+            case "delete":
+                if (n is not { Parent: not null }) { Err(n is null ? "Pick a feature first: /cd <feature>" : "The root feature can't be deleted."); return Done; }
+                AskDeleteNode();
+                SayAnswer();
+                return Done;
+            default:
+                Err("/feature [new <name> | rename <name> | delete]");
+                return Done;
+        }
+    }
+
+    /// <summary>/tick and /untick: the feature named (or the picked one), with every feature under it; /untick all clears them.</summary>
+    internal Task CmdTick(string args, bool tick)
+    {
+        if (U.Project is not { } pid) { Err("Pick a project first."); return Done; }
+        var a = args.Trim();
+        if (!tick && a.Equals("all", StringComparison.OrdinalIgnoreCase)) ClearChecks();
+        else
+        {
+            FeatureNode? n;
+            if (a.Length == 0) n = Node(U.Node);
+            else n = ResolveFeature(pid, Node(U.Node), a, out var error) ?? Fail2(error);
+            if (n is null) { if (a.Length == 0) Err("Pick a feature first, or name one: /tick /main/Banner"); return Done; }
+            var all = Subtree(n.Id).All(U.Checked.Contains);
+            if (all == tick) { Out($"/{n.Feature} is {(tick ? "ticked" : "not ticked")} already."); return Done; }
+            ToggleCheck(n.Id);
+        }
+        var (picked, uses) = Selection(pid);
+        Out(picked.Count == 0 ? "Nothing is ticked." : "Ticked: " + string.Join(", ", picked.Select(f => "/" + f))
+            + (uses.Count > 0 ? "\nThey use (published and released with them): " + string.Join(", ", uses.Select(f => "/" + f)) : ""));
+        return Done;
+    }
+
+    private FeatureNode? Fail2(string error)
+    {
+        Err(error);
+        return null;
+    }
+
+    // ---------- the period ----------
+
+    internal Task CmdPeriod(string args)
+    {
+        if (U.Project is not { } pid || SpanOf(pid) is not { } span) { Err("Pick a project with some work in it first."); return Done; }
+        var a = args.Trim();
+        if (a.Length == 0)
+        {
+            var (from, to) = PeriodDays(span);
+            Out(!Filtering ? "All time. /period <from>..<to>, /period 7d or /period today narrows it."
+                : $"{FormatDay(DayStart(span.Start, from))} – {FormatDay(DayStart(span.Start, to))}. /period all shows every day.");
+            return Done;
+        }
+        if (a.Equals("all", StringComparison.OrdinalIgnoreCase))
+        {
+            ClearPeriod();
+            Out("All time.");
+            return Done;
+        }
+        long first, last;
+        var today = DayStart(Now);
+        if (a.Length > 1 && a.EndsWith('d') && int.TryParse(a[..^1], out var days) && days > 0)
+        {
+            first = DayStart(today, -(days - 1));
+            last = today;
+        }
+        else
+        {
+            var range = a.Split(["..", " to "], 2, StringSplitOptions.TrimEntries);
+            if (ParseDay(range[0]) is not { } f) { Err($"“{range[0]}” isn't a day: try today, yesterday, 18 Dec or 2026-12-18."); return Done; }
+            long? l = range.Length > 1 ? ParseDay(range[1]) : f;
+            if (l is null) { Err($"“{range[1]}” isn't a day: try today, yesterday, 18 Dec or 2026-12-18."); return Done; }
+            (first, last) = f <= l ? (f, l.Value) : (l.Value, f);
+        }
+        U.Range[pid] = [first <= span.Start ? null : first, last >= today ? null : DayStart(last, 1) - 1];
+        Commit();
+        Out($"{FormatDay(first)} – {FormatDay(last)}" + (Filtering ? "" : " (that's all of it)"));
+        return Done;
+    }
+
+    /// <summary>The start of the day named: today, yesterday, 2026-12-18, 18 Dec, Dec 18 (this year, or last year when that's ahead).</summary>
+    public static long? ParseDay(string text)
+    {
+        var t = text.Trim();
+        if (t.Equals("today", StringComparison.OrdinalIgnoreCase)) return DayStart(Now);
+        if (t.Equals("yesterday", StringComparison.OrdinalIgnoreCase)) return DayStart(Now, -1);
+        string[] withYear = ["yyyy-MM-dd", "d MMM yyyy", "d MMMM yyyy", "MMM d yyyy", "MMMM d yyyy"], noYear = ["d MMM", "d MMMM", "MMM d", "MMMM d"];
+        foreach (var culture in new[] { CultureInfo.CurrentCulture, CultureInfo.InvariantCulture })
+        {
+            if (DateTime.TryParseExact(t, withYear, culture, DateTimeStyles.AllowWhiteSpaces, out var d)) return Start(d);
+            if (DateTime.TryParseExact(t, noYear, culture, DateTimeStyles.AllowWhiteSpaces, out d))
+            {
+                var now = Local(Now);
+                d = new DateTime(now.Year, d.Month, d.Day);
+                if (d.Date > now.Date) d = d.AddYears(-1);
+                return Start(d);
+            }
+        }
+        return null;
+        static long Start(DateTime d) => new DateTimeOffset(d.Date, TimeZoneInfo.Local.GetUtcOffset(d.Date)).ToUnixTimeMilliseconds();
+    }
+
+    /// <summary>What dragging the period's slider amounts to, as a command: "/period 18 Dec..19 Dec", or "/period all".</summary>
+    public string PeriodCommand()
+    {
+        if (!Filtering || SpanOf(U.Project) is not { } span) return "/period all";
+        var (from, to) = PeriodDays(span);
+        return $"/period {FormatDay(DayStart(span.Start, from))}..{FormatDay(DayStart(span.Start, to))}";
+    }
+
+    /// <summary>Shows a command a click ran, replacing the last line when that was the same command (a slider being dragged).</summary>
+    public void EchoReplacing(string command)
+    {
+        var name = command.Split(' ')[0];
+        if (_shell.Count > 0 && _shell[^1] is { Who: "cmd" } last && last.Text.Split(' ')[0] == name) last.Text = command;
+        else Add("cmd", command);
+        Changed?.Invoke();
+    }
+
+    // ---------- files, versions and the diff ----------
+
+    internal Task CmdFiles(string args)
+    {
+        var a = args.Trim().ToLowerInvariant();
+        if (a is not ("list" or "tree")) { Out($"Files shown as a {U.FilesView}: /files list or /files tree."); return Done; }
+        SetFilesView(a);
+        return Done;
+    }
+
+    internal Task CmdDiscard(string args)
+    {
+        if (Proj(U.Project) is not { } p) { Err("Pick a project first."); return Done; }
+        if (Sol(p.Id) is not { IsDirty: true }) { Out("There are no edits waiting to be recorded."); return Done; }
+        if (IsRunningIn(p.Id)) { Err("Claude Code is working in this project. /stop it first."); return Done; }
+        AskDiscardEdits(p.Id);
+        SayAnswer();
+        return Done;
+    }
+
+    /// <summary>The picked file's versions, newest first, as /log lists them; remembered for /version and /compare.</summary>
+    private HistoryView? Versions(out string? error)
+    {
+        error = null;
+        if (U.File is null) { error = "Pick a file first: /log lists the task's files, /diff <file> picks one."; return null; }
+        if (History() is not { } h || h.Shown.Count == 0) { error = $"{U.File} has no versions yet."; return null; }
+        _listedVersions = h.Shown.Select(v => v.Id).ToList();
+        return h;
+    }
+
+    internal Task CmdVersion(string args)
+    {
+        var (n, rest) = Word(args);
+        if (Versions(out var error) is not { } h) { Err(error!); return Done; }
+        if (n.Length == 0) { Out(VersionList(h)); return Done; }
+        if (!int.TryParse(n, out var i) || i < 1 || i > h.Shown.Count) { Err($"/version <1–{h.Shown.Count}> [open]. " + VersionList(h)); return Done; }
+        var v = h.Shown[i - 1];
+        if (rest.Equals("open", StringComparison.OrdinalIgnoreCase))
+        {
+            if (v.Task is null) { Err("That version wasn't made by a task here."); return Done; }
+            OpenVersion(v.Id);
+        }
+        else SelectVersion(v.Id);
+        return Done;
+    }
+
+    private string VersionList(HistoryView h)
+        => (U.File ?? "") + "\n" + string.Join("\n", h.Shown.Select((v, i) => $"{(i == h.Selected ? "›" : " ")}{i + 1,3} {v.Act} {NameOf(v)}  ·  {DetailOf(v)}"));
+
+    internal Task CmdCompare(string args)
+    {
+        var a = args.Trim().ToLowerInvariant();
+        if (Versions(out var error) is not { } h) { Err(error!); return Done; }
+        if (a is "" or "before") { SetCompare(null); return Done; }
+        if (!int.TryParse(a, out var i) || i < 1 || i > h.Shown.Count) { Err($"/compare before, or /compare <1–{h.Shown.Count}>. " + VersionList(h)); return Done; }
+        if (i - 1 == h.Selected) { Err("That's the version being shown: compare it with another one."); return Done; }
+        SetCompare(h.Shown[i - 1].Id);
+        return Done;
+    }
+
+    internal Task CmdDiffView(string args)
+    {
+        switch (args.Trim().ToLowerInvariant())
+        {
+            case "inline": SetInlineDiff(true); break;
+            case "side": SetInlineDiff(false); break;
+            case "whole": SetWholeFile(true); break;
+            case "changes": SetWholeFile(false); break;
+            default:
+                Out($"The diff is {(U.InlineDiff ? "inline" : "side by side")}, showing {(U.WholeFile ? "the whole file" : "the changes")}: /diffview inline | side | whole | changes");
+                break;
+        }
+        return Done;
+    }
+
+    // ---------- answers, problems and blades ----------
+
+    internal Task CmdAnswer(bool yes)
+    {
+        if (Confirm is null) { Err("Nothing is waiting for an answer."); return Done; }
+        Answer(yes);
+        return Done;
+    }
+
+    internal Task CmdProblem(string args)
+    {
+        if (Problem is not { } p) { Out("No problem is showing."); return Done; }
+        switch (args.Trim().ToLowerInvariant())
+        {
+            case "":
+                Out(p.Text + (p.ActionLabel is { } l ? $"\n/problem fix: {l} · /problem dismiss" : "\n/problem dismiss"));
+                break;
+            case "fix" when p.Action is not null: SolveProblem(); break;
+            case "fix": Err("This one has nothing to do: /problem dismiss."); break;
+            case "dismiss": DismissProblem(); break;
+            default: Err("/problem [fix | dismiss]"); break;
+        }
+        return Done;
+    }
+
+    private static Blade? BladeNamed(string name)
+    {
+        var a = name.Trim();
+        return Enum.GetValues<Blade>().Where(b => a.Length > 0 && b.ToString().StartsWith(a, StringComparison.OrdinalIgnoreCase)).Cast<Blade?>().FirstOrDefault();
+    }
+
+    /// <summary>/close &lt;blade&gt;: what its × does, which unpicks what opened it.</summary>
+    internal Task CmdClose(string args)
+    {
+        switch (BladeNamed(args))
+        {
+            case Blade.Features: SelectProject(null); break;
+            case Blade.Tasks: SelectNode(null); break;
+            case Blade.Changes: SelectTask(null); break;
+            case Blade.Context: SelectFile(null); break;
+            case Blade.Projects: Err("Projects can't be closed: /fold projects folds it to a strip."); break;
+            default: Err("/close features, tasks, changes or context"); break;
+        }
+        return Done;
+    }
+
+    internal Task CmdFold(string args, bool fold)
+    {
+        if (BladeNamed(args) is not Blade.Projects) { Err($"/{(fold ? "fold" : "unfold")} projects: only Projects folds to a strip."); return Done; }
+        SetCollapsed("Projects", fold);
+        return Done;
+    }
+}

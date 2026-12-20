@@ -4,13 +4,13 @@
 }
 <BladeFrame S="S" Title="Projects" Sub="@Plural(S.D.Projects.Count, "solution")" Width="210" MinWidth="160" Collapsible="true" @ref="_frame">
     <Actions>
-        <Button Classes="ghost" ToolTip.Tip="Start a project from scratch: a new folder, described so Claude Code can propose its first features" OnClick='() => S.BeginProjectForm("new")'><Icon Of="Icons.Add" Text="New" /></Button>
-        <Button Classes="ghost" ToolTip.Tip="Add a solution folder from this computer (creates a ChangeGraph repository in it if it has none; asks first)" OnClick='() => S.BeginProjectForm("open")'><Icon Of="Icons.Folder" Text="Open" /></Button>
-        <Button Classes="ghost" ToolTip.Tip="Clone a solution shared on GitHub into a new folder" OnClick='() => S.BeginProjectForm("clone")'><Icon Of="Icons.Open" Text="Clone" /></Button>
+        <Button Classes="ghost" ToolTip.Tip="Start a project from scratch: a new folder, described so Claude Code can propose its first features" OnClick='() => { S.Echo("/project new"); S.BeginProjectForm("new"); }'><Icon Of="Icons.Add" Text="New" /></Button>
+        <Button Classes="ghost" ToolTip.Tip="Add a solution folder from this computer (creates a ChangeGraph repository in it if it has none; asks first)" OnClick='() => { S.Echo("/project open"); S.BeginProjectForm("open"); }'><Icon Of="Icons.Folder" Text="Open" /></Button>
+        <Button Classes="ghost" ToolTip.Tip="Clone a solution shared on GitHub into a new folder" OnClick='() => { S.Echo("/project clone"); S.BeginProjectForm("clone"); }'><Icon Of="Icons.Open" Text="Clone" /></Button>
         @if (P is not null)
         {
-            <Button Classes="ghost" ToolTip.Tip="The picked project's name, GitHub repository and the commands Claude Code may run" OnClick='() => S.BeginProjectForm("settings")'><Icon Of="Icons.Edit" Text="Settings" /></Button>
-            <Button Classes="ghost" ToolTip.Tip="Take the picked project off the list. Its folder stays as it is (asks first)" OnClick="S.AskRemoveProject"><Icon Of="Icons.Remove" Text="Remove" /></Button>
+            <Button Classes="ghost" ToolTip.Tip="The picked project's name, GitHub repository and the commands Claude Code may run" OnClick='() => { S.Echo("/project settings"); S.BeginProjectForm("settings"); }'><Icon Of="Icons.Edit" Text="Settings" /></Button>
+            <Button Classes="ghost" ToolTip.Tip="Take the picked project off the list. Its folder stays as it is (asks first)" OnClick='() => { S.Echo("/project remove"); S.AskRemoveProject(); }'><Icon Of="Icons.Remove" Text="Remove" /></Button>
         }
     </Actions>
     <ChildContent>

@@ -4,7 +4,7 @@
     var N = S.Node(S.U.Node);
 }
 <BladeFrame S="S" Title="Features" Sub="@(P is null ? null : "In " + P.Name)" Width="330" MinWidth="240" @ref="_frame"
-            OnClose="() => S.SelectProject(null)">
+            OnClose='() => { S.Echo("/close features"); S.SelectProject(null); }'>
     <Actions>
         @if (N is not null)
         {
@@ -13,7 +13,7 @@
             @if (N.Parent is not null)
             {
                 <Button Classes="ghost" ToolTip.Tip="Rename the picked feature (F2)" OnClick="() => S.BeginEdit(new InlineEdit('n', false, nid))"><Icon Of="Icons.Rename" Text="Rename" /></Button>
-                <Button Classes="ghost" ToolTip.Tip="Delete the picked feature, its sub-features and tasks; ChangeGraph keeps the recorded changes (Delete; asks first)" OnClick="S.AskDeleteNode"><Icon Of="Icons.Delete" Text="Delete" /></Button>
+                <Button Classes="ghost" ToolTip.Tip="Delete the picked feature, its sub-features and tasks; ChangeGraph keeps the recorded changes (Delete; asks first)" OnClick='() => { S.Echo("/feature delete"); S.AskDeleteNode(); }'><Icon Of="Icons.Delete" Text="Delete" /></Button>
             }
         }
     </Actions>
@@ -102,7 +102,7 @@
     {
         if (e.Source is AC.TextBox || S.Node(S.U.Node) is not { } n) return;
         if (e.Key == AI.Key.F2 && n.Parent is not null) S.BeginEdit(new InlineEdit('n', false, n.Id));
-        else if (e.Key == AI.Key.Delete && n.Parent is not null) S.AskDeleteNode();
+        else if (e.Key == AI.Key.Delete && n.Parent is not null) { S.Echo("/feature delete"); S.AskDeleteNode(); }
     }
 
     int TaskCount(string id)
@@ -149,18 +149,18 @@
                     <StackPanel Orientation="Orientation.Horizontal" Spacing="4">
                         <Button Classes="primary" IsEnabled="@(_release.Trim().Length > 0 && problem is null && S.Busy is null)"
                                 ToolTip.Tip="@(p.Remote is null ? "Create the release: the previous release plus these features" : "Create the release (the previous release plus these features) and publish it to GitHub's main branch, tagged with its name")"
-                                OnClick="() => S.Release(_release)"><Icon Of="Icons.Save" Text="Release" /></Button>
+                                OnClick='() => { S.Echo("/release " + _release.Trim()); return S.Release(_release); }'><Icon Of="Icons.Save" Text="Release" /></Button>
                         <Button Classes="ghost" ToolTip.Tip="Don't release (Esc)" OnClick="S.CancelRelease"><TextBlock Text="Cancel" /></Button>
                     </StackPanel>
                 }
                 else
                 {
                     <StackPanel Orientation="Orientation.Horizontal" Spacing="4">
-                        <Button Classes="ghost" IsEnabled="@(p.Remote is not null && S.Busy is null)" OnClick="S.AskPublish"
+                        <Button Classes="ghost" IsEnabled="@(p.Remote is not null && S.Busy is null)" OnClick='() => { S.Echo("/publish"); S.AskPublish(); }'
                                 ToolTip.Tip="@(p.Remote is null ? "Set the project's GitHub repository in its settings to publish" : "Publish the ticked features and those they use to GitHub, each as its own branch (asks first)")"><Icon Of="Icons.Open" Text="Publish" /></Button>
                         <Button Classes="ghost" IsEnabled="@(S.Busy is null)" OnClick="S.BeginRelease"
                                 ToolTip.Tip="Release the ticked features and those they use: name it, then it's created and published to GitHub"><Icon Of="Icons.Save" Text="Release…" /></Button>
-                        <Button Classes="ghost" ToolTip.Tip="Untick every feature" OnClick="S.ClearChecks"><Icon Of="Icons.Dismiss" Text="Clear" /></Button>
+                        <Button Classes="ghost" ToolTip.Tip="Untick every feature" OnClick='() => { S.Echo("/untick all"); S.ClearChecks(); }'><Icon Of="Icons.Dismiss" Text="Clear" /></Button>
                     </StackPanel>
                 }
             </StackPanel>
@@ -169,7 +169,7 @@
 
     void ReleaseKeys(AI.KeyEventArgs e)
     {
-        if (e.Key == AI.Key.Enter) { e.Handled = true; _ = S.Release(_release); }
+        if (e.Key == AI.Key.Enter) { e.Handled = true; S.Echo("/release " + _release.Trim()); _ = S.Release(_release); }
         else if (e.Key == AI.Key.Escape) { e.Handled = true; S.CancelRelease(); }
     }
 
@@ -195,7 +195,7 @@
             var tick = S.TickOf(id, _usedNodes);
             <DockPanel Classes="node" Background="@("Transparent")" ToolTip.Tip="@S.PurposeOf(n)">
                 <Button Classes="@(tick switch { Tick.Full => "check tick on", Tick.Part => "check tick part", _ => "check tick" })"
-                        ToolTip.Tip="@TickTip(n, tick)" AutomationProperties.Name="@("Tick " + n.Name)" OnClick="() => S.ToggleCheck(id)">
+                        ToolTip.Tip="@TickTip(n, tick)" AutomationProperties.Name="@("Tick " + n.Name)" OnClick='() => { S.Echo((tick == Tick.Full ? "/untick /" : "/tick /") + n.Feature); S.ToggleCheck(id); }'>
                     @if (tick == Tick.Part)
                     {
                         <Border Classes="half" />

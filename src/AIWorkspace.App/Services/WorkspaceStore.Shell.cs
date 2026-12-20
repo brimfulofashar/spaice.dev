@@ -207,9 +207,19 @@ public sealed partial class WorkspaceStore
             "log" or "diff" or "why" => (Changes()?.Rows.Select(r => r.Path) ?? []),
             "view" => ["prompt", "blades"],
             "peek" => Enum.GetNames<Blade>().Select(b => b.ToLowerInvariant()),
-            "plan" => ["go", "here", "cancel", "next"],
+            "plan" => ["go", "here", "cancel", "next", "move ", "open"],
+            "project" => ["new ", "open ", "clone ", "settings", "rename ", "remote ", "allow ", "deny ", "remove", "describe ", "suggest", "keep ", "drop ", "create", "create bare", "back", "cancel"],
+            "feature" => ["new ", "rename ", "delete"],
+            "tick" or "untick" => CdOptions(arg).Where(o => !o.EndsWith(':')).Concat(command == "untick" ? ["all"] : []),
+            "period" => ["all", "today", "yesterday", "7d", "30d"],
+            "files" => ["list", "tree"],
+            "compare" => ["before"],
+            "diffview" => ["inline", "side", "whole", "changes"],
+            "problem" => ["fix", "dismiss"],
+            "close" => ["features", "tasks", "changes", "context"],
+            "fold" or "unfold" => ["projects"],
             "help" => SpaiceCommands.All.Select(c => c.Name),
-            "task" => Node(U.Node) is { } n ? D.Tasks.Where(t => t.Node == n.Id).OrderBy(t => t.Time).Select(t => t.Title) : [],
+            "task" => (Node(U.Node) is { } n ? D.Tasks.Where(t => t.Node == n.Id).OrderBy(t => t.Time).Select(t => t.Title) : []).Concat(["sub ", "rename ", "delete"]),
             _ => [],
         };
         list.AddRange(options.Where(o => o.StartsWith(arg, StringComparison.OrdinalIgnoreCase)).Distinct().Take(40)
@@ -411,6 +421,16 @@ public sealed partial class WorkspaceStore
     internal Task CmdTask(string args)
     {
         var a = args.Trim();
+        // /task sub <title>, /task rename <title> and /task delete act on the open task; anything else names a task to open.
+        var (verb, rest) = Word(a);
+        if (verb is "sub" or "rename" && rest.Length > 0 || verb == "delete" && rest.Length == 0)
+        {
+            if (Task(U.Task) is not { } open) { Err("Open a task first: /ls lists them, /task <number> opens one."); return Done; }
+            if (verb == "sub") AddSubTask(open.Id, rest);
+            else if (verb == "rename") open.Title = rest;
+            else { AskDeleteTask(); SayAnswer(); }
+            return Done;
+        }
         if (a.Length == 0)
         {
             Out(Task(U.Task) is { } open ? $"Open: {open.Title}" : "No task is open: your next prompt starts one.");
@@ -457,8 +477,8 @@ public sealed partial class WorkspaceStore
         }
         if (FileArg(args) is not { } path) return Done;
         if (U.File != path) SelectFile(path);
-        if (History() is not { } h) { Out($"{path} has no versions yet."); return Done; }
-        Out(path + "\n" + string.Join("\n", h.Shown.Select((v, i) => $"{(i == h.Selected ? "›" : " ")} {v.Act} {NameOf(v)}  ·  {DetailOf(v)}")));
+        if (Versions(out var none) is not { } h) { Out(none!); return Done; }
+        Out(VersionList(h) + "\n/version <number> picks one; /compare <number> compares with it.");
         return Done;
     }
 
@@ -640,6 +660,24 @@ public sealed partial class WorkspaceStore
             case "go" when t.Plan is not null: await ApproveTaskPlan(t.Id); break;
             case "here" when t.Plan is not null: await AllHere(t.Id); break;
             case "cancel" when t.Plan is not null: CancelTaskPlan(t.Id); break;
+            case "open":
+                if (PlanStatus(t) is (_, { } waiting)) { SelectNode(waiting.Node); SelectTask(waiting.Id); }
+                else Err("No part of the plan is waiting on another task.");
+                break;
+            case var m when m.StartsWith("move ", StringComparison.Ordinal) && t.Plan is { } parts:
+            {
+                var (num, where) = Word(args.Trim()[5..]);
+                if (!int.TryParse(num, out var i) || i < 1 || i > parts.Count || where.Length == 0) { Err($"/plan move <1–{parts.Count}> <feature>"); break; }
+                var part = parts[i - 1];
+                if (part.Feature == FeatureOf(t)) { Err("That part is this task's own: it stays in its feature."); break; }
+                var to = where.Trim('/');
+                var all = Sol(ProjectOf(t))?.Features().Select(f => f.Name).ToList() ?? [];
+                var match = all.FirstOrDefault(f => f.Equals(to, StringComparison.OrdinalIgnoreCase))
+                            ?? all.FirstOrDefault(f => f.EndsWith("/" + to, StringComparison.OrdinalIgnoreCase));
+                if (match is null) { Err($"There's no feature “{where}”."); break; }
+                MovePart(t.Id, part.Feature, match);
+                break;
+            }
             case "next" or "continue":
                 if (CanContinuePlan(t)) await ContinuePlan(t.Id);
                 else Err("The plan can't go on now.");
