@@ -68,8 +68,8 @@ nav .btn{min-height:40px;padding:0 18px;font-size:15px}
 .chip{position:absolute;display:flex;gap:12px;align-items:flex-start;max-width:300px;padding:13px 16px;border-radius:12px;background:var(--card);color:var(--ink);border:1px solid var(--line);box-shadow:0 14px 34px rgba(16,34,58,.2);font-size:14.5px;line-height:1.4}
 .chip b{display:block;font-family:Outfit,sans-serif;font-size:16px;margin-bottom:2px}
 .chip .dot{flex:none;width:30px;height:30px;border-radius:8px;display:grid;place-items:center;color:#fff;font:700 15px Outfit,sans-serif}
-.c1{left:-2%;top:30%}.c1 .dot{background:#3a8fd0}
-.c2{left:33%;top:36%}.c2 .dot{background:var(--accent)}
+.c1{left:37%;top:32%}.c1 .dot{background:#3a8fd0}
+.c2{left:-2%;top:57%}.c2 .dot{background:var(--accent)}
 .c3{right:-2%;bottom:-8%}.c3 .dot{background:#2f9e6e}
 @media(max-width:900px){.chip{position:static;max-width:none}.chips{display:grid;gap:10px;margin-top:16px}}
 @media(min-width:901px){.chips{display:contents}}
@@ -214,11 +214,11 @@ footer a{color:#e8f1f8}
     <div class="stage">
       <div class="window">
         <div class="bar"><i></i><i></i><i></i></div>
-        <img src="images/hero.png" width="1700" height="1000" alt="The spaice window: a tree of features, the Banner feature's tasks with the chat, where /cd and /ls have listed the tasks and typing /task offers their titles and sub, rename and delete. Beside it, the files the task changed with their history, and index.html's diff with the reason it changed.">
+        <img src="images/hero.png" width="1700" height="1000" alt="The spaice window: the chat pinned on the left, where /cd and /ls have listed the Banner feature's tasks and typing /task offers their titles and sub, rename and delete. Beside it, the tree of features, the Banner tasks, and the Changes blade with the files the task changed, index.html's versions, its diff and the reason it changed.">
       </div>
       <div class="chips">
         <div class="chip c1"><span class="dot">1</span><div><b>Filed under Banner</b>Both banner tasks are kept in /main/Banner, marked done.</div></div>
-        <div class="chip c2"><span class="dot">2</span><div><b>Click it or key it</b>Every button has a command. Type <code>/task</code> in the chat and Tab offers the rest.</div></div>
+        <div class="chip c2"><span class="dot">2</span><div><b>Click it or key it</b>The chat stays on the left and every button has a command. Type <code>/task</code> and Tab offers the rest.</div></div>
         <div class="chip c3"><span class="dot">3</span><div><b>The reason, in the agent's words</b>“Added a gold banner above the heading, styled in banner.css.”</div></div>
       </div>
     </div>
@@ -242,17 +242,17 @@ footer a{color:#e8f1f8}
       <div class="copy">
         <span class="kicker">Keys or Clicks</span>
         <h2>Every click has a command</h2>
-        <p class="lede">Anything you can click, you can also type in the chat box, without your hands leaving the keyboard. Commands start with <code>/</code>, plain text goes to the agent, and whichever you use, the blades update alongside. Click a button and the chat shows the command it stands for, so you pick them up as you go. Once you know a few, put several on one line.</p>
+        <p class="lede">Anything you can click, you can also type in the chat box, without your hands leaving the keyboard. The chat stays pinned on the left while the blades scroll beside it, so it's always there to drive them. Commands start with <code>/</code>, plain text goes to the agent, and whichever you use, the blades update alongside. Click a button and the chat shows the command it stands for, so you pick them up as you go. Once you know a few, put several on one line.</p>
         <ul>
           <li><span>Move around with <code>/cd</code> and <code>/ls</code>, then work on the open task with <code>/task sub</code>, <code>/task rename</code> or <code>/task delete</code>.</span></li>
           <li><span>Chain commands with <code>;</code> and they run in order: <code>/cd /main/Banner; /tick; /release v1.2</code> goes to the feature, ticks it and releases it in one go.</span></li>
           <li><span>If one command in a chain fails, the rest don't run, so a mistyped <code>/cd</code> never lets <code>/release</code> act on the wrong feature. A question can be answered in the same line: <code>/feature delete; /yes</code>.</span></li>
           <li><span>Narrow everything to some days with <code>/period 7d</code> or <code>/period 18 Dec..20 Dec</code>, and set up a project with <code>/project new</code>.</span></li>
           <li><span>The agent's own slash commands go straight through to it, and <code>!npm test</code> runs one of the project's allowed commands.</span></li>
-          <li><span>Tab completes commands, options, features and files. ↑ and ↓ bring back what you typed, and <code>Ctrl+R</code> searches it.</span></li>
+          <li><span>Tab completes commands, options, features and files. ↑ and ↓ bring back what you typed, <code>Ctrl+R</code> searches it, and <code>Alt+1</code> jumps back to the chat from anywhere.</span></li>
         </ul>
       </div>
-      <div class="frame"><button class="zoom" type="button" aria-label="Enlarge"><img src="images/chat-chain.png" width="750" height="860" alt="The Tasks blade's chat: one line ran /task sub, /task rename and /files tree in order; a second line stopped at /cd /main/Nowhere, saying /untick all didn't run; and /cd /main/Banner; /tick; /release v1.2 is typed in the box."></button></div>
+      <div class="frame"><button class="zoom" type="button" aria-label="Enlarge"><img src="images/chat-chain.png" width="680" height="855" alt="The chat, pinned at the left of the window: one line ran /task 1, /task sub Make it gold and /files tree in order; another stopped at /cd /main/Nowhere, saying /untick all didn't run; and /cd /main/Banner; /tick; /release v1.2 is typed in the box."></button></div>
     </article>
 
     <article class="benefit flip">
@@ -274,15 +274,16 @@ footer a{color:#e8f1f8}
       <div class="copy">
         <span class="kicker">Remember not Rediscover</span>
         <h2>Every file remembers why it changed</h2>
-        <p class="lede">When you mark a task as done, its changes are recorded against its feature. Click any file later on and you'll see what it's for, the diff, and the request that led to it.</p>
+        <p class="lede">When you mark a task as done, its changes are recorded against its feature. Click any file later on and one blade shows the lot: every version of it, the diff, the request that led to it, and what the file is for.</p>
         <ul>
           <li><span>The agent writes a short description of each file it adds or changes, and each version keeps its own.</span></li>
-          <li><span>You can diff any two versions, side by side or in a single column.</span></li>
+          <li><span>The file's versions sit in a row above the diff. Pick one to see what it changed, or diff any two, side by side or in a single column.</span></li>
+          <li><span>Fold the list of files away when you want the whole width for the diff.</span></li>
           <li><span>From any change you can jump back to the task and the conversation behind it.</span></li>
           <li><span>In the chat, <code>/log</code> lists a file's versions, <code>/version 2</code> picks one and <code>/why</code> prints the reason for it.</span></li>
         </ul>
       </div>
-      <div class="frame"><button class="zoom" type="button" aria-label="Enlarge"><img src="images/file-history.png" width="640" height="700" alt="What a file is for, a diff of index.html adding a close button, and why it changed, with the task's title and the agent's summary."></button></div>
+      <div class="frame"><button class="zoom" type="button" aria-label="Enlarge"><img src="images/file-history.png" width="1096" height="915" alt="The Changes blade: the task's files on the left, and for index.html its three versions in a row, a diff adding a close button, and why it changed, with the task's title and the agent's summary."></button></div>
     </article>
 
     <article class="benefit flip">
@@ -407,7 +408,7 @@ footer a{color:#e8f1f8}
       <div class="win"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg><b>Deleting can be undone</b><p>Removing a feature doesn't throw its history away, so you can bring it back.</p></div>
       <div class="win"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 9l-4 3 4 3M16 9l4 3-4 3M14 5l-4 14"/></svg><b>Reads 20 languages</b><p>C#, TypeScript, Python, Go, Rust, Java, Swift and more, to tell which changes depend on each other.</p></div>
       <div class="win"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M5 21h14"/></svg><b>Outside changes show up</b><p>Work recorded from the command line or on another machine appears as tasks too.</p></div>
-      <div class="win"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 10h2M11 10h2M15 10h2M7 14h10"/></svg><b>Keyboard shortcuts</b><p>F2 renames, Space marks a task done, Alt+1–5 brings up a blade, and Esc stops the agent.</p></div>
+      <div class="win"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 10h2M11 10h2M15 10h2M7 14h10"/></svg><b>Keyboard shortcuts</b><p>F2 renames, Space marks a task done, Alt+1 jumps to the chat and Alt+2–5 to a blade, and Esc stops the agent.</p></div>
       <div class="win"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/></svg><b>Just one file</b><p>There's no installer, and no runtime to set up first.</p></div>
     </div>
   </div>
@@ -433,7 +434,7 @@ footer a{color:#e8f1f8}
       <details><summary>Will it use my AI subscription?</summary><p>Yes. spaice runs the agent's own command-line tool, so usage counts against your account exactly as it would if you ran the agent in a terminal yourself.</p></details>
       <details><summary>Where does my code go?</summary><p>spaice runs locally and keeps its own data on your machine. Your code is sent wherever your AI agent sends it, and to GitHub when you push, publish or release.</p></details>
       <details><summary>What's ChangeGraph?</summary><p>It's the version control spaice uses under the hood. Rather than commits, it records changes by feature and keeps track of which changes depend on which. It still publishes ordinary git branches and tags, so the rest of your team can carry on using git.</p></details>
-      <details><summary>I'd rather work in a terminal. Is this for me?</summary><p>It should suit you. Everything you can click has a command you can type in the chat box instead: <code>/cd</code> and <code>/ls</code> to move around, <code>/task</code>, <code>/period</code> and <code>/project</code> to manage work, <code>/diff</code> and <code>/why</code> to read changes. Plain text goes to the agent, and its own slash commands are passed straight through. <code>/help</code> lists them all. spaice isn't a terminal itself, so a command that only works on the agent's interactive screen won't do anything useful here.</p></details>
+      <details><summary>I'd rather work in a terminal. Is this for me?</summary><p>It should suit you. Everything you can click has a command you can type in the chat, which stays pinned on the left: <code>/cd</code> and <code>/ls</code> to move around, <code>/task</code>, <code>/period</code> and <code>/project</code> to manage work, <code>/diff</code> and <code>/why</code> to read changes. Plain text goes to the agent, and its own slash commands are passed straight through. <code>/help</code> lists them all. spaice isn't a terminal itself, so a command that only works on the agent's interactive screen won't do anything useful here.</p></details>
       <details><summary>Can I use it on an existing project?</summary><p>Yes. Open the folder and describe what's in it, and the agent will suggest features based on the code that's there. Changes recorded outside spaice get picked up as well.</p></details>
     </div>
   </div>
