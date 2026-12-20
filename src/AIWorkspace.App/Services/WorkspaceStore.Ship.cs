@@ -158,8 +158,10 @@ public sealed partial class WorkspaceStore
     }
 
     /// <summary>
-    /// Creates the release: the latest release plus the ticked features and those they use. With a GitHub repository,
-    /// it is then published there as a commit on main, tagged with its name.
+    /// Creates the release: the ticked features and those they use, on the project's original code and nothing else.
+    /// No earlier release is carried over, so a feature that shipped before is left out by not ticking it. With a
+    /// GitHub repository, the release is then published there as a commit on main (its files exactly the release's,
+    /// so a feature left out is deleted there too), tagged with its name.
     /// </summary>
     public async Task Release(string? name)
     {
@@ -178,12 +180,12 @@ public sealed partial class WorkspaceStore
         {
             var published = await System.Threading.Tasks.Task.Run(() =>
             {
-                var report = s.Change(r => r.ReleaseCreate(name, features.Select(f => "/" + f).ToList()));
+                var report = s.Change(r => r.ReleaseCreate(name, features.Select(f => "/" + f).ToList(), Original(r)));
                 created = true;
                 return p.Remote is null ? null : s.Change(r => r.ReleasePublish(name));
             });
             Busy = null;
-            var what = $"Released {name}: {string.Join(", ", features.Select(f => "/" + f))} on top of the previous release.";
+            var what = $"Released {name}: {string.Join(", ", features.Select(f => "/" + f))} on the original code. Nothing else from earlier releases is in it.";
             Problem = new Problem(what + (published is null
                 ? " No GitHub repository is set, so it stays in this folder."
                 : $" Published to {p.Remote} as {published.Branch}, tagged {name}."), Good: true);
@@ -197,6 +199,10 @@ public sealed partial class WorkspaceStore
         }
         Commit();
     }
+
+    /// <summary>The release of the code the folder held before any feature: the one every feature is built on.</summary>
+    private static string Original(ChangeGraph.Engine.Repository r)
+        => r.Store.AllReleases().First(x => x.BaseRelease is null).Name;
 
     private async Task PublishRelease(Project p, Solution s, string name)
     {

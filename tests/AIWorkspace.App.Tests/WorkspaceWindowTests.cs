@@ -341,6 +341,45 @@ public class WorkspaceWindowTests
         Assert.Null(app.Store.RForm);
     }
 
+    [AvaloniaFact]
+    public void A_release_holds_only_the_ticked_features_so_one_that_shipped_before_is_left_out_by_not_ticking_it()
+    {
+        using var app = new AppHarness(remote: true);
+        var checkout = UsingBanner(app);
+        app.Store.ToggleCheck(checkout);
+        app.Store.BeginRelease();
+        app.Wait(app.Store.Release("v1.0"));
+        Assert.Contains("navy", AppHarness.Git(app.Remote!, "show", "v1.0:css/banner.css"));
+
+        // Checkout (and the Banner it uses) turn out buggy: release another feature without them.
+        app.NewFeature("Hours", app.RootNode);
+        var hours = WorkspaceStore.NodeId(app.Project.Id, "main/Hours");
+        app.Store.SelectNode(hours);
+        app.Prompt("Add the opening hours", () => app.Write("hours.html", "<p>Open 8 till 6</p>\n"));
+        app.Done(app.Store.U.Task!);
+        app.Store.ClearChecks();
+        app.Store.ToggleCheck(hours);
+        app.Store.BeginRelease();
+        app.Wait(app.Store.Release("v1.1"));
+
+        Assert.True(app.Store.Problem is { Good: true }, app.Store.Problem?.Text);
+        var repo = app.Store.Sol(app.Project.Id)!.Repo.Store;
+        var release = repo.GetRelease("v1.1");
+        Assert.Equal(["main", "main/Hours"], release.Features.Keys.Order());
+        Assert.Contains("hours.html", release.Files.Keys);
+        Assert.DoesNotContain("css/banner.css", release.Files.Keys);
+        Assert.DoesNotContain("js/banner.js", release.Files.Keys);
+        Assert.DoesNotContain("banner", repo.Objects.Get(release.Files["index.html"]));
+        Assert.Contains("nothing else from earlier releases", app.Store.Problem!.Text, StringComparison.OrdinalIgnoreCase);
+
+        // On GitHub, main is the new release exactly: the banner's files are gone from it.
+        var files = AppHarness.Git(app.Remote!, "ls-tree", "-r", "--name-only", "main");
+        Assert.Contains("hours.html", files);
+        Assert.DoesNotContain("banner", files);
+        Assert.DoesNotContain("banner", AppHarness.Git(app.Remote!, "show", "main:index.html"));
+        Assert.Contains("navy", AppHarness.Git(app.Remote!, "show", "v1.0:css/banner.css"));   // the old release is still there
+    }
+
     /// <summary>Adds /main/Checkout, which pulls /main/Banner's banner and makes it blue: it uses Banner.</summary>
     private static string UsingBanner(AppHarness app)
     {

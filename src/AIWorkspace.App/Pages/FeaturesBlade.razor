@@ -148,7 +148,7 @@
                     }
                     <StackPanel Orientation="Orientation.Horizontal" Spacing="4">
                         <Button Classes="primary" IsEnabled="@(_release.Trim().Length > 0 && problem is null && S.Busy is null)"
-                                ToolTip.Tip="@(p.Remote is null ? "Create the release: the previous release plus these features" : "Create the release (the previous release plus these features) and publish it to GitHub's main branch, tagged with its name")"
+                                ToolTip.Tip="@(p.Remote is null ? "Create the release: these features and what they use, and nothing from earlier releases" : "Create the release (these features and what they use, and nothing from earlier releases) and publish it to GitHub's main branch, tagged with its name")"
                                 OnClick='() => { S.Echo("/release " + _release.Trim()); return S.Release(_release); }'><Icon Of="Icons.Save" Text="Release" /></Button>
                         <Button Classes="ghost" ToolTip.Tip="Don't release (Esc)" OnClick="S.CancelRelease"><TextBlock Text="Cancel" /></Button>
                     </StackPanel>
