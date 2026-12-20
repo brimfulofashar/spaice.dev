@@ -64,19 +64,13 @@ nav .btn{min-height:40px;padding:0 18px;font-size:15px}
 .window .bar{display:flex;gap:7px;padding:11px 14px;background:light-dark(#e9edf1,#1a3350);border-bottom:1px solid light-dark(#d7dde3,#23405c)}
 .window .bar{position:relative}
 .window .bar i{width:11px;height:11px;border-radius:50%;background:light-dark(#c9d1d9,#3b5a7a)}
-.window .view{position:absolute;top:50%;transform:translate(-50%,-50%);font:600 13px Outfit,sans-serif;letter-spacing:.02em;color:light-dark(#4a6178,#a9bccd)}
-.window .v1{left:25%}.window .v2{left:75%}
-.split{position:relative;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:3px;background:var(--accent)}
-.split img{display:block;width:100%;height:auto}
-.swap{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;align-items:center;gap:6px;padding:7px 12px;border-radius:999px;background:var(--accent);color:#10223a;font:700 14px ui-monospace,Consolas,monospace;box-shadow:0 8px 22px rgba(16,34,58,.3);white-space:nowrap}
-.swap svg{width:16px;height:16px}
-@media(max-width:600px){.swap{font-size:11px;padding:5px 9px}.swap svg{width:12px;height:12px}.window .view{font-size:11px}}
+.window>img{display:block;width:100%;height:auto}
 .chip{position:absolute;display:flex;gap:12px;align-items:flex-start;max-width:300px;padding:13px 16px;border-radius:12px;background:var(--card);color:var(--ink);border:1px solid var(--line);box-shadow:0 14px 34px rgba(16,34,58,.2);font-size:14.5px;line-height:1.4}
 .chip b{display:block;font-family:Outfit,sans-serif;font-size:16px;margin-bottom:2px}
 .chip .dot{flex:none;width:30px;height:30px;border-radius:8px;display:grid;place-items:center;color:#fff;font:700 15px Outfit,sans-serif}
-.c1{left:-2%;top:42%}.c1 .dot{background:#3a8fd0}
-.c2{right:-2%;top:47%}.c2 .dot{background:var(--accent)}
-.c3{left:19%;bottom:-8%}.c3 .dot{background:#2f9e6e}
+.c1{left:-2%;top:30%}.c1 .dot{background:#3a8fd0}
+.c2{left:33%;top:36%}.c2 .dot{background:var(--accent)}
+.c3{right:-2%;bottom:-8%}.c3 .dot{background:#2f9e6e}
 @media(max-width:900px){.chip{position:static;max-width:none}.chips{display:grid;gap:10px;margin-top:16px}}
 @media(min-width:901px){.chips{display:contents}}
 
@@ -219,16 +213,12 @@ footer a{color:#e8f1f8}
 
     <div class="stage">
       <div class="window">
-        <div class="bar"><i></i><i></i><i></i><span class="view v1">Blades</span><span class="view v2">Prompt</span></div>
-        <div class="split">
-          <img src="images/hero-blades.png" width="1110" height="1000" alt="The blades view: a tree of features, the Banner feature's tasks with the chat with the AI agent, and the files the task changed with their history.">
-          <img src="images/hero-prompt.png" width="1110" height="1000" alt="The prompt view of the same task: the chat fills the window, /ls lists the feature's tasks, /diff shows the lines the task added to index.html, and typing /c offers matching commands.">
-          <span class="swap" aria-hidden="true"><svg viewBox="0 0 20 20"><path d="M3 7h13l-3-3M17 13H4l3 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Ctrl+.</span>
-        </div>
+        <div class="bar"><i></i><i></i><i></i></div>
+        <img src="images/hero.png" width="1700" height="1000" alt="The spaice window: a tree of features, the Banner feature's tasks with the chat, where /cd and /ls have listed the tasks and typing /task offers their titles and sub, rename and delete. Beside it, the files the task changed with their history, and index.html's diff with the reason it changed.">
       </div>
       <div class="chips">
         <div class="chip c1"><span class="dot">1</span><div><b>Filed under Banner</b>Both banner tasks are kept in /main/Banner, marked done.</div></div>
-        <div class="chip c2"><span class="dot">2</span><div><b>Same task, two views</b>Click through it in the blades, or type <code>/ls</code> and <code>/diff</code> at the prompt. <code>Ctrl+.</code> swaps between them.</div></div>
+        <div class="chip c2"><span class="dot">2</span><div><b>Click it or key it</b>Every button has a command. Type <code>/task</code> in the chat and Tab offers the rest.</div></div>
         <div class="chip c3"><span class="dot">3</span><div><b>The reason, in the agent's words</b>“Added a gold banner above the heading, styled in banner.css.”</div></div>
       </div>
     </div>
@@ -251,17 +241,17 @@ footer a{color:#e8f1f8}
     <article class="benefit" id="prompt">
       <div class="copy">
         <span class="kicker">Keys or Clicks</span>
-        <h2>Start in one view, carry on in the other</h2>
-        <p class="lede">spaice gives you two views of the same work. The blades lay everything out side by side for clicking; the prompt view fills the window with the chat for typing, with the blades folded into a rail. Press <code>Ctrl+.</code> at any point to swap, and you carry on exactly where you were.</p>
+        <h2>Every click has a command</h2>
+        <p class="lede">Anything you can click, you can also type in the chat box, without your hands leaving the keyboard. Commands start with <code>/</code>, plain text goes to the agent, and whichever you use, the blades update alongside. Click a button and the chat shows the command it stands for, so you pick them up as you go.</p>
         <ul>
-          <li><span>Switch halfway through a task and nothing is lost: the same feature, task and file stay picked, and a half-typed prompt is still in the box.</span></li>
-          <li><span>Typing and clicking do the same things. <code>/cd</code>, <code>/ls</code>, <code>/log</code> and <code>/diff</code> answer in the stream and pick the same thing in the blades, and clicks show the command they stand for.</span></li>
-          <li><span>The agent's own slash commands go straight through to it. If a name clashes, <code>/spaice:</code> gets you spaice's version.</span></li>
-          <li><span><code>!npm test</code> runs one of the project's allowed commands and shows its output in the stream. Anything else is refused.</span></li>
-          <li><span>↑ and ↓ bring back what you typed, <code>Ctrl+R</code> searches it, and Tab completes commands, features and files.</span></li>
+          <li><span>Move around with <code>/cd</code> and <code>/ls</code>, then work on the open task with <code>/task sub</code>, <code>/task rename</code> or <code>/task delete</code>.</span></li>
+          <li><span>Narrow everything to some days with <code>/period 7d</code> or <code>/period 18 Dec..20 Dec</code>, and set up a project with <code>/project new</code>.</span></li>
+          <li><span>Anything that asks first waits for <code>/yes</code> or <code>/no</code>.</span></li>
+          <li><span>The agent's own slash commands go straight through to it, and <code>!npm test</code> runs one of the project's allowed commands.</span></li>
+          <li><span>Tab completes commands, options, features and files. ↑ and ↓ bring back what you typed, and <code>Ctrl+R</code> searches it.</span></li>
         </ul>
       </div>
-      <div class="frame pair stack"><figure style="--a:1.156"><button class="zoom" type="button" aria-label="Enlarge: Blades"><img src="images/blades-view.png" width="740" height="640" alt="The blades view of the Banner task: the feature tree, the task list and the chat, side by side for clicking."></button><figcaption>Blades</figcaption></figure><figure style="--a:1.125"><button class="zoom" type="button" aria-label="Enlarge: Prompt"><img src="images/prompt-view.png" width="720" height="640" alt="The prompt view of the same task: the chat fills the window with a rail of blades on the left. /ls lists the feature's tasks, /diff shows the lines a task added to index.html, and typing /c offers the agent's /compact alongside spaice's /cd and /clear."></button><figcaption>Prompt</figcaption></figure></div>
+      <div class="frame"><button class="zoom" type="button" aria-label="Enlarge"><img src="images/chat-commands.png" width="750" height="860" alt="The Tasks blade's chat: /task sub added a sub-task, /task rename renamed it, clicking Tree showed as /files tree, and typing /period offers all, today, yesterday, 7d and 30d."></button></div>
     </article>
 
     <article class="benefit flip">
@@ -276,7 +266,7 @@ footer a{color:#e8f1f8}
           <li><span>Parts are built one after another, so later ones can use what the earlier ones made.</span></li>
         </ul>
       </div>
-      <div class="frame pair"><figure style="--a:0.772"><button class="zoom" type="button" aria-label="Enlarge: Blades"><img src="images/task-plan.png" width="710" height="920" alt="A task's plan in the chat: an icon part, a call-to-action part that uses it, and the hero task last, with Cancel, All in Hero and Go ahead buttons."></button><figcaption>Blades</figcaption></figure><figure style="--a:0.800"><button class="zoom" type="button" aria-label="Enlarge: Prompt"><img src="images/prompt-plan.png" width="720" height="900" alt="The same plan in the prompt view: the parts in build order, with /plan offering go, here, cancel and next."></button><figcaption>Prompt</figcaption></figure></div>
+      <div class="frame"><button class="zoom" type="button" aria-label="Enlarge"><img src="images/task-plan.png" width="710" height="920" alt="A task's plan in the chat: an icon part, a call-to-action part that uses it, and the hero task last, with Cancel, All in Hero and Go ahead buttons."></button></div>
     </article>
 
     <article class="benefit">
@@ -288,10 +278,10 @@ footer a{color:#e8f1f8}
           <li><span>The agent writes a short description of each file it adds or changes, and each version keeps its own.</span></li>
           <li><span>You can diff any two versions, side by side or in a single column.</span></li>
           <li><span>From any change you can jump back to the task and the conversation behind it.</span></li>
-          <li><span>At the prompt, <code>/log</code> lists a file's versions and <code>/why</code> prints the reason for one.</span></li>
+          <li><span>In the chat, <code>/log</code> lists a file's versions, <code>/version 2</code> picks one and <code>/why</code> prints the reason for it.</span></li>
         </ul>
       </div>
-      <div class="frame pair"><figure style="--a:0.914"><button class="zoom" type="button" aria-label="Enlarge: Blades"><img src="images/file-history.png" width="640" height="700" alt="What a file is for, a diff of index.html adding a close button, and why it changed, with the task's title and the agent's summary."></button><figcaption>Blades</figcaption></figure><figure style="--a:1.029"><button class="zoom" type="button" aria-label="Enlarge: Prompt"><img src="images/prompt-history.png" width="720" height="700" alt="The prompt view: /log index.html lists the file's versions and /why index.html prints why this one changed."></button><figcaption>Prompt</figcaption></figure></div>
+      <div class="frame"><button class="zoom" type="button" aria-label="Enlarge"><img src="images/file-history.png" width="640" height="700" alt="What a file is for, a diff of index.html adding a close button, and why it changed, with the task's title and the agent's summary."></button></div>
     </article>
 
     <article class="benefit flip">
@@ -303,10 +293,10 @@ footer a{color:#e8f1f8}
           <li><span>The feature tree shows what each feature uses and what uses it.</span></li>
           <li><span>Publish a feature to its own GitHub branch, or make a tagged release on main.</span></li>
           <li><span>Nothing goes to GitHub until you press push.</span></li>
-          <li><span><code>/publish</code> and <code>/release</code> do the same from the prompt, starting with the feature you're in.</span></li>
+          <li><span>In the chat, <code>/tick</code> picks a feature, and <code>/publish</code> or <code>/release v1.2</code> ships it.</span></li>
         </ul>
       </div>
-      <div class="frame pair"><figure style="--a:0.838"><button class="zoom" type="button" aria-label="Enlarge: Blades"><img src="images/feature-uses.png" width="335" height="400" alt="A features tree with Hero ticked and the features it uses half ticked, ready to publish or release."></button><figcaption>Blades</figcaption></figure><figure style="--a:1.125"><button class="zoom" type="button" aria-label="Enlarge: Prompt"><img src="images/prompt-publish.png" width="720" height="640" alt="The prompt view: /cd /Checkout then /publish lists Checkout and the features it uses, each going to its own branch."></button><figcaption>Prompt</figcaption></figure></div>
+      <div class="frame"><button class="zoom" type="button" aria-label="Enlarge"><img src="images/feature-uses.png" width="335" height="400" alt="A features tree with Hero ticked and the features it uses half ticked, ready to publish or release."></button></div>
     </article>
 
     <article class="benefit">
@@ -317,10 +307,10 @@ footer a{color:#e8f1f8}
         <ul>
           <li><span>It works on existing code too: open the folder and describe what's in it.</span></li>
           <li><span>The purposes stay attached to the features and help steer later requests to the right place.</span></li>
-          <li><span>It opens over whichever view you're in.</span></li>
+          <li><span>Or type it: <code>/project new Bakery</code>, then <code>/project describe</code> and a few sentences.</span></li>
         </ul>
       </div>
-      <div class="frame pair stack"><figure style="--a:1.939"><button class="zoom" type="button" aria-label="Enlarge: Blades"><img src="images/proposed-features.png" width="640" height="330" alt="Proposed features: Catalog, Checkout with Payment under it, and Admin, each with a one-line purpose."></button><figcaption>Blades</figcaption></figure><figure style="--a:1.462"><button class="zoom" type="button" aria-label="Enlarge: Prompt"><img src="images/prompt-propose.png" width="760" height="520" alt="The same proposed features, opened over the prompt view."></button><figcaption>Prompt</figcaption></figure></div>
+      <div class="frame"><button class="zoom" type="button" aria-label="Enlarge"><img src="images/proposed-features.png" width="640" height="330" alt="Proposed features: Catalog, Checkout with Payment under it, and Admin, each with a one-line purpose."></button></div>
     </article>
 
     <article class="benefit flip">
@@ -332,10 +322,10 @@ footer a{color:#e8f1f8}
           <li><span>Common commands are listed for you, each with a note on what allowing it means.</span></li>
           <li><span>Only one task can have unsaved edits at a time, which keeps each change easy to review.</span></li>
           <li><span>You can stop the agent partway through, or throw away edits you don't like.</span></li>
-          <li><span>The same list applies to you at the prompt: <code>!dotnet test</code> runs if it's allowed, and anything else, or anything chained with <code>&amp;</code> or <code>|</code>, is refused.</span></li>
+          <li><span>The same list applies to you in the chat: <code>!dotnet test</code> runs if it's allowed, and anything else, or anything chained with <code>&amp;</code> or <code>|</code>, is refused.</span></li>
         </ul>
       </div>
-      <div class="frame pair"><figure style="--a:1.067"><button class="zoom" type="button" aria-label="Enlarge: Blades"><img src="images/commands.png" width="640" height="600" alt="The commands the AI agent may run: a tree of .NET, Node, Python, Git and other commands, with dotnet build, dotnet test and git status ticked."></button><figcaption>Blades</figcaption></figure><figure style="--a:1.125"><button class="zoom" type="button" aria-label="Enlarge: Prompt"><img src="images/prompt-commands.png" width="720" height="640" alt="The prompt view: ! lists the allowed commands, !dotnet build --version runs, and !del index.html and a chained command are refused."></button><figcaption>Prompt</figcaption></figure></div>
+      <div class="frame"><button class="zoom" type="button" aria-label="Enlarge"><img src="images/commands.png" width="640" height="600" alt="The commands the AI agent may run: a tree of .NET, Node, Python, Git and other commands, with dotnet build, dotnet test and git status ticked."></button></div>
     </article>
   </div>
 </section>
@@ -442,7 +432,7 @@ footer a{color:#e8f1f8}
       <details><summary>Will it use my AI subscription?</summary><p>Yes. spaice runs the agent's own command-line tool, so usage counts against your account exactly as it would if you ran the agent in a terminal yourself.</p></details>
       <details><summary>Where does my code go?</summary><p>spaice runs locally and keeps its own data on your machine. Your code is sent wherever your AI agent sends it, and to GitHub when you push, publish or release.</p></details>
       <details><summary>What's ChangeGraph?</summary><p>It's the version control spaice uses under the hood. Rather than commits, it records changes by feature and keeps track of which changes depend on which. It still publishes ordinary git branches and tags, so the rest of your team can carry on using git.</p></details>
-      <details><summary>I'd rather work in a terminal. Is this for me?</summary><p>It should suit you. Press <code>Ctrl+.</code> for the prompt view and you can do most things by typing: commands to move around, list tasks and read diffs, plain text for the agent, and the agent's own slash commands passed straight through. When you want to see everything at once, press <code>Ctrl+.</code> again and carry on in the blades without losing your place. spaice isn't a terminal itself, so a command that only works on the agent's interactive screen won't do anything useful here.</p></details>
+      <details><summary>I'd rather work in a terminal. Is this for me?</summary><p>It should suit you. Everything you can click has a command you can type in the chat box instead: <code>/cd</code> and <code>/ls</code> to move around, <code>/task</code>, <code>/period</code> and <code>/project</code> to manage work, <code>/diff</code> and <code>/why</code> to read changes. Plain text goes to the agent, and its own slash commands are passed straight through. <code>/help</code> lists them all. spaice isn't a terminal itself, so a command that only works on the agent's interactive screen won't do anything useful here.</p></details>
       <details><summary>Can I use it on an existing project?</summary><p>Yes. Open the folder and describe what's in it, and the agent will suggest features based on the code that's there. Changes recorded outside spaice get picked up as well.</p></details>
     </div>
   </div>
