@@ -4,7 +4,8 @@ using ChangeGraph.Storage;
 namespace AIWorkspace.App.Services;
 
 /// <summary>The blades, left to right. Each is in the context of the one to its left.</summary>
-public enum Blade { Projects, Features, Tasks, Changes, Context }
+/// <summary>The blades, left to right; Alt+1 to Alt+5 in this order. The chat is pinned at the left, outside the scrolling row.</summary>
+public enum Blade { Chat, Projects, Features, Tasks, Changes }
 
 /// <summary>An inline name being typed: a renamed project, a new or renamed feature, or a new or renamed task.</summary>
 public sealed record InlineEdit(char Kind, bool IsNew, string? Id = null, string? Parent = null);
@@ -98,14 +99,14 @@ public sealed partial class WorkspaceStore
     {
         U.File = path;
         U.Version = U.Compare = null;
-        AfterSelect(path is null ? null : Blade.Context);
+        AfterSelect(path is null ? null : Blade.Changes);
     }
 
     public void SelectVersion(string? id)
     {
         U.Version = id;
         U.Compare = null;
-        AfterSelect(id is null ? null : Blade.Context);
+        AfterSelect(id is null ? null : Blade.Changes);
     }
 
     public void SetCompare(string? id)
@@ -135,7 +136,7 @@ public sealed partial class WorkspaceStore
         U.File = file;
         U.Version = group;
         U.Compare = null;
-        AfterSelect(Blade.Context);
+        AfterSelect(Blade.Changes);
     }
 
     // ---------- folding and view toggles ----------

@@ -1,0 +1,24 @@
+@* The chat as a blade of its own, pinned at the far left: the blades from Projects to Changes scroll beside it, so it
+   stays in view while its commands drive them. Full height, resized and folded like the others. It is always there,
+   since commands work before anything is picked; it folds to a strip instead of closing. *@
+@{
+    var N = S.Node(S.U.Node);
+    var T = S.Task(S.U.Task);
+}
+<BladeFrame S="S" Title="Chat" Width="420" MinWidth="300" Collapsible="true" @ref="_frame"
+            Sub="@(T is not null ? (T.Parent is not null ? "Sub-task: " : "") + T.Title
+                  : N is { Feature.Length: > 0 } ? "Your next prompt starts a task in " + N.Name
+                  : "Commands work anywhere: /help lists them")">
+    <ChildContent>
+        <ChatPanel S="S" />
+    </ChildContent>
+</BladeFrame>
+
+@code {
+    BladeFrame? _frame;
+
+    [Parameter, EditorRequired] public WorkspaceStore S { get; set; } = default!;
+
+    /// <summary>The blade's control, to scroll it into view.</summary>
+    public AC.Control? Control => _frame?.Control;
+}

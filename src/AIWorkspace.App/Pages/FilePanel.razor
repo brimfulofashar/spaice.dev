@@ -1,13 +1,11 @@
+@* The right side of the Changes blade: the picked file's history as a row of versions, then the diff of the picked
+   version, why it changed, and what the file is for. *@
 @{
-    var T = S.Task(S.U.Task);
     var h = S.History();
 }
-<BladeFrame S="S" Title="Context" Sub="@(h is not null ? S.U.File : null)" Width="@Width" MinWidth="480" @ref="_frame"
-            OnClose='() => { S.Echo("/close context"); S.SelectFile(null); }'>
-    <ChildContent>
         @if (h is not { } hv)
         {
-            <TextBlock Classes="empty" Text="@(T is not null ? "Pick a file to see what it is for, its diff, and why it changed." : "A file’s purpose, its diff, and why it changed appear here.")" />
+            <TextBlock Classes="empty" Text="Pick a file to see its history, its diff, why it changed, and what it is for." />
         }
         else
         {
@@ -22,7 +20,7 @@
             var why = S.WhyOf(sel);
             <ScrollViewer>
                 <StackPanel Margin="@(new A.Thickness(0, 0, 0, 12))">
-                    @About(file, sel)
+                    @History(hv)
 
                     @{ var options = CompareOptions(hv); var diffOpen = !(S.U.ContextShut.TryGetValue("diff", out var diffShut) && diffShut); }
                     @* The diff folds like the two Markdown cards. Its heading carries the line counts; the file, the version it is
@@ -69,19 +67,62 @@
                     </Expander>
 
                     @MarkdownCard("why", "Why it changed", Cap(S.NameOf(sel)), why)
+                    @About(file, sel)
                 </StackPanel>
             </ScrollViewer>
         }
-    </ChildContent>
-</BladeFrame>
 
 @code {
-    BladeFrame? _frame;
-
     [Parameter] public WorkspaceStore S { get; set; } = default!;
-    [Parameter] public double Width { get; set; } = 480;
 
-    public AC.Control? Control => _frame?.Control;
+    /// <summary>
+    /// Every version of the file, newest first, as a row of buttons: which task made it, whether it is this task's, and
+    /// which one the diff compares with. "Open task" goes to the task that made the picked version, if it isn't this one.
+    /// </summary>
+    RenderFragment History(HistoryView hv) => __builder =>
+    {
+        var picked = hv.Shown[hv.Selected];
+        var pickedNum = hv.Selected + 1;
+        <Border Classes="history">
+            <StackPanel Spacing="6">
+                <DockPanel>
+                    @if (picked.Task is not null && picked.Task != S.U.Task && picked.Id != Pending)
+                    {
+                        var pid = picked.Id;
+                        <Button DockPanel.Dock="@AC.Dock.Right" Classes="ghost sm" ToolTip.Tip="Go to the task that made the picked version"
+                                OnClick='() => { S.Echo($"/version {pickedNum} open"); S.OpenVersion(pid); }'><Icon Of="Icons.Open" Text="Open task" /></Button>
+                    }
+                    <TextBlock Classes="h3" Text="History" VerticalAlignment="VerticalAlignment.Center" />
+                    <TextBlock Classes="meta" VerticalAlignment="VerticalAlignment.Center" Margin="@(new A.Thickness(8, 0, 0, 0))"
+                               Text="@($"{hv.Shown.Count} version{(hv.Shown.Count == 1 ? "" : "s")}, newest first{(hv.Hidden > 0 ? $" · {hv.Hidden} outside the period hidden" : "")}")" />
+                </DockPanel>
+                <WrapPanel ItemSpacing="4" LineSpacing="4">
+                    @for (var i = 0; i < hv.Shown.Count; i++)
+                    {
+                        var x = hv.Shown[i];
+                        var id = x.Id;
+                        var num = i + 1;
+                        var tag = x.Id == Pending ? "not recorded" : x.Task == S.U.Task ? "this task" : x.Task is not null && hv.SubTasks.Contains(x.Task) ? "sub-task" : null;
+                        <Button Classes="@("ver" + (i == hv.Selected ? " on" : "") + (i == hv.Compared ? " cmp" : ""))" ToolTip.Tip="@($"{Cap(x.Title)} · {S.DetailOf(x)}{(i == hv.Compared ? " · compared with" : "")}")"
+                                OnClick='() => { S.Echo("/version " + num); S.SelectVersion(id); }'>
+                            <StackPanel Orientation="Orientation.Horizontal" Spacing="5">
+                                <Badge Act="@x.Act" />
+                                <TextBlock Classes="path" Text="@Cap(x.Title)" MaxWidth="220" TextTrimming="TextTrimming.CharacterEllipsis" VerticalAlignment="VerticalAlignment.Center" />
+                                @if (tag is not null)
+                                {
+                                    <Border Classes="@(x.Id == Pending ? "tag cmp" : "tag")"><TextBlock Text="@tag" /></Border>
+                                }
+                                @if (i == hv.Compared)
+                                {
+                                    <Border Classes="tag cmp"><TextBlock Text="compared with" /></Border>
+                                }
+                            </StackPanel>
+                        </Button>
+                    }
+                </WrapPanel>
+            </StackPanel>
+        </Border>
+    };
 
     /// <summary>A foldable Markdown viewer; whether it is folded is remembered.</summary>
     RenderFragment MarkdownCard(string key, string title, string sub, string markdown) => __builder =>

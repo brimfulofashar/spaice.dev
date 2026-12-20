@@ -267,6 +267,17 @@ public sealed class AppHarness : IDisposable
         return bare;
     }
 
+    /// <summary>
+    /// Scrolls the row of blades back to its start: the app opens scrolled to the deepest blade with something picked,
+    /// which can leave the first blades partly off screen.
+    /// </summary>
+    public void ScrollBladesToStart()
+    {
+        var row = All<ScrollViewer>().Single(v => v.Content is DockPanel d && d.Classes.Contains("row"));
+        row.Offset = default;
+        Pump();
+    }
+
     /// <summary>Lets Blazonia render, Avalonia lay out, and posted work run.</summary>
     public void Pump(int rounds = 6)
     {

@@ -148,12 +148,10 @@ public sealed class UiState
     [JsonPropertyName("fview")] public string FilesView { get; set; } = "list";
     /// <summary>Folders opened or closed in the tree view: "project:folder path" → open.</summary>
     [JsonPropertyName("dopen")] public Dictionary<string, bool> DirOpen { get; set; } = [];
-    /// <summary>Cards of Context that are folded: "about", "diff" or "why" → shut.</summary>
+    /// <summary>Cards of the Changes blade that are folded: "about", "diff" or "why" → shut.</summary>
     [JsonPropertyName("ctxShut")] public Dictionary<string, bool> ContextShut { get; set; } = [];
     /// <summary>The period filter per project: [from, to] in Unix milliseconds, null for an open end.</summary>
     [JsonPropertyName("range")] public Dictionary<string, long?[]> Range { get; set; } = [];
-    /// <summary>"blades" (every blade side by side) or "prompt" (the chat fills the window; the blades fold to a rail).</summary>
-    [JsonPropertyName("view")] public string View { get; set; } = "blades";
     /// <summary>What was typed in the prompt, oldest first: ↑ and ↓ go through it, Ctrl+R searches it.</summary>
     [JsonPropertyName("hist")] public List<string> History { get; set; } = [];
     /// <summary>The slash commands the agent said it has (in its first event), without the "/".</summary>

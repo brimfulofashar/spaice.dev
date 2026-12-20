@@ -126,6 +126,7 @@ public class TreeSliderDiffTests
     {
         using var app = new AppHarness();
         app.Backdate(app.Banner, 4);
+        app.ScrollBladesToStart();
         var slider = Assert.Single(app.All<RangeSlider>());
         var thumb = slider.UpperThumb;
         var start = Avalonia.VisualExtensions.TranslatePoint(thumb, new Avalonia.Point(thumb.Bounds.Width / 2, thumb.Bounds.Height / 2), app.Window)!.Value;

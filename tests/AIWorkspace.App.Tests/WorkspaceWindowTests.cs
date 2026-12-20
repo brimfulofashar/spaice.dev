@@ -458,13 +458,21 @@ public class WorkspaceWindowTests
         Assert.Contains("<button>×</button>", after);
         Assert.Equal(app.Store.TextsOf(history.Shown[1]).After, before);
 
+        // Why it changed, then what the file is for.
         var viewers = app.All<MarkdownViewer>().ToList();
         Assert.Equal(2, viewers.Count);
-        Assert.Equal("What index.html is for.", viewers[0].Markdown);
-        Assert.Contains("Added a gold banner", viewers[1].Markdown);
-        Assert.Contains("**In this file**", viewers[1].Markdown);
+        Assert.Contains("Added a gold banner", viewers[0].Markdown);
+        Assert.Contains("**In this file**", viewers[0].Markdown);
+        Assert.Equal("What index.html is for.", viewers[1].Markdown);
         app.Screenshot("01-start");
 
+        // History is a row of versions above the diff; "Open task" shows for a version another task made.
+        Assert.DoesNotContain(app.All<Button>(), b => b.Classes.Contains("ghost") && b.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text == "Open task"));
+        var versions = app.All<Button>().Where(b => b.Classes.Contains("ver")).ToList();
+        Assert.Equal(3, versions.Count);
+        Assert.True(versions[1].Classes.Contains("on"));
+        app.Click(versions[0]);
+        Assert.Equal(app.Close.Recordings[0].Group, app.Store.History()!.Sel.Id);
         app.Click(app.ButtonWithText("Open task"));
         Assert.Equal(app.Close.Id, app.Store.U.Task);
         Assert.Equal("index.html", app.Store.U.File);

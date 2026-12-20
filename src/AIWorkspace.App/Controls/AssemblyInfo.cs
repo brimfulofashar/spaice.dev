@@ -6,3 +6,4 @@ using Blazonia.ComponentGenerator;
 //   dotnet run --project external/Blazonia/src/Blazonia.ComponentGenerator -- src/AIWorkspace.App/AIWorkspace.App.csproj
 [assembly: GenerateComponent(typeof(RangeSlider))]
 [assembly: GenerateComponent(typeof(BladeGrip))]
+[assembly: GenerateComponent(typeof(FillWidth))]

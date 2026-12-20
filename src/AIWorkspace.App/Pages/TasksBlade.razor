@@ -4,7 +4,7 @@
     var T = S.Task(S.U.Task);
     var filtering = S.Filtering;
 }
-<BladeFrame S="S" Title="Tasks" Width="370" MinWidth="280" @ref="_frame" OnClose='() => { S.Echo("/close tasks"); S.SelectNode(null); }'
+<BladeFrame S="S" Title="Tasks" Width="320" MinWidth="240" @ref="_frame" OnClose='() => { S.Echo("/close tasks"); S.SelectNode(null); }'
             Sub="@(N is null ? null : "In " + N.Name + (S.Kids(N.Id).Any() ? " and below" : "") + (filtering ? " · greyed: outside the period" : ""))">
     <Actions>
         @if (N is not null)
@@ -22,7 +22,7 @@
         }
     </Actions>
     <ChildContent>
-        <Grid RowDefinitions="@(ShowChat ? $"*,{LowerHeight:0}" : "*")">
+        <Grid>
             @if (N is null)
             {
                 <TextBlock Classes="empty" Text="Pick a feature to see its tasks." />
@@ -32,7 +32,7 @@
                 Prepare(N);
                 @if (_roots.Count == 0)
                 {
-                    <TextBlock Classes="empty" Text="@(N.Feature.Length == 0 ? "Pick a feature: tasks work in a feature." : "No tasks yet. Describe one below to start it: Claude Code works on it in the solution folder.")" />
+                    <TextBlock Classes="empty" Text="@(N.Feature.Length == 0 ? "Pick a feature: tasks work in a feature." : "No tasks yet. Describe one in the chat to start it: Claude Code works on it in the solution folder.")" />
                 }
                 else
                 {
@@ -43,12 +43,6 @@
                         <ItemTemplate>@Row(context)</ItemTemplate>
                     </TreeView>
                 }
-            }
-
-            @if (ShowChat)
-            {
-                @* The chat: as tall as History in Changes so the two line up. *@
-                <Border Grid.Row="1"><ChatPanel S="S" /></Border>
             }
         </Grid>
     </ChildContent>
@@ -63,12 +57,6 @@
     bool _filtering;
 
     [Parameter] public WorkspaceStore S { get; set; } = default!;
-
-    /// <summary>The height of the chat, the same as History's in Changes.</summary>
-    [Parameter] public double LowerHeight { get; set; } = 360;
-
-    /// <summary>Shows the chat under the tree; not when the blade is slid over the prompt view's own chat.</summary>
-    [Parameter] public bool ShowChat { get; set; } = true;
 
     public AC.Control? Control => _frame?.Control;
 

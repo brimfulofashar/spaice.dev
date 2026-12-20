@@ -141,6 +141,25 @@ public class ActionCommandTests
 
         Run(app, "/fold projects");
         Run(app, "/unfold projects");
+        Run(app, "/fold chat");
+        Assert.Contains("Chat", app.Store.U.Collapsed);
+        Run(app, "/unfold chat");
+        Assert.DoesNotContain("Chat", app.Store.U.Collapsed);
+        Run(app, "/close chat");
+        Assert.Contains("/fold chat", LastOut(app));   // the chat folds; it never closes
+        Run(app, "/close ch");
+        Assert.Contains("/fold chat", LastOut(app));   // a bare prefix picks the first blade that starts with it
+        Run(app, "/fold files");
+        Assert.Contains("Files", app.Store.U.Collapsed);
+        Run(app, "/unfold files");
+        Assert.DoesNotContain("Files", app.Store.U.Collapsed);
+        Run(app, "/cd /main/Banner; /ls; /task 1; /diff index.html");
+        Assert.Equal("index.html", app.Store.U.File);
+        Run(app, "/close file");   // the file, not the blade: the task stays picked
+        Assert.Null(app.Store.U.File);
+        Assert.NotNull(app.Store.U.Task);
+        Run(app, "/close changes");
+        Assert.Null(app.Store.U.Task);
         Run(app, "/close tasks");
         Assert.Null(app.Store.U.Node);
     }
@@ -149,7 +168,7 @@ public class ActionCommandTests
     public void Versions_compare_and_the_diffs_look_have_commands()
     {
         using var app = new AppHarness();
-        Run(app, "/close context");
+        Run(app, "/close file");
         Run(app, "/version");
         Assert.Equal("err", app.Store.Shell[^1].Who);   // no file picked
         Run(app, "/diff index.html");

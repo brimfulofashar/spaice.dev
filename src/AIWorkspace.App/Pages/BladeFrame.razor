@@ -1,6 +1,6 @@
 @* The frame every blade shares: a title, a line under it, actions, an optional close button, then the body.
    A handle on its right edge resizes it; a collapsible blade can fold to a narrow strip. *@
-@if (Collapsible && !S.PromptView && S.U.Collapsed.Contains(Title))
+@if (Collapsible && S.U.Collapsed.Contains(Title))
 {
     <Border Classes="blade shut" @ref="_border">
         <DockPanel>
@@ -18,9 +18,16 @@
 else
 {
     <DockPanel>
-        <BladeGrip DockPanel.Dock="@AC.Dock.Right" Classes="grip" TargetWidth="@Current" MinTargetWidth="@MinWidth"
-                   ToolTip.Tip="@($"Drag to resize {Title}")" AutomationProperties.Name="@($"Resize {Title}")" TargetWidthChanged="Resizing" OnIsDraggingChanged="e => DragChanged(e.NewValue is true)" />
-        <Border Classes="blade" Width="@Current" @ref="_border">
+        @if (Fills)
+        {
+            <Border DockPanel.Dock="@AC.Dock.Right" Width="6" />
+        }
+        else
+        {
+            <BladeGrip DockPanel.Dock="@AC.Dock.Right" Classes="grip" TargetWidth="@Current" MinTargetWidth="@MinWidth"
+                       ToolTip.Tip="@($"Drag to resize {Title}")" AutomationProperties.Name="@($"Resize {Title}")" TargetWidthChanged="Resizing" OnIsDraggingChanged="e => DragChanged(e.NewValue is true)" />
+        }
+        <Border Classes="blade" Width="@(Fills ? double.NaN : Current)" MinWidth="@(Fills ? MinWidth : 0)" @ref="_border">
             <DockPanel>
                 <Border DockPanel.Dock="@AC.Dock.Top" Classes="head">
                     <StackPanel Spacing="4">
@@ -29,7 +36,7 @@ else
                             {
                                 <Button DockPanel.Dock="@AC.Dock.Right" Classes="x" ToolTip.Tip="@($"Close {Title}")" AutomationProperties.Name="@($"Close {Title}")" OnClick="OnClose"><Icon Of="Icons.Dismiss" /></Button>
                             }
-                            @if (Collapsible && !S.PromptView)
+                            @if (Collapsible)
                             {
                                 <Button DockPanel.Dock="@AC.Dock.Right" Classes="x" ToolTip.Tip="@($"Collapse {Title} to a strip")" AutomationProperties.Name="@($"Collapse {Title}")" OnClick='() => { S.Echo("/fold " + Title.ToLowerInvariant()); S.SetCollapsed(Title, true); }'><Icon Of="Icons.Collapse" /></Button>
                             }
@@ -66,6 +73,9 @@ else
 
     /// <summary>The narrowest the handle makes the blade.</summary>
     [Parameter] public double MinWidth { get; set; } = 160;
+
+    /// <summary>The last blade: it fills what the others leave of the row, at least its minimum, and has no resize handle.</summary>
+    [Parameter] public bool Fills { get; set; }
 
     /// <summary>Shows a button that folds the blade to a strip.</summary>
     [Parameter] public bool Collapsible { get; set; }

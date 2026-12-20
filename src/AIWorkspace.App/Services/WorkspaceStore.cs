@@ -404,7 +404,7 @@ public sealed partial class WorkspaceStore
 
     // ---------- diff ----------
 
-    /// <summary>How many lines a change adds and removes, by the same line diff (DiffPlex) the Context blade draws.</summary>
+    /// <summary>How many lines a change adds and removes, by the same line diff (DiffPlex) the Changes blade draws.</summary>
     public static (int Added, int Removed) LineStat(string? before, string? after)
     {
         if (string.IsNullOrEmpty(before)) return (LineCount(after), 0);

@@ -187,7 +187,7 @@ public sealed partial class WorkspaceStore
             x.Id == Pending ? "not recorded yet" : When(x.Time),
         }.Where(s => !string.IsNullOrEmpty(s)));
 
-    // ---------- Markdown for the Context viewers ----------
+    // ---------- Markdown for the viewers in Changes ----------
 
     /// <summary>
     /// What a version of the file is for: the description written when the latest recording up to it that changed the

@@ -4,9 +4,12 @@
     var view = S.Changes();
     var history = S.History();
     var tree = S.U.FilesView == "tree";
+    var filesShut = S.U.Collapsed.Contains("Files");
 }
-<BladeFrame S="S" Title="Changes" Width="340" MinWidth="260" @ref="_frame" OnClose='() => { S.Echo("/close changes"); S.SelectTask(null); }'
-            Sub="@(T is null ? null : "Changed by " + T.Title + (view!.SubTasks.Count > 1 ? " and its sub-tasks" : ""))">
+@* The task's changes in one blade: its files in a column on the left, and on the right the picked file's history,
+   its diff, why it changed and what it is for. The file column folds to a strip to give the diff the width. *@
+<BladeFrame S="S" Title="Changes" MinWidth="760" Fills="true" @ref="_frame" OnClose='() => { S.Echo("/close changes"); S.SelectTask(null); }'
+            Sub="@(T is null ? null : "Changed by " + T.Title + (view!.SubTasks.Count > 1 ? " and its sub-tasks" : "") + (history is not null ? " · " + S.U.File : ""))">
     <Actions>
         @if (T is not null)
         {
@@ -22,130 +25,94 @@
         }
     </Actions>
     <ChildContent>
-        <Grid RowDefinitions="@($"*,{LowerHeight:0}")">
-            <ScrollViewer>
-                <StackPanel Margin="@(new A.Thickness(4, 6))" Spacing="1">
-                    @if (T is null || view is null)
-                    {
-                        <TextBlock Classes="empty" Text="Pick a task to see the files it created, changed or deleted." />
-                    }
-                    else
-                    {
-                        @if (tree)
-                        {
-                            @SolutionTree(view)
-                        }
-                        else if (view.Rows.Count > 0)
-                        {
-                            foreach (var c in view.Rows)
-                            {
-                                var path = c.Path;
-                                var (pl, mi) = S.StatOf(c);
-                                <Button Classes="@(path == S.U.File ? "row on" : "row")" OnClick='() => { S.Echo("/diff " + path); S.SelectFile(path); }'>
-                                    <DockPanel>
-                                        <Badge Act="@c.Act" />
-                                        <StackPanel DockPanel.Dock="@AC.Dock.Right" Orientation="Orientation.Horizontal" Spacing="4" VerticalAlignment="VerticalAlignment.Center" Margin="@(new A.Thickness(6, 0, 0, 0))">
-                                            <TextBlock Classes="plus" Text="@($"+{pl}")" />
-                                            <TextBlock Classes="minus" Text="@($"−{mi}")" />
-                                        </StackPanel>
-                                        <StackPanel>
-                                            <TextBlock Classes="path" Text="@path" />
-                                            @if (Detail(c, T) is { } detail)
-                                            {
-                                                <TextBlock Classes="meta" Text="@detail" />
-                                            }
-                                        </StackPanel>
-                                    </DockPanel>
-                                </Button>
-                            }
-                        }
-                        else
-                        {
-                            <TextBlock Classes="empty" Text="@(view.Hidden > 0 ? "No file changes in this period." : S.Running.Contains(T.Id) ? "Claude Code is working: the files it changes appear here." : "No files changed by this task yet.")" />
-                        }
-                        @if (view.Hidden > 0)
-                        {
-                            <TextBlock Classes="note" Text="@($"{view.Hidden} change{(view.Hidden > 1 ? "s" : "")} outside the period {(view.Hidden > 1 ? "are" : "is")} hidden.")" />
-                        }
-                    }
-                </StackPanel>
-            </ScrollViewer>
-
-            @* History is as tall as the chat in Tasks, so the two line up. *@
-            <DockPanel Grid.Row="1">
-            <Border DockPanel.Dock="@AC.Dock.Top" Classes="subhead">
-                <StackPanel Spacing="3">
-                    <TextBlock Classes="title" Text="History" />
-                    @if (history is { } h)
-                    {
-                        <TextBlock Classes="sub" Text="@($"What changed in {FileName(S.U.File!)}, for which task and feature{(h.Hidden > 0 ? $" ({h.Hidden} outside the period hidden)" : "")}. Pick one to see its diff.")" />
-                    }
-                </StackPanel>
-            </Border>
-
-            <ScrollViewer>
-                <StackPanel Margin="@(new A.Thickness(4, 6))" Spacing="1">
-                    @if (history is not { } hv)
-                    {
-                        <TextBlock Classes="empty" Text="@(T is not null ? "Pick a file to see every change to it, by any task in any feature." : "")" />
-                    }
-                    else
-                    {
-                        @for (var i = 0; i < hv.Shown.Count; i++)
-                        {
-                            var x = hv.Shown[i];
-                            var id = x.Id;
-                            var picked = i == hv.Selected;
-                            var num = i + 1;
-                            @* One entry, as in the web version: the tags and "Open task" sit inside it, stacked on the right. *@
-                            <Button Classes="@(picked ? "row hist on" : "row hist")" OnClick='() => { S.Echo("/version " + num); S.SelectVersion(id); }'>
-                                <DockPanel>
-                                    <Badge Act="@x.Act" />
-                                    <StackPanel DockPanel.Dock="@AC.Dock.Right" Classes="tags">
-                                        @if (x.Id == Pending)
-                                        {
-                                            <Border Classes="tag cmp"><TextBlock Text="not recorded" /></Border>
-                                        }
-                                        else if (x.Task == S.U.Task)
-                                        {
-                                            <Border Classes="tag"><TextBlock Text="this task" /></Border>
-                                        }
-                                        else if (x.Task is not null && hv.SubTasks.Contains(x.Task))
-                                        {
-                                            <Border Classes="tag"><TextBlock Text="sub-task" /></Border>
-                                        }
-                                        @if (i == hv.Compared)
-                                        {
-                                            <Border Classes="tag cmp"><TextBlock Text="compared with" /></Border>
-                                        }
-                                        @if (x.Task is not null && x.Task != S.U.Task && x.Id != Pending)
-                                        {
-                                            <Button Classes="ghost sm" ToolTip.Tip="Go to the task that made this version" OnClick='() => { S.Echo($"/version {num} open"); S.OpenVersion(id); }'><Icon Of="Icons.Open" Text="Open task" /></Button>
-                                        }
-                                    </StackPanel>
-                                    <StackPanel>
-                                        <TextBlock Classes="path wrap" Text="@Cap(x.Title)" />
-                                        <TextBlock Classes="meta" Text="@S.DetailOf(x)" TextWrapping="TextWrapping.Wrap" />
-                                    </StackPanel>
-                                </DockPanel>
-                            </Button>
-                        }
-                    }
-                </StackPanel>
-            </ScrollViewer>
-            </DockPanel>
-        </Grid>
+        @if (T is null || view is null)
+        {
+            <TextBlock Classes="empty" Text="Pick a task to see the files it created, changed or deleted." />
+        }
+        else
+        {
+            <Grid ColumnDefinitions="@(filesShut ? "34,*" : $"{FilesWidth},*")">
+                @if (filesShut)
+                {
+                    <Border Classes="files-col shut">
+                        <DockPanel>
+                            <Button DockPanel.Dock="@AC.Dock.Top" Classes="x" ToolTip.Tip="Show the files" AutomationProperties.Name="Expand Files"
+                                    HorizontalAlignment="HorizontalAlignment.Center" Margin="@(new A.Thickness(0, 6, 0, 0))"
+                                    OnClick='() => { S.Echo("/unfold files"); S.SetCollapsed("Files", false); }'><Icon Of="Icons.Expand" /></Button>
+                            <LayoutTransformControl LayoutTransform="@Rotate" VerticalAlignment="VerticalAlignment.Top" HorizontalAlignment="HorizontalAlignment.Center"
+                                                    Margin="@(new A.Thickness(0, 10, 0, 0))">
+                                <TextBlock Classes="h3" Text="@($"Files · {view.Rows.Count}")" />
+                            </LayoutTransformControl>
+                        </DockPanel>
+                    </Border>
+                }
+                else
+                {
+                    <Border Classes="files-col">
+                        <DockPanel>
+                            <DockPanel DockPanel.Dock="@AC.Dock.Top" Margin="@(new A.Thickness(10, 8, 4, 0))">
+                                <Button DockPanel.Dock="@AC.Dock.Right" Classes="x" ToolTip.Tip="Fold the files to a strip, to give the diff the width" AutomationProperties.Name="Collapse Files"
+                                        OnClick='() => { S.Echo("/fold files"); S.SetCollapsed("Files", true); }'><Icon Of="Icons.Collapse" /></Button>
+                                <TextBlock Classes="h3" Text="Files" VerticalAlignment="VerticalAlignment.Center" />
+                            </DockPanel>
+                            <ScrollViewer>
+                                <StackPanel Margin="@(new A.Thickness(4, 6))" Spacing="1">
+                                @if (tree)
+                                {
+                                    @SolutionTree(view)
+                                }
+                                else if (view.Rows.Count > 0)
+                                {
+                                    foreach (var c in view.Rows)
+                                    {
+                                        var path = c.Path;
+                                        var (pl, mi) = S.StatOf(c);
+                                        <Button Classes="@(path == S.U.File ? "row on" : "row")" OnClick='() => { S.Echo("/diff " + path); S.SelectFile(path); }'>
+                                            <DockPanel>
+                                                <Badge Act="@c.Act" />
+                                                <StackPanel DockPanel.Dock="@AC.Dock.Right" Orientation="Orientation.Horizontal" Spacing="4" VerticalAlignment="VerticalAlignment.Center" Margin="@(new A.Thickness(6, 0, 0, 0))">
+                                                    <TextBlock Classes="plus" Text="@($"+{pl}")" />
+                                                    <TextBlock Classes="minus" Text="@($"−{mi}")" />
+                                                </StackPanel>
+                                                <StackPanel>
+                                                    <TextBlock Classes="path" Text="@path" />
+                                                    @if (Detail(c, T) is { } detail)
+                                                    {
+                                                        <TextBlock Classes="meta" Text="@detail" />
+                                                    }
+                                                </StackPanel>
+                                            </DockPanel>
+                                        </Button>
+                                    }
+                                }
+                                else
+                                {
+                                    <TextBlock Classes="empty" Text="@(view.Hidden > 0 ? "No file changes in this period." : S.Running.Contains(T.Id) ? "Claude Code is working: the files it changes appear here." : "No files changed by this task yet.")" />
+                                }
+                                @if (view.Hidden > 0)
+                                {
+                                    <TextBlock Classes="note" Text="@($"{view.Hidden} change{(view.Hidden > 1 ? "s" : "")} outside the period {(view.Hidden > 1 ? "are" : "is")} hidden.")" />
+                                }
+                                </StackPanel>
+                            </ScrollViewer>
+                        </DockPanel>
+                    </Border>
+                }
+                <Border Grid.Column="1"><FilePanel S="S" /></Border>
+            </Grid>
+        }
     </ChildContent>
 </BladeFrame>
 
 @code {
+    static readonly Avalonia.Media.RotateTransform Rotate = new(90);
     readonly TreeItems _tree = new();
     BladeFrame? _frame;
 
     [Parameter] public WorkspaceStore S { get; set; } = default!;
 
-    /// <summary>The height of History, the same as the chat's in Tasks.</summary>
-    [Parameter] public double LowerHeight { get; set; } = 360;
+    /// <summary>The file column's width.</summary>
+    const double FilesWidth = 250;
 
     public AC.Control? Control => _frame?.Control;
 

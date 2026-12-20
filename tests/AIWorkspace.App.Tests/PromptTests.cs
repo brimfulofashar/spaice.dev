@@ -10,7 +10,7 @@ namespace AIWorkspace.App.Tests;
 
 /// <summary>
 /// The prompt, for people who'd rather type: /commands answer in the stream and pick in the blades, the agent's own
-/// commands pass through, !commands run only what the project allows, and Ctrl+. switches to the prompt view.
+/// commands pass through, and !commands run only what the project allows.
 /// </summary>
 public class PromptTests
 {
@@ -171,11 +171,11 @@ public class PromptTests
         app.Pump();
 
         // Tab completes as far as the commands agree, and the list says what each does.
-        app.Window.KeyTextInput("/vi");
+        app.Window.KeyTextInput("/diffv");
         app.Pump();
-        Assert.Contains(app.All<TextBlock>(), t => t.Text?.StartsWith("/view [prompt | blades]") == true);
+        Assert.Contains(app.All<TextBlock>(), t => t.Text?.StartsWith("/diffview [inline | side | whole | changes]") == true);
         app.PressKey(Key.Tab, PhysicalKey.Tab);
-        Assert.Equal("/view ", box.Text);
+        Assert.Equal("/diffview ", box.Text);
         Assert.Equal("/peek ", app.Store.Complete("/pee"));
         Assert.Equal("/pe", app.Store.Complete("/pe"));   // /peek and /period
         Assert.Equal("/cd /main/Banner/", app.Store.Complete("/cd /main/B"));
@@ -214,21 +214,21 @@ public class PromptTests
         Assert.True(box.IsFocused);
 
         // ↑ from nothing chosen wraps to the last; Tab takes it.
-        box.Text = "/vi";
+        box.Text = "/diffv";
         app.Pump();
         app.PressKey(Key.Up, PhysicalKey.ArrowUp);
         app.PressKey(Key.Tab, PhysicalKey.Tab);
-        Assert.Equal("/view ", box.Text);
+        Assert.Equal("/diffview ", box.Text);
         app.PressKey(Key.Down, PhysicalKey.ArrowDown);
         app.PressKey(Key.Down, PhysicalKey.ArrowDown);
         app.PressKey(Key.Enter, PhysicalKey.Enter);
-        Assert.Equal("/view blades", box.Text);
+        Assert.Equal("/diffview side", box.Text);
 
         // Esc hides the list until the text changes; Enter then sends what's typed.
         app.PressKey(Key.Escape, PhysicalKey.Escape);
         Assert.DoesNotContain(app.All<Button>(), b => b.Classes.Contains("sugg"));
         app.PressKey(Key.Enter, PhysicalKey.Enter);
-        Assert.Equal("/view blades", app.Store.Shell.Last(l => l.Who == "cmd").Text);
+        Assert.Equal("/diffview side", app.Store.Shell.Last(l => l.Who == "cmd").Text);
 
         // A click takes an entry too, and the keyboard stays in the box.
         app.Window.KeyTextInput("/he");
@@ -245,58 +245,5 @@ public class PromptTests
         app.Click(app.ButtonWithText("Task"));
         Assert.Null(app.Store.U.Task);
         Assert.Equal("/new", app.Store.Shell.Last(l => l.Who == "cmd").Text);
-    }
-
-    [AvaloniaFact]
-    public void Ctrl_period_switches_to_the_prompt_view_and_back_keeping_the_task_and_the_draft()
-    {
-        using var app = new AppHarness();
-        var task = app.Store.U.Task;
-        Box(app).Focus();
-        app.Pump();
-        app.Window.KeyTextInput("half typed");
-        app.Pump();
-
-        app.PressKey(Key.OemPeriod, PhysicalKey.Period, RawInputModifiers.Control);
-        Assert.True(app.Store.PromptView);
-        // The chat fills the window: one prompt, the blades folded to a rail, the same task and draft.
-        Assert.Equal("half typed", Box(app).Text);
-        Assert.Equal(task, app.Store.U.Task);
-        Assert.Empty(app.All<TreeView>());
-        Assert.Equal(5, app.All<Button>().Count(b => b.Classes.Contains("railbtn")));
-        app.Screenshot("40-prompt-view");
-
-        // Alt+4 slides Changes out over the stream; Esc folds it.
-        app.PressKey(Key.D4, PhysicalKey.Digit4, RawInputModifiers.Alt);
-        Assert.Equal(Blade.Changes, app.Store.Peek);
-        Assert.Single(app.All<Border>(), b => b.Classes.Contains("peek"));
-        Assert.NotEmpty(app.Texts("Changes"));
-        app.Screenshot("41-prompt-view-peek");
-        Box(app).Focus();
-        app.Pump();
-        app.PressKey(Key.Escape, PhysicalKey.Escape);
-        Assert.Null(app.Store.Peek);
-        Assert.DoesNotContain(app.All<Border>(), b => b.Classes.Contains("peek"));
-
-        // /diff answers in the stream and slides out Context, where the diff is drawn.
-        app.Wait(app.Store.Submit("/diff index.html")!);
-        app.Pump();
-        Assert.Equal(Blade.Context, app.Store.Peek);
-        app.Screenshot("42-prompt-view-diff");
-        app.Wait(app.Store.Submit("/ls")!);
-        app.Store.ClosePeek();
-        app.Screenshot("43-prompt-view-stream");
-
-        // Back: every blade, the same task and the draft.
-        app.PressKey(Key.OemPeriod, PhysicalKey.Period, RawInputModifiers.Control);
-        Assert.False(app.Store.PromptView);
-        Assert.Null(app.Store.Peek);
-        Assert.Equal(task, app.Store.U.Task);
-        Assert.NotEmpty(app.All<TreeView>());
-        Assert.Equal("half typed", Box(app).Text);
-
-        // The view is kept with the workspace.
-        app.Wait(app.Store.Submit("/view prompt")!);
-        Assert.Contains("\"view\":\"prompt\"", File.ReadAllText(app.DataFile).Replace(" ", ""));
     }
 }

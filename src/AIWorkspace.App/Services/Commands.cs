@@ -33,7 +33,7 @@ public static class SpaiceCommands
         // files
         new("log", "[file | number]", "List the files the task changed; with a file, its versions", (s, a) => s.CmdLog(a)),
         new("files", "[list | tree]", "Show the changed files as a list, or the whole solution as a tree", (s, a) => s.CmdFiles(a)),
-        new("diff", "[file | number]", "Show a file's changes in the Context blade", (s, a) => s.CmdDiff(a)),
+        new("diff", "[file | number]", "Show a file's history and diff in the Changes blade", (s, a) => s.CmdDiff(a)),
         new("version", "[<number> [open]]", "List the picked file's versions, pick one, or open the task that made it", (s, a) => s.CmdVersion(a)),
         new("compare", "[before | <number>]", "Compare the picked version with the one before it, or another one", (s, a) => s.CmdCompare(a)),
         new("diffview", "[inline | side | whole | changes]", "Draw the diff in one column or two, the whole file or just the changes", (s, a) => s.CmdDiffView(a)),
@@ -48,11 +48,10 @@ public static class SpaiceCommands
         new("yes", "", "Answer yes to the question that's showing", (s, a) => s.CmdAnswer(true)),
         new("no", "", "Answer no to the question that's showing", (s, a) => s.CmdAnswer(false)),
         new("problem", "[fix | dismiss]", "Show the problem bar's message, act on it, or dismiss it", (s, a) => s.CmdProblem(a)),
-        new("view", "[prompt | blades]", "Switch between the prompt and the blades (Ctrl+.)", (s, a) => s.CmdView(a)),
-        new("peek", "<projects | features | tasks | changes | context>", "Slide a blade over the prompt (Alt+1–5); Esc folds it", (s, a) => s.CmdPeek(a)),
-        new("close", "<features | tasks | changes | context>", "Close a blade, as its × does", (s, a) => s.CmdClose(a)),
-        new("fold", "projects", "Fold the Projects blade to a strip", (s, a) => s.CmdFold(a, true)),
-        new("unfold", "projects", "Open the Projects blade again", (s, a) => s.CmdFold(a, false)),
+        new("peek", "<chat | projects | features | tasks | changes>", "Scroll to a blade (Alt+1–5); chat goes to the prompt", (s, a) => s.CmdPeek(a)),
+        new("close", "<features | tasks | changes | file>", "Close a blade, as its × does; file closes the open file", (s, a) => s.CmdClose(a)),
+        new("fold", "<projects | chat | files>", "Fold the Projects or Chat blade, or the file column of Changes, to a strip", (s, a) => s.CmdFold(a, true)),
+        new("unfold", "<projects | chat | files>", "Open the Projects or Chat blade, or the file column, again", (s, a) => s.CmdFold(a, false)),
         new("clear", "", "Clear the command lines from the stream", (s, a) => s.CmdClear(a)),
     ];
 

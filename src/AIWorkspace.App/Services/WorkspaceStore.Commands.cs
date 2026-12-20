@@ -448,28 +448,44 @@ public sealed partial class WorkspaceStore
     private static Blade? BladeNamed(string name)
     {
         var a = name.Trim();
-        return Enum.GetValues<Blade>().Where(b => a.Length > 0 && b.ToString().StartsWith(a, StringComparison.OrdinalIgnoreCase)).Cast<Blade?>().FirstOrDefault();
+        if (a.Length == 0) return null;
+        // What were the Context blade and its file are now the right side of Changes.
+        if (a.Equals("context", StringComparison.OrdinalIgnoreCase) || a.Equals("file", StringComparison.OrdinalIgnoreCase) || a.Equals("files", StringComparison.OrdinalIgnoreCase))
+            return Blade.Changes;
+        var all = Enum.GetValues<Blade>();
+        // Exactly named first, so "ch" or "c" doesn't pick Chat over Changes by accident of order.
+        return all.Where(b => b.ToString().Equals(a, StringComparison.OrdinalIgnoreCase)).Cast<Blade?>().FirstOrDefault()
+               ?? all.Where(b => b.ToString().StartsWith(a, StringComparison.OrdinalIgnoreCase)).Cast<Blade?>().FirstOrDefault();
     }
 
     /// <summary>/close &lt;blade&gt;: what its × does, which unpicks what opened it.</summary>
     internal Task CmdClose(string args)
     {
+        // The file, not the blade: the right side of Changes empties and its file column stays.
+        if (args.Trim().ToLowerInvariant() is "file" or "context")
+        {
+            if (U.File is null) Err("No file is open.");
+            else SelectFile(null);
+            return Done;
+        }
         switch (BladeNamed(args))
         {
             case Blade.Features: SelectProject(null); break;
             case Blade.Tasks: SelectNode(null); break;
             case Blade.Changes: SelectTask(null); break;
-            case Blade.Context: SelectFile(null); break;
             case Blade.Projects: Err("Projects can't be closed: /fold projects folds it to a strip."); break;
-            default: Err("/close features, tasks, changes or context"); break;
+            case Blade.Chat: Err("The chat can't be closed: /fold chat folds it to a strip."); break;
+            default: Err("/close features, tasks, changes or file"); break;
         }
         return Done;
     }
 
     internal Task CmdFold(string args, bool fold)
     {
-        if (BladeNamed(args) is not Blade.Projects) { Err($"/{(fold ? "fold" : "unfold")} projects: only Projects folds to a strip."); return Done; }
-        SetCollapsed("Projects", fold);
+        // The file column of Changes folds too, to give the diff the width.
+        if (args.Trim().Equals("files", StringComparison.OrdinalIgnoreCase)) { SetCollapsed("Files", fold); return Done; }
+        if (BladeNamed(args) is not ({ } b and (Blade.Projects or Blade.Chat))) { Err($"/{(fold ? "fold" : "unfold")} projects, chat or files: only those fold to a strip."); return Done; }
+        SetCollapsed(b.ToString(), fold);
         return Done;
     }
 }

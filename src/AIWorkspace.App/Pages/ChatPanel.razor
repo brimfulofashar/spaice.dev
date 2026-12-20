@@ -1,6 +1,5 @@
 @using System.Collections.Immutable
-@* The chat and the prompt, the same in both views: under the task tree in the blades view, filling the window in the
-   prompt view. Plain text goes to the agent, /commands to spaice (or the agent's own), !commands run allowed commands. *@
+@* The chat and the prompt, in the Chat blade pinned at the left. Plain text goes to the agent, /commands to spaice (or the agent's own), !commands run allowed commands. *@
 @{
     var N = S.Node(S.U.Node);
     var T = S.Task(S.U.Task);
@@ -10,12 +9,8 @@
     var suggestions = Shown(draft);
     var running = T is not null && S.Running.Contains(T.Id);
 }
-<Border Classes="@(Wide ? "chat wide" : "chat")">
+<Border Classes="chat">
     <DockPanel>
-        <Border DockPanel.Dock="@AC.Dock.Top" Classes="chat-title">
-            <TextBlock Classes="h3" TextTrimming="TextTrimming.CharacterEllipsis"
-                       Text="@(T is not null ? (T.Parent is not null ? "Sub-task: " : "") + T.Title : N is not null ? "New task in " + N.Name : "Chat")" />
-        </Border>
         <Border DockPanel.Dock="@AC.Dock.Bottom" Classes="cin">
             <DockPanel>
                 @if (suggestions.Count > 0)
@@ -173,7 +168,7 @@
     [Parameter] public WorkspaceStore S { get; set; } = default!;
 
     /// <summary>Fills the window (the prompt view): the prompt takes the keyboard when it opens.</summary>
-    [Parameter] public bool Wide { get; set; }
+
 
     /// <summary>The task's messages and the prompt's lines, in the order they came; on a tie the prompt's line first.</summary>
     IEnumerable<(Message? M, ShellLine? L)> Stream(WorkTask? t)
@@ -406,7 +401,6 @@
         {
             _keysHooked = true;
             box.AddHandler(AI.InputElement.KeyDownEvent, (_, e) => Key(box, e), Avalonia.Interactivity.RoutingStrategies.Tunnel);
-            if (Wide) Avalonia.Threading.Dispatcher.UIThread.Post(() => box.Focus(), Avalonia.Threading.DispatcherPriority.Background);
         }
         // Show the newest line when the task, its messages or the prompt's lines change.
         var t = S.Task(S.U.Task);

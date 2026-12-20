@@ -38,11 +38,6 @@ public sealed partial class WorkspaceStore
     /// <summary>What is typed in the prompt and not sent yet: the same in both views.</summary>
     public string Draft { get; set; } = "";
 
-    /// <summary>The blade slid over the stream in the prompt view, if any.</summary>
-    public Blade? Peek { get; private set; }
-
-    public bool PromptView => U.View == "prompt";
-
     /// <summary>The "!" command that's running, if any.</summary>
     public string? CommandRunning { get; private set; }
 
@@ -270,8 +265,7 @@ public sealed partial class WorkspaceStore
         {
             "cd" => CdOptions(arg),
             "log" or "diff" or "why" => (Changes()?.Rows.Select(r => r.Path) ?? []),
-            "view" => ["prompt", "blades"],
-            "peek" => Enum.GetNames<Blade>().Select(b => b.ToLowerInvariant()),
+            "peek" => Enum.GetValues<Blade>().Select(b => b.ToString().ToLowerInvariant()),
             "plan" => ["go", "here", "cancel", "next", "move ", "open"],
             "project" => ["new ", "open ", "clone ", "settings", "rename ", "remote ", "allow ", "deny ", "remove", "describe ", "suggest", "keep ", "drop ", "create", "create bare", "back", "cancel"],
             "feature" => ["new ", "rename ", "delete"],
@@ -281,8 +275,8 @@ public sealed partial class WorkspaceStore
             "compare" => ["before"],
             "diffview" => ["inline", "side", "whole", "changes"],
             "problem" => ["fix", "dismiss"],
-            "close" => ["features", "tasks", "changes", "context"],
-            "fold" or "unfold" => ["projects"],
+            "close" => ["features", "tasks", "changes", "file"],
+            "fold" or "unfold" => ["projects", "chat", "files"],
             "help" => SpaiceCommands.All.Select(c => c.Name),
             "task" => (Node(U.Node) is { } n ? D.Tasks.Where(t => t.Node == n.Id).OrderBy(t => t.Time).Select(t => t.Title) : []).Concat(["sub ", "rename ", "delete"]),
             _ => [],
@@ -338,37 +332,8 @@ public sealed partial class WorkspaceStore
         return common.Length > draft.Length ? common : draft;
     }
 
-    // ---------- views ----------
-
-    public void SetView(string view)
-    {
-        U.View = view == "prompt" ? "prompt" : "blades";
-        Peek = null;
-        Commit();
-    }
-
-    public void ToggleView() => SetView(PromptView ? "blades" : "prompt");
-
-    /// <summary>Slides a blade over the stream (prompt view), or folds it if it's the one showing.</summary>
-    public void TogglePeek(Blade blade)
-    {
-        Peek = Peek == blade ? null : blade;
-        Commit();
-    }
-
-    public void ClosePeek()
-    {
-        if (Peek is null) return;
-        Peek = null;
-        Commit();
-    }
-
-    /// <summary>Brings a blade into sight: slid over the stream in the prompt view, scrolled to in the blades view.</summary>
-    public void ShowBlade(Blade blade)
-    {
-        if (PromptView) { Peek = blade; Commit(); }
-        else Show(blade);
-    }
+    /// <summary>Brings a blade into sight: scrolled to, or for the chat, its prompt focused.</summary>
+    public void ShowBlade(Blade blade) => Show(blade);
 
     // ---------- the commands ----------
 
@@ -391,7 +356,7 @@ public sealed partial class WorkspaceStore
         if (U.AgentCommands.Count > 0)
             sb.AppendLine("The agent's own commands go to it as a prompt: " + string.Join(" ", U.AgentCommands.Select(c => "/" + c))
                           + "\nWhere both have a name, the agent's wins: /spaice:<name> runs spaice's.");
-        sb.Append("Keys: Enter sends · Shift+Enter new line · ↑ ↓ history · Ctrl+R searches it · Tab completes · Esc stops, or folds a blade · Ctrl+. switches view · Alt+1–5 show a blade");
+        sb.Append("Keys: Enter sends · Shift+Enter new line · ↑ ↓ history · Ctrl+R searches it · Tab completes · Esc stops · Alt+1 goes to the prompt · Alt+2–5 show a blade");
         Out(sb.ToString());
         return Done;
     }
@@ -579,7 +544,7 @@ public sealed partial class WorkspaceStore
         var (added, removed) = LineStat(before, after);
         Out($"{file}: +{added} −{removed} · {NameOf(v)}");
         if (UnifiedDiff(before, after) is { Length: > 0 } diff) Add("diff", diff);
-        ShowBlade(Blade.Context);
+        ShowBlade(Blade.Changes);
         return Done;
     }
 
@@ -767,20 +732,11 @@ public sealed partial class WorkspaceStore
         }
     }
 
-    internal Task CmdView(string args)
-    {
-        var a = args.Trim().ToLowerInvariant();
-        if (a.Length == 0) ToggleView();
-        else if (a is "prompt" or "blades") SetView(a);
-        else Err("/view prompt or /view blades");
-        return Done;
-    }
-
     internal Task CmdPeek(string args)
     {
         var a = args.Trim();
-        var blade = Enum.GetValues<Blade>().Where(b => a.Length > 0 && b.ToString().StartsWith(a, StringComparison.OrdinalIgnoreCase)).Cast<Blade?>().FirstOrDefault();
-        if (blade is not { } b) { Err("/peek projects, features, tasks, changes or context"); return Done; }
+        var blade = BladeNamed(a);
+        if (blade is not { } b) { Err("/peek chat, projects, features, tasks or changes"); return Done; }
         ShowBlade(b);
         return Done;
     }

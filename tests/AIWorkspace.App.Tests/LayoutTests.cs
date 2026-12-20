@@ -36,6 +36,7 @@ public class LayoutTests
     public void Dragging_the_handle_after_a_blade_resizes_it_and_the_width_is_saved()
     {
         using var app = new AppHarness();
+        app.ScrollBladesToStart();
         var features = Blade(app, "Features");
         var grip = Grip(app, "Features");
         var before = features.Bounds.Width;
@@ -80,15 +81,43 @@ public class LayoutTests
     }
 
     [AvaloniaFact]
-    public void Chat_is_a_white_box_as_tall_as_History_and_level_with_it()
+    public void Chat_is_a_full_height_blade_pinned_at_the_far_left()
     {
         using var app = new AppHarness();
+        var chatBlade = Blade(app, "Chat");
+        var tasks = Blade(app, "Tasks");
         var chat = Assert.Single(app.All<Border>(), b => b.Classes.Contains("chat"));
-        var history = app.All<Border>().Single(b => b.Classes.Contains("subhead")).GetVisualParent<DockPanel>()!;
+        double X(Visual v) => v.TranslatePoint(default, app.Window)!.Value.X;
 
-        Assert.Equal(Top(app, history), Top(app, chat), 0.5);
-        Assert.Equal(history.Bounds.Height - 10, chat.Bounds.Height, 0.5);   // the chat box keeps a 10 px margin below it
-        Assert.Equal(Avalonia.Media.Colors.White, ((Avalonia.Media.ISolidColorBrush)chat.Background!).Color);
+        // At the left edge, outside the scrolling row: it stays put however far the blades scroll.
+        Assert.Equal(6, X(chatBlade), 0.5);
+        Assert.Null(chatBlade.FindAncestorOfType<ScrollViewer>());
+        app.ScrollBladesToStart();
+        Assert.True(X(Blade(app, "Projects")) > X(chatBlade) + chatBlade.Bounds.Width);
+        Assert.Equal(6, X(chatBlade), 0.5);
+
+        // As tall as the blades beside it; the chat fills its blade below the head.
+        Assert.Equal(tasks.Bounds.Height, chatBlade.Bounds.Height, 0.5);
+        Assert.Equal(Top(app, chatBlade) + chatBlade.Bounds.Height, Top(app, chat) + chat.Bounds.Height, 1.5);
+        Assert.True(chat.Bounds.Height > chatBlade.Bounds.Height * 0.75, $"{chat.Bounds.Height} of {chatBlade.Bounds.Height}");
+        Assert.DoesNotContain(tasks.GetVisualDescendants().OfType<TextBox>(), t => t.Classes.Contains("chat-in"));
+
+        // It folds to a strip like Projects, and the command says so.
+        app.Store.Submit("/fold chat");
+        app.Pump();
+        Assert.Contains("Chat", app.Store.U.Collapsed);
+        Assert.DoesNotContain(app.All<TextBox>(), t => t.Classes.Contains("chat-in"));
+        app.Store.Submit("/unfold chat");
+        app.Pump();
+        Assert.Single(app.All<TextBox>(), t => t.Classes.Contains("chat-in"));
+
+        // Alt+1 goes to its prompt, opening it first if it is folded.
+        app.Store.Submit("/fold chat");
+        app.Pump();
+        app.PressKey(Key.D1, PhysicalKey.Digit1, RawInputModifiers.Alt);
+        app.Pump();
+        Assert.DoesNotContain("Chat", app.Store.U.Collapsed);
+        Assert.True(app.All<TextBox>().Single(t => t.Classes.Contains("chat-in")).IsFocused);
 
         // The Send button is as tall as the message box.
         var send = app.ButtonWithText("Send");
@@ -129,6 +158,35 @@ public class LayoutTests
     private static string Describe(Button b) => b.GetType().Name + " " + string.Join(".", b.Classes) + " " + string.Join(" ", b.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text));
 
     private static Button Tip(AppHarness app, string tip) => app.All<Button>().Single(b => ToolTip.GetTip(b) as string == tip);
+
+    [AvaloniaFact]
+    public void Changes_fills_the_rest_of_the_row_whatever_the_window_and_the_other_blades_do()
+    {
+        using var app = new AppHarness(1400, 1000);
+        var row = app.All<ScrollViewer>().Single(v => v.Content is DockPanel d && d.Classes.Contains("row"));
+        double Gap()
+        {
+            app.Pump(10);
+            var changes = Blade(app, "Changes");
+            return app.Window.ClientSize.Width - changes.TranslatePoint(new Point(changes.Bounds.Width, 0), app.Window)!.Value.X;
+        }
+
+        // Too narrow for every blade: Changes keeps its minimum and the row scrolls to it.
+        Gap();
+        Assert.Equal(760, Blade(app, "Changes").Bounds.Width);
+        Assert.True(row.Extent.Width > row.Viewport.Width);
+
+        // Room to spare: Changes reaches the right edge, less the 6 px margin, however the room came about.
+        app.Window.Width = 2200;
+        Assert.Equal(6, Gap(), 0.5);
+        app.Store.Submit("/fold chat");
+        Assert.Equal(6, Gap(), 0.5);
+        app.Store.Submit("/fold projects");
+        Assert.Equal(6, Gap(), 0.5);
+        app.Store.SetBladeWidth("Tasks", 420);
+        Assert.Equal(6, Gap(), 0.5);
+        Assert.Equal(row.Viewport.Width, row.Extent.Width, 0.5);   // nothing to scroll
+    }
 
     private static Border Blade(AppHarness app, string title)
         => app.All<Border>().Single(b => b.Classes.Contains("blade") && !b.Classes.Contains("shut")
