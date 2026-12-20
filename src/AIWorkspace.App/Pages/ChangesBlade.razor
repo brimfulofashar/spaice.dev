@@ -14,8 +14,8 @@
         @if (T is not null)
         {
             <StackPanel Orientation="Orientation.Horizontal">
-                <ToggleButton Classes="seg" ToolTip.Tip="Only the changed files, in a list" IsChecked="@(!tree)" OnClick='() => { S.Echo("/files list"); S.SetFilesView("list"); }' CornerRadius="@(new A.CornerRadius(3, 0, 0, 3))"><Icon Of="Icons.ListView" Text="List" /></ToggleButton>
-                <ToggleButton Classes="seg" ToolTip.Tip="The whole solution as a tree, with the new, edited and deleted files highlighted" IsChecked="@tree" OnClick='() => { S.Echo("/files tree"); S.SetFilesView("tree"); }' CornerRadius="@(new A.CornerRadius(0, 3, 3, 0))"><Icon Of="Icons.TreeView" Text="Tree" /></ToggleButton>
+                <RadioButton Classes="seg" ToolTip.Tip="Only the changed files, in a list" IsChecked="@(!tree)" OnClick='() => { S.Echo("/files list"); S.SetFilesView("list"); }' CornerRadius="@(new A.CornerRadius(3, 0, 0, 3))"><Icon Of="Icons.ListView" Text="List" /></RadioButton>
+                <RadioButton Classes="seg" ToolTip.Tip="The whole solution as a tree, with the new, edited and deleted files highlighted" IsChecked="@tree" OnClick='() => { S.Echo("/files tree"); S.SetFilesView("tree"); }' CornerRadius="@(new A.CornerRadius(0, 3, 3, 0))"><Icon Of="Icons.TreeView" Text="Tree" /></RadioButton>
             </StackPanel>
             @if (S.Proj(ProjectOf(T)) is { Editing: not null } p && S.Sol(p.Id) is { IsDirty: true } && S.TaskSubtree(T.Id).Contains(p.Editing))
             {
@@ -38,7 +38,7 @@
                         <DockPanel>
                             <Button DockPanel.Dock="@AC.Dock.Top" Classes="x" ToolTip.Tip="Show the files" AutomationProperties.Name="Expand Files"
                                     HorizontalAlignment="HorizontalAlignment.Center" Margin="@(new A.Thickness(0, 6, 0, 0))"
-                                    OnClick='() => { S.Echo("/unfold files"); S.SetCollapsed("Files", false); }'><Icon Of="Icons.Expand" /></Button>
+                                    OnClick='() => { S.Echo("/unfold files"); S.SetCollapsed("Files", false); }'><Icon Of="Icons.Expand" Drawn="true" /></Button>
                             <LayoutTransformControl LayoutTransform="@Rotate" VerticalAlignment="VerticalAlignment.Top" HorizontalAlignment="HorizontalAlignment.Center"
                                                     Margin="@(new A.Thickness(0, 10, 0, 0))">
                                 <TextBlock Classes="h3" Text="@($"Files · {view.Rows.Count}")" />
@@ -52,7 +52,7 @@
                         <DockPanel>
                             <DockPanel DockPanel.Dock="@AC.Dock.Top" Margin="@(new A.Thickness(10, 8, 4, 0))">
                                 <Button DockPanel.Dock="@AC.Dock.Right" Classes="x" ToolTip.Tip="Fold the files to a strip, to give the diff the width" AutomationProperties.Name="Collapse Files"
-                                        OnClick='() => { S.Echo("/fold files"); S.SetCollapsed("Files", true); }'><Icon Of="Icons.Collapse" /></Button>
+                                        OnClick='() => { S.Echo("/fold files"); S.SetCollapsed("Files", true); }'><Icon Of="Icons.Collapse" Drawn="true" /></Button>
                                 <TextBlock Classes="h3" Text="Files" VerticalAlignment="VerticalAlignment.Center" />
                             </DockPanel>
                             <ScrollViewer>

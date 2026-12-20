@@ -11,18 +11,27 @@ using Xunit;
 
 namespace AIWorkspace.App.Tests;
 
-/// <summary>Resizing and folding blades, the chat lined up with History, the Diff card, and the buttons' icons and hints.</summary>
+/// <summary>Resizing and folding blades, the chat lined up with History, the Diff card, and the buttons' text and hints.</summary>
 public class LayoutTests
 {
     [AvaloniaFact]
-    public void Every_action_button_has_an_icon_and_a_hint()
+    public void Every_action_button_is_text_with_a_hint_and_the_blade_frame_keeps_its_icons()
     {
         using var app = new AppHarness(height: 1500);
         var actions = app.All<Button>().Where(b => new[] { "ghost", "primary", "seg", "send", "x" }.Any(b.Classes.Contains)).ToList();
         Assert.True(actions.Count > 15, $"only {actions.Count} buttons found");
         Assert.All(actions, b =>
         {
-            Assert.True(b.GetVisualDescendants().OfType<PathIcon>().Any(), $"{Describe(b)} has no icon");
+            // The blade frame's fold and close buttons are drawn; every other button is text: [Rename], (•) List, [×].
+            if (b.Classes.Contains("x"))
+                Assert.True(b.GetVisualDescendants().OfType<PathIcon>().Any(), $"{Describe(b)} has no icon");
+            else
+            {
+                Assert.DoesNotContain(b.GetVisualDescendants(), v => v is PathIcon);
+                var texts = b.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text).ToList();
+                Assert.True(texts.Contains("[") && texts.Contains("]") || texts.Contains("( )") || texts.Contains("(•)"), $"{Describe(b)} isn't drawn as text");
+                Assert.Contains(texts, t => t is { Length: > 0 } && t is not ("[" or "]" or "( )" or "(•)"));
+            }
             Assert.False(string.IsNullOrWhiteSpace(ToolTip.GetTip(b) as string), $"{Describe(b)} has no hint");
             // A button that shows only an icon still has a name for screen readers.
             if (!b.GetVisualDescendants().OfType<TextBlock>().Any(t => !string.IsNullOrEmpty(t.Text)))
@@ -119,14 +128,16 @@ public class LayoutTests
         Assert.DoesNotContain("Chat", app.Store.U.Collapsed);
         Assert.True(app.All<TextBox>().Single(t => t.Classes.Contains("chat-in")).IsFocused);
 
-        // The Send button is as tall as the message box.
+        // The message box is a prompt line: no edge, a › before the text, and [Send ⏎] level with its first line.
         var send = app.ButtonWithText("Send");
         var box = app.All<TextBox>().Single(t => t.Classes.Contains("chat-in"));
-        Assert.Equal(box.Bounds.Height, send.Bounds.Height, 0.5);
+        Assert.Equal(new Avalonia.Thickness(0), box.BorderThickness);
+        Assert.Contains(box.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "›");
+        Assert.Equal(Top(app, box), Top(app, send), 0.5);
     }
 
     [AvaloniaFact]
-    public void Diff_card_folds_and_has_its_counts_in_the_heading_and_its_controls_on_one_row()
+    public void Diff_card_folds_and_has_its_counts_in_the_heading_and_its_switches_on_a_row_of_their_own()
     {
         using var app = new AppHarness(height: 1500);
         var card = app.All<Expander>().Single(e => e.Classes.Contains("diff"));
@@ -138,14 +149,13 @@ public class LayoutTests
         Assert.Contains(heading, t => t.Classes.Contains("minus") && t.Text == $"−{removed}");
 
         var bar = card.GetVisualDescendants().OfType<DockPanel>().Single(d => d.Classes.Contains("diff-bar"));
-        var parts = new Control[]
-        {
-            bar.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Text == "index.html"),
-            bar.GetVisualDescendants().OfType<ComboBox>().Single(),
-            app.Named("Changes"), app.Named("Whole file"), app.Named("Side by side"), app.Named("Inline"),
-        };
-        var middles = parts.Select(p => Top(app, p) + p.Bounds.Height / 2).ToList();
-        Assert.True(middles.Max() - middles.Min() < 4, $"not on one row: {string.Join(", ", middles)}");
+        // The file and the version it is compared with on one row; the two pairs of switches on the next, below it.
+        static List<double> Middles(AppHarness app, IEnumerable<Control> parts) => parts.Select(p => Top(app, p) + p.Bounds.Height / 2).ToList();
+        var file = Middles(app, [bar.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Text == "index.html"), bar.GetVisualDescendants().OfType<ComboBox>().Single()]);
+        var switches = Middles(app, [app.Named("Changes"), app.Named("Whole file"), app.Named("Side by side"), app.Named("Inline")]);
+        Assert.True(file.Max() - file.Min() < 4, $"file row not on one row: {string.Join(", ", file)}");
+        Assert.True(switches.Max() - switches.Min() < 4, $"switches not on one row: {string.Join(", ", switches)}");
+        Assert.True(switches.Min() > file.Max() + 10, $"switches {switches.Min()} not below the file row {file.Max()}");
         app.Screenshot("13-diff-bar");
 
         card.IsExpanded = false;
@@ -153,6 +163,28 @@ public class LayoutTests
         Assert.True(app.Store.U.ContextShut["diff"]);
         Assert.DoesNotContain(app.All<Border>(), b => b.Classes.Contains("diff-container") && b.IsEffectivelyVisible);
         app.Screenshot("14-diff-folded");
+    }
+
+    [AvaloniaFact]
+    public void Each_pair_of_switches_is_a_radio_pair_so_one_of_them_is_always_on()
+    {
+        using var app = new AppHarness(height: 1500);
+        RadioButton Pick(string text) => app.All<RadioButton>().Single(r => r.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text == text));
+        foreach (var (on, off) in new[] { ("List", "Tree"), ("Side by side", "Inline"), ("Changes", "Whole file") })
+        {
+            Assert.True(Pick(on).IsChecked, on);
+            Assert.False(Pick(off).IsChecked, off);
+            app.MouseClick(Pick(on));   // clicking the one that's on leaves it on
+            Assert.True(Pick(on).IsChecked, $"{on} went off when clicked");
+            Assert.False(Pick(off).IsChecked, off);
+            app.MouseClick(Pick(off));   // the other takes over
+            Assert.False(Pick(on).IsChecked, on);
+            Assert.True(Pick(off).IsChecked, off);
+            app.MouseClick(Pick(off));
+            Assert.True(Pick(off).IsChecked, $"{off} went off when clicked");
+            app.MouseClick(Pick(on));   // back as it was
+            Assert.True(Pick(on).IsChecked, on);
+        }
     }
 
     private static string Describe(Button b) => b.GetType().Name + " " + string.Join(".", b.Classes) + " " + string.Join(" ", b.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text));

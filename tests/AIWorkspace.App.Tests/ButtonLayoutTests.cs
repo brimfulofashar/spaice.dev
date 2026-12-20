@@ -24,13 +24,13 @@ public class ButtonLayoutTests
         foreach (var (b, _) in buttons)
         {
             Assert.True(b.Bounds.Height == 24, $"{where}: {Label(b)} is {b.Bounds.Height} high");
-            // the drawn edge: a 1px border, never a transparent one that makes the fill look smaller
-            var presenter = b.GetVisualDescendants().OfType<ContentPresenter>().First();
-            Assert.Equal(new Thickness(1), presenter.BorderThickness);
-            Assert.False(presenter.BorderBrush is ISolidColorBrush { Color.A: 0 } or null && presenter.Background is ISolidColorBrush { Color.A: > 0 },
-                $"{where}: {Label(b)} has a fill but no visible edge");
-            if (b.Classes.Contains("primary"))   // its edge is its fill's colour, so the filled area is the full 24px
-                Assert.Equal((presenter.Background as ISolidColorBrush)?.Color, (presenter.BorderBrush as ISolidColorBrush)?.Color);
+            // drawn as text: no edge, and the theme's fill never on the label itself, only the shade of the whole line
+            var presenter = b.GetVisualDescendants().OfType<ContentPresenter>().First(p => p.Name == "PART_ContentPresenter");
+            Assert.Equal(new Thickness(0), presenter.BorderThickness);
+            Assert.True(presenter.Background is null or ISolidColorBrush { Color.A: 0 }, $"{where}: {Label(b)}'s label has a fill");
+            var texts = b.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text).ToList();
+            Assert.True(b is ToggleButton ? texts.Contains("( )") || texts.Contains("(•)") : texts.Contains("[") && texts.Contains("]"),
+                $"{where}: {Label(b)} isn't in brackets or marked");
         }
         // buttons side by side (same panel, overlapping rows) share their top
         foreach (var row in buttons.GroupBy(x => x.b.GetVisualParent()))

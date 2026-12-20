@@ -154,7 +154,7 @@
                         <Button DockPanel.Dock="@AC.Dock.Left" Classes="@(keep ? "check tick on" : "check tick")" IsEnabled="@(!planning)" VerticalAlignment="VerticalAlignment.Top"
                                 AutomationProperties.Name="@("Keep " + x.Name)" ToolTip.Tip="@(keep ? "Don't create it, or anything under it" : "Create it, and the features above it")"
                                 OnClick='() => { S.Echo((keep ? "/project drop " : "/project keep ") + path); S.KeepPlanned(path, !keep); }'>
-                            <TextBlock Text="@(keep ? "✓" : "")" />
+                            <TextBlock Text="@(keep ? "x" : " ")" />
                         </Button>
                         <StackPanel Classes="@(keep ? "" : "out")">
                             <TextBlock Text="@x.Name" FontWeight="FontWeight.SemiBold" />
@@ -269,14 +269,7 @@
             : CommandCatalog.TipOf(item.Key);
         <DockPanel Classes="node" Background="@("Transparent")" ToolTip.Tip="@tip">
             <Button Classes="@tick" AutomationProperties.Name="@("Tick " + item.Key)" OnClick="() => Tick(item, have)">
-                @if (ticked > 0 && ticked < cmds.Count)
-                {
-                    <Border Classes="half" />
-                }
-                else
-                {
-                    <TextBlock Text="@(ticked > 0 ? "✓" : "")" />
-                }
+                <TextBlock Text="@(ticked == 0 ? " " : ticked < cmds.Count ? "~" : "x")" />
             </Button>
             @if (item.Kind == "group")
             {

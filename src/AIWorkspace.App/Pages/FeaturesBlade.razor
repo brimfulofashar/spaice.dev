@@ -196,14 +196,7 @@
             <DockPanel Classes="node" Background="@("Transparent")" ToolTip.Tip="@S.PurposeOf(n)">
                 <Button Classes="@(tick switch { Tick.Full => "check tick on", Tick.Part => "check tick part", _ => "check tick" })"
                         ToolTip.Tip="@TickTip(n, tick)" AutomationProperties.Name="@("Tick " + n.Name)" OnClick='() => { S.Echo((tick == Tick.Full ? "/untick /" : "/tick /") + n.Feature); S.ToggleCheck(id); }'>
-                    @if (tick == Tick.Part)
-                    {
-                        <Border Classes="half" />
-                    }
-                    else
-                    {
-                        <TextBlock Text="@(tick == Tick.Full ? "✓" : "")" />
-                    }
+                    <TextBlock Text="@(tick switch { Tick.Full => "x", Tick.Part => "~", _ => " " })" />
                 </Button>
                 @if (S.Sol(n.Project)?.Head == n.Feature)
                 {

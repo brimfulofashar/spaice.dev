@@ -23,25 +23,13 @@
                     @History(hv)
 
                     @{ var options = CompareOptions(hv); var diffOpen = !(S.U.ContextShut.TryGetValue("diff", out var diffShut) && diffShut); }
-                    @* The diff folds like the two Markdown cards. Its heading carries the line counts; the file, the version it is
-                       compared with and the two view switches share one row. *@
+                    @* The diff folds like the two Markdown cards. Its heading carries the line counts; the file and the version it is
+                       compared with share one row, and the two pairs of view switches have the next. *@
                     <Expander Classes="card diff" IsExpanded="@diffOpen" IsExpandedChanged='v => S.SetContextShut("diff", v != true)' Header="@(new DiffHeading(compared, pl, mi))">
                         <ChildContent>
                             <StackPanel>
                                 <StackPanel Margin="@(new A.Thickness(10, 8))" Spacing="8">
                                     <DockPanel Classes="diff-bar">
-                                        <StackPanel DockPanel.Dock="@AC.Dock.Right" Orientation="Orientation.Horizontal" Margin="@(new A.Thickness(6, 0, 0, 0))">
-                                            <ToggleButton Classes="seg" ToolTip.Tip="Side by side: the old text on the left, the new on the right" AutomationProperties.Name="Side by side"
-                                                          IsChecked="@(!S.U.InlineDiff)" OnClick='() => { S.Echo("/diffview side"); S.SetInlineDiff(false); }' CornerRadius="@(new A.CornerRadius(3, 0, 0, 3))"><Icon Of="Icons.SideBySide" /></ToggleButton>
-                                            <ToggleButton Classes="seg" ToolTip.Tip="Inline: one column, each change's removed lines before its added ones" AutomationProperties.Name="Inline"
-                                                          IsChecked="@S.U.InlineDiff" OnClick='() => { S.Echo("/diffview inline"); S.SetInlineDiff(true); }' CornerRadius="@(new A.CornerRadius(0, 3, 3, 0))"><Icon Of="Icons.Inline" /></ToggleButton>
-                                        </StackPanel>
-                                        <StackPanel DockPanel.Dock="@AC.Dock.Right" Orientation="Orientation.Horizontal" Margin="@(new A.Thickness(6, 0, 0, 0))">
-                                            <ToggleButton Classes="seg" ToolTip.Tip="Changes only: unchanged lines away from a change fold away" AutomationProperties.Name="Changes"
-                                                          IsChecked="@(!S.U.WholeFile)" OnClick='() => { S.Echo("/diffview changes"); S.SetWholeFile(false); }' CornerRadius="@(new A.CornerRadius(3, 0, 0, 3))"><Icon Of="Icons.ChangesOnly" /></ToggleButton>
-                                            <ToggleButton Classes="seg" ToolTip.Tip="Whole file: every line" AutomationProperties.Name="Whole file"
-                                                          IsChecked="@S.U.WholeFile" OnClick='() => { S.Echo("/diffview whole"); S.SetWholeFile(true); }' CornerRadius="@(new A.CornerRadius(0, 3, 3, 0))"><Icon Of="Icons.WholeFile" /></ToggleButton>
-                                        </StackPanel>
                                         <ComboBox T="CompareOption" DockPanel.Dock="@AC.Dock.Right" ItemsSource="@options" SelectedIndex="@SelectedOption(options, hv)"
                                                   MinWidth="150" MaxWidth="240" Margin="@(new A.Thickness(6, 0, 0, 0))"
                                                   ToolTip.Tip="The version this one is compared with" AutomationProperties.Name="Compared with"
@@ -49,6 +37,21 @@
                                         <Badge Act="@sel.Act" />
                                         <TextBlock Classes="path" Text="@file" VerticalAlignment="VerticalAlignment.Center" ToolTip.Tip="@file" />
                                     </DockPanel>
+                                    @* How the diff is shown: two pairs of switches, on a row of their own. *@
+                                    <WrapPanel ItemSpacing="16" LineSpacing="4">
+                                        <StackPanel Orientation="Orientation.Horizontal">
+                                            <RadioButton Classes="seg" ToolTip.Tip="Side by side: the old text on the left, the new on the right" AutomationProperties.Name="Side by side"
+                                                          IsChecked="@(!S.U.InlineDiff)" OnClick='() => { S.Echo("/diffview side"); S.SetInlineDiff(false); }'><Icon Of="Icons.SideBySide" Text="Side by side" /></RadioButton>
+                                            <RadioButton Classes="seg" ToolTip.Tip="Inline: one column, each change's removed lines before its added ones" AutomationProperties.Name="Inline"
+                                                          IsChecked="@S.U.InlineDiff" OnClick='() => { S.Echo("/diffview inline"); S.SetInlineDiff(true); }'><Icon Of="Icons.Inline" Text="Inline" /></RadioButton>
+                                        </StackPanel>
+                                        <StackPanel Orientation="Orientation.Horizontal">
+                                            <RadioButton Classes="seg" ToolTip.Tip="Changes only: unchanged lines away from a change fold away" AutomationProperties.Name="Changes"
+                                                          IsChecked="@(!S.U.WholeFile)" OnClick='() => { S.Echo("/diffview changes"); S.SetWholeFile(false); }'><Icon Of="Icons.ChangesOnly" Text="Changes" /></RadioButton>
+                                            <RadioButton Classes="seg" ToolTip.Tip="Whole file: every line" AutomationProperties.Name="Whole file"
+                                                          IsChecked="@S.U.WholeFile" OnClick='() => { S.Echo("/diffview whole"); S.SetWholeFile(true); }'><Icon Of="Icons.WholeFile" Text="Whole file" /></RadioButton>
+                                        </StackPanel>
+                                    </WrapPanel>
                                     @if (old is not null && pl + mi == 0)
                                     {
                                         <TextBlock Classes="muted" Text="The two versions are the same." />
@@ -76,7 +79,7 @@
     [Parameter] public WorkspaceStore S { get; set; } = default!;
 
     /// <summary>
-    /// Every version of the file, newest first, as a row of buttons: which task made it, whether it is this task's, and
+    /// Every version of the file, newest first, one line each and picked like a radio button: which task made it, whether it is this task's, and
     /// which one the diff compares with. "Open task" goes to the task that made the picked version, if it isn't this one.
     /// </summary>
     RenderFragment History(HistoryView hv) => __builder =>
@@ -96,7 +99,7 @@
                     <TextBlock Classes="meta" VerticalAlignment="VerticalAlignment.Center" Margin="@(new A.Thickness(8, 0, 0, 0))"
                                Text="@($"{hv.Shown.Count} version{(hv.Shown.Count == 1 ? "" : "s")}, newest first{(hv.Hidden > 0 ? $" · {hv.Hidden} outside the period hidden" : "")}")" />
                 </DockPanel>
-                <WrapPanel ItemSpacing="4" LineSpacing="4">
+                <StackPanel Spacing="1">
                     @for (var i = 0; i < hv.Shown.Count; i++)
                     {
                         var x = hv.Shown[i];
@@ -107,7 +110,7 @@
                                 OnClick='() => { S.Echo("/version " + num); S.SelectVersion(id); }'>
                             <StackPanel Orientation="Orientation.Horizontal" Spacing="5">
                                 <Badge Act="@x.Act" />
-                                <TextBlock Classes="path" Text="@Cap(x.Title)" MaxWidth="220" TextTrimming="TextTrimming.CharacterEllipsis" VerticalAlignment="VerticalAlignment.Center" />
+                                <TextBlock Classes="path" Text="@Cap(x.Title)" MaxWidth="420" TextTrimming="TextTrimming.CharacterEllipsis" VerticalAlignment="VerticalAlignment.Center" />
                                 @if (tag is not null)
                                 {
                                     <Border Classes="@(x.Id == Pending ? "tag cmp" : "tag")"><TextBlock Text="@tag" /></Border>
@@ -119,7 +122,7 @@
                             </StackPanel>
                         </Button>
                     }
-                </WrapPanel>
+                </StackPanel>
             </StackPanel>
         </Border>
     };

@@ -6,7 +6,7 @@
         <DockPanel>
             <Button DockPanel.Dock="@AC.Dock.Top" Classes="x" ToolTip.Tip="@($"Expand {Title}")" AutomationProperties.Name="@($"Expand {Title}")" OnClick='() => { S.Echo("/unfold " + Title.ToLowerInvariant()); S.SetCollapsed(Title, false); }'
                     HorizontalAlignment="HorizontalAlignment.Center" Margin="@(new A.Thickness(0, 8, 0, 0))">
-                <Icon Of="Icons.Expand" />
+                <Icon Of="Icons.Expand" Drawn="true" />
             </Button>
             <LayoutTransformControl LayoutTransform="@Rotate" VerticalAlignment="VerticalAlignment.Top" HorizontalAlignment="HorizontalAlignment.Center"
                                     Margin="@(new A.Thickness(0, 10, 0, 0))">
@@ -34,11 +34,11 @@ else
                         <DockPanel>
                             @if (OnClose.HasDelegate)
                             {
-                                <Button DockPanel.Dock="@AC.Dock.Right" Classes="x" ToolTip.Tip="@($"Close {Title}")" AutomationProperties.Name="@($"Close {Title}")" OnClick="OnClose"><Icon Of="Icons.Dismiss" /></Button>
+                                <Button DockPanel.Dock="@AC.Dock.Right" Classes="x" ToolTip.Tip="@($"Close {Title}")" AutomationProperties.Name="@($"Close {Title}")" OnClick="OnClose"><Icon Of="Icons.Dismiss" Drawn="true" /></Button>
                             }
                             @if (Collapsible)
                             {
-                                <Button DockPanel.Dock="@AC.Dock.Right" Classes="x" ToolTip.Tip="@($"Collapse {Title} to a strip")" AutomationProperties.Name="@($"Collapse {Title}")" OnClick='() => { S.Echo("/fold " + Title.ToLowerInvariant()); S.SetCollapsed(Title, true); }'><Icon Of="Icons.Collapse" /></Button>
+                                <Button DockPanel.Dock="@AC.Dock.Right" Classes="x" ToolTip.Tip="@($"Collapse {Title} to a strip")" AutomationProperties.Name="@($"Collapse {Title}")" OnClick='() => { S.Echo("/fold " + Title.ToLowerInvariant()); S.SetCollapsed(Title, true); }'><Icon Of="Icons.Collapse" Drawn="true" /></Button>
                             }
                             <TextBlock Classes="title" Text="@Title" VerticalAlignment="VerticalAlignment.Center" />
                         </DockPanel>

@@ -140,7 +140,7 @@
         <Grid ColumnDefinitions="@("Auto,*")" Classes="@(outside ? "task out" : "task")">
             <Button Classes="@(t.Done ? "check on" : "check")" ToolTip.Tip="@(t.Done ? "Mark as not done, to give it more prompts (Space)" : $"Mark as done: records its edits into /{FeatureOf(t)} (Space)")" OnClick="() => Tick(t)" IsEnabled="@(!S.Running.Contains(id) && !S.IsBuilding(t))" VerticalAlignment="VerticalAlignment.Top"
                     Margin="@(new A.Thickness(0, 5, 6, 0))">
-                <TextBlock Text="@(t.Done ? "✓" : "")" />
+                <TextBlock Text="@(t.Done ? "x" : " ")" />
             </Button>
             @if (S.Edit is { Kind: 't', IsNew: false } e && e.Id == id)
             {

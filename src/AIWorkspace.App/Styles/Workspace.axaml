@@ -4,6 +4,31 @@
         xmlns:p="using:AIWorkspace.App.Pages"
         xmlns:mv="using:MarkView.Avalonia">
   <!-- Class names used by the Razor pages. Colours come from the Ws* brushes in App.axaml. -->
+  <!-- The blades, their heads, folded strips and cards are drawn; what is inside them is drawn as text, as in a
+       terminal: [buttons] in brackets, [x] boxes, (•) switches, coloured letters for A / M / D. -->
+  <Styles.Resources>
+    <!-- [label]: a button as text in brackets -->
+    <ControlTemplate x:Key="Bracketed" TargetType="Button">
+      <Border Name="PART_Frame" Background="{TemplateBinding Background}" CornerRadius="{TemplateBinding CornerRadius}" Padding="{TemplateBinding Padding}">
+        <DockPanel>
+          <TextBlock Classes="br" DockPanel.Dock="Left" Text="[" VerticalAlignment="Center" />
+          <TextBlock Classes="br" DockPanel.Dock="Right" Text="]" VerticalAlignment="Center" />
+          <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
+                            HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+        </DockPanel>
+      </Border>
+    </ControlTemplate>
+    <!-- a mark, then the label: (•) for a switch that's on, > for the completion picked; the styles set the mark -->
+    <ControlTemplate x:Key="Marked" TargetType="Button">
+      <Border Name="PART_Frame" Background="{TemplateBinding Background}" CornerRadius="{TemplateBinding CornerRadius}" Padding="{TemplateBinding Padding}">
+        <DockPanel>
+          <TextBlock Name="PART_Mark" DockPanel.Dock="Left" VerticalAlignment="Center" Margin="0,0,6,0" />
+          <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
+                            HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+        </DockPanel>
+      </Border>
+    </ControlTemplate>
+  </Styles.Resources>
 
   <Style Selector="Border.app"><Setter Property="Background" Value="{DynamicResource WsBg}" /></Style>
   <!-- Every label is monospaced: titles, buttons, rows, chips, counts, and what you type or ran in the chat. Prose
@@ -87,56 +112,91 @@
     <Setter Property="TextTrimming" Value="LeadingCharacterEllipsis" />
   </Style>
 
-  <!-- buttons -->
-  <!-- Every toolbar and dialog button is the same height, with the same 1px edge, and sits on its row's centre line,
-       so buttons side by side line up whatever their kind or the height of what is beside them. -->
-  <Style Selector="Button.ghost, Button.primary, ToggleButton.seg">
+  <!-- buttons, drawn as text -->
+  <!-- A toolbar, dialog or Send button is its label in brackets, [Rename], with no box: the blade around it is the
+       frame. It shades under the mouse. Every one is the same height and sits on its row's centre line, so buttons
+       side by side line up whatever their kind or the height of what is beside them. -->
+  <Style Selector="Button.ghost, Button.primary, Button.send">
+    <Setter Property="Template" Value="{StaticResource Bracketed}" />
+  </Style>
+  <Style Selector="Button.ghost, Button.primary, Button.send, RadioButton.seg">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="CornerRadius" Value="3" />
+  </Style>
+  <Style Selector="Button.ghost, Button.primary, RadioButton.seg">
     <Setter Property="Height" Value="24" />
     <Setter Property="MinHeight" Value="24" />
     <Setter Property="VerticalAlignment" Value="Center" />
     <Setter Property="VerticalContentAlignment" Value="Center" />
-    <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="Padding" Value="8,0" />
+    <Setter Property="Padding" Value="3,0" />
     <Setter Property="FontSize" Value="12" />
-    <Setter Property="CornerRadius" Value="3" />
   </Style>
-  <Style Selector="Button.ghost, ToggleButton.seg">
-    <Setter Property="Background" Value="Transparent" />
-    <Setter Property="BorderBrush" Value="{DynamicResource WsLine}" />
+  <Style Selector="Button.ghost TextBlock, Button.primary TextBlock, Button.send TextBlock">
+    <Setter Property="Foreground" Value="{DynamicResource WsSelB}" />
   </Style>
-  <!-- a button that can't be used now keeps its outline, dimmed, rather than the theme's grey fill without one -->
-  <Style Selector="Button.ghost:disabled /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.seg:disabled /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="Background" Value="Transparent" />
-    <Setter Property="BorderBrush" Value="{DynamicResource WsLine}" />
-    <Setter Property="Opacity" Value="0.5" />
+  <Style Selector="Button.ghost /template/ TextBlock.br, Button.send /template/ TextBlock.br">
+    <Setter Property="Foreground" Value="{DynamicResource WsMuted}" />
   </Style>
-  <!-- the edge is the fill's colour, so the filled area is as big as a ghost button's outline -->
+  <!-- the one to press: in bold on the selection's colour, like a highlighted line -->
   <Style Selector="Button.primary">
-    <Setter Property="Background" Value="{DynamicResource WsSelB}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource WsSelB}" />
-    <Setter Property="Foreground" Value="White" />
-    <Setter Property="Padding" Value="12,0" />
-  </Style>
-  <Style Selector="Button.primary:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.primary:pressed /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="Background" Value="{DynamicResource WsSelB}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource WsSelB}" />
-    <Setter Property="Opacity" Value="0.88" />
-  </Style>
-  <Style Selector="Button.primary:disabled /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="Background" Value="{DynamicResource WsSelB}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource WsSelB}" />
-    <Setter Property="Opacity" Value="0.5" />
-  </Style>
-  <Style Selector="Button.primary TextBlock"><Setter Property="Foreground" Value="White" /></Style>
-  <Style Selector="ToggleButton.seg:checked /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource WsSel}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource WsSelB}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
   </Style>
-  <Style Selector="ToggleButton.seg:checked /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.seg:checked:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="Foreground" Value="{DynamicResource WsInk}" />
+  <Style Selector="Button.primary /template/ TextBlock.br"><Setter Property="Foreground" Value="{DynamicResource WsSelB}" /></Style>
+  <Style Selector="Button.ghost:pointerover /template/ Border#PART_Frame, Button.send:pointerover /template/ Border#PART_Frame, RadioButton.seg:pointerover /template/ Border#PART_Frame">
+    <Setter Property="Background" Value="{DynamicResource WsSoft}" />
+  </Style>
+  <Style Selector="Button.ghost:pressed /template/ Border#PART_Frame, Button.send:pressed /template/ Border#PART_Frame, Button.primary:pointerover /template/ Border#PART_Frame">
     <Setter Property="Background" Value="{DynamicResource WsSel}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource WsSelB}" />
+    <Setter Property="Opacity" Value="0.85" />
   </Style>
+  <!-- The theme fills a button's content when it is hovered, pressed, off or checked: a text button shades its frame
+       instead (above), so the content never has a fill of its own. -->
+  <Style Selector="Button.ghost /template/ ContentPresenter#PART_ContentPresenter,
+                         Button.ghost:pointerover /template/ ContentPresenter#PART_ContentPresenter,
+                         Button.ghost:pressed /template/ ContentPresenter#PART_ContentPresenter,
+                         Button.ghost:disabled /template/ ContentPresenter#PART_ContentPresenter,
+                         Button.primary /template/ ContentPresenter#PART_ContentPresenter,
+                         Button.primary:pointerover /template/ ContentPresenter#PART_ContentPresenter,
+                         Button.primary:pressed /template/ ContentPresenter#PART_ContentPresenter,
+                         Button.primary:disabled /template/ ContentPresenter#PART_ContentPresenter,
+                         Button.send /template/ ContentPresenter#PART_ContentPresenter,
+                         Button.send:pointerover /template/ ContentPresenter#PART_ContentPresenter,
+                         Button.send:pressed /template/ ContentPresenter#PART_ContentPresenter,
+                         Button.send:disabled /template/ ContentPresenter#PART_ContentPresenter,
+                         RadioButton.seg /template/ ContentPresenter#PART_ContentPresenter,
+                         RadioButton.seg:pointerover /template/ ContentPresenter#PART_ContentPresenter,
+                         RadioButton.seg:pressed /template/ ContentPresenter#PART_ContentPresenter,
+                         RadioButton.seg:disabled /template/ ContentPresenter#PART_ContentPresenter,
+                         RadioButton.seg:checked /template/ ContentPresenter#PART_ContentPresenter,
+                         RadioButton.seg:checked:pointerover /template/ ContentPresenter#PART_ContentPresenter,
+                         RadioButton.seg:checked:pressed /template/ ContentPresenter#PART_ContentPresenter,
+                         Button.check /template/ ContentPresenter#PART_ContentPresenter,
+                         Button.check:pointerover /template/ ContentPresenter#PART_ContentPresenter,
+                         Button.check:pressed /template/ ContentPresenter#PART_ContentPresenter,
+                         Button.check:disabled /template/ ContentPresenter#PART_ContentPresenter,
+                         Button.ver /template/ ContentPresenter#PART_ContentPresenter,
+                         Button.ver:pointerover /template/ ContentPresenter#PART_ContentPresenter,
+                         Button.ver:pressed /template/ ContentPresenter#PART_ContentPresenter,
+                         Button.ver:disabled /template/ ContentPresenter#PART_ContentPresenter,
+                         Button.sugg /template/ ContentPresenter#PART_ContentPresenter,
+                         Button.sugg:pointerover /template/ ContentPresenter#PART_ContentPresenter,
+                         Button.sugg:pressed /template/ ContentPresenter#PART_ContentPresenter,
+                         Button.sugg:disabled /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+  </Style>
+  <!-- a button that can't be used now is the same text, dimmed -->
+  <Style Selector="Button:disabled /template/ Border#PART_Frame, RadioButton.seg:disabled /template/ Border#PART_Frame">
+    <Setter Property="Opacity" Value="0.45" />
+  </Style>
+  <!-- A pair of switches (List / Tree, Side by side / Inline) is a pair of radio buttons: (•) the one that's on. -->
+  <Style Selector="RadioButton.seg"><Setter Property="Template" Value="{StaticResource Marked}" /></Style>
+  <Style Selector="RadioButton.seg /template/ TextBlock#PART_Mark"><Setter Property="Text" Value="( )" /><Setter Property="Foreground" Value="{DynamicResource WsMuted}" /></Style>
+  <Style Selector="RadioButton.seg:checked /template/ TextBlock#PART_Mark"><Setter Property="Text" Value="(•)" /><Setter Property="Foreground" Value="{DynamicResource WsSelB}" /></Style>
+  <Style Selector="RadioButton.seg TextBlock"><Setter Property="Foreground" Value="{DynamicResource WsMuted}" /></Style>
+  <Style Selector="RadioButton.seg:checked TextBlock"><Setter Property="Foreground" Value="{DynamicResource WsInk}" /></Style>
   <Style Selector="Button.x">
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="Padding" Value="5" />
@@ -145,16 +205,17 @@
     <Setter Property="Margin" Value="2,0,0,0" />
   </Style>
 
-  <!-- icons in buttons: 14 px, in the text's colour, before the label -->
-  <Style Selector="StackPanel.icon-label"><Setter Property="Spacing" Value="5" /></Style>
+  <!-- what an icon becomes in a button: a glyph beside the label, from a font that has it -->
+  <Style Selector="StackPanel.icon-label"><Setter Property="Spacing" Value="4" /></Style>
+  <Style Selector="TextBlock.glyph">
+    <Setter Property="FontFamily" Value="Cascadia Mono, Consolas, Segoe UI Symbol, Apple Symbols, DejaVu Sans Mono, monospace" />
+  </Style>
+  <!-- the blade frame's own buttons keep their drawn icons -->
   <Style Selector="PathIcon.icon">
-    <Setter Property="Width" Value="14" />
-    <Setter Property="Height" Value="14" />
+    <Setter Property="Width" Value="12" />
+    <Setter Property="Height" Value="12" />
     <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
-  <Style Selector="Button.x PathIcon.icon"><Setter Property="Width" Value="12" /><Setter Property="Height" Value="12" /></Style>
-  <Style Selector="Button.ghost.sm PathIcon.icon"><Setter Property="Width" Value="12" /><Setter Property="Height" Value="12" /></Style>
-  <Style Selector="Button.primary PathIcon.icon"><Setter Property="Foreground" Value="White" /></Style>
 
   <!-- the handle after each blade that resizes it, and a blade folded to a strip -->
   <Style Selector="c|BladeGrip.grip">
@@ -176,43 +237,26 @@
     <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
   <Style Selector="Button.tw TextBlock"><Setter Property="Foreground" Value="{DynamicResource WsMuted}" /><Setter Property="FontSize" Value="10" /></Style>
+  <!-- tick boxes as text: [x] done or ticked, [~] some of it, [ ] not -->
   <Style Selector="Button.check">
-    <Setter Property="Background" Value="{DynamicResource WsBox}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource WsLine}" />
-    <Setter Property="BorderThickness" Value="1.5" />
-    <Setter Property="CornerRadius" Value="3" />
+    <Setter Property="Template" Value="{StaticResource Bracketed}" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="CornerRadius" Value="2" />
     <Setter Property="Padding" Value="0" />
-    <Setter Property="Width" Value="18" />
-    <Setter Property="Height" Value="18" />
     <Setter Property="MinHeight" Value="0" />
-    <Setter Property="HorizontalContentAlignment" Value="Center" />
-    <Setter Property="VerticalContentAlignment" Value="Center" />
     <Setter Property="VerticalAlignment" Value="Top" />
     <Setter Property="Margin" Value="0,2,6,0" />
   </Style>
-  <Style Selector="Button.check.on">
-    <Setter Property="Background" Value="{DynamicResource WsAddInk}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource WsAddInk}" />
-  </Style>
-  <Style Selector="Button.check TextBlock"><Setter Property="Foreground" Value="White" /><Setter Property="FontSize" Value="11" /><Setter Property="FontWeight" Value="Bold" /></Style>
+  <Style Selector="Button.check TextBlock"><Setter Property="Foreground" Value="{DynamicResource WsInk}" /><Setter Property="FontWeight" Value="Bold" /></Style>
+  <Style Selector="Button.check /template/ TextBlock.br"><Setter Property="Foreground" Value="{DynamicResource WsMuted}" /></Style>
+  <Style Selector="Button.check.on TextBlock"><Setter Property="Foreground" Value="{DynamicResource WsAddInk}" /></Style>
   <Style Selector="Button.check.tick">
-    <Setter Property="Width" Value="15" />
-    <Setter Property="Height" Value="15" />
     <Setter Property="Margin" Value="0,0,7,0" />
     <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
-  <Style Selector="Button.check.tick.on">
-    <Setter Property="Background" Value="{DynamicResource WsSelB}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource WsSelB}" />
-  </Style>
-  <Style Selector="Button.check.tick.part">
-    <Setter Property="BorderBrush" Value="{DynamicResource WsSelB}" />
-  </Style>
-  <Style Selector="Button.check.tick Border.half">
-    <Setter Property="Width" Value="7" />
-    <Setter Property="Height" Value="7" />
-    <Setter Property="Background" Value="{DynamicResource WsSelB}" />
-  </Style>
+  <Style Selector="Button.check.tick.on TextBlock, Button.check.tick.part TextBlock"><Setter Property="Foreground" Value="{DynamicResource WsSelB}" /></Style>
+  <Style Selector="Button.check:pointerover /template/ Border#PART_Frame"><Setter Property="Background" Value="{DynamicResource WsSoft}" /></Style>
 
   <!-- list rows: a flat button that highlights when picked -->
   <Style Selector="Button.row">
@@ -237,17 +281,20 @@
   <Style Selector="Button.row TextBlock"><Setter Property="Foreground" Value="{DynamicResource WsInk}" /></Style>
   <Style Selector="Button.row TextBlock.meta, Button.row TextBlock.muted"><Setter Property="Foreground" Value="{DynamicResource WsMuted}" /></Style>
   <!-- ComboBox: Fluent's control, in the workspace's colours, with a rounded list whose items are inset pills -->
+  <!-- a drop-down reads as its text and a ⌄, without a box; the list it opens keeps its frame -->
   <Style Selector="ComboBox">
-    <Setter Property="MinHeight" Value="30" />
-    <Setter Property="Padding" Value="10,4,0,5" />
-    <Setter Property="FontSize" Value="13" />
-    <Setter Property="CornerRadius" Value="4" />
-    <Setter Property="Background" Value="{DynamicResource WsBox}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource WsLine}" />
+    <Setter Property="MinHeight" Value="24" />
+    <Setter Property="Padding" Value="4,2,0,2" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="CornerRadius" Value="3" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Foreground" Value="{DynamicResource WsSelB}" />
   </Style>
   <Style Selector="ComboBox:pointerover /template/ Border#Background">
     <Setter Property="Background" Value="{DynamicResource WsSoft}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource WsSelB}" />
+    <Setter Property="BorderBrush" Value="Transparent" />
   </Style>
   <Style Selector="ComboBox /template/ Border#PopupBorder">
     <Setter Property="Background" Value="{DynamicResource WsBox}" />
@@ -287,19 +334,19 @@
     <Setter Property="Margin" Value="10,10,10,0" />
   </Style>
   <Style Selector="Button.ver">
+    <Setter Property="Template" Value="{StaticResource Marked}" />
     <Setter Property="Background" Value="Transparent" />
-    <Setter Property="BorderBrush" Value="{DynamicResource WsLine}" />
-    <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="CornerRadius" Value="5" />
-    <Setter Property="Padding" Value="6,3" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="CornerRadius" Value="3" />
+    <Setter Property="Padding" Value="4,1" />
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Left" />
   </Style>
-  <Style Selector="Button.ver.on /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="Background" Value="{DynamicResource WsSel}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource WsSelB}" />
-  </Style>
-  <Style Selector="Button.ver.cmp /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="BorderBrush" Value="{DynamicResource WsSelB}" />
-  </Style>
+  <Style Selector="Button.ver /template/ TextBlock#PART_Mark"><Setter Property="Text" Value="( )" /><Setter Property="Foreground" Value="{DynamicResource WsMuted}" /></Style>
+  <Style Selector="Button.ver.on /template/ TextBlock#PART_Mark"><Setter Property="Text" Value="(•)" /><Setter Property="Foreground" Value="{DynamicResource WsSelB}" /></Style>
+  <Style Selector="Button.ver:pointerover /template/ Border#PART_Frame"><Setter Property="Background" Value="{DynamicResource WsSoft}" /></Style>
+  <Style Selector="Button.ver.on /template/ Border#PART_Frame"><Setter Property="Background" Value="{DynamicResource WsSel}" /></Style>
   <Style Selector="Button.row.hist">
     <Setter Property="VerticalContentAlignment" Value="Top" />
     <Setter Property="Padding" Value="8,6" />
@@ -318,10 +365,7 @@
     <Setter Property="TextTrimming" Value="None" />
   </Style>
   <Style Selector="Button.ghost.sm">
-    <Setter Property="Padding" Value="8,0" />
     <Setter Property="FontSize" Value="11.5" />
-    <Setter Property="Background" Value="{DynamicResource WsBox}" />
-    <Setter Property="VerticalContentAlignment" Value="Center" />
   </Style>
   <Style Selector=":is(Control).out"><Setter Property="Opacity" Value="0.42" /></Style>
   <Style Selector="TextBlock.struck"><Setter Property="TextDecorations" Value="Strikethrough" /></Style>
@@ -335,9 +379,8 @@
     <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
   <Style Selector="Border.count">
-    <Setter Property="Background" Value="{DynamicResource WsSoft}" />
-    <Setter Property="CornerRadius" Value="8" />
-    <Setter Property="Padding" Value="6,0" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Padding" Value="0" />
     <Setter Property="Margin" Value="6,0,0,0" />
     <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
@@ -353,13 +396,12 @@
     <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
   <Style Selector="Border.tag">
-    <Setter Property="Background" Value="{DynamicResource WsSoft}" />
-    <Setter Property="CornerRadius" Value="8" />
-    <Setter Property="Padding" Value="6,1" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Padding" Value="2,0" />
     <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
-  <Style Selector="Border.tag TextBlock"><Setter Property="FontSize" Value="11" /></Style>
-  <Style Selector="Border.tag.new"><Setter Property="Background" Value="{DynamicResource WsAdd}" /></Style>
+  <Style Selector="Border.tag TextBlock"><Setter Property="FontSize" Value="11" /><Setter Property="Foreground" Value="{DynamicResource WsSelB}" /></Style>
+  <Style Selector="Border.tag.new TextBlock"><Setter Property="Foreground" Value="{DynamicResource WsAddInk}" /></Style>
   <!-- a new task's plan, in the chat -->
   <Style Selector="Border.plan">
     <Setter Property="Background" Value="{DynamicResource WsBox}" />
@@ -379,28 +421,23 @@
     <Setter Property="BorderThickness" Value="0,1,0,0" />
     <Setter Property="Padding" Value="0,6,0,0" />
   </Style>
-  <Style Selector="Border.tag.cmp"><Setter Property="Background" Value="{DynamicResource WsModBg}" /></Style>
+  <Style Selector="Border.tag.cmp TextBlock"><Setter Property="Foreground" Value="{DynamicResource WsMod}" /></Style>
 
-  <!-- A / M / D badges -->
+  <!-- A / M / D: the letter alone, in its colour -->
   <Style Selector="Border.badge">
-    <Setter Property="Width" Value="18" />
-    <Setter Property="Height" Value="18" />
-    <Setter Property="CornerRadius" Value="3" />
+    <Setter Property="MinWidth" Value="8" />
     <Setter Property="Margin" Value="0,0,8,0" />
     <Setter Property="VerticalAlignment" Value="Center" />
-    <Setter Property="Background" Value="{DynamicResource WsSoft}" />
+    <Setter Property="Background" Value="Transparent" />
   </Style>
   <Style Selector="Border.badge TextBlock">
-    <Setter Property="FontSize" Value="11" />
+    <Setter Property="FontSize" Value="12" />
     <Setter Property="FontWeight" Value="Bold" />
-    <Setter Property="HorizontalAlignment" Value="Center" />
+    <Setter Property="Foreground" Value="{DynamicResource WsMuted}" />
     <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
-  <Style Selector="Border.badge.A"><Setter Property="Background" Value="{DynamicResource WsAdd}" /></Style>
   <Style Selector="Border.badge.A TextBlock"><Setter Property="Foreground" Value="{DynamicResource WsAddInk}" /></Style>
-  <Style Selector="Border.badge.M"><Setter Property="Background" Value="{DynamicResource WsModBg}" /></Style>
   <Style Selector="Border.badge.M TextBlock"><Setter Property="Foreground" Value="{DynamicResource WsMod}" /></Style>
-  <Style Selector="Border.badge.D"><Setter Property="Background" Value="{DynamicResource WsDel}" /></Style>
   <Style Selector="Border.badge.D TextBlock"><Setter Property="Foreground" Value="{DynamicResource WsDelInk}" /></Style>
   <Style Selector="TextBlock.fA"><Setter Property="Foreground" Value="{DynamicResource WsAddInk}" /></Style>
   <Style Selector="TextBlock.fM"><Setter Property="Foreground" Value="{DynamicResource WsMod}" /></Style>
@@ -412,7 +449,7 @@
   <Style Selector="Border.chat">
     <Setter Property="Background" Value="Transparent" />
   </Style>
-  <!-- the message box and Send, as in the web version: one 58 px row, both rounded, Send as tall as the box -->
+  <!-- the message box is a prompt line: no box, a › before what you type, and [Send ⏎] beside it -->
   <Style Selector="Border.cin">
     <Setter Property="BorderBrush" Value="{DynamicResource WsLine}" />
     <Setter Property="BorderThickness" Value="0,1,0,0" />
@@ -421,64 +458,38 @@
   <Style Selector="TextBox.chat-in">
     <Setter Property="Height" Value="58" />
     <Setter Property="MinHeight" Value="58" />
-    <Setter Property="Padding" Value="8,6" />
+    <Setter Property="Padding" Value="2,0" />
     <Setter Property="FontSize" Value="13" />
     <Setter Property="FontFamily" Value="{StaticResource WsMono}" />
-    <Setter Property="CornerRadius" Value="6" />
-    <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="BorderBrush" Value="{DynamicResource WsLine}" />
-    <Setter Property="Background" Value="{DynamicResource WsBlade}" />
+    <Setter Property="CornerRadius" Value="0" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Background" Value="Transparent" />
     <Setter Property="VerticalContentAlignment" Value="Top" />
+    <Setter Property="InnerLeftContent">
+      <Template><TextBlock Text="›" FontSize="13" Foreground="{DynamicResource WsSelB}" VerticalAlignment="Top" /></Template>
+    </Setter>
   </Style>
-  <Style Selector="TextBox.chat-in:pointerover /template/ Border#PART_BorderElement">
-    <Setter Property="Background" Value="{DynamicResource WsBlade}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource WsSelB}" />
-  </Style>
-  <Style Selector="TextBox.chat-in:focus /template/ Border#PART_BorderElement">
-    <Setter Property="Background" Value="{DynamicResource WsBox}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource WsSelB}" />
-    <Setter Property="BorderThickness" Value="1" />
+  <Style Selector="TextBox.chat-in:pointerover /template/ Border#PART_BorderElement, TextBox.chat-in:focus /template/ Border#PART_BorderElement">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
   </Style>
   <Style Selector="Button.send">
     <Setter Property="Margin" Value="6,0,0,0" />
-    <Setter Property="VerticalAlignment" Value="Stretch" />
+    <Setter Property="VerticalAlignment" Value="Top" />
     <Setter Property="VerticalContentAlignment" Value="Center" />
-    <Setter Property="Padding" Value="14,0" />
-    <Setter Property="CornerRadius" Value="6" />
-    <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="BorderBrush" Value="{DynamicResource WsSelB}" />
-    <Setter Property="Background" Value="{DynamicResource WsSel}" />
-    <Setter Property="Foreground" Value="{DynamicResource WsInk}" />
+    <Setter Property="Padding" Value="3,0" />
     <Setter Property="FontWeight" Value="SemiBold" />
     <Setter Property="FontSize" Value="13" />
   </Style>
-  <Style Selector="Button.send:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="Background" Value="{DynamicResource WsSelB}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource WsSelB}" />
-    <Setter Property="Foreground" Value="White" />
-  </Style>
-  <Style Selector="Button.send:pressed /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="Background" Value="{DynamicResource WsSelB}" />
-    <Setter Property="Foreground" Value="White" />
-  </Style>
-  <Style Selector="Button.send:disabled /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="Background" Value="{DynamicResource WsSel}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource WsLine}" />
-  </Style>
-  <!-- messages as in the web version: soft grey notes on the left, your messages in purple on the right, no borders -->
+  <!-- messages as lines, as in a terminal: who and when, then the text indented under it -->
   <Style Selector="Border.msg">
-    <Setter Property="Background" Value="{DynamicResource WsSoft}" />
+    <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderThickness" Value="0" />
-    <Setter Property="CornerRadius" Value="10" />
-    <Setter Property="Padding" Value="10,7" />
-    <Setter Property="Margin" Value="0,0,40,0" />
-    <Setter Property="HorizontalAlignment" Value="Left" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
   </Style>
-  <Style Selector="Border.msg.you">
-    <Setter Property="Background" Value="{DynamicResource WsSel}" />
-    <Setter Property="Margin" Value="40,0,0,0" />
-    <Setter Property="HorizontalAlignment" Value="Right" />
-  </Style>
+  <Style Selector="Border.msg TextBlock.body"><Setter Property="Margin" Value="14,0,0,0" /></Style>
+  <Style Selector="Border.msg.you TextBlock.meta"><Setter Property="Foreground" Value="{DynamicResource WsSelB}" /></Style>
   <Style Selector="Border.msg.note TextBlock.body"><Setter Property="FontStyle" Value="Italic" /></Style>
   <Style Selector="Border.msg TextBlock.body"><Setter Property="TextWrapping" Value="Wrap" /><Setter Property="FontSize" Value="13" /></Style>
 
@@ -492,20 +503,20 @@
     <Setter Property="Background" Value="{DynamicResource WsLine}" />
     <Setter Property="VerticalAlignment" Value="Bottom" />
     <Setter Property="Margin" Value="0.5,0" />
-    <Setter Property="CornerRadius" Value="1" />
   </Style>
   <Style Selector="Border.bar.in"><Setter Property="Background" Value="{DynamicResource WsSelB}" /></Style>
   <Style Selector="c|RangeSlider.period">
     <Setter Property="Background" Value="{DynamicResource WsTrack}" />
     <Setter Property="Foreground" Value="{DynamicResource WsSelB}" />
     <Setter Property="Margin" Value="2,4,2,0" />
+    <Setter Property="TrackThickness" Value="1" />
   </Style>
   <Style Selector="c|RangeSlider Thumb">
-    <Setter Property="Width" Value="16" />
-    <Setter Property="Height" Value="16" />
-    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="Width" Value="8" />
+    <Setter Property="Height" Value="15" />
+    <Setter Property="CornerRadius" Value="0" />
     <Setter Property="BorderBrush" Value="{DynamicResource WsBox}" />
-    <Setter Property="BorderThickness" Value="2" />
+    <Setter Property="BorderThickness" Value="1" />
   </Style>
   <Style Selector="c|RangeSlider Thumb:focus-visible">
     <Setter Property="BorderBrush" Value="{DynamicResource WsInk}" />
@@ -599,10 +610,7 @@
     <Setter Property="VerticalAlignment" Value="Center" />
     <Setter Property="Margin" Value="6,0,4,0" />
   </Style>
-  <Style Selector="Border.msg.tool, Border.msg.step">
-    <Setter Property="Background" Value="Transparent" />
-    <Setter Property="Padding" Value="10,0" />
-  </Style>
+  <Style Selector="Border.msg.tool, Border.msg.step"><Setter Property="Padding" Value="0" /></Style>
   <Style Selector="Border.msg.step TextBlock.body">
     <Setter Property="FontSize" Value="12" />
     <Setter Property="Foreground" Value="{DynamicResource WsMuted}" />
@@ -612,7 +620,6 @@
     <Setter Property="FontSize" Value="11.5" />
     <Setter Property="Foreground" Value="{DynamicResource WsMuted}" />
   </Style>
-  <Style Selector="Border.msg.error"><Setter Property="Background" Value="{DynamicResource WsDel}" /></Style>
   <Style Selector="Border.msg.error TextBlock.body"><Setter Property="Foreground" Value="{DynamicResource WsDelInk}" /></Style>
 
   <!-- the prompt: where it is, completions, and the lines its commands put in the stream -->
@@ -632,6 +639,7 @@
   </Style>
   <Style Selector="Border.suggest TextBlock.mono"><Setter Property="FontSize" Value="11.5" /></Style>
   <Style Selector="Button.sugg">
+    <Setter Property="Template" Value="{StaticResource Marked}" />
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="HorizontalAlignment" Value="Stretch" />
     <Setter Property="HorizontalContentAlignment" Value="Stretch" />
@@ -639,11 +647,11 @@
     <Setter Property="MinHeight" Value="0" />
     <Setter Property="CornerRadius" Value="3" />
   </Style>
-  <Style Selector="Button.sugg.on"><Setter Property="Background" Value="{DynamicResource WsSel}" /></Style>
-  <Style Selector="Button.sugg.on /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource WsSel}" /></Style>
-  <Style Selector="Border.tag.agent"><Setter Property="Background" Value="{DynamicResource WsModBg}" /></Style>
+  <Style Selector="Button.sugg /template/ TextBlock#PART_Mark"><Setter Property="Text" Value=" " /><Setter Property="Foreground" Value="{DynamicResource WsSelB}" /></Style>
+  <Style Selector="Button.sugg.on /template/ TextBlock#PART_Mark"><Setter Property="Text" Value="&gt;" /></Style>
+  <Style Selector="Button.sugg:pointerover /template/ Border#PART_Frame"><Setter Property="Background" Value="{DynamicResource WsSoft}" /></Style>
+  <Style Selector="Button.sugg.on /template/ Border#PART_Frame"><Setter Property="Background" Value="{DynamicResource WsSel}" /></Style>
   <Style Selector="Border.tag.agent TextBlock"><Setter Property="Foreground" Value="{DynamicResource WsMod}" /></Style>
-  <Style Selector="Border.tag.spaice"><Setter Property="Background" Value="{DynamicResource WsSel}" /></Style>
   <Style Selector="TextBlock.sh, SelectableTextBlock.sh">
     <Setter Property="FontFamily" Value="{StaticResource WsMono}" />
     <Setter Property="FontSize" Value="12" />
@@ -690,9 +698,7 @@
     <Setter Property="MaxWidth" Value="640" />
     <Setter Property="Width" Value="640" />
   </Style>
-  <Style Selector="Button.group.on">
-    <Setter Property="BorderBrush" Value="{DynamicResource WsSelB}" />
-  </Style>
+  <Style Selector="Button.group.on /template/ Border#PART_Frame"><Setter Property="Background" Value="{DynamicResource WsSel}" /></Style>
   <Style Selector="Border.menu">
     <Setter Property="Background" Value="{DynamicResource WsBlade}" />
     <Setter Property="BorderBrush" Value="{DynamicResource WsLine}" />
@@ -713,21 +719,6 @@
     <Setter Property="VerticalContentAlignment" Value="Top" />
     <Setter Property="FontSize" Value="13" />
   </Style>
-  <!-- tick boxes keep their look under the mouse: just a darker border -->
-  <Style Selector="Button.check:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="Background" Value="{DynamicResource WsBox}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource WsSelB}" />
-  </Style>
-  <Style Selector="Button.check.on:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="Background" Value="{DynamicResource WsAddInk}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource WsAddInk}" />
-  </Style>
-  <Style Selector="Button.check.tick.on:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="Background" Value="{DynamicResource WsSelB}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource WsSelB}" />
-  </Style>
-  <Style Selector="Button.check:pointerover TextBlock"><Setter Property="Foreground" Value="White" /></Style>
-
   <!-- A tooltip belongs to its control's logical tree, so the text styles above (white on a tick box or a primary
        button, red in the problem bar…) would reach its text too. Last, so it wins: every tooltip reads the same.
        Those styles match on classes, which makes them conditional, and conditional styles outrank plain ones whatever

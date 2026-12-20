@@ -1,15 +1,45 @@
-@* A button's content: an icon, then its label if it has one. *@
-<StackPanel Classes="icon-label" Orientation="Orientation.Horizontal">
+@* A button's content, as text: a glyph where the icon stands for one (+ for add, × for close…), then the label. The
+   button's own look puts the brackets round it. A blade's fold and close buttons are part of the frame, not text:
+   they keep their drawn icon (Drawn). *@
+@if (Drawn)
+{
     <PathIcon Classes="icon" Data="@Of" />
-    @if (!string.IsNullOrEmpty(Text))
-    {
-        <TextBlock Text="@Text" VerticalAlignment="VerticalAlignment.Center" />
-    }
-</StackPanel>
+}
+else
+{
+    var (before, after) = Glyph(Of);
+    <StackPanel Classes="icon-label" Orientation="Orientation.Horizontal">
+        @if (before.Length > 0)
+        {
+            <TextBlock Classes="glyph" Text="@before" VerticalAlignment="VerticalAlignment.Center" />
+        }
+        @if (!string.IsNullOrEmpty(Text))
+        {
+            <TextBlock Text="@Text" VerticalAlignment="VerticalAlignment.Center" />
+        }
+        @if (after.Length > 0)
+        {
+            <TextBlock Classes="glyph" Text="@after" VerticalAlignment="VerticalAlignment.Center" />
+        }
+    </StackPanel>
+}
 
 @code {
     /// <summary>The icon, one of <see cref="Icons"/>.</summary>
     [Parameter, EditorRequired] public Avalonia.Media.Geometry Of { get; set; } = default!;
 
     [Parameter] public string? Text { get; set; }
+
+    /// <summary>Draws the icon instead of a glyph: for the blade frame's own buttons.</summary>
+    [Parameter] public bool Drawn { get; set; }
+
+    /// <summary>The text an icon becomes, before and after the label. Most need none: the label says it.</summary>
+    static (string Before, string After) Glyph(Avalonia.Media.Geometry g) =>
+        g == Icons.Add ? ("+", "")
+        : g == Icons.Remove ? ("−", "")
+        : g == Icons.Dismiss ? ("×", "")
+        : g == Icons.Open ? ("↗", "")
+        : g == Icons.AllTime || g == Icons.Reset ? ("↺", "")
+        : g == Icons.Send ? ("", "⏎")
+        : ("", "");
 }
