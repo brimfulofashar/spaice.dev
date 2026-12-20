@@ -191,6 +191,43 @@ public class ActionCommandTests
     }
 
     [Fact]
+    public void A_line_of_commands_splits_at_its_semicolons()
+    {
+        Assert.Equal(["/cd /main/Banner", "/tick", "/publish"], WorkspaceStore.SplitChain("/cd /main/Banner; /tick ;/publish"));
+        Assert.Equal(["/cd /", "/ls"], WorkspaceStore.SplitChain("/cd /; /ls;"));   // a trailing semicolon is fine
+        Assert.Null(WorkspaceStore.SplitChain("/ls"));
+        Assert.Null(WorkspaceStore.SplitChain("/project describe A shop; it sells bread"));   // not every piece is a command
+        Assert.Null(WorkspaceStore.SplitChain("Make it red; then /ls"));                       // a prompt stays whole
+        Assert.Null(WorkspaceStore.SplitChain("/task rename \"Bread; cakes\""));          // quoted semicolons don't split
+    }
+
+    [AvaloniaFact]
+    public void Chained_commands_run_in_order_and_stop_at_the_first_failure()
+    {
+        using var app = new AppHarness();
+        Run(app, "/cd /main/Banner; /tick; /files tree");
+        Assert.Equal(app.BannerNode, app.Store.U.Node);
+        Assert.Contains(app.BannerNode, app.Store.U.Checked);
+        Assert.Equal("tree", app.Store.U.FilesView);
+        Assert.Equal(["/cd /main/Banner", "/tick", "/files tree"], app.Store.Shell.Where(l => l.Who == "cmd").TakeLast(3).Select(l => l.Text));
+        Assert.Equal("/cd /main/Banner; /tick; /files tree", app.Store.U.History[^1]);   // remembered as typed
+
+        // A failing /cd stops the chain, so /untick all doesn't act on the feature we're still in.
+        Run(app, "/cd /main/Nowhere; /untick all");
+        Assert.Contains(app.BannerNode, app.Store.U.Checked);
+        Assert.Contains("didn't run: /untick all", LastOut(app));
+
+        // A question and its answer can go in one line.
+        Run(app, "/feature new Footer; /feature delete; /yes");
+        Assert.DoesNotContain("main/Banner/Footer", app.Store.Sol(app.Project.Id)!.Features().Select(f => f.Name));
+        Assert.Null(app.Store.Confirm);
+
+        // Completion works on the last command of a chain.
+        Assert.Equal("/cd /main/Banner; /files tree", app.Store.Complete("/cd /main/Banner; /files tr"));
+        Assert.Equal("/ls; /peek ", app.Store.Complete("/ls; /pee"));
+    }
+
+    [Fact]
     public void Days_are_read_as_people_write_them()
     {
         var today = WorkspaceStore.DayStart(WorkspaceStore.Now);

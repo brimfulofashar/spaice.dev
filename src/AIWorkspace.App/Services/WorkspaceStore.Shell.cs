@@ -58,7 +58,14 @@ public sealed partial class WorkspaceStore
     }
 
     private void Out(string text) => Add("out", text);
-    private void Err(string text) => Add("err", text);
+    private void Err(string text)
+    {
+        _errors++;
+        Add("err", text);
+    }
+
+    /// <summary>How many errors the prompt has shown: a chain stops when a command adds one.</summary>
+    private int _errors;
 
     private void Add(string who, string text)
     {
@@ -75,6 +82,57 @@ public sealed partial class WorkspaceStore
         text = text?.Trim();
         if (string.IsNullOrEmpty(text)) return null;
         Remember(text);
+        if (SplitChain(text) is { Count: > 1 } chain) return RunChain(chain);
+        return SubmitOne(text);
+    }
+
+    /// <summary>
+    /// The commands of a chained line, "/cd /main/Banner; /tick; /publish", or null when it isn't one: every piece
+    /// between the semicolons (outside quotes) must start with a slash, so a prompt with a semicolon in it stays whole.
+    /// </summary>
+    public static List<string>? SplitChain(string text)
+    {
+        if (text.Length == 0 || text[0] != '/') return null;
+        var pieces = new List<string>();
+        var quoted = false;
+        var start = 0;
+        for (var i = 0; i <= text.Length; i++)
+        {
+            if (i < text.Length && text[i] == '"') quoted = !quoted;
+            if (i < text.Length && (text[i] != ';' || quoted)) continue;
+            pieces.Add(text[start..i].Trim());
+            start = i + 1;
+        }
+        if (pieces.Count < 2) return null;
+        if (pieces[^1].Length == 0) pieces.RemoveAt(pieces.Count - 1);   // a trailing semicolon
+        return pieces.All(p => p.Length > 1 && p[0] == '/' && !char.IsWhiteSpace(p[1])) ? pieces : null;
+    }
+
+    /// <summary>Runs chained commands one after another; when one fails (or isn't taken), the rest are skipped.</summary>
+    private async Task RunChain(List<string> chain)
+    {
+        for (var i = 0; i < chain.Count; i++)
+        {
+            var errors = _errors;
+            var problem = Problem;
+            var work = SubmitOne(chain[i]);
+            if (work is not null) await work;
+            // It failed if it said so in the stream, or put up a new problem (a failed /release does).
+            if (work is null || _errors != errors || Problem is { Good: false } p && !ReferenceEquals(p, problem))
+            {
+                if (i + 1 < chain.Count)
+                {
+                    Err("Stopped there, so these didn't run: " + string.Join("; ", chain.Skip(i + 1)));
+                    Commit();
+                }
+                return;
+            }
+        }
+    }
+
+    /// <summary>Runs one command, "!" command or prompt, as typed.</summary>
+    private Task? SubmitOne(string text)
+    {
         if (text[0] == '!')
         {
             Add("cmd", text);
@@ -180,6 +238,13 @@ public sealed partial class WorkspaceStore
     public List<Suggestion> Suggest(string? draft)
     {
         draft ??= "";
+        // In a chain, complete the command after the last semicolon, keeping what's before it.
+        if (draft.StartsWith('/') && LastSemicolon(draft) is var semi && semi >= 0)
+        {
+            var rest = draft[(semi + 1)..];
+            var before = draft[..(semi + 1)] + rest[..(rest.Length - rest.TrimStart().Length)];
+            return Suggest(rest.TrimStart()).Select(s => s with { Insert = before + s.Insert }).ToList();
+        }
         if (draft.Length == 0 || draft[0] != '/' || draft.Contains('\n')) return [];
         var space = draft.IndexOf(' ');
         var list = new List<Suggestion>();
@@ -225,6 +290,19 @@ public sealed partial class WorkspaceStore
         list.AddRange(options.Where(o => o.StartsWith(arg, StringComparison.OrdinalIgnoreCase)).Distinct().Take(40)
             .Select(o => new Suggestion(head + o, o, "", "")));
         return list;
+    }
+
+    /// <summary>The last semicolon outside quotes, or -1.</summary>
+    private static int LastSemicolon(string text)
+    {
+        var quoted = false;
+        var last = -1;
+        for (var i = 0; i < text.Length; i++)
+        {
+            if (text[i] == '"') quoted = !quoted;
+            else if (text[i] == ';' && !quoted) last = i;
+        }
+        return last;
     }
 
     /// <summary>Where /cd can go from here: sub-features (relative), every feature (from "/"), "..", and the projects.</summary>
@@ -308,6 +386,7 @@ public sealed partial class WorkspaceStore
         }
         var sb = new StringBuilder();
         sb.AppendLine("Plain text goes to the agent. /command runs one of these; !command runs one of the project's allowed commands.");
+        sb.AppendLine("Chain commands with ; to run them in order, e.g. /cd /main/Banner; /tick; /publish. A command that fails stops the rest.");
         foreach (var c in SpaiceCommands.All) sb.AppendLine($"  {("/" + c.Name + " " + c.Args).TrimEnd(),-34} {c.Help}");
         if (U.AgentCommands.Count > 0)
             sb.AppendLine("The agent's own commands go to it as a prompt: " + string.Join(" ", U.AgentCommands.Select(c => "/" + c))
