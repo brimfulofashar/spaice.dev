@@ -505,7 +505,10 @@ public static class Program
             }
             case "publish":
             {
-                var r = repo.FeaturePublish(a.Positional(2) ?? "/" + repo.Head, a.Option("--remote"), a.Flag("--allow-conflicts"), branchName: a.Option("--branch"));
+                // An --own branch isn't remembered: cg remote push re-publishes remembered branches with everything.
+                var own = a.Flag("--own");
+                var r = repo.FeaturePublish(a.Positional(2) ?? "/" + repo.Head, a.Option("--remote"), a.Flag("--allow-conflicts"), remember: !own,
+                    branchName: a.Option("--branch"), ownWork: own);
                 foreach (var line in r.Lines) o.WriteLine(line);
                 return 0;
             }

@@ -157,7 +157,7 @@
                 {
                     <StackPanel Orientation="Orientation.Horizontal" Spacing="4">
                         <Button Classes="ghost" IsEnabled="@(p.Remote is not null && S.Busy is null)" OnClick='() => { S.Echo("/publish"); S.AskPublish(); }'
-                                ToolTip.Tip="@(p.Remote is null ? "Set the project's GitHub repository in its settings to publish" : "Publish the ticked features and those they use to GitHub, each as its own branch (asks first)")"><Icon Of="Icons.Open" Text="Publish" /></Button>
+                                ToolTip.Tip="@(p.Remote is null ? "Set the project's GitHub repository in its settings to publish" : "Publish the ticked features and those they use to GitHub, each as its own branch holding only its own work (asks first)")"><Icon Of="Icons.Open" Text="Publish" /></Button>
                         <Button Classes="ghost" IsEnabled="@(S.Busy is null)" OnClick="S.BeginRelease"
                                 ToolTip.Tip="Release the ticked features and those they use: name it, then it's created and published to GitHub"><Icon Of="Icons.Save" Text="Release…" /></Button>
                         <Button Classes="ghost" ToolTip.Tip="Untick every feature" OnClick='() => { S.Echo("/untick all"); S.ClearChecks(); }'><Icon Of="Icons.Dismiss" Text="Clear" /></Button>

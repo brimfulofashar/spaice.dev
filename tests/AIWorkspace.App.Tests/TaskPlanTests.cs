@@ -12,6 +12,22 @@ public class TaskPlanTests
     static readonly HashSet<string> Features = new(["main", "main/Components", "main/Components/Hero", "main/Components/CallToAction", "main/Pages"], StringComparer.Ordinal);
 
     [Fact]
+    public void A_part_never_uses_a_feature_under_it_so_that_work_is_not_handed_to_every_feature_there()
+    {
+        // The task is in /main: Claude Code put the page in /main/Pages, and had /main build on it.
+        var parts = WorkspaceStore.ParseTaskPlan("""
+            {"parts":[{"feature":"/main/Pages","work":"Build the home page.","uses":[]},
+                      {"feature":"/main","work":"Link it from the site.","uses":["/main/Pages"]}]}
+            """, "main", Features)!;
+
+        Assert.Equal(["main/Pages", "main"], parts.Select(x => x.Feature));
+        Assert.Empty(parts[1].Uses);
+        Assert.True(WorkspaceStore.Usable("main/Components/Hero", "main/Pages"));   // beside it
+        Assert.False(WorkspaceStore.Usable("main", "main/Pages"));                 // under it
+        Assert.False(WorkspaceStore.Usable("main/Pages", "main"));                 // its parent: it has those files
+    }
+
+    [Fact]
     public void A_plan_is_put_in_build_order_with_full_paths_and_parents_for_new_features()
     {
         // Claude Code left out "main/", put Hero first and used Hero's own parent; it proposed a new feature two levels down.

@@ -221,7 +221,7 @@ cg feature land [<path>]                     move a sub-feature's changes into i
 cg feature rename <path> <new name>          sub-features, current feature and published branch follow
 cg feature delete <path> [-r] [--force]      -r with sub-features; --force even if work would be left nowhere
 cg feature rebase [<path>] --onto <release>
-cg feature publish [<path>] [--remote <name>] [--allow-conflicts]
+cg feature publish [<path>] [--remote <name>] [--allow-conflicts] [--own]
 
 cg pull <from> --symbol <name> [--into <path>] [--dry-run]
 cg pull <from> --change <id> ...
@@ -303,10 +303,10 @@ yours. Repositories made by separate `cg init`s cannot be combined. The second p
 
 **Publishing releases.** `cg remote push` shares ChangeGraph's data, not readable code: the code
 reaches `main` when a release is published, with `cg release publish r4` or
-`cg release create r4 … --publish`. Publishing makes one commit on `main` whose text files
+`cg release create r4 … --publish`. Publishing makes one commit on `main` whose files
 are exactly release r4's, with the features and their intents in the message and
 `ChangeGraph-Release: r4` as a trailer, tags it `r4`, and pushes both. Files ChangeGraph does
-not manage (binaries, ignored paths, links, submodules) are kept as they are on `main`.
+not manage (ignored paths, links, submodules, and binary files no change has ever held) are kept as they are on `main`.
 Publishing again does nothing, and a tag `r4` with other contents is refused. You could
 protect `main` on GitHub so only the release step writes to it.
 
@@ -327,7 +327,9 @@ updates the branches you publish. Nobody commits there: approval on GitHub means
 `/main/Feature1` is `cg/main/Feature1/_`. Git stores branch names like folders, so `cg/main` and
 `cg/main/Feature1` could not both exist; with the `_`, no feature's branch is ever the folder of
 another's, so a feature and its sub-features can all be published. `--branch <name>` publishes
-under a name of your choosing (remembered). Branches published by earlier versions
+under a name of your choosing (remembered). `--own` publishes only the feature's own work: the base release's
+files, with the latest version of each file the feature's own changes touch, and nothing from its parents or from what it
+pulled in (those are on their own branches). An `--own` branch isn't remembered, so `cg remote push` leaves it be. Branches published by earlier versions
 (`cg/main--Feature1`, `cg/main/Feature1`) are renamed on the next publish, keeping their history.
 
 **The operation log is shared too.** `cg remote push` also sends your operation log (all of it
@@ -455,5 +457,7 @@ tests/ChangeGraph.Tests  scenario and randomized tests (plain console runner)
   caching. Fine for small repos, not for large ones.
 - **No continuous trial-release runner yet.** `cg release trial` is the building block for
   one, for example in CI on the `cg/<feature>` branches.
-- **Text files only.** Binary files are ignored. `.cgignore` supports simple
-  patterns (`dir/`, `*.ext`, names).
+- **Binary files are recorded whole.** An image or a font is one unit: a new version replaces it, and it can't
+  conflict line by line or be pulled in part. Inside ChangeGraph it is kept as one line of text, a zero byte then
+  base64. Repositories made before binary files were recorded adopt the ones in their folder once, as original files
+  of the top feature, when next opened. `.cgignore` supports simple patterns (`dir/`, `*.ext`, names).

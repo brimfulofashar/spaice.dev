@@ -77,7 +77,7 @@ public static class UnitExtractor
 {
     public static ParsedFile Parse(string path, string text, LanguageRegistry registry)
     {
-        var lang = registry.ForPath(path);
+        var lang = BinaryText.IsEncoded(text) ? null : registry.ForPath(path);
         if (lang != null && lang.HasGrammar)
             return Grammar.GrammarOutline.Parse(path, text, lang, lang.Grammar);
 

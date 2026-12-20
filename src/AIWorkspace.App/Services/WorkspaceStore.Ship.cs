@@ -52,7 +52,10 @@ public sealed partial class WorkspaceStore
             .Distinct().OrderBy(f => f, StringComparer.Ordinal).ToList();
         if (picked.Count == 0) return ([], []);
         var all = s.AllChanges();
-        var byOrigin = all.Values.GroupBy(c => c.Origin).ToDictionary(g => g.Key, g => g.ToList());
+        // Each feature's own work: the changes it made and still holds (not those it withdrew).
+        var held = s.Features().ToDictionary(x => x.Name, x => x.Changes.ToHashSet(StringComparer.Ordinal), StringComparer.Ordinal);
+        var byOrigin = all.Values.Where(c => held.TryGetValue(c.Origin, out var h) && h.Contains(c.Id))
+            .GroupBy(c => c.Origin).ToDictionary(g => g.Key, g => g.ToList());
         var pulled = PulledFrom(s);
         var seen = picked.ToHashSet(StringComparer.Ordinal);
         var queue = new Queue<string>(picked);
@@ -88,7 +91,10 @@ public sealed partial class WorkspaceStore
 
     // ---------- publishing ----------
 
-    /// <summary>Asks, then publishes the ticked features and those they use, each as its own branch on GitHub.</summary>
+    /// <summary>
+    /// Asks, then publishes the ticked features and those they use, each as its own branch on GitHub holding only that
+    /// feature's own work: the files its recordings touch, on the original code. What it uses is on those features' branches.
+    /// </summary>
     public void AskPublish()
     {
         if (Proj(U.Project) is not { } p || Sol(p.Id) is not { } s) return;
@@ -97,23 +103,26 @@ public sealed partial class WorkspaceStore
         if (p.Remote is null) { Fail("Set the project's GitHub repository in its settings first."); return; }
         var features = picked.Concat(uses).ToList();
         Ask("Publish features",
-            $"Publish {Plural(features.Count, "feature")} to {p.Remote}, each as its own branch, with the changes recorded so far:\n"
+            $"Publish {Plural(features.Count, "feature")} to {p.Remote}, each as its own branch holding only that feature's own work, recorded so far:\n"
             + string.Join("\n", features.Select(f => $"• /{f}  →  {ChangeGraph.Engine.Repository.BranchFor(f)}" + (uses.Contains(f) ? "   (used by the ticked ones)" : ""))),
             () => _ = Publish(p, s, features), "Publish");
     }
 
     private async Task Publish(Project p, Solution s, List<string> features)
     {
-        Busy = $"Publishing {Plural(features.Count, "feature")}…";
+        var ui = SynchronizationContext.Current;
+        Progress(0, features.Count, $"Publishing /{features[0]}…");
         Commit();
         var done = new List<string>();
         try
         {
             await System.Threading.Tasks.Task.Run(() =>
             {
-                foreach (var f in features)
+                for (var i = 0; i < features.Count; i++)
                 {
-                    var r = s.Change(repo => repo.FeaturePublish("/" + f, remember: false));
+                    var (f, step) = (features[i], i);
+                    Post(ui, () => Progress(step, features.Count, $"Publishing /{f}…"));
+                    var r = s.Change(repo => repo.FeaturePublish("/" + f, remember: false, ownWork: true));
                     lock (done) done.Add($"/{f} → {r.Branch}" + (r.Pushed ? "" : " (already up to date)"));
                 }
             });
@@ -127,6 +136,18 @@ public sealed partial class WorkspaceStore
                 "Try again", () => _ = Publish(p, s, features));
         }
         Commit();
+    }
+
+    /// <summary>
+    /// Shows in the top bar how far a long job has got, as text like the rest:
+    /// "Publishing /main/Pages/Home…  [####······] 2/5".
+    /// </summary>
+    private void Progress(int done, int total, string what)
+    {
+        const int width = 10;
+        var filled = total == 0 ? 0 : done * width / total;
+        Busy = $"{what}  [{new string('#', filled)}{new string('·', width - filled)}] {done}/{total}";
+        Changed?.Invoke();
     }
 
     // ---------- releasing ----------
@@ -173,16 +194,20 @@ public sealed partial class WorkspaceStore
         if (picked.Count == 0) return;
         var features = picked.Concat(uses).ToList();
         RForm = null;
-        Busy = $"Releasing {name}…";
+        var steps = p.Remote is null ? 1 : 2;
+        Progress(0, steps, $"Releasing {name}: putting together {Plural(features.Count, "feature")}…");
         Commit();
         var created = false;
+        var ui = SynchronizationContext.Current;
         try
         {
             var published = await System.Threading.Tasks.Task.Run(() =>
             {
                 var report = s.Change(r => r.ReleaseCreate(name, features.Select(f => "/" + f).ToList(), Original(r)));
                 created = true;
-                return p.Remote is null ? null : s.Change(r => r.ReleasePublish(name));
+                if (p.Remote is null) return null;
+                Post(ui, () => Progress(1, steps, $"Releasing {name}: publishing it to GitHub…"));
+                return s.Change(r => r.ReleasePublish(name));
             });
             Busy = null;
             var what = $"Released {name}: {string.Join(", ", features.Select(f => "/" + f))} on the original code. Nothing else from earlier releases is in it.";

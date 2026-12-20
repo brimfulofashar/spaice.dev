@@ -102,7 +102,7 @@ of `cg op log` lines.
 | `cg feature delete <path> [-r] [--force]` | Not the current feature (or one containing it). `-r` also deletes sub-features. Refuses if it holds the only copy of recorded work unless `--force` (changes stay stored; `cg op undo` restores). |
 | `cg feature land [<path>]` | Move a nested feature's own changes into its parent (default: current feature). |
 | `cg feature rebase [<path>] --onto <release>` | Move a top-level feature onto another release (nested features follow their parent). |
-| `cg feature publish [<path>] [--remote <r>] [--branch <b>] [--allow-conflicts]` | Put the feature's files on branch `cg/<path>/_` of the remote (for CI and pull-request review). Later `cg remote push` keeps it updated. |
+| `cg feature publish [<path>] [--remote <r>] [--branch <b>] [--allow-conflicts] [--own]` | Put the feature's files on branch `cg/<path>/_` of the remote (for CI and pull-request review). Later `cg remote push` keeps it updated. With `--own`, only the files the feature's own changes touch, on its base release (not kept up by push). |
 
 ### Moving and undoing changes
 | Command | Notes |
@@ -277,7 +277,8 @@ without the user's agreement: they skip a safety check or throw work away.
 - `cg remote push` shares ChangeGraph's data, **not readable code**. Code appears on `main`
   only through `cg release publish`.
 - Recording is per unit: editing two methods makes two changes in one group.
-- Binary files and the folders `.git/`, `bin/`, `obj/`, `node_modules/`, `.vs/`, `.idea/` are ignored. Extra
+- Binary files (images, fonts) are recorded whole: a new version replaces the file. The folders `.git/`, `bin/`,
+  `obj/`, `node_modules/`, `.vs/`, `.idea/` are ignored. Extra
   patterns go in `.cgignore` (`dir/`, `*.ext`, names).
 - A release is immutable. To change what shipped, create a new release.
 - Withdrawing a change from one feature does not remove it from features that pulled it.

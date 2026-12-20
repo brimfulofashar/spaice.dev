@@ -1440,7 +1440,8 @@ public static class Tests
         Check.Throws<CgException>(() => alice.Repo.ReleasePublish("r1"), "a commit not from ChangeGraph blocks publishing");
 
         var imported = alice.Repo.Import("origin/main", "/hotfix");
-        Check.Equal(1, imported.Changes.Count, "the hotfix becomes one change (the binary file is not managed)");
+        Check.Equal(2, imported.Changes.Count, "the hotfix becomes two changes: the edit, and the binary file, recorded whole");
+        Check.True(imported.Changes.Any(c => c.Ops.Any(o => o.Path == "logo.png")), "the binary file is one of them");
         Check.Contains(imported.Changes[0].Intent, "hotfix: checked Sub", "with the commit's message as intent");
         Check.Equal("Plain Git", imported.Changes[0].Author, "and its author");
         Check.Equal(0, alice.Repo.Import("origin/main", "/hotfix").Changes.Count, "importing again finds nothing new");
@@ -1452,7 +1453,7 @@ public static class Tests
         var calc = Git(null, "--git-dir=" + remote, "show", "r2:Calc.cs");
         Check.Contains(calc, "checked(a - b)", "r2 has the hotfix");
         Check.Contains(calc, "Mul(", "and Mul");
-        Check.True(Git(null, "--git-dir=" + remote, "ls-tree", "--name-only", "r2").Contains("logo.png"), "the binary file is kept");
+        Check.True(Git(null, "--git-dir=" + remote, "ls-tree", "--name-only", "r2").Contains("logo.png"), "the binary file is released with the hotfix");
         Check.Equal(3, Git(null, "--git-dir=" + remote, "rev-list", "--count", "main").Trim() switch { var c => int.Parse(c) }, "r0, the hotfix, r2");
 
         // Feature branches: on the base release's commit, for pull requests.
@@ -1646,5 +1647,127 @@ public static class Tests
         var again = r.Repo.TrialRelease(new[] { "A" }, "r0");
         Check.Equal(rel.Release.SnapshotHash, again.Release.SnapshotHash, "same composition, same hash");
         Directory.Delete(outDir, true);
+    }
+
+    // ---- binary files ----------------------------------------------------------------------------
+
+    private static readonly byte[] Png1 = { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0x0D, 1, 2, 3 };
+    private static readonly byte[] Png2 = { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0x0D, 9, 9 };
+    private static readonly byte[] Png3 = { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0x0D, 7, 7, 7, 7 };
+
+    private static string BinaryDir()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "cgtest-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(dir);
+        File.WriteAllText(Path.Combine(dir, "index.html"), "<h1>Shop</h1>\n");
+        return dir;
+    }
+
+    private static void Bytes(string dir, string path, byte[] expected, string what)
+        => Check.True(File.ReadAllBytes(Path.Combine(dir, path)).AsSpan().SequenceEqual(expected), what);
+
+    public static void Binary_files_are_recorded_whole_and_written_back_byte_for_byte()
+    {
+        var dir = BinaryDir();
+        File.WriteAllBytes(Path.Combine(dir, "logo.png"), Png1);
+        try
+        {
+            var repo = Repository.Init(dir, author: "test");
+            Check.True(repo.Store.GetRelease("r0").Files.ContainsKey("logo.png"), "the original code has the image");
+            repo.FeatureNew("/main/A");
+            repo.Switch("/main/A");
+            File.WriteAllBytes(Path.Combine(dir, "icon.png"), Png2);
+            File.WriteAllBytes(Path.Combine(dir, "logo.png"), Png3);
+            repo.Record("New icon, new logo", "test");
+            Check.Equal(0, repo.DirtyFiles().Count, "nothing left to record");
+
+            repo.Switch("/main");
+            Check.True(!File.Exists(Path.Combine(dir, "icon.png")), "main has no icon");
+            Bytes(dir, "logo.png", Png1, "main has the original logo");
+            repo.Switch("/main/A");
+            Bytes(dir, "icon.png", Png2, "A's icon is back");
+            Bytes(dir, "logo.png", Png3, "A's logo is back");
+
+            repo.ReleaseCreate("r1", new[] { "/main/A" });
+            var outDir = dir + "-out";
+            repo.Export("r1", outDir);
+            Bytes(outDir, "icon.png", Png2, "exported icon");
+            Directory.Delete(outDir, true);
+        }
+        finally { Delete(dir); }
+    }
+
+    public static void Binary_files_from_before_they_were_recorded_are_adopted_once_as_original_files()
+    {
+        var dir = BinaryDir();
+        try
+        {
+            var repo = Repository.Init(dir, author: "test");
+            repo.FeatureNew("/main/A");
+            repo.Switch("/main/A");
+            // As a repository made before binary files were recorded: an image no change holds.
+            File.WriteAllBytes(Path.Combine(dir, "logo.png"), Png1);
+            File.Delete(Path.Combine(dir, RepoStore.DirName, "binaries"));
+
+            var opened = Repository.Open(dir);
+            var main = opened.Store.GetFeature("main");
+            Check.True(main.Changes.Select(opened.Store.GetChange).Any(c => c.Origin == "(import)" && c.Ops.Any(o => o.Path == "logo.png")),
+                "main holds the image as an original file");
+            Check.Equal(0, opened.DirtyFiles().Count, "and the folder matches");
+            var count = opened.Store.AllChanges().Count();
+            Check.Equal(count, Repository.Open(dir).Store.AllChanges().Count(), "adopted once");
+
+            opened.Switch("/main");
+            Bytes(dir, "logo.png", Png1, "main keeps the image");
+        }
+        finally { Delete(dir); }
+    }
+
+    public static void A_features_own_files_leave_out_what_it_only_pulled_in()
+    {
+        using var r = new TempRepo(("Invoice.cs", Invoice));
+        r.Feature("A");
+        r.Write("a.txt", "from A\n");
+        r.Record("A's file");
+        r.Feature("B");
+        r.Repo.Pull("/A", null, r.Repo.Store.GetFeature("A").Changes, "/B");
+        r.Write("b.txt", "from B\n");
+        r.Record("B's file");
+
+        var b = r.Repo.Store.GetFeature("B");
+        var own = r.Repo.OwnFiles(b, r.Repo.SnapshotOf("B"), "r0");
+        Check.Equal("Invoice.cs, b.txt", string.Join(", ", own.Keys), "the base release's files and B's own");
+
+        r.Write("a.txt", "from A\nand B\n");
+        r.Record("B edits A's file");
+        own = r.Repo.OwnFiles(r.Repo.Store.GetFeature("B"), r.Repo.SnapshotOf("B"), "r0");
+        Check.Equal("from A\nand B\n", own["a.txt"], "a file B edits is B's work too, as B has it");
+    }
+
+    public static void Work_is_never_pulled_into_a_feature_above_it()
+    {
+        using var r = new TempRepo(("Invoice.cs", Invoice));
+        r.Feature("A");
+        r.Feature("A/Sub");
+        r.Edit("Invoice.cs", "return Total(amount);", "return Total(amount) + 1;");
+        r.Record("sub's edit");
+        var ids = r.Repo.Store.GetFeature("A/Sub").Changes;
+        try
+        {
+            r.Repo.Pull("/A/Sub", null, ids, "/A");
+            throw new Exception("pulling up into the parent: expected CgException");
+        }
+        catch (CgException e) { Check.Contains(e.Message, "every feature under /A would get its work", "says why"); }
+        Check.Equal(0, r.Repo.Store.GetFeature("A").Changes.Count, "the parent took nothing in");
+    }
+
+    private static void Delete(string dir)
+    {
+        try
+        {
+            foreach (var f in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories)) File.SetAttributes(f, FileAttributes.Normal);
+            Directory.Delete(dir, true);
+        }
+        catch { /* best effort */ }
     }
 }

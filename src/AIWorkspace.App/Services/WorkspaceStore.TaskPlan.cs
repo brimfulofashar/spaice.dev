@@ -103,7 +103,9 @@ public sealed partial class WorkspaceStore
             .AppendLine("- Only when no feature covers a part, propose a new one (\"new\": true): a sub-feature where it belongs, or a new top-level feature under the root. " +
                         "Names use letters, digits, - _ or . (no spaces); give it a one-sentence purpose.")
             .AppendLine($"- The part for /{feature} is this task itself: put it last. The other parts come first, each before the parts that use it.")
-            .AppendLine("- \"uses\" lists the features a part builds on (existing ones, or new ones in the plan), other than its own parent features.")
+            .AppendLine("- \"uses\" lists the features a part builds on (existing ones, or new ones in the plan), other than its own parent features. " +
+                        "A part can't use a feature under it: everything under a feature builds on that feature, so taking a sub-feature's work into it " +
+                        "would hand that work to all of them. Work that builds on a sub-feature goes in that sub-feature, or in a feature beside it.")
             .AppendLine($"- If all the work fits /{feature}, reply with that one part and nothing in \"uses\".")
             .AppendLine("- \"work\" says what to build in that feature, in a few sentences, for someone who hasn't seen the task.")
             .AppendLine("- " + LayoutRule)
@@ -193,10 +195,11 @@ public sealed partial class WorkspaceStore
         if (list.FirstOrDefault(x => x.Feature == feature) is not { } own)
             list.Add(own = new PlanPart { Feature = feature });
         own.New = false;
-        // Uses: of features that are there or planned, not of the part itself or its parents (it holds their files already).
+        // Uses: of features that are there or planned, not of the part itself or its parents (it holds their files already), and not
+        // of features under it (taking their work in would hand it to every feature under the part).
         var known = features.Union(list.Select(x => x.Feature)).ToHashSet(StringComparer.Ordinal);
         foreach (var x in list)
-            x.Uses = x.Uses.Distinct().Where(f => known.Contains(f) && f != x.Feature && !x.Feature.StartsWith(f + "/", StringComparison.Ordinal)).ToList();
+            x.Uses = x.Uses.Distinct().Where(f => known.Contains(f) && Usable(x.Feature, f)).ToList();
         // A planned part with nothing to do makes nothing: drop it, unless it's a new feature (or another part's parent).
         list.RemoveAll(x => x != own && !x.New && x.Work.Length == 0);
 
@@ -303,8 +306,7 @@ public sealed partial class WorkspaceStore
             part.Purpose = "";
         }
         foreach (var x in plan)
-            x.Uses = x.Uses.Select(u => u == from ? to : u).Distinct()
-                .Where(u => u != x.Feature && !x.Feature.StartsWith(u + "/", StringComparison.Ordinal)).ToList();
+            x.Uses = x.Uses.Select(u => u == from ? to : u).Distinct().Where(u => Usable(x.Feature, u)).ToList();
         // A new feature that only held the moved one goes too.
         plan.RemoveAll(x => x.New && x.Work.Length == 0 && !plan.Any(y => y.Feature.StartsWith(x.Feature + "/", StringComparison.Ordinal)));
         Commit();
@@ -383,6 +385,14 @@ public sealed partial class WorkspaceStore
     }
 
     /// <summary>
+    /// Whether work in <paramref name="feature"/> can build on <paramref name="used"/> by taking its recorded work in: not
+    /// itself, not one of its parents (it has their files already), and not a feature under it (every feature under it
+    /// would get that work, and with it every branch and release).
+    /// </summary>
+    public static bool Usable(string feature, string used)
+        => used != feature && !feature.StartsWith(used + "/", StringComparison.Ordinal) && !used.StartsWith(feature + "/", StringComparison.Ordinal);
+
+    /// <summary>
     /// Sends a task's queued prompt: the folder goes to its feature, takes in the recorded work of the features it uses,
     /// and Claude Code works. Returns whether it finished without a problem.
     /// </summary>
@@ -411,7 +421,7 @@ public sealed partial class WorkspaceStore
             s.Change(r =>
             {
                 if (r.Head != feature) r.Switch("/" + feature);
-                foreach (var used in t.Uses.Where(r.Store.HasFeature))
+                foreach (var used in t.Uses.Where(u => r.Store.HasFeature(u) && Usable(feature, u)))
                 {
                     var have = r.FullSet(r.Store.GetFeature(feature));
                     var ids = r.FullSet(r.Store.GetFeature(used)).Where(c => !have.Contains(c)).ToList();

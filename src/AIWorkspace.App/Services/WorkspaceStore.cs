@@ -288,9 +288,14 @@ public sealed partial class WorkspaceStore
     /// uses): it uses them, whether or not ChangeGraph sees its code refer to theirs (a web component used by its tag
     /// name, say, isn't a symbol it can follow).
     /// </summary>
+    /// <summary>
+    /// The features each feature took work in from: those it pulled from and still holds some of that work of (a pull
+    /// whose changes were all withdrawn again no longer counts).
+    /// </summary>
     private static Dictionary<string, HashSet<string>> PulledFrom(Solution s)
         => s.Features().ToDictionary(f => f.Name,
-            f => f.Pulls.Select(x => x.From.Trim('/')).Where(x => x != f.Name && s.HasFeature(x)).ToHashSet(StringComparer.Ordinal),
+            f => f.Pulls.Where(x => x.Changes.Any(f.Changes.Contains)).Select(x => x.From.Trim('/'))
+                .Where(x => x != f.Name && s.HasFeature(x)).ToHashSet(StringComparer.Ordinal),
             StringComparer.Ordinal);
 
     /// <summary>
@@ -407,6 +412,7 @@ public sealed partial class WorkspaceStore
     /// <summary>How many lines a change adds and removes, by the same line diff (DiffPlex) the Changes blade draws.</summary>
     public static (int Added, int Removed) LineStat(string? before, string? after)
     {
+        if (IsBinary(before) || IsBinary(after)) return (0, 0);
         if (string.IsNullOrEmpty(before)) return (LineCount(after), 0);
         if (string.IsNullOrEmpty(after)) return (0, LineCount(before));
         var result = DiffPlex.Differ.Instance.CreateLineDiffs(before, after, ignoreWhitespace: false);
@@ -414,4 +420,27 @@ public sealed partial class WorkspaceStore
     }
 
     private static int LineCount(string? text) => string.IsNullOrEmpty(text) ? 0 : text.TrimEnd('\n').Split('\n').Length;
+
+    /// <summary>Whether a file's text, as ChangeGraph keeps it, stands for a binary file (an image, a font).</summary>
+    public static bool IsBinary(string? text) => text is not null && ChangeGraph.Text.BinaryText.IsEncoded(text);
+
+    /// <summary>
+    /// What a change did to a binary file, in place of a line diff: "binary, 12 KB" when it was added, "binary, 12 KB →
+    /// 14 KB" when it was replaced, "binary, was 12 KB" when it was deleted. Null for a text file.
+    /// </summary>
+    public static string? BinaryNote(string? before, string? after)
+    {
+        if (!IsBinary(before) && !IsBinary(after)) return null;
+        string Size(string t) => SizeText(ChangeGraph.Text.BinaryText.Size(t));
+        if (string.IsNullOrEmpty(before)) return $"binary, {Size(after!)}";
+        if (string.IsNullOrEmpty(after)) return $"binary, was {Size(before)}";
+        return before == after ? $"binary, {Size(after)}, the same" : $"binary, {Size(before)} → {Size(after)}";
+    }
+
+    private static string SizeText(long bytes) => bytes switch
+    {
+        < 1024 => $"{bytes} B",
+        < 1024 * 1024 => $"{bytes / 1024.0:0.#} KB",
+        _ => $"{bytes / (1024.0 * 1024):0.#} MB",
+    };
 }

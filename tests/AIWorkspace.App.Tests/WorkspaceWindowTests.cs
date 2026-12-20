@@ -312,12 +312,19 @@ public class WorkspaceWindowTests
         app.Click(app.ButtonWithText("Publish"));
         Assert.Contains("• /main/Banner  →  cg/main/Banner/_   (used by the ticked ones)", app.Store.Confirm!.Text);
         app.Store.Answer(true);
+        Assert.Equal("Publishing /main/Checkout…  [··········] 0/3", app.Store.Busy);   // how far it has got, in the top bar
         app.WaitIdle();
 
         var branches = AppHarness.Git(app.Remote!, "branch", "--list");
         Assert.All(new[] { "cg/main/_", "cg/main/Banner/_", "cg/main/Checkout/_" }, b => Assert.Contains(b, branches));
         Assert.Contains("navy", AppHarness.Git(app.Remote!, "show", "cg/main/Checkout/_:css/banner.css"));
         Assert.True(app.Store.Problem is { Good: true }, app.Store.Problem?.Text);
+
+        // Each branch holds only its feature's own work: Checkout's blue banner.css, not Banner's edit to index.html,
+        // which is on Banner's branch.
+        Assert.DoesNotContain("banner", AppHarness.Git(app.Remote!, "show", "cg/main/Checkout/_:index.html"));
+        Assert.Contains("class=\"banner\"", AppHarness.Git(app.Remote!, "show", "cg/main/Banner/_:index.html"));
+        Assert.StartsWith("main/Checkout: 1 recording(s)", AppHarness.Git(app.Remote!, "log", "-1", "--format=%s", "cg/main/Checkout/_"));
     }
 
     [AvaloniaFact]
@@ -417,6 +424,85 @@ public class WorkspaceWindowTests
         Assert.Contains("v1.1", AppHarness.Git(app.Remote!, "tag", "--list"));
         Assert.DoesNotContain("notes.txt", AppHarness.Git(app.Remote!, "ls-tree", "-r", "--name-only", "main"));
         Assert.Contains("Add a note", AppHarness.Git(app.Remote!, "log", "--format=%s", "main"));   // still in main's history
+    }
+
+    [AvaloniaFact]
+    public void An_image_is_released_byte_for_byte_and_left_out_with_its_feature()
+    {
+        using var app = new AppHarness(remote: true);
+        app.NewFeature("Logo", app.RootNode);
+        var logo = WorkspaceStore.NodeId(app.Project.Id, "main/Logo");
+        app.Store.SelectNode(logo);
+        var png = new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0x0D, 0x49, 0x48, 0x44, 0x52 };
+        app.Prompt("Add the logo", () =>
+        {
+            Directory.CreateDirectory(Path.Combine(app.Folder, "img"));
+            File.WriteAllBytes(Path.Combine(app.Folder, "img", "logo.png"), png);
+            app.Write("index.html", app.Read("index.html").Replace("<h1>Welcome</h1>", "<img src=\"img/logo.png\"><h1>Welcome</h1>"));
+        });
+
+        // Its size stands in for line counts, and for the diff.
+        app.Pump();
+        Assert.NotEmpty(app.Texts("binary, 16 B"));
+        app.Store.SelectFile("img/logo.png");
+        app.Pump();
+        Assert.NotEmpty(app.Texts("A binary file (binary, 16 B): its contents can't be shown as lines."));
+        app.Screenshot("31-binary");
+
+        app.Done(app.Store.U.Task!);
+        app.Store.ToggleCheck(logo);
+        app.Store.BeginRelease();
+        app.Wait(app.Store.Release("v1.0"));
+        Assert.True(app.Store.Problem is { Good: true }, app.Store.Problem?.Text);
+        Assert.Contains("img/logo.png", app.Store.Sol(app.Project.Id)!.Repo.Store.GetRelease("v1.0").Files.Keys);
+        var local = AppHarness.Git(app.Folder, "hash-object", Path.Combine(app.Folder, "img", "logo.png")).Trim();
+        Assert.Equal(local, AppHarness.Git(app.Remote!, "rev-parse", "v1.0:img/logo.png").Trim());
+
+        // A release without Logo leaves the image out, on GitHub too.
+        app.Store.ClearChecks();
+        app.Store.ToggleCheck(app.BannerNode);
+        app.Store.BeginRelease();
+        app.Wait(app.Store.Release("v1.1"));
+        Assert.True(app.Store.Problem is { Good: true }, app.Store.Problem?.Text);
+        Assert.DoesNotContain("img/logo.png", AppHarness.Git(app.Remote!, "ls-tree", "-r", "--name-only", "main"));
+        Assert.Contains("img/logo.png", AppHarness.Git(app.Remote!, "ls-tree", "-r", "--name-only", "v1.0"));
+    }
+
+    [AvaloniaFact]
+    public void A_feature_no_longer_uses_one_whose_pulled_work_it_withdrew()
+    {
+        using var app = new AppHarness();
+        var checkout = UsingBanner(app);
+        app.Store.ToggleCheck(checkout);
+        Assert.Contains("main/Banner", app.Store.Selection(app.Project.Id).Uses);
+
+        var s = app.Store.Sol(app.Project.Id)!;
+        var pulled = s.Repo.Store.GetFeature("main/Checkout").Pulls.SelectMany(x => x.Changes).ToList();
+        s.Change(r => { foreach (var id in pulled) r.Withdraw(id, "/main/Checkout", withDependents: true); });
+        Assert.DoesNotContain("main/Banner", app.Store.Selection(app.Project.Id).Uses);
+    }
+
+    [AvaloniaFact]
+    public void Reading_the_solution_does_not_wait_for_a_change_in_progress_such_as_a_publish()
+    {
+        using var app = new AppHarness();
+        var s = app.Store.Sol(app.Project.Id)!;
+        s.Touch();
+        using var started = new ManualResetEventSlim();
+        using var finish = new ManualResetEventSlim();
+        var slow = System.Threading.Tasks.Task.Run(() => s.Change(_ => { started.Set(); finish.Wait(TimeSpan.FromSeconds(30)); }));
+        Assert.True(started.Wait(TimeSpan.FromSeconds(10)));
+
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var features = s.Features();
+        var head = s.Head;
+        watch.Stop();
+        finish.Set();
+        slow.Wait();
+
+        Assert.Contains(features, f => f.Name == "main/Banner");
+        Assert.NotEmpty(head);
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5), $"reading waited {watch.Elapsed}");
     }
 
     /// <summary>Adds /main/Checkout, which pulls /main/Banner's banner and makes it blue: it uses Banner.</summary>

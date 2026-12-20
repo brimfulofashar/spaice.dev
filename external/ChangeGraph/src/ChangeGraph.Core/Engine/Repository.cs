@@ -32,7 +32,49 @@ public sealed partial class Repository
     public static Repository Open(string path, LanguageRegistry? languages = null)
     {
         var root = RepoStore.Find(path) ?? throw new CgException("Not inside a ChangeGraph repository (run 'cg init')");
-        return new Repository(new RepoStore(root), languages ?? LanguageRegistry.Default);
+        var repo = new Repository(new RepoStore(root), languages ?? LanguageRegistry.Default);
+        if (!File.Exists(repo.BinariesMarker)) repo.AdoptBinaries();
+        return repo;
+    }
+
+    /// <summary>Present once the repository records binary files: made so, or its earlier ones adopted.</summary>
+    private string BinariesMarker => Path.Combine(Store.Dir, "binaries");
+
+    private void MarkBinariesRecorded() =>
+        File.WriteAllText(BinariesMarker, "Binary files are recorded, as text that starts with a zero byte.\n");
+
+    /// <summary>
+    /// Before ChangeGraph recorded binary files, it left them out of everything, so a repository made then has images
+    /// and the like in its folder that no change holds. They are recorded once, as original files of the top feature
+    /// the current one is under, so every feature and release keeps them as before, instead of the next recording
+    /// claiming them for its feature.
+    /// </summary>
+    private void AdoptBinaries()
+    {
+        var head = Head;
+        var top = Store.GetFeature(Ancestry(Store.GetFeature(head))[0].Name);
+        var known = SnapshotOf(head).Files.Keys.ToHashSet(StringComparer.Ordinal);
+        var topSnap = _materializer.Build(FullSet(top));
+        var target = topSnap.RenderAll();
+        var added = new List<string>();
+        foreach (var (path, text) in ReadDisk())
+            if (BinaryText.IsEncoded(text) && !known.Contains(path) && target.TryAdd(path, text)) added.Add(path);
+        if (added.Count > 0)
+            Mutate("adopt binaries", $"record {added.Count} binary file(s) kept before they were recorded, as original files of {top.Name}", () =>
+            {
+                var changes = _recorder.Plan(topSnap, target, "(import)", "Binary files kept before they were recorded", DefaultAuthor, DateTimeOffset.UtcNow);
+                foreach (var c in changes) Store.SaveChange(c);
+                top.Changes.AddRange(changes.Select(c => c.Id));
+                Store.SaveFeature(top);
+                // The folder already holds them as they are.
+                var w = Store.GetWorkdir();
+                var now = SnapshotOf(head).RenderAll();
+                foreach (var p in added)
+                    if (now.TryGetValue(p, out var t)) w.Files[p] = Hashing.Sha256(t);
+                Store.SaveWorkdir(w);
+                return 0;
+            });
+        MarkBinariesRecorded();
     }
 
     /// <summary>Creates .cg/, imports the existing files as release r0, and starts feature 'main' on it.</summary>
@@ -55,6 +97,7 @@ public sealed partial class Repository
         store.SetHead("main");
         repo.WriteWorkdir(repo.SnapshotOf("main"), "main");
         store.AppendOperation("init", $"import {changes.Count} changes as release r0", before, store.CaptureRefs(), author ?? DefaultAuthor);
+        repo.MarkBinariesRecorded();
         return repo;
     }
 
@@ -230,9 +273,7 @@ public sealed partial class Repository
         {
             var rel = Path.GetRelativePath(Store.Root, file).Replace('\\', '/');
             if (Ignored(rel, patterns)) continue;
-            var bytes = File.ReadAllBytes(file);
-            if (bytes.AsSpan(0, Math.Min(bytes.Length, 8000)).IndexOf((byte)0) >= 0) continue; // binary
-            result[rel] = System.Text.Encoding.UTF8.GetString(bytes);
+            result[rel] = BinaryText.FromBytes(File.ReadAllBytes(file));
         }
         return result;
     }
@@ -271,7 +312,7 @@ public sealed partial class Repository
         {
             var p = Path.Combine(Store.Root, rel);
             Directory.CreateDirectory(Path.GetDirectoryName(p)!);
-            if (!File.Exists(p) || File.ReadAllText(p) != text) File.WriteAllText(p, text);
+            BinaryText.WriteIfChanged(p, text);
             hashes[rel] = Hashing.Sha256(text);
         }
         Store.SaveWorkdir(new WorkdirState { Feature = feature, Files = hashes, Conflicts = snap.Conflicts });
@@ -468,6 +509,10 @@ public sealed partial class Repository
         into = into != null ? Existing(into) : Head;
         from = Existing(from);
         if (from == into) throw new CgException("Cannot pull a feature into itself");
+        // Every feature under a feature builds on it, so work pulled up into it would reach all of them.
+        if (from.StartsWith(into + "/", StringComparison.Ordinal))
+            throw new CgException($"Cannot pull /{from} into /{into}, a feature above it: every feature under /{into} would get its work. " +
+                                  "Pull it into the feature that needs it.");
         var src = Store.GetFeature(from);
         var target = Store.GetFeature(into);
         var srcSet = FullSet(src);
@@ -713,7 +758,7 @@ public sealed partial class Repository
         {
             var p = Path.Combine(directory, path);
             Directory.CreateDirectory(Path.GetDirectoryName(p)!);
-            File.WriteAllText(p, Store.Objects.Get(blob));
+            File.WriteAllBytes(p, BinaryText.ToBytes(Store.Objects.Get(blob)));
         }
     }
 

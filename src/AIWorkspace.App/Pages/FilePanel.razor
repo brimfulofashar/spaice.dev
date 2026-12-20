@@ -16,6 +16,7 @@
             var after = selAfter ?? "";
             var before = (old is not null ? S.TextsOf(old).After : selBefore) ?? "";
             var (pl, mi) = LineStat(before, after);
+            var binary = BinaryNote(selBefore is null && old is null ? null : before, selAfter);
             var compared = Cap(S.NameOf(sel)) + " compared with " + (old is not null ? S.NameOf(old) : selBefore is null ? "nothing (the file was new)" : "the file before it");
             var why = S.WhyOf(sel);
             <ScrollViewer>
@@ -25,7 +26,7 @@
                     @{ var options = CompareOptions(hv); var diffOpen = !(S.U.ContextShut.TryGetValue("diff", out var diffShut) && diffShut); }
                     @* The diff folds like the two Markdown cards. Its heading carries the line counts; the file and the version it is
                        compared with share one row, and the two pairs of view switches have the next. *@
-                    <Expander Classes="card diff" IsExpanded="@diffOpen" IsExpandedChanged='v => S.SetContextShut("diff", v != true)' Header="@(new DiffHeading(compared, pl, mi))">
+                    <Expander Classes="card diff" IsExpanded="@diffOpen" IsExpandedChanged='v => S.SetContextShut("diff", v != true)' Header="@(new DiffHeading(compared, pl, mi, binary is not null))">
                         <ChildContent>
                             <StackPanel>
                                 <StackPanel Margin="@(new A.Thickness(10, 8))" Spacing="8">
@@ -52,7 +53,11 @@
                                                           IsChecked="@S.U.WholeFile" OnClick='() => { S.Echo("/diffview whole"); S.SetWholeFile(true); }'><Icon Of="Icons.WholeFile" Text="Whole file" /></RadioButton>
                                         </StackPanel>
                                     </WrapPanel>
-                                    @if (old is not null && pl + mi == 0)
+                                    @if (binary is not null)
+                                    {
+                                        <TextBlock Classes="muted" TextWrapping="TextWrapping.Wrap" Text="@($"A binary file ({binary}): its contents can't be shown as lines.")" />
+                                    }
+                                    else if (old is not null && pl + mi == 0)
                                     {
                                         <TextBlock Classes="muted" Text="The two versions are the same." />
                                     }
@@ -61,8 +66,8 @@
                                         <TextBlock Classes="muted" Text="Deleted, with no earlier version to show." />
                                     }
                                 </StackPanel>
-                                <Border Margin="@(new A.Thickness(10, 0, 10, 10))">
-                                    <TextDiff OldText="@before" NewText="@after" WrapLines="false" View="@(S.U.InlineDiff ? DiffView.Inline : DiffView.SideBySide)"
+                                <Border Margin="@(new A.Thickness(10, 0, 10, 10))" IsVisible="@(binary is null)">
+                                    <TextDiff OldText="@(binary is null ? before : "")" NewText="@(binary is null ? after : "")" WrapLines="false" View="@(S.U.InlineDiff ? DiffView.Inline : DiffView.SideBySide)"
                                               HideUnchangedLines="@(!S.U.WholeFile)" ContextLines="3" />
                                 </Border>
                             </StackPanel>

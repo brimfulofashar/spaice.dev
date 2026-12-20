@@ -67,12 +67,20 @@
                                     {
                                         var path = c.Path;
                                         var (pl, mi) = S.StatOf(c);
+                                        var binary = S.BinaryNoteOf(c);
                                         <Button Classes="@(path == S.U.File ? "row on" : "row")" OnClick='() => { S.Echo("/diff " + path); S.SelectFile(path); }'>
                                             <DockPanel>
                                                 <Badge Act="@c.Act" />
                                                 <StackPanel DockPanel.Dock="@AC.Dock.Right" Orientation="Orientation.Horizontal" Spacing="4" VerticalAlignment="VerticalAlignment.Center" Margin="@(new A.Thickness(6, 0, 0, 0))">
-                                                    <TextBlock Classes="plus" Text="@($"+{pl}")" />
-                                                    <TextBlock Classes="minus" Text="@($"−{mi}")" />
+                                                    @if (binary is not null)
+                                                    {
+                                                        <TextBlock Classes="muted" Text="@binary" />
+                                                    }
+                                                    else
+                                                    {
+                                                        <TextBlock Classes="plus" Text="@($"+{pl}")" />
+                                                        <TextBlock Classes="minus" Text="@($"−{mi}")" />
+                                                    }
                                                 </StackPanel>
                                                 <StackPanel>
                                                     <TextBlock Classes="path" Text="@path" />

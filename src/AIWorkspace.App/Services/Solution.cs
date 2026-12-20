@@ -11,7 +11,11 @@ namespace AIWorkspace.App.Services;
 /// </summary>
 public sealed class Solution
 {
+    /// <summary>Held by whatever changes the repository, for as long as it takes (a publish waits on the network).</summary>
     private readonly object _gate = new();
+
+    /// <summary>Guards only the cache, briefly, so reading never waits for a change in progress.</summary>
+    private readonly object _cacheGate = new();
     private readonly Dictionary<string, object> _cache = new(StringComparer.Ordinal);
 
     private Solution(Repository repo) => Repo = repo;
@@ -36,7 +40,7 @@ public sealed class Solution
     /// <summary>Forgets what was read: the folder or the repository changed.</summary>
     public void Touch()
     {
-        lock (_gate) _cache.Clear();
+        lock (_cacheGate) _cache.Clear();
     }
 
     /// <summary>Runs <paramref name="action"/> on the repository, then forgets what was read.</summary>
@@ -45,21 +49,30 @@ public sealed class Solution
         lock (_gate)
         {
             try { return action(Repo); }
-            finally { _cache.Clear(); }
+            finally { lock (_cacheGate) _cache.Clear(); }
         }
     }
 
     public void Change(Action<Repository> action) => Change(r => { action(r); return 0; });
 
+    /// <summary>
+    /// A value read from the repository, kept until it changes. While a change is in progress (a publish can take a while)
+    /// the screen doesn't wait for it: what was read before is still there, and anything else is read as the repository is
+    /// now, without keeping it, since the change clears what was kept when it ends. ChangeGraph writes each file whole and
+    /// in one move, so such a read sees a file before the change or after it.
+    /// </summary>
     private T Cached<T>(string key, Func<T> read) where T : notnull
     {
-        lock (_gate)
-        {
+        lock (_cacheGate)
             if (_cache.TryGetValue(key, out var hit)) return (T)hit;
+        if (!Monitor.TryEnter(_gate)) return read();
+        try
+        {
             var value = read();
-            _cache[key] = value;
+            lock (_cacheGate) _cache[key] = value;
             return value;
         }
+        finally { Monitor.Exit(_gate); }
     }
 
     // ---------- features ----------
@@ -84,7 +97,7 @@ public sealed class Solution
     public string? DiskText(string path)
     {
         var full = Path.Combine(Folder, path);
-        return File.Exists(full) ? File.ReadAllText(full) : null;
+        return File.Exists(full) ? ChangeGraph.Text.BinaryText.FromBytes(File.ReadAllBytes(full)) : null;
     }
 
     /// <summary>What the unrecorded edits do to each file: A (new), M (edited) or D (deleted).</summary>

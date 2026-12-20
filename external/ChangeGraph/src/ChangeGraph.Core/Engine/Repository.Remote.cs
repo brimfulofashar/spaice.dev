@@ -3,6 +3,7 @@ using ChangeGraph.Model;
 using ChangeGraph.Remote;
 using ChangeGraph.Storage;
 using ChangeGraph.Syntax;
+using ChangeGraph.Text;
 
 namespace ChangeGraph.Engine;
 
@@ -87,6 +88,7 @@ public sealed partial class Repository
             var head = features.Any(f => f.Name == "main") ? "main" : features.First(f => f.Parent == null).Name;
             store.SetHead(head);
             repo.WriteWorkdir(repo.SnapshotOf(head), head);
+            repo.MarkBinariesRecorded();
             return repo;
         }
         catch
@@ -536,10 +538,8 @@ public sealed partial class Repository
 
     // ---- files in git trees ------------------------------------------------------------------------
 
-    private static bool IsBinary(byte[] bytes) => bytes.AsSpan(0, Math.Min(bytes.Length, 8000)).IndexOf((byte)0) >= 0;
-
     /// <summary>
-    /// The files ChangeGraph manages in a commit (text files it does not ignore), as it would read
+    /// The files ChangeGraph manages in a commit (those it does not ignore, binary ones encoded), as it would read
     /// them from disk.
     /// </summary>
     private SortedDictionary<string, string> ManagedFiles(GitRepo git, string commit)
@@ -549,7 +549,7 @@ public sealed partial class Repository
         var blobs = git.ReadBlobs(entries.Select(e => e.Sha));
         var result = new SortedDictionary<string, string>(StringComparer.Ordinal);
         foreach (var e in entries)
-            if (!IsBinary(blobs[e.Sha])) result[e.Path] = Encoding.UTF8.GetString(blobs[e.Sha]);
+            result[e.Path] = BinaryText.FromBytes(blobs[e.Sha]);
         return result;
     }
 
@@ -567,7 +567,10 @@ public sealed partial class Repository
             var entries = git.LsTree(baseCommit);
             var candidates = entries.Where(e => e.IsRegularFile && !Ignored(e.Path, patterns)).ToList();
             var blobs = git.ReadBlobs(candidates.Select(e => e.Sha));
-            var managedThere = candidates.Where(e => !IsBinary(blobs[e.Sha])).Select(e => e.Path).ToHashSet(StringComparer.Ordinal);
+            // A binary file no change has ever held was put there before ChangeGraph recorded binary files: it stays.
+            var recorded = RecordedPaths();
+            var managedThere = candidates.Where(e => !BinaryText.IsBinary(blobs[e.Sha]) || recorded.Contains(e.Path))
+                .Select(e => e.Path).ToHashSet(StringComparer.Ordinal);
             foreach (var e in entries)
             {
                 if (managedThere.Contains(e.Path)) modes[e.Path] = e.Mode;
@@ -576,11 +579,15 @@ public sealed partial class Repository
         }
         foreach (var (path, text) in managed)
         {
-            var bytes = Encoding.UTF8.GetBytes(text);
+            var bytes = BinaryText.ToBytes(text);
             result[path] = new GitFile(modes.GetValueOrDefault(path) ?? "100644", bytes, GitRepo.BlobSha(bytes));
         }
         return result;
     }
+
+    /// <summary>Every path a change has ever added, edited, moved or removed.</summary>
+    private HashSet<string> RecordedPaths()
+        => Store.AllChanges().SelectMany(c => c.Ops).Select(o => o.Path).OfType<string>().ToHashSet(StringComparer.Ordinal);
 
     private Dictionary<string, string> ReleaseFiles(Release r)
         => r.Files.ToDictionary(f => f.Key, f => Store.Objects.Get(f.Value), StringComparer.Ordinal);
@@ -764,9 +771,12 @@ public sealed partial class Repository
     /// Publishes a feature's files as branch cg/&lt;feature&gt; (nested names use '--': cg/A--Sub1). The
     /// first commit sits on the commit of the feature's base release, so a pull request into the
     /// release branch shows just the feature's work; later ones go on top. Generated: nobody commits there.
+    /// By default the branch holds everything the feature has, so it works on its own: its parents' files and those of
+    /// the features it pulled from. With <paramref name="ownWork"/> it holds only the feature's own work on the base
+    /// release: each file its own changes touch, as the feature has it, and nothing else (<see cref="OwnFiles"/>).
     /// </summary>
     public PublishResult FeaturePublish(string input, string? remote = null, bool allowConflicts = false, bool remember = true,
-        string? branchName = null)
+        string? branchName = null, bool ownWork = false)
     {
         var name = Existing(input);
         var f = Store.GetFeature(name);
@@ -821,8 +831,8 @@ public sealed partial class Repository
             var parents = new List<string>();
             if (tip != null) parents.Add(tip);
             if (baseCommit != null && (tip == null || !git.IsAncestor(baseCommit, tip))) parents.Add(baseCommit);
-            var files = TreeWith(git, parents.FirstOrDefault(), snap.RenderAll());
-            var sha = git.CommitFiles(files, parents, FeatureMessage(f, baseRelease), Ident(git), DateTimeOffset.UtcNow);
+            var files = TreeWith(git, parents.FirstOrDefault(), ownWork ? OwnFiles(f, snap, baseRelease) : snap.RenderAll());
+            var sha = git.CommitFiles(files, parents, FeatureMessage(f, baseRelease, ownWork), Ident(git), DateTimeOffset.UtcNow);
             if (tip != null && legacies.Count == 0 && parents.Count == 1 && git.TreeOf(sha) == git.TreeOf(tip))
             {
                 result = new PublishResult(tip, branch, null, new List<string> { $"{branch} is up to date." }, false);
@@ -872,9 +882,40 @@ public sealed partial class Repository
         return result;
     }
 
-    private string FeatureMessage(Feature f, string? baseRelease)
+    /// <summary>A feature's own work: its changes, other than those it pulled from other features.</summary>
+    public List<string> OwnChanges(Feature f)
     {
-        var groups = Ancestry(f).SelectMany(x => x.Changes).Where(Store.HasChange).Select(Store.GetChange)
+        var pulled = f.Pulls.SelectMany(p => p.Changes).ToHashSet(StringComparer.Ordinal);
+        return f.Changes.Where(id => !pulled.Contains(id)).ToList();
+    }
+
+    /// <summary>
+    /// The files of a feature's own work, on its base release: each file its own changes touch, as the feature has it
+    /// (left out when the feature deleted it), and the base release's files as they are. A file its own change edits
+    /// keeps the rest of what is in it, whoever wrote that.
+    /// </summary>
+    public SortedDictionary<string, string> OwnFiles(Feature f, Snapshot snap, string? baseRelease)
+    {
+        var files = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        if (baseRelease != null)
+            foreach (var (path, blob) in Store.GetRelease(baseRelease).Files) files[path] = Store.Objects.Get(blob);
+        var unitPaths = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var c in Store.AllChanges())
+            foreach (var op in c.Ops)
+                if (op.Path is { } p && op.Kind is OpKind.FileAdd or OpKind.UnitAdd or OpKind.FileRemove) unitPaths[op.Unit] = p;
+        foreach (var unit in snap.Units.Values) unitPaths[unit.Id] = unit.Path;
+        var own = OwnChanges(f).Where(Store.HasChange).Select(Store.GetChange)
+            .SelectMany(c => c.Ops).Select(o => o.Path ?? unitPaths.GetValueOrDefault(o.Unit)).OfType<string>().ToHashSet(StringComparer.Ordinal);
+        foreach (var path in own)
+            if (snap.Files.ContainsKey(path)) files[path] = snap.Render(path);
+            else files.Remove(path);
+        return files;
+    }
+
+    private string FeatureMessage(Feature f, string? baseRelease, bool ownWork = false)
+    {
+        var ids = ownWork ? OwnChanges(f) : Ancestry(f).SelectMany(x => x.Changes);
+        var groups = ids.Where(Store.HasChange).Select(Store.GetChange)
             .GroupBy(c => c.Group).Select(g => g.First()).OrderByDescending(c => c.Time).ToList();
         var sb = new StringBuilder();
         sb.Append($"{f.Name}: {groups.Count} recording(s)" + (baseRelease != null ? $" on {baseRelease}" : "") + "\n\n");
