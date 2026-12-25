@@ -48,10 +48,11 @@ public static class SpaiceCommands
         new("yes", "", "Answer yes to the question that's showing", (s, a) => s.CmdAnswer(true)),
         new("no", "", "Answer no to the question that's showing", (s, a) => s.CmdAnswer(false)),
         new("problem", "[fix | dismiss]", "Show the problem bar's message, act on it, or dismiss it", (s, a) => s.CmdProblem(a)),
-        new("peek", "<chat | projects | features | tasks | changes>", "Scroll to a blade (Alt+1–5); chat goes to the prompt", (s, a) => s.CmdPeek(a)),
+        new("peek", "<chat | projects | features | tasks | changes>", "Go to a blade (Alt+1–5), opening it if it is folded; chat goes to the prompt", (s, a) => s.CmdPeek(a)),
         new("close", "<features | tasks | changes | file>", "Close a blade, as its × does; file closes the open file", (s, a) => s.CmdClose(a)),
-        new("fold", "<projects | chat | files>", "Fold the Projects or Chat blade, or the file column of Changes, to a strip", (s, a) => s.CmdFold(a, true)),
-        new("unfold", "<projects | chat | files>", "Open the Projects or Chat blade, or the file column, again", (s, a) => s.CmdFold(a, false)),
+        new("fold", "<chat | projects | features | tasks | changes | files | task-chat>", "Fold a blade or the file column of Changes to a strip, or the chat under the tasks down to its heading", (s, a) => s.CmdFold(a, true)),
+        new("unfold", "<chat | projects | features | tasks | changes | files | task-chat>", "Open what /fold folded", (s, a) => s.CmdFold(a, false)),
+        new("chat", "<full | partial | strip>", "Give the Chat blade the whole width (the other blades fold), put it back beside them, or fold it", (s, a) => s.CmdChat(a)),
         new("clear", "", "Clear the command lines from the stream", (s, a) => s.CmdClear(a)),
     ];
 

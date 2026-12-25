@@ -142,6 +142,8 @@ public sealed class UiState
     [JsonPropertyName("widths")] public Dictionary<string, double> Widths { get; set; } = [];
     /// <summary>Blades folded to a strip, by title.</summary>
     [JsonPropertyName("shut")] public List<string> Collapsed { get; set; } = [];
+    /// <summary>Which blades beside the chat were folded before the last of them was, to open the others again when the chat leaves full width.</summary>
+    [JsonPropertyName("shutBefore")] public List<string> CollapsedBefore { get; set; } = [];
     /// <summary>The diff in one column instead of side by side.</summary>
     [JsonPropertyName("inline")] public bool InlineDiff { get; set; }
     /// <summary>"list" or "tree".</summary>

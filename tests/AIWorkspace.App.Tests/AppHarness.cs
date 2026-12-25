@@ -273,7 +273,7 @@ public sealed class AppHarness : IDisposable
     /// </summary>
     public void ScrollBladesToStart()
     {
-        var row = All<ScrollViewer>().Single(v => v.Content is DockPanel d && d.Classes.Contains("row"));
+        var row = All<ScrollViewer>().Single(v => v.Content is AIWorkspace.App.Controls.BladeRow);
         row.Offset = default;
         Pump();
     }
@@ -289,6 +289,11 @@ public sealed class AppHarness : IDisposable
     }
 
     public IEnumerable<T> All<T>() where T : Visual => Window.GetVisualDescendants().OfType<T>();
+
+    /// <summary>The Chat blade's prompt, or, with "Tasks", the one under the tasks; null when that chat is folded.</summary>
+    public TextBox? Prompt(string blade = "Chat")
+        => All<TextBox>().SingleOrDefault(t => t.Classes.Contains("chat-in") && t.GetVisualAncestors().OfType<Border>()
+            .Any(b => b.Classes.Contains("blade") && b.GetVisualDescendants().OfType<TextBlock>().First(x => x.Classes.Contains("title")).Text == blade));
 
     public IEnumerable<TextBlock> Texts(string text) => All<TextBlock>().Where(t => t.Text == text);
 

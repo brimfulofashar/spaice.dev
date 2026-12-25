@@ -198,12 +198,57 @@ public sealed partial class WorkspaceStore
         Commit();
     }
 
-    /// <summary>Folds a blade to a strip, or opens it again.</summary>
+    /// <summary>The blades beside the chat, in the scrolling row.</summary>
+    static readonly Blade[] RowBlades = [Blade.Projects, Blade.Features, Blade.Tasks, Blade.Changes];
+
+    /// <summary>The name in <see cref="UiState.Collapsed"/> of the chat under the tasks, which folds down to its heading.</summary>
+    public const string TaskChat = "TaskChat";
+
+    public bool IsCollapsed(string blade) => U.Collapsed.Contains(blade);
+
+    /// <summary>The blade that fills what the others leave of the window: the last one that isn't folded; null when all are.</summary>
+    public Blade? FillingBlade => RowBlades.Where(b => !IsCollapsed(b.ToString())).Cast<Blade?>().LastOrDefault();
+
+    /// <summary>Whether the chat goes across the window: it does when every blade beside it is folded to a strip.</summary>
+    public bool ChatFull => FillingBlade is null && !IsCollapsed("Chat");
+
+    /// <summary>
+    /// Folds a blade to a strip (the task chat: down to its heading), or opens it again. Folding a chat that goes across
+    /// the window also opens the blades it had folded, so the window isn't left empty.
+    /// </summary>
     public void SetCollapsed(string blade, bool collapsed)
     {
+        if (blade == "Chat" && collapsed && ChatFull) OpenRow();
+        var (some, before) = (FillingBlade is not null, U.Collapsed.ToList());
         U.Collapsed.Remove(blade);
         if (collapsed) U.Collapsed.Add(blade);
+        if (some && FillingBlade is null) U.CollapsedBefore = before;
         Commit();
+    }
+
+    /// <summary>
+    /// Gives the chat the whole width, folding the blades beside it to strips; or puts it back beside them, opening those
+    /// that were open before.
+    /// </summary>
+    public void SetChatFull(bool full)
+    {
+        U.Collapsed.Remove("Chat");
+        if (!full) OpenRow();
+        else if (FillingBlade is not null)
+        {
+            U.CollapsedBefore = U.Collapsed.ToList();
+            U.Collapsed = U.Collapsed.Union(RowBlades.Select(b => b.ToString())).ToList();
+        }
+        Commit();
+    }
+
+    /// <summary>With every blade beside the chat folded, opens those that were open before the last was folded.</summary>
+    void OpenRow()
+    {
+        if (FillingBlade is not null) return;
+        U.Collapsed.RemoveAll(c => RowBlades.Any(b => b.ToString() == c) && !U.CollapsedBefore.Contains(c));
+        // Nothing remembered to open (an edited file): open them all.
+        if (FillingBlade is null) U.Collapsed.RemoveAll(c => RowBlades.Any(b => b.ToString() == c));
     }
 
     public void SetInlineDiff(bool inline)

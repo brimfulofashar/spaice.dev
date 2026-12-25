@@ -2,7 +2,7 @@
 @{
     var P = S.Proj(S.U.Project);
 }
-<BladeFrame S="S" Title="Projects" Sub="@Plural(S.D.Projects.Count, "solution")" Width="210" MinWidth="160" Collapsible="true" @ref="_frame">
+<BladeFrame S="S" Title="Projects" Sub="@Plural(S.D.Projects.Count, "solution")" Width="210" MinWidth="160" Fills="@(S.FillingBlade == Blade.Projects)" @ref="_frame">
     <Actions>
         <Button Classes="ghost" ToolTip.Tip="Start a project from scratch: a new folder, described so Claude Code can propose its first features" OnClick='() => { S.Echo("/project new"); S.BeginProjectForm("new"); }'><Icon Of="Icons.Add" Text="New" /></Button>
         <Button Classes="ghost" ToolTip.Tip="Add a solution folder from this computer (creates a ChangeGraph repository in it if it has none; asks first)" OnClick='() => { S.Echo("/project open"); S.BeginProjectForm("open"); }'><Icon Of="Icons.Folder" Text="Open" /></Button>

@@ -526,7 +526,7 @@ public class WorkspaceWindowTests
         using var app = new AppHarness();
         app.Store.SelectNode(app.BannerNode);
         app.Pump();
-        var box = app.All<TextBox>().Single(t => t.Classes.Contains("chat-in"));
+        var box = app.Prompt()!;
         box.Text = "Make the banner blue";
         app.Agent.Work = _ => { app.Write("css/banner.css", ".banner {\n  background: navy;\n  padding: 8px;\n}\n"); return "It is blue now."; };
         app.Pump();
@@ -689,7 +689,7 @@ public class WorkspaceWindowTests
 
         // Sent from the chat, the refused prompt stays in the box.
         app.Pump();
-        var box = app.All<TextBox>().Single(t => t.Classes.Contains("chat-in"));
+        var box = app.Prompt()!;
         box.Text = "Add a footer";
         app.Pump();
         app.Click(app.ButtonWithText("Send"));
@@ -885,7 +885,7 @@ public class WorkspaceWindowTests
         using var app = new AppHarness();
         var task = app.Banner;
         Assert.True(task.Done);
-        var box = app.All<TextBox>().Single(t => t.Classes.Contains("chat-in"));
+        var box = app.Prompt()!;
         var send = app.ButtonWithText("Send");
         box.Text = "A draft written before the task was done";
         app.Pump();
@@ -927,7 +927,7 @@ public class WorkspaceWindowTests
         using var app = new AppHarness();
         app.Store.SelectNode(app.BannerNode);
         app.Pump();
-        var box = app.All<TextBox>().Single(t => t.Classes.Contains("chat-in"));
+        var box = app.Prompt()!;
         box.Focus();
         app.Pump();
 

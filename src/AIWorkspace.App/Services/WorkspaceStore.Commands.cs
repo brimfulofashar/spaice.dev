@@ -484,8 +484,23 @@ public sealed partial class WorkspaceStore
     {
         // The file column of Changes folds too, to give the diff the width.
         if (args.Trim().Equals("files", StringComparison.OrdinalIgnoreCase)) { SetCollapsed("Files", fold); return Done; }
-        if (BladeNamed(args) is not ({ } b and (Blade.Projects or Blade.Chat))) { Err($"/{(fold ? "fold" : "unfold")} projects, chat or files: only those fold to a strip."); return Done; }
+        // And the chat under the tasks, down to its heading.
+        if (args.Trim().ToLowerInvariant() is "task-chat" or "taskchat") { SetCollapsed(TaskChat, fold); return Done; }
+        if (BladeNamed(args) is not { } b) { Err($"/{(fold ? "fold" : "unfold")} chat, projects, features, tasks, changes, files or task-chat"); return Done; }
         SetCollapsed(b.ToString(), fold);
+        return Done;
+    }
+
+    /// <summary>/chat: how much of the window the Chat blade takes.</summary>
+    internal Task CmdChat(string args)
+    {
+        switch (args.Trim().ToLowerInvariant())
+        {
+            case "full": SetChatFull(true); break;
+            case "partial": SetChatFull(false); break;
+            case "strip": SetCollapsed("Chat", true); break;
+            default: Err("/chat full, partial or strip"); break;
+        }
         return Done;
     }
 }

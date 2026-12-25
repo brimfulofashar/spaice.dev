@@ -16,7 +16,7 @@ public class PromptTests
 {
     static string LastOut(AppHarness app) => app.Store.Shell.Last(l => l.Who is "out" or "err").Text;
 
-    static TextBox Box(AppHarness app) => app.All<TextBox>().Single(t => t.Classes.Contains("chat-in"));
+    static TextBox Box(AppHarness app) => app.Prompt()!;
 
     [Fact]
     public void A_command_line_splits_into_its_name_and_arguments()

@@ -3,7 +3,7 @@
     var P = S.Proj(S.U.Project);
     var N = S.Node(S.U.Node);
 }
-<BladeFrame S="S" Title="Features" Sub="@(P is null ? null : "In " + P.Name)" Width="330" MinWidth="240" @ref="_frame"
+<BladeFrame S="S" Title="Features" Sub="@(P is null ? null : "In " + P.Name)" Width="330" MinWidth="240" Fills="@(S.FillingBlade == Blade.Features)" @ref="_frame"
             OnClose='() => { S.Echo("/close features"); S.SelectProject(null); }'>
     <Actions>
         @if (N is not null)

@@ -1,10 +1,10 @@
 @using System.Collections.Immutable
-@* The chat and the prompt, in the Chat blade pinned at the left. Plain text goes to the agent, /commands to spaice (or the agent's own), !commands run allowed commands. *@
+@* The chat and the prompt, in the Chat blade pinned at the left and under the tasks: the same conversation, each with its own prompt. Plain text goes to the agent, /commands to spaice (or the agent's own), !commands run allowed commands. *@
 @{
     var N = S.Node(S.U.Node);
     var T = S.Task(S.U.Task);
     var canChat = S.PromptBlocked() is null;
-    var draft = S.Draft;
+    var draft = Draft;
     var command = draft.TrimStart().StartsWith('/') || draft.TrimStart().StartsWith('!');
     var suggestions = Shown(draft);
     var running = T is not null && S.Running.Contains(T.Id);
@@ -167,8 +167,14 @@
 
     [Parameter] public WorkspaceStore S { get; set; } = default!;
 
-    /// <summary>Fills the window (the prompt view): the prompt takes the keyboard when it opens.</summary>
+    /// <summary>Which chat this is: each keeps what is typed in it.</summary>
+    [Parameter] public string Name { get; set; } = "Chat";
 
+    string Draft
+    {
+        get => S.Drafts.GetValueOrDefault(Name, "");
+        set => S.Drafts[Name] = value;
+    }
 
     /// <summary>The task's messages and the prompt's lines, in the order they came; on a tie the prompt's line first.</summary>
     IEnumerable<(Message? M, ShellLine? L)> Stream(WorkTask? t)
@@ -297,7 +303,7 @@
 
     void Typed(string? value)
     {
-        S.Draft = value ?? "";
+        Draft = value ?? "";
         // Typing leaves the history; text the history put in the box doesn't.
         if (value != _set) { _hist = -1; _search = null; _pick = -1; }
     }
@@ -306,7 +312,7 @@
     void Put(AC.TextBox box, string text)
     {
         _set = text;
-        S.Draft = text;
+        Draft = text;
         box.Text = text;
         box.CaretIndex = text.Length;
         StateHasChanged();
@@ -314,14 +320,14 @@
 
     void Send()
     {
-        var text = S.Draft;
+        var text = Draft;
         if (text.Trim().Length == 0) return;
         _hist = -1;
         _search = null;
         // Cleared first: a command that finishes at once has already redrawn the page when Submit returns.
         // A prompt that wasn't taken (the reason shows in the stream) goes back in the box.
-        S.Draft = "";
-        if (S.Submit(text) is null) S.Draft = text;
+        Draft = "";
+        if (S.Submit(text) is null) Draft = text;
         StateHasChanged();
     }
 

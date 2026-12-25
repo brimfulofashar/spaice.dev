@@ -1,6 +1,6 @@
 @* The frame every blade shares: a title, a line under it, actions, an optional close button, then the body.
-   A handle on its right edge resizes it; a collapsible blade can fold to a narrow strip. *@
-@if (Collapsible && S.U.Collapsed.Contains(Title))
+   A handle on its right edge resizes it, and a button folds it to a narrow strip. *@
+@if (S.IsCollapsed(Title))
 {
     <Border Classes="blade shut" @ref="_border">
         <DockPanel>
@@ -36,10 +36,8 @@ else
                             {
                                 <Button DockPanel.Dock="@AC.Dock.Right" Classes="x" ToolTip.Tip="@($"Close {Title}")" AutomationProperties.Name="@($"Close {Title}")" OnClick="OnClose"><Icon Of="Icons.Dismiss" Drawn="true" /></Button>
                             }
-                            @if (Collapsible)
-                            {
-                                <Button DockPanel.Dock="@AC.Dock.Right" Classes="x" ToolTip.Tip="@($"Collapse {Title} to a strip")" AutomationProperties.Name="@($"Collapse {Title}")" OnClick='() => { S.Echo("/fold " + Title.ToLowerInvariant()); S.SetCollapsed(Title, true); }'><Icon Of="Icons.Collapse" Drawn="true" /></Button>
-                            }
+                            <Button DockPanel.Dock="@AC.Dock.Right" Classes="x" ToolTip.Tip="@($"Collapse {Title} to a strip")" AutomationProperties.Name="@($"Collapse {Title}")" OnClick='() => { S.Echo("/fold " + Title.ToLowerInvariant()); S.SetCollapsed(Title, true); }'><Icon Of="Icons.Collapse" Drawn="true" /></Button>
+                            @HeadButtons
                             <TextBlock Classes="title" Text="@Title" VerticalAlignment="VerticalAlignment.Center" />
                         </DockPanel>
                         @if (!string.IsNullOrEmpty(Sub))
@@ -74,11 +72,11 @@ else
     /// <summary>The narrowest the handle makes the blade.</summary>
     [Parameter] public double MinWidth { get; set; } = 160;
 
-    /// <summary>The last blade: it fills what the others leave of the row, at least its minimum, and has no resize handle.</summary>
+    /// <summary>The last open blade: it fills what the others leave of the row, at least its minimum, and has no resize handle.</summary>
     [Parameter] public bool Fills { get; set; }
 
-    /// <summary>Shows a button that folds the blade to a strip.</summary>
-    [Parameter] public bool Collapsible { get; set; }
+    /// <summary>More of the frame's own buttons, left of the one that folds it.</summary>
+    [Parameter] public RenderFragment? HeadButtons { get; set; }
 
     [Parameter] public RenderFragment? Actions { get; set; }
     [Parameter] public RenderFragment? ChildContent { get; set; }

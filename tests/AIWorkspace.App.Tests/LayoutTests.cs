@@ -95,7 +95,7 @@ public class LayoutTests
         using var app = new AppHarness();
         var chatBlade = Blade(app, "Chat");
         var tasks = Blade(app, "Tasks");
-        var chat = Assert.Single(app.All<Border>(), b => b.Classes.Contains("chat"));
+        var chat = Assert.Single(chatBlade.GetVisualDescendants().OfType<Border>(), b => b.Classes.Contains("chat"));
         double X(Visual v) => v.TranslatePoint(default, app.Window)!.Value.X;
 
         // At the left edge, outside the scrolling row: it stays put however far the blades scroll.
@@ -109,16 +109,15 @@ public class LayoutTests
         Assert.Equal(tasks.Bounds.Height, chatBlade.Bounds.Height, 0.5);
         Assert.Equal(Top(app, chatBlade) + chatBlade.Bounds.Height, Top(app, chat) + chat.Bounds.Height, 1.5);
         Assert.True(chat.Bounds.Height > chatBlade.Bounds.Height * 0.75, $"{chat.Bounds.Height} of {chatBlade.Bounds.Height}");
-        Assert.DoesNotContain(tasks.GetVisualDescendants().OfType<TextBox>(), t => t.Classes.Contains("chat-in"));
 
         // It folds to a strip like Projects, and the command says so.
         app.Store.Submit("/fold chat");
         app.Pump();
         Assert.Contains("Chat", app.Store.U.Collapsed);
-        Assert.DoesNotContain(app.All<TextBox>(), t => t.Classes.Contains("chat-in"));
+        Assert.Null(app.Prompt());
         app.Store.Submit("/unfold chat");
         app.Pump();
-        Assert.Single(app.All<TextBox>(), t => t.Classes.Contains("chat-in"));
+        Assert.NotNull(app.Prompt());
 
         // Alt+1 goes to its prompt, opening it first if it is folded.
         app.Store.Submit("/fold chat");
@@ -126,11 +125,11 @@ public class LayoutTests
         app.PressKey(Key.D1, PhysicalKey.Digit1, RawInputModifiers.Alt);
         app.Pump();
         Assert.DoesNotContain("Chat", app.Store.U.Collapsed);
-        Assert.True(app.All<TextBox>().Single(t => t.Classes.Contains("chat-in")).IsFocused);
+        Assert.True(app.Prompt()!.IsFocused);
 
         // The message box is a prompt line: no edge, a › before the text, and [Send ⏎] level with its first line.
         var send = app.ButtonWithText("Send");
-        var box = app.All<TextBox>().Single(t => t.Classes.Contains("chat-in"));
+        var box = app.Prompt()!;
         Assert.Equal(new Avalonia.Thickness(0), box.BorderThickness);
         Assert.Contains(box.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "›");
         Assert.Equal(Top(app, box), Top(app, send), 0.5);
@@ -195,7 +194,7 @@ public class LayoutTests
     public void Changes_fills_the_rest_of_the_row_whatever_the_window_and_the_other_blades_do()
     {
         using var app = new AppHarness(1400, 1000);
-        var row = app.All<ScrollViewer>().Single(v => v.Content is DockPanel d && d.Classes.Contains("row"));
+        var row = app.All<ScrollViewer>().Single(v => v.Content is BladeRow);
         double Gap()
         {
             app.Pump(10);
@@ -218,6 +217,112 @@ public class LayoutTests
         app.Store.SetBladeWidth("Tasks", 420);
         Assert.Equal(6, Gap(), 0.5);
         Assert.Equal(row.Viewport.Width, row.Extent.Width, 0.5);   // nothing to scroll
+    }
+
+    [AvaloniaFact]
+    public void Features_tasks_and_changes_fold_to_strips_and_the_last_open_blade_fills_the_row()
+    {
+        using var app = new AppHarness(1900);
+        double Right(string blade)
+        {
+            var b = Blade(app, blade);
+            return b.TranslatePoint(new Point(b.Bounds.Width, 0), app.Window)!.Value.X;
+        }
+
+        app.Click(Tip(app, "Collapse Features to a strip"));
+        Assert.Equal(6, app.Window.ClientSize.Width - Right("Changes"), 0.5);
+
+        // Without Changes, Tasks takes its place: no gap before the strip, and nothing to scroll.
+        app.Click(Tip(app, "Collapse Changes to a strip"));
+        Assert.Equal(["Features", "Changes"], app.Store.U.Collapsed);
+        Assert.Equal(2, app.All<Border>().Count(b => b.Classes.Contains("shut") && b.Classes.Contains("blade")));
+        Assert.Equal(6 + 34 + 6, app.Window.ClientSize.Width - Right("Tasks"), 0.5);
+        app.Screenshot("32-changes-shut");
+
+        app.Click(Tip(app, "Collapse Tasks to a strip"));
+        Assert.Equal(6 + 3 * 40, app.Window.ClientSize.Width - Right("Projects"), 0.5);
+        app.Click(Tip(app, "Expand Tasks"));
+        app.Click(Tip(app, "Expand Changes"));
+        Assert.Equal(370, Blade(app, "Tasks").Bounds.Width);   // its own width again
+
+        // Going to a folded blade opens it: Alt+3 is Features.
+        app.PressKey(Key.D3, PhysicalKey.Digit3, RawInputModifiers.Alt);
+        Assert.Empty(app.Store.U.Collapsed);
+    }
+
+    [AvaloniaFact]
+    public void The_chat_under_the_tasks_works_like_the_other_and_folds_down_to_its_heading()
+    {
+        using var app = new AppHarness();
+        var box = app.Prompt("Tasks")!;
+        var tasks = Blade(app, "Tasks");
+        var tree = tasks.GetVisualDescendants().OfType<TreeView>().Single();
+        Assert.True(Top(app, box) > Top(app, tree) + tree.Bounds.Height, "the chat is under the tasks");
+        app.Screenshot("33-tasks-chat");
+
+        // Each prompt keeps its own text, also while its chat is folded.
+        box.Text = "/ls";
+        app.Pump();
+        Assert.True(string.IsNullOrEmpty(app.Prompt()!.Text));
+        var height = tree.Bounds.Height;
+        app.Click(Tip(app, "Fold the chat down, to give the tasks the height"));
+        Assert.Null(app.Prompt("Tasks"));
+        Assert.NotNull(app.Prompt());
+        Assert.True(tree.Bounds.Height > height + 200, $"{height} then {tree.Bounds.Height}");
+        var heading = app.All<Border>().Single(b => b.Classes.Contains("chat-head"));
+        Assert.Equal(Top(app, tasks) + tasks.Bounds.Height, Top(app, heading) + heading.Bounds.Height, 1.5);   // at the blade's foot
+        app.Screenshot("34-tasks-chat-shut");
+
+        app.Click(Tip(app, "Show the chat under the tasks"));
+        Assert.Equal("/ls", app.Prompt("Tasks")!.Text);
+        app.Prompt("Tasks")!.Focus();
+        app.PressKey(Key.Enter, PhysicalKey.Enter);
+        Assert.Contains(app.Store.Shell, l => l is { Who: "cmd", Text: "/ls" });
+
+        // In the smallest window its prompt is still whole.
+        app.Window.Height = 480;
+        app.Pump(10);
+        box = app.Prompt("Tasks")!;
+        Assert.True(Top(app, box) + box.Bounds.Height <= app.Window.ClientSize.Height - 6, $"{Top(app, box) + box.Bounds.Height}");
+        app.Screenshot("36-tasks-chat-small");
+        Assert.True(string.IsNullOrEmpty(app.Prompt("Tasks")!.Text));
+    }
+
+    [AvaloniaFact]
+    public void Chat_goes_across_the_window_and_back_to_the_blades_that_were_open()
+    {
+        using var app = new AppHarness();
+        app.Store.Submit("/fold projects");
+        app.Prompt()!.Text = "half typed";
+        app.Pump();
+
+        app.Click(Tip(app, "Expand the chat across the window, folding the other blades to strips"));
+        Assert.True(app.Store.ChatFull);
+        var chat = Blade(app, "Chat");
+        // The four strips, 40 px each with their gaps, are all that's beside it.
+        Assert.Equal(app.Window.ClientSize.Width - 6 - 6 - 4 * 40, chat.Bounds.Width, 0.5);
+        Assert.Equal(4, app.All<Border>().Count(b => b.Classes.Contains("shut") && b.Classes.Contains("blade")));
+        Assert.Equal("half typed", app.Prompt()!.Text);
+        app.Screenshot("35-chat-full");
+
+        // Back beside them: Projects was folded before, so it stays folded, and the chat has its own width again.
+        app.Click(Tip(app, "Put the chat back beside the other blades"));
+        Assert.Equal(["Projects"], app.Store.U.Collapsed);
+        Assert.Equal(420, Blade(app, "Chat").Bounds.Width);
+
+        // Folding it from full width opens them too, rather than leaving the window empty.
+        app.Store.SetChatFull(true);
+        app.Pump();
+        app.Click(Tip(app, "Collapse Chat to a strip"));
+        Assert.Equal(["Chat", "Projects"], app.Store.U.Collapsed.Order());
+
+        // Opening one blade from its strip ends full width with just that one open.
+        app.Store.SetChatFull(true);
+        app.Pump();
+        app.Click(Tip(app, "Expand Tasks"));
+        Assert.False(app.Store.ChatFull);
+        Assert.Equal(["Changes", "Features", "Projects"], app.Store.U.Collapsed.Order());
+        Assert.Equal(420, Blade(app, "Chat").Bounds.Width);
     }
 
     private static Border Blade(AppHarness app, string title)

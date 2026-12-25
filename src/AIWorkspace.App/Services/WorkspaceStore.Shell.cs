@@ -35,8 +35,8 @@ public sealed partial class WorkspaceStore
     /// <summary>The prompt's lines in the stream, oldest first.</summary>
     public IReadOnlyList<ShellLine> Shell => _shell;
 
-    /// <summary>What is typed in the prompt and not sent yet: the same in both views.</summary>
-    public string Draft { get; set; } = "";
+    /// <summary>What is typed and not sent yet in each prompt: the Chat blade's and the one under the tasks. Kept here, so folding a chat keeps it.</summary>
+    public Dictionary<string, string> Drafts { get; } = [];
 
     /// <summary>The "!" command that's running, if any.</summary>
     public string? CommandRunning { get; private set; }
@@ -276,7 +276,8 @@ public sealed partial class WorkspaceStore
             "diffview" => ["inline", "side", "whole", "changes"],
             "problem" => ["fix", "dismiss"],
             "close" => ["features", "tasks", "changes", "file"],
-            "fold" or "unfold" => ["projects", "chat", "files"],
+            "fold" or "unfold" => ["chat", "projects", "features", "tasks", "changes", "files", "task-chat"],
+            "chat" => ["full", "partial", "strip"],
             "help" => SpaiceCommands.All.Select(c => c.Name),
             "task" => (Node(U.Node) is { } n ? D.Tasks.Where(t => t.Node == n.Id).OrderBy(t => t.Time).Select(t => t.Title) : []).Concat(["sub ", "rename ", "delete"]),
             _ => [],
@@ -332,8 +333,12 @@ public sealed partial class WorkspaceStore
         return common.Length > draft.Length ? common : draft;
     }
 
-    /// <summary>Brings a blade into sight: scrolled to, or for the chat, its prompt focused.</summary>
-    public void ShowBlade(Blade blade) => Show(blade);
+    /// <summary>Brings a blade into sight, opening it if it is folded: scrolled to, or for the chat, its prompt focused.</summary>
+    public void ShowBlade(Blade blade)
+    {
+        if (IsCollapsed(blade.ToString())) SetCollapsed(blade.ToString(), false);
+        Show(blade);
+    }
 
     // ---------- the commands ----------
 

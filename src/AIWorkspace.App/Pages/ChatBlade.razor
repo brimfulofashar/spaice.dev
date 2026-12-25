@@ -1,14 +1,27 @@
 @* The chat as a blade of its own, pinned at the far left: the blades from Projects to Changes scroll beside it, so it
    stays in view while its commands drive them. Full height, resized and folded like the others. It is always there,
-   since commands work before anything is picked; it folds to a strip instead of closing. *@
+   since commands work before anything is picked; it folds to a strip instead of closing, or goes across the window with
+   the other blades folded to strips. *@
 @{
     var N = S.Node(S.U.Node);
     var T = S.Task(S.U.Task);
 }
-<BladeFrame S="S" Title="Chat" Width="420" MinWidth="300" Collapsible="true" @ref="_frame"
+<BladeFrame S="S" Title="Chat" Width="420" MinWidth="300" Fills="@S.ChatFull" @ref="_frame"
             Sub="@(T is not null ? (T.Parent is not null ? "Sub-task: " : "") + T.Title
                   : N is { Feature.Length: > 0 } ? "Your next prompt starts a task in " + N.Name
                   : "Commands work anywhere: /help lists them")">
+    <HeadButtons>
+        @if (S.ChatFull)
+        {
+            <Button DockPanel.Dock="@AC.Dock.Right" Classes="x" ToolTip.Tip="Put the chat back beside the other blades" AutomationProperties.Name="Chat beside the blades"
+                    OnClick='() => { S.Echo("/chat partial"); S.SetChatFull(false); }'><Icon Of="Icons.ChangesOnly" Drawn="true" Turn="90" /></Button>
+        }
+        else
+        {
+            <Button DockPanel.Dock="@AC.Dock.Right" Classes="x" ToolTip.Tip="Expand the chat across the window, folding the other blades to strips" AutomationProperties.Name="Chat across the window"
+                    OnClick='() => { S.Echo("/chat full"); S.SetChatFull(true); }'><Icon Of="Icons.WholeFile" Drawn="true" Turn="90" /></Button>
+        }
+    </HeadButtons>
     <ChildContent>
         <ChatPanel S="S" />
     </ChildContent>

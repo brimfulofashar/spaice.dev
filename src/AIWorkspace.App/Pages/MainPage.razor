@@ -18,7 +18,7 @@
                             <TextBlock Classes="muted" Text="›" VerticalAlignment="VerticalAlignment.Center" Margin="@(new A.Thickness(2, 0))" />
                         }
                         var blade = crumb.Blade;
-                        <Button Classes="crumb" ToolTip.Tip="@($"Scroll to the {blade} blade")" OnClick="() => S.Show(blade)">
+                        <Button Classes="crumb" ToolTip.Tip="@($"Go to the {blade} blade")" OnClick="() => S.ShowBlade(blade)">
                             <TextBlock Text="@crumb.Text" />
                         </Button>
                     }
@@ -41,24 +41,26 @@
         }
 
         <Border Classes="app">
-            <DockPanel>
-                @* The chat stays put at the left; the blades it drives scroll beside it. *@
-                <Border DockPanel.Dock="@AC.Dock.Left" Margin="@(new A.Thickness(6, 6, 0, 6))">
-                    <ChatBlade S="S" />
+            @* The chat and the row of the other blades: whichever fills the window. Not a Grid: Avalonia's goes on
+               measuring by a column's old type (Auto or *) when its columns are replaced. *@
+            <BladeRow FillIndex="@(S.ChatFull ? 0 : 1)">
+                @* The chat stays put at the left; the blades it drives scroll beside it. When all of them are folded to
+                   strips, the chat takes the width they leave. *@
+                <Border Margin="@(new A.Thickness(6, 6, 0, 6))">
+                    <ChatBlade S="S" @ref="_chat" />
                 </Border>
-                @* A dock, not a stack: the blades sit side by side and Changes, the last, fills what they leave of the window.
-                   When they need more than the window, the row scrolls and Changes keeps its minimum width. *@
+                @* The blades sit side by side and the last open one, Changes unless it is folded, fills what they leave of
+                   the window. When they need more than the window, the row scrolls and that one keeps its minimum width. *@
                 <ScrollViewer HorizontalScrollBarVisibility="AC.Primitives.ScrollBarVisibility.Auto"
                               VerticalScrollBarVisibility="AC.Primitives.ScrollBarVisibility.Disabled">
-                    <DockPanel Classes="row" Margin="@(new A.Thickness(0, 6, 0, 6))">
+                    <BladeRow FillIndex="@FillIndex" FillMinWidth="@FillMinWidth" Margin="@(new A.Thickness(0, 6, 0, 6))">
                         <ProjectsBlade S="S" @ref="_projects" />
                         <FeaturesBlade S="S" @ref="_features" />
                         <TasksBlade S="S" @ref="_tasks" />
-                        @* 760 for the blade, 6 for the gap after it. *@
-                        <FillWidth MinWidth="766"><ChangesBlade S="S" @ref="_changes" /></FillWidth>
-                    </DockPanel>
+                        <ChangesBlade S="S" @ref="_changes" />
+                    </BladeRow>
                 </ScrollViewer>
-            </DockPanel>
+            </BladeRow>
         </Border>
     </DockPanel>
 
@@ -86,11 +88,18 @@
 @code {
     Blazonia.Components.Panel? _root;
     AC.TopLevel? _top;
+    ChatBlade? _chat;
     ProjectsBlade? _projects;
     FeaturesBlade? _features;
     TasksBlade? _tasks;
     ChangesBlade? _changes;
     Blade? _reveal;
+
+    /// <summary>The blade that fills the row, by its place in it; -1 when all are folded.</summary>
+    int FillIndex => S.FillingBlade is { } b ? b - Blade.Projects : -1;
+
+    /// <summary>The filling blade's MinWidth, and 6 for the gap after it.</summary>
+    double FillMinWidth => 6 + S.FillingBlade switch { Blade.Projects => 160, Blade.Features => 240, Blade.Tasks => 280, _ => 760 };
 
     protected override void OnInitialized()
     {
@@ -108,8 +117,8 @@
     }
 
     /// <summary>
-    /// The window's keys, before the focused control sees them: Alt+1 goes to the chat's prompt and Alt+2–5 scroll to a
-    /// blade; Esc in the prompt stops what's running.
+    /// The window's keys, before the focused control sees them: Alt+1 goes to the chat's prompt and Alt+2–5 go to a
+    /// blade, opening it if it is folded; Esc in the prompt stops what's running.
     /// </summary>
     void OnKey(object? sender, AI.KeyEventArgs e)
     {
@@ -118,8 +127,7 @@
         {
             e.Handled = true;
             var blade = (Blade)(e.Key - AI.Key.D1);
-            if (blade == Blade.Chat) FocusPrompt();
-            else S.Show(blade);
+            S.ShowBlade(blade);
         }
         else if (e.Key == AI.Key.Escape && mods == AI.KeyModifiers.None && S.Confirm is null && S.PForm is null)
         {
@@ -145,13 +153,12 @@
         return true;
     }
 
-    /// <summary>Puts the keyboard in the chat's prompt, opening the chat first if it is folded to a strip.</summary>
+    /// <summary>Puts the keyboard in the Chat blade's prompt.</summary>
     void FocusPrompt()
     {
-        if (S.U.Collapsed.Contains("Chat")) S.SetCollapsed("Chat", false);
         Avalonia.Threading.Dispatcher.UIThread.Post(() =>
         {
-            if (_root?.NativeControl is not { } root) return;
+            if (_chat?.Control is not { } root) return;
             Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(root).OfType<AC.TextBox>()
                 .FirstOrDefault(b => b.Classes.Contains("chat-in"))?.Focus();
         }, Avalonia.Threading.DispatcherPriority.Background);

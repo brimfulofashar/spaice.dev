@@ -3,8 +3,11 @@
     var N = S.Node(S.U.Node);
     var T = S.Task(S.U.Task);
     var filtering = S.Filtering;
+    var chatShut = S.IsCollapsed(WorkspaceStore.TaskChat);
+    // Folded, the blade's grid is gone: the next one needs rows of its own.
+    if (S.IsCollapsed("Tasks")) _rows = null;
 }
-<BladeFrame S="S" Title="Tasks" Width="320" MinWidth="240" @ref="_frame" OnClose='() => { S.Echo("/close tasks"); S.SelectNode(null); }'
+<BladeFrame S="S" Title="Tasks" Width="370" MinWidth="280" Fills="@(S.FillingBlade == Blade.Tasks)" @ref="_frame" OnClose='() => { S.Echo("/close tasks"); S.SelectNode(null); }'
             Sub="@(N is null ? null : "In " + N.Name + (S.Kids(N.Id).Any() ? " and below" : "") + (filtering ? " · greyed: outside the period" : ""))">
     <Actions>
         @if (N is not null)
@@ -22,7 +25,7 @@
         }
     </Actions>
     <ChildContent>
-        <Grid>
+        <Grid RowDefinitions="@Rows(chatShut)">
             @if (N is null)
             {
                 <TextBlock Classes="empty" Text="Pick a feature to see its tasks." />
@@ -44,6 +47,28 @@
                     </TreeView>
                 }
             }
+            @* The same chat as the Chat blade's, under the tasks. It folds down to its heading, to give the tasks the height. *@
+            <DockPanel Grid.Row="1">
+                <Border DockPanel.Dock="@AC.Dock.Top" Classes="@(chatShut ? "chat-head shut" : "chat-head")">
+                    <DockPanel>
+                        @if (chatShut)
+                        {
+                            <Button DockPanel.Dock="@AC.Dock.Right" Classes="x" ToolTip.Tip="Show the chat under the tasks" AutomationProperties.Name="Expand the tasks' chat"
+                                    OnClick='() => { S.Echo("/unfold task-chat"); S.SetCollapsed(WorkspaceStore.TaskChat, false); }'><Icon Of="Icons.Expand" Drawn="true" Turn="-90" /></Button>
+                        }
+                        else
+                        {
+                            <Button DockPanel.Dock="@AC.Dock.Right" Classes="x" ToolTip.Tip="Fold the chat down, to give the tasks the height" AutomationProperties.Name="Collapse the tasks' chat"
+                                    OnClick='() => { S.Echo("/fold task-chat"); S.SetCollapsed(WorkspaceStore.TaskChat, true); }'><Icon Of="Icons.Collapse" Drawn="true" Turn="-90" /></Button>
+                        }
+                        <TextBlock Classes="h3" Text="Chat" VerticalAlignment="VerticalAlignment.Center" />
+                    </DockPanel>
+                </Border>
+                @if (!chatShut)
+                {
+                    <ChatPanel S="S" Name="Tasks" />
+                }
+            </DockPanel>
         </Grid>
     </ChildContent>
 </BladeFrame>
@@ -59,6 +84,20 @@
     [Parameter] public WorkspaceStore S { get; set; } = default!;
 
     public AC.Control? Control => _frame?.Control;
+
+    AC.RowDefinitions? _rows;
+
+    /// <summary>
+    /// The tasks' and the chat's share of the height; folded, the chat's heading only. The same rows are changed rather
+    /// than replaced: Avalonia's Grid goes on measuring by a row's old type (Auto or *) when its rows are replaced.
+    /// </summary>
+    AC.RowDefinitions Rows(bool chatShut)
+    {
+        _rows ??= new("3*,2*");
+        _rows[1].Height = chatShut ? AC.GridLength.Auto : new AC.GridLength(2, AC.GridUnitType.Star);
+        _rows[1].MinHeight = chatShut ? 0 : 180;
+        return _rows;
+    }
 
     /// <summary>The picked feature's tasks and those of the features below it, as a tree of tasks and sub-tasks.</summary>
     void Prepare(FeatureNode n)

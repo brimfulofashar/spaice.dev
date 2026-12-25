@@ -149,6 +149,24 @@ public class ActionCommandTests
         Assert.Contains("/fold chat", LastOut(app));   // the chat folds; it never closes
         Run(app, "/close ch");
         Assert.Contains("/fold chat", LastOut(app));   // a bare prefix picks the first blade that starts with it
+        foreach (var blade in new[] { "Features", "Tasks", "Changes" })
+        {
+            Run(app, "/fold " + blade.ToLowerInvariant());
+            Assert.Contains(blade, app.Store.U.Collapsed);
+            Run(app, "/unfold " + blade.ToLowerInvariant());
+            Assert.DoesNotContain(blade, app.Store.U.Collapsed);
+        }
+        Run(app, "/fold task-chat");
+        Assert.Contains(WorkspaceStore.TaskChat, app.Store.U.Collapsed);
+        Run(app, "/unfold task-chat");
+        Assert.DoesNotContain(WorkspaceStore.TaskChat, app.Store.U.Collapsed);
+        Run(app, "/chat full");
+        Assert.True(app.Store.ChatFull);
+        Run(app, "/chat partial");
+        Assert.Empty(app.Store.U.Collapsed);
+        Run(app, "/chat strip");
+        Assert.Equal(["Chat"], app.Store.U.Collapsed);
+        Run(app, "/chat partial");
         Run(app, "/fold files");
         Assert.Contains("Files", app.Store.U.Collapsed);
         Run(app, "/unfold files");
@@ -261,7 +279,7 @@ public class ActionCommandTests
     [Fact]
     public void Every_kind_of_click_has_a_command()
     {
-        string[] mapped = ["project", "feature", "period", "task", "tick", "untick", "files", "discard", "version", "compare", "diffview", "yes", "no", "problem", "close", "fold", "unfold"];
+        string[] mapped = ["project", "feature", "period", "task", "tick", "untick", "files", "discard", "version", "compare", "diffview", "yes", "no", "problem", "close", "fold", "unfold", "chat"];
         Assert.All(mapped, n => Assert.NotNull(SpaiceCommands.Find(n)));
     }
 }

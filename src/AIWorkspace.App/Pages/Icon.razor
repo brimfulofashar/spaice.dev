@@ -3,7 +3,7 @@
    they keep their drawn icon (Drawn). *@
 @if (Drawn)
 {
-    <PathIcon Classes="icon" Data="@Of" />
+    <PathIcon Classes="icon" Data="@Of" RenderTransform="@(Turn == 0 ? null : new Avalonia.Media.RotateTransform(Turn))" />
 }
 else
 {
@@ -32,6 +32,9 @@ else
 
     /// <summary>Draws the icon instead of a glyph: for the blade frame's own buttons.</summary>
     [Parameter] public bool Drawn { get; set; }
+
+    /// <summary>Turns a drawn icon by these degrees, clockwise: a fold to the left becomes a fold down.</summary>
+    [Parameter] public double Turn { get; set; }
 
     /// <summary>The text an icon becomes, before and after the label. Most need none: the label says it.</summary>
     static (string Before, string After) Glyph(Avalonia.Media.Geometry g) =>

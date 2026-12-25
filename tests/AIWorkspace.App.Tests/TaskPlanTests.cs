@@ -185,7 +185,8 @@ public class TaskPlanTests
         app.Wait(app.Store.Send("Create a hero with a CTA"));
         var task = app.Store.D.Tasks.Single(t => t.Title == "Create a hero with a CTA");
         app.Pump();
-        var place = app.All<ComboBox>().Single(c => Avalonia.Automation.AutomationProperties.GetName(c) == "Put it in, for /main/Components/Button");
+        // The plan shows in both chats, the Chat blade's first.
+        var place = app.All<ComboBox>().First(c => Avalonia.Automation.AutomationProperties.GetName(c) == "Put it in, for /main/Components/Button");
         place.SelectedItem = place.Items.Cast<object>().Single(o => o.ToString() == "/main/Components/CallToAction");
         app.Pump();
         Assert.Equal(["main/Components/CallToAction", "main/Components/Hero"], task.Plan!.Select(x => x.Feature));

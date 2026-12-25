@@ -449,6 +449,13 @@
   <Style Selector="Border.chat">
     <Setter Property="Background" Value="Transparent" />
   </Style>
+  <!-- the heading of the chat under the tasks; folded, it is all that's left of it, at the foot of the blade -->
+  <Style Selector="Border.chat-head">
+    <Setter Property="BorderBrush" Value="{DynamicResource WsLine}" />
+    <Setter Property="BorderThickness" Value="0,1,0,1" />
+    <Setter Property="Padding" Value="12,4,8,4" />
+  </Style>
+  <Style Selector="Border.chat-head.shut"><Setter Property="BorderThickness" Value="0,1,0,0" /></Style>
   <!-- the message box is a prompt line: no box, a › before what you type, and [Send ⏎] beside it -->
   <Style Selector="Border.cin">
     <Setter Property="BorderBrush" Value="{DynamicResource WsLine}" />
