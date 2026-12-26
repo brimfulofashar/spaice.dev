@@ -143,7 +143,7 @@
     };
 
     /// <summary>
-    /// What the file is for, as of the picked version: Claude Code writes it when a task that creates the file, or
+    /// What the file is for, as of the picked version: the agent writes it when a task that creates the file, or
     /// changes what it does, is recorded.
     /// </summary>
     RenderFragment About(string file, FileVersion version) => __builder =>
@@ -161,7 +161,7 @@
                 @if (asking || doc is null)
                 {
                     <TextBlock Classes="muted" Margin="@(new A.Thickness(10, 8))" TextWrapping="TextWrapping.Wrap"
-                               Text="@(asking ? "Claude Code is describing the files this recording changed…" : "Not described yet: Claude Code describes a file when a task that creates it, or changes it, is marked as done.")" />
+                               Text="@(asking ? S.CurrentAgent.Name + " is describing the files this recording changed…" : "Not described yet: the agent describes a file when a task that creates it, or changes it, is marked as done.")" />
                 }
             </StackPanel>
         </Expander>

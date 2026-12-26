@@ -27,11 +27,11 @@ public sealed partial class WorkspaceStore
     private Dictionary<string, FeatureNode>? _nodes;
 
     /// <param name="file">Where the app's data is saved.</param>
-    /// <param name="agent">What runs prompts: Claude Code's CLI unless a test gives a stand-in.</param>
+    /// <param name="agent">What runs prompts: the chosen agent's CLI unless a test gives a stand-in for all of them.</param>
     public WorkspaceStore(string file, IAgent? agent = null)
     {
         _file = file;
-        Agent = agent ?? new ClaudeCodeAgent();
+        Runner = agent is null ? a => a.Create() : _ => agent;
         D = Load(file) ?? new Workspace();
         // Opening each project's repository now adopts what was recorded outside the app since it last ran, before
         // anything is drawn (see Adopt).
@@ -42,7 +42,8 @@ public sealed partial class WorkspaceStore
 
     public UiState U => D.Ui;
 
-    public IAgent Agent { get; }
+    /// <summary>What runs an agent's prompts.</summary>
+    public Func<AgentInfo, IAgent> Runner { get; set; }
 
     public event Action? Changed;
 

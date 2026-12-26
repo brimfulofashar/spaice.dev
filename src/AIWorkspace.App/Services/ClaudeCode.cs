@@ -1,59 +1,32 @@
-using System.Diagnostics;
-using System.Text;
 using System.Text.Json;
 
 namespace AIWorkspace.App.Services;
-
-/// <summary>What Claude Code may do: change the solution's files (and run the project's allowed commands), or only read it.</summary>
-public enum AgentMode { Edit, ReadOnly }
-
-/// <param name="Folder">The solution folder it works in.</param>
-/// <param name="Session">The session to continue, so it sees the task's earlier prompts; null starts one.</param>
-/// <param name="Commands">Shell commands it may run, such as "dotnet build" (with any arguments).</param>
-/// <param name="System">Added to its system prompt: what it should know before it starts, and how to reply.</param>
-/// <param name="Fork">Continue a copy of <paramref name="Session"/>, leaving the session itself as it was.</param>
-/// <param name="Schema">A JSON schema its final answer must follow.</param>
-public sealed record AgentRequest(string Folder, string Prompt, string? Session, IReadOnlyList<string> Commands, AgentMode Mode,
-    string? System = null, bool Fork = false, string? Schema = null);
-
-/// <summary>
-/// Something Claude Code did while it worked: "session" (its id), "text" (what it said), "tool" (a tool it used) or
-/// "commands" (its slash commands, one per line).
-/// </summary>
-public sealed record AgentEvent(string Kind, string Text);
-
-/// <param name="Reply">Its final reply.</param>
-/// <param name="Error">Why the run failed, when it did.</param>
-public sealed record AgentResult(string? Session, string? Reply, string? Error);
-
-/// <summary>Runs prompts. The app uses Claude Code's CLI; tests use a stand-in.</summary>
-public interface IAgent
-{
-    Task<AgentResult> RunAsync(AgentRequest request, Action<AgentEvent> onEvent, CancellationToken cancel);
-}
 
 /// <summary>
 /// Runs a prompt with Claude Code's command-line program, non-interactively (<c>claude -p</c>) in the solution folder,
 /// reading its stream of JSON events. Nobody can answer a permission prompt there, so it runs with
 /// <c>--permission-mode acceptEdits</c> (file edits allowed) plus the project's allowed commands; anything else is refused.
 /// </summary>
-public sealed class ClaudeCodeAgent : IAgent
+public sealed class ClaudeCodeAgent : CliAgent
 {
+    protected override string Name => "Claude Code";
+
+    protected override string NotFound => "Claude Code was not found: there is no `claude` on PATH and no copy in the Claude desktop app's data folder.";
+
+    protected override string? FindProgram() => Locate();
+
+    protected override List<string> CommandLine(AgentRequest request, Func<string, string, string> file) => Arguments(request);
+
+    protected override Func<string, IEnumerable<AgentEvent>> Reader() => Parse;
+
+    /// <summary>The desktop app signs its copy in for its own sessions only: on its own it needs signing in once.</summary>
+    protected override string Explain(string why, string program)
+        => why.Contains("/login", StringComparison.Ordinal) || why.Contains("Not logged in", StringComparison.OrdinalIgnoreCase)
+            ? why + $"\nClaude Code isn't signed in for use outside the Claude desktop app. In a terminal, run \"{program}\", type /login and sign in, then send the prompt again."
+            : why;
+
     /// <summary>The program: <c>claude</c> on PATH, else the newest copy bundled with the Claude desktop app.</summary>
-    public static string? Locate()
-    {
-        foreach (var dir in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
-            foreach (var name in OperatingSystem.IsWindows() ? new[] { "claude.exe", "claude.cmd" } : ["claude"])
-            {
-                try
-                {
-                    var path = Path.Combine(dir.Trim('"'), name);
-                    if (File.Exists(path)) return path;
-                }
-                catch (ArgumentException) { /* a malformed PATH entry */ }
-            }
-        return DesktopAppCopy();
-    }
+    public static string? Locate() => OnPath(OperatingSystem.IsWindows() ? ["claude.exe", "claude.cmd"] : ["claude"]) ?? DesktopAppCopy();
 
     /// <summary>
     /// The Claude desktop app keeps its own copy of Claude Code under %LOCALAPPDATA%\Claude-Data\…\claude-code\&lt;version&gt;\…\claude.exe.
@@ -94,6 +67,8 @@ public sealed class ClaudeCodeAgent : IAgent
             // Reading only: every tool that is not listed is refused without asking, and nothing of the run is kept.
             args.AddRange(["--permission-mode", "dontAsk", "--allowedTools", "Read Glob Grep", "--no-session-persistence"]);
         }
+        if (request.Model is { Length: > 0 } model) args.AddRange(["--model", model]);
+        if (request.Effort is { Length: > 0 } effort) args.AddRange(["--effort", effort]);
         if (request.System is { Length: > 0 } system) args.AddRange(["--append-system-prompt", system]);
         if (request.Schema is { Length: > 0 } schema) args.AddRange(["--json-schema", schema]);
         if (request.Session is { Length: > 0 } session)
@@ -102,67 +77,6 @@ public sealed class ClaudeCodeAgent : IAgent
             if (request.Fork) args.Add("--fork-session");
         }
         return args;
-    }
-
-    public async Task<AgentResult> RunAsync(AgentRequest request, Action<AgentEvent> onEvent, CancellationToken cancel)
-    {
-        var program = Locate();
-        if (program is null)
-            return new(request.Session, null, "Claude Code was not found: there is no `claude` on PATH and no copy in the Claude desktop app's data folder.");
-
-        var start = new ProcessStartInfo(program)
-        {
-            WorkingDirectory = request.Folder,
-            RedirectStandardInput = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            StandardOutputEncoding = Encoding.UTF8,
-            StandardErrorEncoding = Encoding.UTF8,
-        };
-        foreach (var a in Arguments(request)) start.ArgumentList.Add(a);
-
-        using var process = new Process { StartInfo = start };
-        try { process.Start(); }
-        catch (Exception e) { return new(request.Session, null, $"Claude Code could not be started ({program}): {e.Message}"); }
-
-        await using (var input = process.StandardInput)
-        {
-            input.NewLine = "\n";
-            await input.WriteAsync(request.Prompt);
-        }
-
-        var errors = process.StandardError.ReadToEndAsync(cancel);
-        var session = request.Session;
-        string? reply = null, structured = null, failure = null;
-        using var stop = cancel.Register(() => { try { process.Kill(entireProcessTree: true); } catch { /* already gone */ } });
-        while (await process.StandardOutput.ReadLineAsync(cancel) is { } line)
-        {
-            foreach (var e in Parse(line))
-            {
-                switch (e.Kind)
-                {
-                    case "session": session = e.Text; break;
-                    case "result": reply = e.Text; break;
-                    case "structured": structured = e.Text; break;
-                    case "failed": failure = e.Text; break;
-                }
-                if (e.Kind is "session" or "text" or "tool" or "commands") onEvent(e);
-            }
-        }
-        await process.WaitForExitAsync(CancellationToken.None);
-        var stderr = await errors;
-        if (cancel.IsCancellationRequested) return new(session, reply, "Stopped.");
-        if (failure is not null || process.ExitCode != 0)
-        {
-            var why = failure ?? (stderr.Trim() is { Length: > 0 } s ? s : $"Claude Code stopped with exit code {process.ExitCode}.");
-            // The desktop app signs its copy in for its own sessions only: on its own it needs signing in once.
-            if (why.Contains("/login", StringComparison.Ordinal) || why.Contains("Not logged in", StringComparison.OrdinalIgnoreCase))
-                why += $"\nClaude Code isn't signed in for use outside the Claude desktop app. In a terminal, run \"{program}\", type /login and sign in, then send the prompt again.";
-            return new(session, reply, why);
-        }
-        return new(session, structured ?? reply, null);
     }
 
     /// <summary>
@@ -221,7 +135,4 @@ public sealed class ClaudeCodeAgent : IAgent
         var detail = Str(input, "file_path") ?? Str(input, "path") ?? Str(input, "command") ?? Str(input, "pattern") ?? Str(input, "url");
         return detail is null ? name : name is "Bash" or "PowerShell" ? $"{name}: {detail}" : $"{name} {detail}";
     }
-
-    private static string? Str(JsonElement e, string name)
-        => e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
 }

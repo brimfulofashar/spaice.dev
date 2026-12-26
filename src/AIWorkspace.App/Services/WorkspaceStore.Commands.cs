@@ -39,7 +39,7 @@ public sealed partial class WorkspaceStore
             case "":
                 if (PForm is { } open) { Out(FormStatus(open)); return; }
                 if (p is null) { Out(D.Projects.Count == 0 ? "No projects yet: /project new <name>, /project open <folder> or /project clone <url> <folder>." : "No project is picked: /cd <project>:"); return; }
-                Out($"{p.Name}:  {p.Folder}\nGitHub: {p.Remote ?? "none (/project remote <url>)"}\nAllowed commands: " + (p.Commands.Count > 0 ? string.Join(", ", p.Commands) : "none (/project allow <command>)"));
+                Out($"{p.Name}:  {p.Folder}\nGitHub: {p.Remote ?? "none (/project remote <url>)"}\nAgent: {AgentLine(p)}\nAllowed commands: " + (p.Commands.Count > 0 ? string.Join(", ", p.Commands) : "none (/project allow <command>)"));
                 return;
 
             case "new":
@@ -99,6 +99,41 @@ public sealed partial class WorkspaceStore
                 Out(p.Remote is null ? "No GitHub repository now." : $"GitHub: {p.Remote}");
                 return;
 
+            case "agent":
+            {
+                if (rest.Length == 0)
+                {
+                    if (p is null && PForm is null) { Err("Pick a project first."); return; }
+                    Out($"Agent: {(PForm is { } shown ? AgentLine(shown.Agent, shown.Setup) : AgentLine(p!))}\nOne of: {string.Join(", ", Agents.All.Select(a => a.Id))}");
+                    return;
+                }
+                if (Agents.Find(rest) is not { } agent) { Err($"There's no agent “{rest}”. One of: {string.Join(", ", Agents.All.Select(a => a.Id))}"); return; }
+                // While the dialog is open, it is the one being set up.
+                if (PForm is { } form) { form.Agent = agent.Id; Out($"Agent: {AgentLine(form.Agent, form.Setup)}"); return; }
+                if (p is null) { Err("Pick a project first."); return; }
+                p.Agent = agent == Agents.Claude ? null : agent.Id;
+                Out($"Agent: {AgentLine(p)}. New tasks use it; tasks already started keep theirs." + (agent.Locate() is null ? $"\n{agent.Name} wasn't found on this computer. {agent.Setup}" : ""));
+                return;
+            }
+
+            case "model" or "effort":
+            {
+                if (p is null && PForm is null) { Err("Pick a project first."); return; }
+                var agent = PForm is { } form ? Agents.Of(form.Agent) : AgentOf(p);
+                var setup = PForm?.Setup ?? p!.AgentSetups.GetValueOrDefault(agent.Id) ?? new AgentSetup();
+                var known = verb == "model" ? agent.Models : agent.Efforts;
+                if (rest.Length == 0) { Out($"{agent.Name}'s {verb}: {(verb == "model" ? setup.Model : setup.Effort) ?? "its default"}\n/project {verb} <{string.Join(" | ", known)} | default>"); return; }
+                var value = rest.Equals("default", StringComparison.OrdinalIgnoreCase) ? null : known.FirstOrDefault(k => k.Equals(rest, StringComparison.OrdinalIgnoreCase)) ?? rest;
+                if (verb == "effort" && value is not null && !known.Contains(value)) { Err($"{agent.Name} takes these efforts: {string.Join(", ", known)}, default."); return; }
+                if (verb == "model" && value is not null && !Agents.IsModelName(value)) { Err($"“{value}” can't be a model's name."); return; }
+                setup = verb == "model" ? setup with { Model = value } : setup with { Effort = value };
+                if (PForm is { } open2) open2.Setup = setup;
+                else if (setup == new AgentSetup()) p!.AgentSetups.Remove(agent.Id);
+                else p!.AgentSetups[agent.Id] = setup;
+                Out($"Agent: {AgentLine(agent.Id, setup)}");
+                return;
+            }
+
             case "allow" or "deny":
                 if (p is null) { Err("Pick a project first."); return; }
                 if (rest.Length == 0) { Err($"/project {verb} <command>, e.g. /project {verb} npm test"); return; }
@@ -120,7 +155,7 @@ public sealed partial class WorkspaceStore
                 f.Step = "describe";
                 f.Description = rest;
                 Changed?.Invoke();
-                Out("Claude Code is reading the folder and planning the features…");
+                Out(Agents.Of(f.Agent).Name + " is reading the folder and planning the features…");
                 Commit();
                 await PlanFeatures();
                 if (PForm is { Step: "review" } r) Out(PlanList(r));
@@ -161,10 +196,15 @@ public sealed partial class WorkspaceStore
                 return;
 
             default:
-                Err("/project [new | open | clone | settings | rename | remote | allow | deny | remove | describe | suggest | keep | drop | create | back | cancel]");
+                Err("/project [new | open | clone | settings | rename | remote | agent | model | effort | allow | deny | remove | describe | suggest | keep | drop | create | back | cancel]");
                 return;
         }
     }
+
+    private static string AgentLine(Project p) => AgentLine(p.Agent, p.AgentSetups.GetValueOrDefault(AgentOf(p).Id) ?? new AgentSetup());
+
+    private static string AgentLine(string? agent, AgentSetup setup)
+        => $"{Agents.Of(agent).Name}, model: {setup.Model ?? "its default"}, effort: {setup.Effort ?? "its default"}";
 
     /// <summary>What pressing the project dialog's Next, Open, Clone, Save or Suggest features amounts to, as commands.</summary>
     public void EchoProjectForm()
@@ -182,6 +222,10 @@ public sealed partial class WorkspaceStore
             case "settings" when Proj(f.ProjectId) is { } p:
                 if (name.Length > 0 && name != p.Name) Add("cmd", "/project rename " + name);
                 if ((p.Remote ?? "") != remote) Add("cmd", "/project remote " + (remote.Length > 0 ? remote : "none"));
+                if (f.Agent != AgentOf(p).Id) Add("cmd", "/project agent " + f.Agent);
+                var was = p.AgentSetups.GetValueOrDefault(f.Agent) ?? new AgentSetup();
+                if (f.Setup.Model != was.Model) Add("cmd", "/project model " + (f.Setup.Model ?? "default"));
+                if (f.Setup.Effort != was.Effort) Add("cmd", "/project effort " + (f.Setup.Effort ?? "default"));
                 var commands = f.Commands.Split('\n').Select(c => c.Trim()).Where(c => c.Length > 0).Distinct().ToList();
                 foreach (var c in commands.Where(c => !p.Commands.Contains(c))) Add("cmd", "/project allow " + c);
                 foreach (var c in p.Commands.Where(c => !commands.Contains(c))) Add("cmd", "/project deny " + c);
@@ -359,7 +403,7 @@ public sealed partial class WorkspaceStore
     {
         if (Proj(U.Project) is not { } p) { Err("Pick a project first."); return Done; }
         if (Sol(p.Id) is not { IsDirty: true }) { Out("There are no edits waiting to be recorded."); return Done; }
-        if (IsRunningIn(p.Id)) { Err("Claude Code is working in this project. /stop it first."); return Done; }
+        if (IsRunningIn(p.Id)) { Err("The agent is working in this project. /stop it first."); return Done; }
         AskDiscardEdits(p.Id);
         SayAnswer();
         return Done;

@@ -2,7 +2,7 @@ using System.Text.Json.Serialization;
 
 namespace AIWorkspace.App.Model;
 
-// The app's own data: projects (solution folders), tasks with their prompts, what Claude Code wrote about files, and
+// The app's own data: projects (solution folders), tasks with their prompts, what the agent wrote about files, and
 // where the user left off. The solutions' features and file changes live in each solution's ChangeGraph repository
 // (its .cg folder), not here.
 
@@ -23,8 +23,12 @@ public sealed class Project
     [JsonPropertyName("folder")] public string Folder { get; set; } = "";
     /// <summary>The GitHub (or other git) repository the solution is shared through, as ChangeGraph's remote "origin".</summary>
     [JsonPropertyName("remote")] public string? Remote { get; set; }
-    /// <summary>Shell commands Claude Code may run in this solution, such as "dotnet build" (each allows that command with any arguments).</summary>
+    /// <summary>Shell commands the agent may run in this solution, such as "dotnet build" (each allows that command with any arguments).</summary>
     [JsonPropertyName("cmds")] public List<string> Commands { get; set; } = [];
+    /// <summary>The coding agent new tasks work with, by its id (see <see cref="Services.Agents"/>); null for Claude Code.</summary>
+    [JsonPropertyName("agent")] public string? Agent { get; set; }
+    /// <summary>The model and effort chosen for each agent, by its id: kept when another is picked, for the tasks that carry on with it.</summary>
+    [JsonPropertyName("agents")] public Dictionary<string, AgentSetup> AgentSetups { get; set; } = [];
     /// <summary>What each feature is for (feature path → one sentence), as planned when the project was created.</summary>
     [JsonPropertyName("purposes")] public Dictionary<string, string> Purposes { get; set; } = [];
     /// <summary>The task whose prompts made the edits not recorded yet. Only one task at a time may have them.</summary>
@@ -34,6 +38,13 @@ public sealed class Project
     /// tasks here, by group: so one whose task was deleted doesn't come back.
     /// </summary>
     [JsonPropertyName("adopted")] public List<string> Adopted { get; set; } = [];
+}
+
+/// <summary>How a project uses an agent. Null leaves it to the agent's own default.</summary>
+public sealed record AgentSetup
+{
+    [JsonPropertyName("model")] public string? Model { get; init; }
+    [JsonPropertyName("effort")] public string? Effort { get; init; }
 }
 
 /// <summary>
@@ -51,7 +62,7 @@ public sealed class FeatureNode
     public string Feature { get; init; } = "";
 }
 
-/// <summary>A set of prompts to Claude Code that change the solution's files, within one feature.</summary>
+/// <summary>A set of prompts to the agent that change the solution's files, within one feature.</summary>
 public sealed class WorkTask
 {
     [JsonPropertyName("id")] public string Id { get; set; } = "";
@@ -63,17 +74,19 @@ public sealed class WorkTask
     [JsonPropertyName("t")] public long Time { get; set; }
     [JsonPropertyName("done")] public bool Done { get; set; }
     [JsonPropertyName("msgs")] public List<Message> Messages { get; set; } = [];
-    /// <summary>The Claude Code session the task's prompts continue, so each prompt sees the earlier ones.</summary>
+    /// <summary>The agent's session the task's prompts continue, so each prompt sees the earlier ones.</summary>
     [JsonPropertyName("session")] public string? Session { get; set; }
-    /// <summary>Claude Code's final reply to the latest prompt.</summary>
+    /// <summary>The agent whose session it is, by its id: only it can continue it. Null with a session is Claude Code (the only one there was).</summary>
+    [JsonPropertyName("agent")] public string? Agent { get; set; }
+    /// <summary>The agent's final reply to the latest prompt.</summary>
     [JsonPropertyName("reply")] public string? Reply { get; set; }
-    /// <summary>Where Claude Code proposes the new task's work goes, when it spreads beyond its feature: waiting for approval.</summary>
+    /// <summary>Where the agent proposes the new task's work goes, when it spreads beyond its feature: waiting for approval.</summary>
     [JsonPropertyName("plan")] public List<PlanPart>? Plan { get; set; }
     /// <summary>The approved plan, in the order its parts are built: each part's task, this one last.</summary>
     [JsonPropertyName("parts")] public List<PlanPart>? Parts { get; set; }
     /// <summary>For a task made from another's plan: that task.</summary>
     [JsonPropertyName("partOf")] public string? PartOf { get; set; }
-    /// <summary>The prompt sent to Claude Code when its turn in the plan comes; null once sent.</summary>
+    /// <summary>The prompt sent to the agent when its turn in the plan comes; null once sent.</summary>
     [JsonPropertyName("queued")] public string? Queued { get; set; }
     /// <summary>Features (not its own parents) whose recorded work the task takes into its feature before it starts, to build on.</summary>
     [JsonPropertyName("uses")] public List<string> Uses { get; set; } = [];
@@ -86,10 +99,10 @@ public sealed class Recording
 {
     [JsonPropertyName("group")] public string Group { get; set; } = "";
     [JsonPropertyName("t")] public long Time { get; set; }
-    /// <summary>Claude Code's final reply at the time, shown as why the files changed.</summary>
+    /// <summary>The agent's final reply at the time, shown as why the files changed.</summary>
     [JsonPropertyName("reply")] public string? Reply { get; set; }
     /// <summary>
-    /// "About this file", as Claude Code wrote it after the recording: path → Markdown, for the files it created and
+    /// "About this file", as the agent wrote it after the recording: path → Markdown, for the files it created and
     /// those whose purpose or behaviour it changed. A file it changed without changing what it is for keeps its description.
     /// </summary>
     [JsonPropertyName("about")] public Dictionary<string, string> About { get; set; } = [];

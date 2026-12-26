@@ -5,23 +5,23 @@ using ChangeGraph.Storage;
 
 namespace AIWorkspace.App.Services;
 
-/// <summary>A new project: describing it, Claude Code proposing its first features, and creating them.</summary>
+/// <summary>A new project: describing it, the agent proposing its first features, and creating them.</summary>
 public sealed partial class WorkspaceStore
 {
-    /// <summary>The key of Claude Code planning a new project's features.</summary>
+    /// <summary>The key of the agent planning a new project's features.</summary>
     public const string PlanKey = "plan";
 
-    /// <summary>The schema of Claude Code's proposed features.</summary>
+    /// <summary>The schema of the agent's proposed features.</summary>
     public const string PlanSchema = """
         {"type":"object","properties":{"features":{"type":"array","items":{"type":"object",
         "properties":{"path":{"type":"string"},"purpose":{"type":"string"}},"required":["path","purpose"]}}},"required":["features"]}
         """;
 
-    /// <summary>Whether Claude Code is planning the new project's features.</summary>
+    /// <summary>Whether the agent is planning the new project's features.</summary>
     public bool Planning => _running.ContainsKey(PlanKey);
 
     /// <summary>
-    /// Asks Claude Code (reading only, in the folder, so it sees any code already there) for a tree of features to
+    /// Asks the agent (reading only, in the folder, so it sees any code already there) for a tree of features to
     /// build the described project, then shows them for review.
     /// </summary>
     public async Task PlanFeatures()
@@ -38,6 +38,7 @@ public sealed partial class WorkspaceStore
             .AppendLine("between 3 and 10 top-level features; list a parent before its sub-features; give each feature one short sentence saying what it does.")
             .Append("""Reply with JSON only: {"features":[{"path":"Checkout","purpose":"..."},{"path":"Checkout/Payment","purpose":"..."}]}""")
             .ToString();
+        var agent = Agents.Of(f.Agent);
         var cancel = new CancellationTokenSource();
         _running[PlanKey] = cancel;
         Problem = null;
@@ -45,7 +46,8 @@ public sealed partial class WorkspaceStore
         AgentResult result;
         try
         {
-            result = await Agent.RunAsync(new AgentRequest(f.Folder, prompt, null, [], AgentMode.ReadOnly, Schema: PlanSchema), _ => { }, cancel.Token);
+            result = await Runner(agent).RunAsync(new AgentRequest(f.Folder, prompt, null, [], AgentMode.ReadOnly, Schema: PlanSchema,
+                Model: f.Setup.Model, Effort: f.Setup.Effort), _ => { }, cancel.Token);
         }
         catch (Exception ex)
         {
@@ -57,7 +59,7 @@ public sealed partial class WorkspaceStore
         var plan = result.Error is null ? ParsePlan(result.Reply) : null;
         if (plan is null or { Count: 0 })
         {
-            Fail("Claude Code couldn't plan the features: " + (result.Error ?? "its answer had no usable features.") , "Try again", () => _ = PlanFeatures());
+            Fail($"{agent.Name} couldn't plan the features: " + (result.Error ?? "its answer had no usable features.") , "Try again", () => _ = PlanFeatures());
             return;
         }
         f.Plan = plan;
@@ -66,7 +68,7 @@ public sealed partial class WorkspaceStore
     }
 
     /// <summary>
-    /// Claude Code's proposed features, cleaned up: names that break ChangeGraph's rule are dropped (with what is
+    /// The agent's proposed features, cleaned up: names that break ChangeGraph's rule are dropped (with what is
     /// under them), a missing parent is added, duplicates are dropped, and parents come before their sub-features.
     /// Null when the answer isn't JSON.
     /// </summary>
@@ -93,7 +95,7 @@ public sealed partial class WorkspaceStore
             }
         }
         catch (JsonException) { return null; }
-        // Tree order: each parent, then its sub-features, in the order Claude Code gave them.
+        // Tree order: each parent, then its sub-features, in the order the agent gave them.
         var order = purposes.Keys.ToList();
         var output = new List<PlannedFeature>();
         void Add(string? parent)
@@ -164,7 +166,7 @@ public sealed partial class WorkspaceStore
             catch (CgException ex) { failed ??= $"/main/{x.Path} wasn't made: {ex.Message}"; }
         }
         var description = f.Description.Trim();
-        var p = AddProject(f.Name, f.Folder, f.Remote.Trim(), commands, s);
+        var p = AddProject(f.Name, f.Folder, f.Remote.Trim(), commands, s, f);
         foreach (var x in made.Where(x => x.Purpose.Length > 0)) p.Purposes["main/" + x.Path] = x.Purpose;
         if (description.Length > 0) p.Purposes["main"] = description;
         _nodes = null;

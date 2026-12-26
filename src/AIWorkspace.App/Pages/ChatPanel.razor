@@ -55,11 +55,11 @@
             <StackPanel Margin="@(new A.Thickness(10, 4))" Spacing="6">
                 @if (T is null)
                 {
-                    <TextBlock Classes="empty" Text="@(N is { Feature.Length: > 0 } ? $"Type what needs doing, for example “Add a banner to the home page”. Sending it starts a task in {N.Name}, and Claude Code makes the changes in the solution folder. Mark the task as done to record them in the feature." : "Pick a feature first, or type /cd to go to one. /help lists the commands.")" />
+                    <TextBlock Classes="empty" Text="@(N is { Feature.Length: > 0 } ? $"Type what needs doing, for example “Add a banner to the home page”. Sending it starts a task in {N.Name}, and {S.CurrentAgent.Name} makes the changes in the solution folder. Mark the task as done to record them in the feature." : "Pick a feature first, or type /cd to go to one. /help lists the commands.")" />
                 }
                 else if (T.Messages.Count == 0)
                 {
-                    <TextBlock Classes="empty" Text="No prompts yet. What you send goes to Claude Code, which changes the solution's files for this task." />
+                    <TextBlock Classes="empty" Text="@($"No prompts yet. What you send goes to {S.CurrentAgent.Name}, which changes the solution's files for this task.")" />
                 }
                 @foreach (var (m, line) in Stream(T))
                 {
@@ -68,7 +68,7 @@
                         var inside = S.InPeriod(m.Time);
                         <Border Classes="@("msg " + m.Who + (inside ? "" : " out"))">
                             <StackPanel Spacing="1">
-                                <TextBlock Classes="meta" Text="@($"{Who(m.Who)} · {When(m.Time)}")" />
+                                <TextBlock Classes="meta" Text="@($"{Who(m.Who, S.CurrentAgent.Name)} · {When(m.Time)}")" />
                                 <TextBlock Classes="body" Text="@m.Text" />
                             </StackPanel>
                         </Border>
@@ -98,11 +98,11 @@
                 {
                     if (S.IsPlanning(T.Id))
                     {
-                        <TextBlock Classes="meta" Text="Claude Code is planning where this work goes among the features…" />
+                        <TextBlock Classes="meta" Text="@(S.CurrentAgent.Name + " is planning where this work goes among the features…")" />
                     }
                     else if (running)
                     {
-                        <TextBlock Classes="meta" Text="Claude Code is working… (Esc or /stop stops it)" />
+                        <TextBlock Classes="meta" Text="@(S.CurrentAgent.Name + " is working… (Esc or /stop stops it)")" />
                     }
                     if (T.Plan is { } plan)
                     {
@@ -218,7 +218,7 @@
         S.MovePart(taskId, from, o.Feature);
     }
 
-    /// <summary>Where Claude Code suggests a new task's work goes, in build order, with Go ahead, All here and Cancel.</summary>
+    /// <summary>Where the agent suggests a new task's work goes, in build order, with Go ahead, All here and Cancel.</summary>
     RenderFragment PlanCard(WorkTask t, List<PlanPart> plan) => __builder =>
     {
         var id = t.Id;
@@ -228,7 +228,7 @@
             <StackPanel Spacing="6">
                 <TextBlock Classes="h3" Text="Where this work goes" />
                 <TextBlock Classes="meta" TextWrapping="TextWrapping.Wrap"
-                           Text="Built in this order. Each part in another feature becomes its own task there, recorded when Claude Code finishes it; this task comes last and builds on them." />
+                           Text="Built in this order. Each part in another feature becomes its own task there, recorded when the agent finishes it; this task comes last and builds on them." />
                 @foreach (var x in plan)
                 {
                     var n = x.Work.Length > 0 || x.Feature == own ? ++step : 0;
@@ -260,7 +260,7 @@
                                     <TextBlock DockPanel.Dock="@AC.Dock.Left" Classes="meta" VerticalAlignment="VerticalAlignment.Center" Text="Put it in" Margin="@(new A.Thickness(0, 0, 6, 0))" />
                                     <ComboBox T="PlaceOption" ItemsSource="@options" SelectedIndex="0" HorizontalAlignment="HorizontalAlignment.Stretch"
                                               AutomationProperties.Name="@("Put it in, for /" + from)"
-                                              ToolTip.Tip="The feature this part goes in: the one Claude Code suggests, or any feature that's there"
+                                              ToolTip.Tip="The feature this part goes in: the one the agent suggests, or any feature that's there"
                                               OnSelectionChanged="e => Place(id, from, e)" />
                                 </DockPanel>
                             }
@@ -273,7 +273,7 @@
                 }
                 <StackPanel Orientation="Orientation.Horizontal" Spacing="6" HorizontalAlignment="HorizontalAlignment.Right">
                     <Button Classes="ghost" OnClick='() => { S.Echo("/plan cancel"); S.CancelTaskPlan(id); }' ToolTip.Tip="Drop this task: nothing has been made (/plan cancel)"><Icon Of="Icons.Dismiss" Text="Cancel" /></Button>
-                    <Button Classes="ghost" OnClick='() => { S.Echo("/plan here"); return S.AllHere(id); }' ToolTip.Tip="@($"Ignore the plan: Claude Code does all of it in /{own} (/plan here)")"><TextBlock Text="@("All in " + (S.Node(t.Node)?.Name ?? own))" /></Button>
+                    <Button Classes="ghost" OnClick='() => { S.Echo("/plan here"); return S.AllHere(id); }' ToolTip.Tip="@($"Ignore the plan: {S.CurrentAgent.Name} does all of it in /{own} (/plan here)")"><TextBlock Text="@("All in " + (S.Node(t.Node)?.Name ?? own))" /></Button>
                     <Button Classes="primary" OnClick='() => { S.Echo("/plan go"); return S.ApproveTaskPlan(id); }' ToolTip.Tip="Make the new features and the parts' tasks, and build them in order (/plan go)"><Icon Of="Icons.Check" Text="Go ahead" /></Button>
                 </StackPanel>
             </StackPanel>
@@ -284,17 +284,17 @@
         => t is { Done: true } ? $"This {Kind(t)} is done. Mark it as not done to add to it."
             : t is { Plan: not null } ? "Review the plan above first."
             : t is { Queued: not null } ? "This task waits for its turn in the plan."
-            : n is { } node && S.IsRunningIn(node.Project) ? "Claude Code is working in this solution…"
+            : n is { } node && S.IsRunningIn(node.Project) ? "The agent is working in this solution…"
             : t is not null ? $"Add to this {Kind(t)}… (Enter sends, Shift+Enter for a new line)"
             : n is { Feature.Length: > 0 } ? "Describe a new task…"
             : n is not null ? "Pick a feature to start a task in it." : "/help lists the commands; /cd goes to a feature";
 
-    static string Who(string who) => who switch
+    static string Who(string who, string agent) => who switch
     {
         "you" => "You",
-        "claude" => "Claude Code",
-        "tool" => "Claude Code used a tool",
-        "step" => "Claude Code, working",
+        "claude" => agent,
+        "tool" => agent + " used a tool",
+        "step" => agent + ", working",
         "error" => "Problem",
         _ => "Workspace",
     };

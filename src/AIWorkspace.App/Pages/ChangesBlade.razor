@@ -95,7 +95,7 @@
                                 }
                                 else
                                 {
-                                    <TextBlock Classes="empty" Text="@(view.Hidden > 0 ? "No file changes in this period." : S.Running.Contains(T.Id) ? "Claude Code is working: the files it changes appear here." : "No files changed by this task yet.")" />
+                                    <TextBlock Classes="empty" Text="@(view.Hidden > 0 ? "No file changes in this period." : S.Running.Contains(T.Id) ? S.AgentOf(T).Name + " is working: the files it changes appear here." : "No files changed by this task yet.")" />
                                 }
                                 @if (view.Hidden > 0)
                                 {

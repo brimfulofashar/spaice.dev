@@ -19,7 +19,7 @@ public static class SpaiceCommands
         // where you are
         new("cd", "[project:][/path | name | ..]", "Go to a feature (or a project); on its own, the root feature", (s, a) => s.CmdCd(a)),
         new("ls", "", "List the sub-features and the tasks of this feature", (s, a) => s.CmdLs(a)),
-        new("project", "[<what> …]", "Show the project. new <name> [in <folder>], open <folder>, clone <url> <folder>, settings, rename <name>, remote <url | none>, allow|deny <command>, remove; while adding one: describe <text>, suggest, keep|drop <feature>, create [bare], back, cancel", (s, a) => s.CmdProject(a)),
+        new("project", "[<what> …]", "Show the project. new <name> [in <folder>], open <folder>, clone <url> <folder>, settings, rename <name>, remote <url | none>, agent <claude | codex | antigravity>, model <name | default>, effort <level | default>, allow|deny <command>, remove; while adding one: describe <text>, suggest, keep|drop <feature>, create [bare], back, cancel", (s, a) => s.CmdProject(a)),
         new("feature", "[new <name> | rename <name> | delete]", "Show the feature, add a sub-feature, rename or delete it", (s, a) => s.CmdFeature(a)),
         new("period", "[all | today | <n>d | <day>[..<day>]]", "Show only the work of some days (the Period slider)", (s, a) => s.CmdPeriod(a)),
         // tasks

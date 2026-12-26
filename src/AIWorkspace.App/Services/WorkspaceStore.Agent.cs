@@ -5,22 +5,50 @@ using ChangeGraph.Storage;
 
 namespace AIWorkspace.App.Services;
 
-// Tasks at work: prompts go to Claude Code in the solution folder; completing a task records its edits into the
+// Tasks at work: prompts go to the agent in the solution folder; completing a task records its edits into the
 // task's feature with ChangeGraph and pushes them; once every task of a feature is done, the feature is published.
 public sealed partial class WorkspaceStore
 {
     private readonly Dictionary<string, CancellationTokenSource> _running = new(StringComparer.Ordinal);
 
-    /// <summary>What Claude Code is working on: task ids, and "about:project:path" for file descriptions.</summary>
+    // ---------- which agent ----------
+
+    /// <summary>The agent a project's new tasks work with.</summary>
+    public static AgentInfo AgentOf(Project? p) => Agents.Of(p?.Agent);
+
+    /// <summary>
+    /// The agent a task works with: the one whose session it has, since no other can continue it; before its first
+    /// prompt has run, its project's.
+    /// </summary>
+    public AgentInfo AgentOf(WorkTask t) => t.Session is null ? AgentOf(Proj(ProjectOf(t))) : Agents.Of(t.Agent);
+
+    /// <summary>The picked task's agent, else the picked project's.</summary>
+    public AgentInfo CurrentAgent => Task(U.Task) is { } t ? AgentOf(t) : AgentOf(Proj(U.Project));
+
+    /// <summary>Asks an agent something in a project, with the model and effort chosen for it there.</summary>
+    private Task<AgentResult> Ask(AgentInfo agent, Project p, AgentRequest request, Action<AgentEvent> onEvent, CancellationToken cancel)
+    {
+        var setup = p.AgentSetups.GetValueOrDefault(agent.Id) ?? new AgentSetup();
+        return Runner(agent).RunAsync(request with { Model = setup.Model, Effort = setup.Effort }, onEvent, cancel);
+    }
+
+    private static void KeepSession(WorkTask t, AgentInfo agent, string? session)
+    {
+        if (session is null) return;
+        t.Session = session;
+        t.Agent = agent.Id;
+    }
+
+    /// <summary>What the agent is working on: task ids, and "about:project:path" for file descriptions.</summary>
     public IReadOnlyCollection<string> Running => _running.Keys;
 
     /// <summary>Something slow the app is doing, such as cloning or pushing, shown in the top bar.</summary>
     public string? Busy { get; private set; }
 
-    /// <summary>Whether Claude Code is working in the project's folder.</summary>
+    /// <summary>Whether the agent is working in the project's folder.</summary>
     public bool IsRunningIn(string projectId) => _running.Keys.Any(k => Task(k) is { } t && ProjectOf(t) == projectId);
 
-    /// <summary>The key of Claude Code describing a recording's files.</summary>
+    /// <summary>The key of the agent describing a recording's files.</summary>
     public static string AboutKey(string group) => "about:" + group;
 
     private void Say(WorkTask t, string who, string text)
@@ -30,14 +58,14 @@ public sealed partial class WorkspaceStore
     public void ClearTask() => SelectTask(null);
 
     /// <summary>
-    /// Sends a prompt to Claude Code for the picked task, or starts a task with it (its first line becomes the title).
+    /// Sends a prompt to the agent for the picked task, or starts a task with it (its first line becomes the title).
     /// The solution folder is switched to the task's feature first. Only one task at a time may have edits that are
     /// not recorded yet: those are recorded when that task is marked as done.
     /// </summary>
     public Task Send(string? text) => Start(text) ?? System.Threading.Tasks.Task.CompletedTask;
 
     /// <summary>
-    /// Sends a prompt as <see cref="Send"/> does, and returns Claude Code's run; or null when the prompt was not sent
+    /// Sends a prompt as <see cref="Send"/> does, and returns the agent's run; or null when the prompt was not sent
     /// (the reason is shown as the problem), so the chat keeps what was typed.
     /// </summary>
     public Task? Start(string? text)
@@ -50,7 +78,7 @@ public sealed partial class WorkspaceStore
         if (Task(U.Task) is { Done: true }) return null;
         if (Task(U.Task) is { Plan: not null }) { Fail("Review this task's plan first: go ahead, do it all here, or cancel it."); return null; }
         if (Task(U.Task) is { Queued: not null }) { Fail("This task waits for its turn in the plan."); return null; }
-        if (IsRunningIn(p.Id)) { Fail("Claude Code is already working in this solution. Wait for it to finish, or stop it."); return null; }
+        if (IsRunningIn(p.Id)) { Fail("The agent is already working in this solution. Wait for it to finish, or stop it."); return null; }
 
         s.Touch();
         // The edits not recorded yet belong to another task: only one task at a time may have them.
@@ -98,15 +126,19 @@ public sealed partial class WorkspaceStore
         return isNew ? PlanThenRun(task, p, s, text, cancel) : Run(task, p, s, text, cancel);
     }
 
-    /// <summary>Has Claude Code work on a prompt of the task; returns whether it finished without a problem (or being stopped).</summary>
+    /// <summary>Has the agent work on a prompt of the task; returns whether it finished without a problem (or being stopped).</summary>
     private async Task<bool> Run(WorkTask task, Project p, Solution s, string text, CancellationTokenSource cancel)
     {
         var ui = SynchronizationContext.Current;
+        var agent = AgentOf(task);
+        var fresh = task.Session is null;
+        var did = false;
         void OnEvent(AgentEvent e) => Post(ui, () =>
         {
+            did |= e.Kind is "text" or "tool";
             switch (e.Kind)
             {
-                case "session": task.Session = e.Text; break;
+                case "session": KeepSession(task, agent, e.Text); break;
                 case "text": Say(task, "step", e.Text); break;
                 case "tool": Say(task, "tool", e.Text); break;
                 case "commands": SetAgentCommands(e.Text); break;
@@ -118,7 +150,7 @@ public sealed partial class WorkspaceStore
         try
         {
             var request = new AgentRequest(p.Folder, text, task.Session, p.Commands, AgentMode.Edit, System: Brief(task));
-            result = await Agent.RunAsync(request, OnEvent, cancel.Token);
+            result = await Ask(agent, p, request, OnEvent, cancel.Token);
         }
         catch (Exception ex)
         {
@@ -128,7 +160,9 @@ public sealed partial class WorkspaceStore
         var stopped = cancel.IsCancellationRequested;
         _running.Remove(task.Id);
         cancel.Dispose();
-        task.Session = result.Session ?? task.Session;
+        // A first prompt that failed before it did anything (it isn't signed in, say) doesn't tie the task to the agent.
+        if (fresh && !did && result is { Error: not null, Reply: null }) task.Session = task.Agent = null;
+        else KeepSession(task, agent, result.Session);
         if (result.Reply is { Length: > 0 } reply)
         {
             task.Reply = reply;
@@ -145,14 +179,14 @@ public sealed partial class WorkspaceStore
         return result.Error is null && !stopped;
     }
 
-    /// <summary>Stops Claude Code working on a task (or on a file description).</summary>
+    /// <summary>Stops the agent working on a task (or on a file description).</summary>
     public void Stop(string key)
     {
         if (_running.TryGetValue(key, out var c)) c.Cancel();
     }
 
     /// <summary>
-    /// Marks a task as done: records its edits into its feature with the task's title as the intent, and has Claude Code
+    /// Marks a task as done: records its edits into its feature with the task's title as the intent, and has the agent
     /// describe the files it created or changed. Pushing to GitHub is a separate step (<see cref="PushTask"/>). A task
     /// can't be done while one of its sub-tasks is open. Marking it as not done again lets it take more prompts; the next completion adds a
     /// second recording.
@@ -160,10 +194,10 @@ public sealed partial class WorkspaceStore
     public async Task ToggleDone(string id)
     {
         if (Task(id) is not { } t) return;
-        if (_running.ContainsKey(id)) { Fail("Claude Code is working on this task. Wait for it to finish, or stop it."); return; }
+        if (_running.ContainsKey(id)) { Fail(AgentOf(t).Name + " is working on this task. Wait for it to finish, or stop it."); return; }
         if (IsBuilding(t) && !_recordingPart.Contains(id))
         {
-            Fail("Its plan is building now: each part is marked as done when Claude Code finishes it. Wait for the plan to finish (or stop it) before marking its tasks as done or not done.");
+            Fail("Its plan is building now: each part is marked as done when the agent finishes it. Wait for the plan to finish (or stop it) before marking its tasks as done or not done.");
             return;
         }
         var p = Proj(ProjectOf(t));
@@ -226,20 +260,20 @@ public sealed partial class WorkspaceStore
             Say(t, "note", "No GitHub repository is set for this project, so the recording stays in this folder.");
             Commit();
         }
-        // Claude Code describes the files the recording created or changed.
+        // The agent describes the files the recording created or changed.
         if (rec is not null) await DescribeRecording(t, p, s, rec);
         // A part of a plan that waited for this goes on with the next part.
         if (t.PartOf is { } whole && !_building.Contains(whole) && Task(whole) is { } w && CanContinuePlan(w)) await ContinuePlan(whole);
     }
 
-    /// <summary>The schema of Claude Code's answer when it describes a recording's files.</summary>
+    /// <summary>The schema of the agent's answer when it describes a recording's files.</summary>
     public const string AboutSchema = """
         {"type":"object","properties":{"files":{"type":"array","items":{"type":"object",
         "properties":{"path":{"type":"string"},"about":{"type":["string","null"]}},"required":["path","about"]}}},"required":["files"]}
         """;
 
     /// <summary>
-    /// After a recording, asks Claude Code (reading only, in a copy of the task's session, so it knows what it did) what
+    /// After a recording, asks the agent (reading only, in a copy of the task's session, so it knows what it did) what
     /// each file the recording created or changed is for. A file that had a description keeps it unless its purpose or
     /// behaviour changed. The answers are kept with the recording, as "About this file" from that version on.
     /// </summary>
@@ -264,6 +298,7 @@ public sealed partial class WorkspaceStore
             prompt.AppendLine($"- `{path}` ({(act == "A" ? "created" : "changed")}): " + (was is null ? "no description yet" : "current description: " + OneLine(was, 600)));
         prompt.AppendLine().Append("""Reply with JSON only: {"files":[{"path":"...","about":"... or null"}]}""");
 
+        var agent = AgentOf(t);
         var key = AboutKey(rec.Group);
         var cancel = new CancellationTokenSource();
         _running[key] = cancel;
@@ -271,7 +306,7 @@ public sealed partial class WorkspaceStore
         AgentResult result;
         try
         {
-            result = await Agent.RunAsync(new AgentRequest(p.Folder, prompt.ToString(), t.Session, [], AgentMode.ReadOnly,
+            result = await Ask(agent, p, new AgentRequest(p.Folder, prompt.ToString(), t.Session, [], AgentMode.ReadOnly,
                 Fork: t.Session is not null, Schema: AboutSchema), _ => { }, cancel.Token);
         }
         catch (Exception ex)
@@ -282,14 +317,14 @@ public sealed partial class WorkspaceStore
         cancel.Dispose();
         var answers = result.Error is null ? ParseAbout(result.Reply) : null;
         if (answers is null)
-            Problem = new Problem("Claude Code couldn't describe the files “" + t.Title + "” changed: " + (result.Error ?? "its answer wasn't readable."));
+            Problem = new Problem(agent.Name + " couldn't describe the files “" + t.Title + "” changed: " + (result.Error ?? "its answer wasn't readable."));
         else
             foreach (var (path, _, _) in files)
                 if (answers.GetValueOrDefault(path) is { Length: > 0 } about) rec.About[path] = about.Trim();
         Commit();
     }
 
-    /// <summary>Claude Code's descriptions: path → text, or null to keep the old one. Null when the answer isn't JSON.</summary>
+    /// <summary>The agent's descriptions: path → text, or null to keep the old one. Null when the answer isn't JSON.</summary>
     public static Dictionary<string, string?>? ParseAbout(string? reply)
     {
         if (reply is null) return null;
@@ -309,7 +344,7 @@ public sealed partial class WorkspaceStore
     }
 
     /// <summary>
-    /// What goes with every prompt of a task (added to Claude Code's system prompt), so it starts from what is known
+    /// What goes with every prompt of a task (added to the agent's system prompt), so it starts from what is known
     /// instead of exploring the solution again: the task's feature, the work already recorded in it and in the features
     /// it builds on, what the feature's files are for, and how to reply.
     /// </summary>

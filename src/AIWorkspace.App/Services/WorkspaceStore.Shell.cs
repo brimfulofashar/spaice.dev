@@ -140,11 +140,11 @@ public sealed partial class WorkspaceStore
             if (forced) name = name["spaice:".Length..];
             var command = SpaiceCommands.Find(name);
             // The agent's own command wins over spaice's of the same name; /spaice:name reaches spaice's.
-            if (!forced && (IsAgentCommand(name) || command is null && U.AgentCommands.Count == 0)) return PassThrough(text, name);
+            if (!forced && (IsAgentCommand(name) || command is null && MayHave(name))) return PassThrough(text, name);
             Add("cmd", text);
             if (command is null)
             {
-                Err($"There's no command /{name}. /help lists spaice's commands and the agent's.");
+                Err(!forced && CurrentAgent.NotFromHere(name) is { } why ? why : $"There's no command /{name}. /help lists spaice's commands and the agent's.");
                 Commit();
                 return System.Threading.Tasks.Task.CompletedTask;
             }
@@ -178,7 +178,7 @@ public sealed partial class WorkspaceStore
         if (Task(U.Task) is null)
         {
             Add("cmd", text);
-            Err(IsAgentCommand(name) ? "The agent's commands run in a task: open one (/task) or start one with a prompt first."
+            Err(IsAgentCommand(name) || CurrentAgent.OfferedCommands is not null ? "The agent's commands run in a task: open one (/task) or start one with a prompt first."
                 : $"There's no command /{name}. /help lists them.");
             Commit();
             return System.Threading.Tasks.Task.CompletedTask;
@@ -199,7 +199,14 @@ public sealed partial class WorkspaceStore
         return null;
     }
 
-    public bool IsAgentCommand(string name) => U.AgentCommands.Contains(name, StringComparer.OrdinalIgnoreCase);
+    /// <summary>The slash commands of the agent in use, as far as they're known: those kept are Claude Code's, the one that lists them.</summary>
+    private IReadOnlyList<string> AgentCommands => !CurrentAgent.SlashCommands ? [] : CurrentAgent.OfferedCommands ?? U.AgentCommands;
+
+    /// <summary>Whether a command spaice doesn't have may be the agent's (a skill's, say): it hasn't given a full list, so it is sent to find out.</summary>
+    private bool MayHave(string name)
+        => CurrentAgent.SlashCommands && (CurrentAgent.OfferedCommands is not null || U.AgentCommands.Count == 0) && CurrentAgent.NotFromHere(name) is null;
+
+    public bool IsAgentCommand(string name) => AgentCommands.Contains(name, StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Keeps the agent's slash commands, from its first event ("/name" or "name", one per line).</summary>
     public void SetAgentCommands(string lines)
@@ -249,7 +256,7 @@ public sealed partial class WorkspaceStore
             var forced = typed.StartsWith("spaice:", StringComparison.OrdinalIgnoreCase);
             var stem = forced ? typed["spaice:".Length..] : typed;
             if (!forced)
-                list.AddRange(U.AgentCommands.Where(c => c.StartsWith(stem, StringComparison.OrdinalIgnoreCase))
+                list.AddRange(AgentCommands.Where(c => c.StartsWith(stem, StringComparison.OrdinalIgnoreCase))
                     .Select(c => new Suggestion("/" + c + " ", "/" + c, "agent", "goes to the agent")));
             foreach (var c in SpaiceCommands.All.Where(c => c.Name.StartsWith(stem, StringComparison.OrdinalIgnoreCase)))
             {
@@ -267,7 +274,8 @@ public sealed partial class WorkspaceStore
             "log" or "diff" or "why" => (Changes()?.Rows.Select(r => r.Path) ?? []),
             "peek" => Enum.GetValues<Blade>().Select(b => b.ToString().ToLowerInvariant()),
             "plan" => ["go", "here", "cancel", "next", "move ", "open"],
-            "project" => ["new ", "open ", "clone ", "settings", "rename ", "remote ", "allow ", "deny ", "remove", "describe ", "suggest", "keep ", "drop ", "create", "create bare", "back", "cancel"],
+            "project" => ["new ", "open ", "clone ", "settings", "rename ", "remote ", .. Agents.All.Select(a => "agent " + a.Id), "model default", .. AgentOf(Proj(U.Project)).Models.Select(m => "model " + m),
+                "effort default", .. AgentOf(Proj(U.Project)).Efforts.Select(x => "effort " + x), "allow ", "deny ", "remove", "describe ", "suggest", "keep ", "drop ", "create", "create bare", "back", "cancel"],
             "feature" => ["new ", "rename ", "delete"],
             "tick" or "untick" => CdOptions(arg).Where(o => !o.EndsWith(':')).Concat(command == "untick" ? ["all"] : []),
             "period" => ["all", "today", "yesterday", "7d", "30d"],
@@ -351,6 +359,8 @@ public sealed partial class WorkspaceStore
         {
             if (SpaiceCommands.Find(name.Replace("spaice:", "").ToLowerInvariant()) is { } c) Out(("/" + c.Name + " " + c.Args).TrimEnd() + "\n" + c.Help + ".");
             else if (IsAgentCommand(name)) Out($"/{name} is the agent's own command: it goes to the agent as the task's next prompt.");
+            else if (CurrentAgent.NotFromHere(name) is { } why) Err(why);
+            else if (MayHave(name)) Out($"spaice has no /{name}. If {CurrentAgent.Name} does, it goes to it as the task's next prompt.");
             else Err($"There's no command /{name}.");
             return Done;
         }
@@ -358,9 +368,10 @@ public sealed partial class WorkspaceStore
         sb.AppendLine("Plain text goes to the agent. /command runs one of these; !command runs one of the project's allowed commands.");
         sb.AppendLine("Chain commands with ; to run them in order, e.g. /cd /main/Banner; /tick; /publish. A command that fails stops the rest.");
         foreach (var c in SpaiceCommands.All) sb.AppendLine($"  {("/" + c.Name + " " + c.Args).TrimEnd(),-34} {c.Help}");
-        if (U.AgentCommands.Count > 0)
-            sb.AppendLine("The agent's own commands go to it as a prompt: " + string.Join(" ", U.AgentCommands.Select(c => "/" + c))
-                          + "\nWhere both have a name, the agent's wins: /spaice:<name> runs spaice's.");
+        if (AgentCommands.Count > 0)
+            sb.AppendLine("The agent's own commands go to it as a prompt: " + string.Join(" ", AgentCommands.Select(c => "/" + c))
+                          + (CurrentAgent.OfferedCommands is null ? "\nWhere both have a name, the agent's wins: /spaice:<name> runs spaice's."
+                              : $"\nSo does any other /command spaice doesn't have, such as one of your {CurrentAgent.Name} skills."));
         sb.Append("Keys: Enter sends · Shift+Enter new line · ↑ ↓ history · Ctrl+R searches it · Tab completes · Esc stops · Alt+1 goes to the prompt · Alt+2–5 show a blade");
         Out(sb.ToString());
         return Done;

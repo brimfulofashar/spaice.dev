@@ -1,12 +1,12 @@
 namespace AIWorkspace.App.Services;
 
-/// <summary>A command Claude Code may be allowed to run, with what allowing it means.</summary>
+/// <summary>A command the agent may be allowed to run, with what allowing it means.</summary>
 /// <param name="Group">The tool it belongs to, for grouping the tick boxes.</param>
 /// <param name="Popular">Whether it is offered as a tick box (the others are only suggested while typing).</param>
 public sealed record KnownCommand(string Command, string Group, string Tip, bool Popular = false);
 
 /// <summary>
-/// Commands people commonly let Claude Code run: the popular ones as tick boxes, all of them as suggestions while a
+/// Commands people commonly let the agent run: the popular ones as tick boxes, all of them as suggestions while a
 /// command is typed. A project's commands are one per line; each allows that command with any arguments.
 /// </summary>
 public static class CommandCatalog

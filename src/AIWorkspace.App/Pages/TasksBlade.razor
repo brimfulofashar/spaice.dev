@@ -35,7 +35,7 @@
                 Prepare(N);
                 @if (_roots.Count == 0)
                 {
-                    <TextBlock Classes="empty" Text="@(N.Feature.Length == 0 ? "Pick a feature: tasks work in a feature." : "No tasks yet. Describe one in the chat to start it: Claude Code works on it in the solution folder.")" />
+                    <TextBlock Classes="empty" Text="@(N.Feature.Length == 0 ? "Pick a feature: tasks work in a feature." : $"No tasks yet. Describe one in the chat to start it: {S.CurrentAgent.Name} works on it in the solution folder.")" />
                 }
                 else
                 {
@@ -167,7 +167,7 @@
         {
             t.Parent is null && t.Node != n.Id ? S.Node(t.Node)?.Name : null,
             t.PartOf is not null && S.Task(t.PartOf) is { } whole ? $"part of “{whole.Title}”" : null,
-            S.IsPlanning(id) ? "planning" : S.Running.Contains(id) ? "Claude Code is working" : null,
+            S.IsPlanning(id) ? "planning" : S.Running.Contains(id) ? (S.Task(id) is { } at ? S.AgentOf(at).Name : "The agent") + " is working" : null,
             t.Plan is not null ? "plan to review" : null,
             t is { Queued: not null, Done: false } && t.Plan is null && !S.Running.Contains(id) ? "waits for its turn in the plan" : null,
             pending ? "edits not recorded yet" : null,

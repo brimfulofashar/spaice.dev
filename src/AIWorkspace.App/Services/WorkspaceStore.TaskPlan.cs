@@ -6,7 +6,7 @@ using ChangeGraph.Storage;
 namespace AIWorkspace.App.Services;
 
 /// <summary>
-/// A new task's plan: before anything is made, Claude Code (reading only) decides which features its work belongs in,
+/// A new task's plan: before anything is made, the agent (reading only) decides which features its work belongs in,
 /// reusing features that fit (an empty one especially) and proposing new ones where none does. When it all fits the
 /// task's own feature the task just starts. When it spreads, the plan waits for approval; then each part in another
 /// feature becomes its own task there, built and recorded in order, and the features that use one take its recorded
@@ -14,14 +14,14 @@ namespace AIWorkspace.App.Services;
 /// </summary>
 public sealed partial class WorkspaceStore
 {
-    /// <summary>The schema of Claude Code's plan for a new task.</summary>
+    /// <summary>The schema of the agent's plan for a new task.</summary>
     public const string TaskPlanSchema = """
         {"type":"object","properties":{"parts":{"type":"array","items":{"type":"object","properties":{
         "feature":{"type":"string"},"new":{"type":"boolean"},"purpose":{"type":"string"},"work":{"type":"string"},
         "uses":{"type":"array","items":{"type":"string"}}},"required":["feature","work"]}}},"required":["parts"]}
         """;
 
-    /// <summary>The tasks Claude Code is planning (it reads; nothing is made).</summary>
+    /// <summary>The tasks the agent is planning (it reads; nothing is made).</summary>
     private readonly HashSet<string> _planning = new(StringComparer.Ordinal);
 
     public bool IsPlanning(string taskId) => _planning.Contains(taskId);
@@ -36,11 +36,12 @@ public sealed partial class WorkspaceStore
     {
         _planning.Add(task.Id);
         Commit();
+        var agent = AgentOf(task);
         AgentResult result;
         try
         {
             var request = new AgentRequest(p.Folder, TaskPlanPrompt(task, p, s, text), null, [], AgentMode.ReadOnly, Schema: TaskPlanSchema);
-            result = await Agent.RunAsync(request, _ => { }, cancel.Token);
+            result = await Ask(agent, p, request, _ => { }, cancel.Token);
         }
         catch (Exception ex)
         {
@@ -59,7 +60,7 @@ public sealed partial class WorkspaceStore
         var feature = FeatureOf(task);
         var parts = result.Error is null ? Safely(() => ParseTaskPlan(result.Reply, feature, s.Features().Select(f => f.Name).ToHashSet(StringComparer.Ordinal)), null) : null;
         if (parts is null)
-            Say(task, "note", $"Claude Code couldn't plan where this work goes ({result.Error ?? "its answer had no plan"}), so it works on it all in /{feature}.");
+            Say(task, "note", $"{agent.Name} couldn't plan where this work goes ({result.Error ?? "its answer had no plan"}), so it works on it all in /{feature}.");
         else if (Spreads(parts))
         {
             _running.Remove(task.Id);
@@ -67,7 +68,7 @@ public sealed partial class WorkspaceStore
             if (p.Editing == task.Id) p.Editing = null;
             task.Plan = parts;
             task.Queued = text;
-            Say(task, "note", $"This work spreads beyond /{feature}. Review where Claude Code suggests each part goes: nothing is made until you go ahead.");
+            Say(task, "note", $"This work spreads beyond /{feature}. Review where {agent.Name} suggests each part goes: nothing is made until you go ahead.");
             Commit();
             return;
         }
@@ -115,7 +116,7 @@ public sealed partial class WorkspaceStore
     }
 
     /// <summary>
-    /// Claude Code's plan, checked: features as full paths (a missing root is put back), names ChangeGraph takes,
+    /// The agent's plan, checked: features as full paths (a missing root is put back), names ChangeGraph takes,
     /// a new feature's missing parents added, uses only of features in the solution or the plan and not the part's own
     /// parents; parts in build order (a part before those that use it), the task's own feature last. Null without JSON.
     /// </summary>
@@ -225,7 +226,7 @@ public sealed partial class WorkspaceStore
     public async Task ApproveTaskPlan(string id)
     {
         if (Task(id) is not { Plan: { } plan } t || Proj(ProjectOf(t)) is not { } p || Sol(p.Id) is not { } s) return;
-        if (IsRunningIn(p.Id)) { Fail("Claude Code is already working in this solution. Wait for it to finish, or stop it."); return; }
+        if (IsRunningIn(p.Id)) { Fail("The agent is already working in this solution. Wait for it to finish, or stop it."); return; }
         var made = plan.Where(x => x.New).ToList();
         if (made.Count > 0)
         {
@@ -258,7 +259,7 @@ public sealed partial class WorkspaceStore
         var steps = plan.Where(x => x.Task is not null && x.Task != t.Id).ToList();
         Say(t, "note", (made.Count > 0 ? $"Made {Plural(made.Count, "feature")}: {string.Join(", ", made.Select(x => "/" + x.Feature))}. " : "")
                        + (steps.Count > 0
-                           ? $"Building {Plural(steps.Count, "part")} first, each as its own task in its feature and recorded there when Claude Code finishes it: "
+                           ? $"Building {Plural(steps.Count, "part")} first, each as its own task in its feature and recorded there when {AgentOf(t).Name} finishes it: "
                              + string.Join("; ", steps.Select(x => $"/{x.Feature}")) + ". Then this task, building on them."
                            : "Working on it here, building on " + string.Join(", ", t.Uses.Select(f => "/" + f)) + "."));
         Commit();
@@ -353,7 +354,7 @@ public sealed partial class WorkspaceStore
     }
 
     /// <summary>
-    /// Builds the plan's parts in order: each part's task in its feature, recorded (marked as done) when Claude Code
+    /// Builds the plan's parts in order: each part's task in its feature, recorded (marked as done) when the agent
     /// finishes it, so the next can build on it. Stops at a part that failed, was stopped, or is open for more prompts;
     /// Continue picks it up from there. The task itself comes last and stays open.
     /// </summary>
@@ -394,12 +395,12 @@ public sealed partial class WorkspaceStore
 
     /// <summary>
     /// Sends a task's queued prompt: the folder goes to its feature, takes in the recorded work of the features it uses,
-    /// and Claude Code works. Returns whether it finished without a problem.
+    /// and the agent works. Returns whether it finished without a problem.
     /// </summary>
     private async Task<bool> RunQueued(WorkTask t, Project p, Solution s)
     {
         if (t.Queued is not { } text) return false;
-        if (IsRunningIn(p.Id)) { Fail("Claude Code is already working in this solution. Wait for it to finish, or stop it."); return false; }
+        if (IsRunningIn(p.Id)) { Fail("The agent is already working in this solution. Wait for it to finish, or stop it."); return false; }
         s.Touch();
         if (p.Editing is { } editing && !s.IsDirty) p.Editing = null;
         var feature = FeatureOf(t);

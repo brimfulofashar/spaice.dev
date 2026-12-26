@@ -1,6 +1,6 @@
 @using System.Collections.Immutable
 @* The project dialog: a new project, opening a folder, cloning from GitHub, or a project's settings. A folder with no ChangeGraph
-   repository goes on to describing the project, so Claude Code can propose its first features to review. *@
+   repository goes on to describing the project, so the agent can propose its first features to review. *@
 @{
     var f = S.PForm!;
     var problem = S.Problem is { Good: false } pr ? pr : null;
@@ -78,6 +78,38 @@
         <TextBlock Classes="label" Text="@(f.Mode == "clone" ? "GitHub repository" : "GitHub repository (optional)")" />
         <TextBox Classes="inline" Text="@f.Remote" TextChanged='v => f.Remote = v ?? ""' PlaceholderText="https://github.com/owner/repo.git"
                  ToolTip.Tip="Where a task's recordings are pushed, and features and releases published. Leave empty to keep them in this folder." />
+        var agent = Agents.Of(f.Agent);
+        var models = ModelOptions(agent, f.Setup.Model);
+        var efforts = EffortOptions(agent);
+        <Grid ColumnDefinitions="@("*,*,*")" ColumnSpacing="10" Margin="@(new A.Thickness(0, 6, 0, 0))">
+            <StackPanel Grid.Column="0" Spacing="2">
+                <TextBlock Classes="label" Margin="@(new A.Thickness(0))" Text="Coding agent" />
+                <ComboBox T="AgentOption" ItemsSource="@AgentOptions" SelectedIndex="@AgentOptions.FindIndex(o => o.Id == f.Agent)" HorizontalAlignment="HorizontalAlignment.Stretch"
+                          AutomationProperties.Name="Coding agent" OnSelectionChanged="PickAgent"
+                          ToolTip.Tip="Who works on this project's tasks. New tasks use it; a task already started keeps the agent it began with, since no other can carry on its conversation." />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Spacing="2" @key="@("model " + agent.Id)">
+                <TextBlock Classes="label" Margin="@(new A.Thickness(0))" Text="Model" />
+                <ComboBox T="AgentOption" ItemsSource="@models" SelectedIndex="@(_otherModel ? models.Count - 1 : Math.Max(0, models.FindIndex(o => o.Id == (f.Setup.Model ?? ""))))" HorizontalAlignment="HorizontalAlignment.Stretch"
+                          AutomationProperties.Name="Model" OnSelectionChanged="PickModel"
+                          ToolTip.Tip="@($"The model {agent.Name} uses. Which ones you can use depends on your account; Other… takes any name.")" />
+            </StackPanel>
+            <StackPanel Grid.Column="2" Spacing="2" @key="@("effort " + agent.Id)">
+                <TextBlock Classes="label" Margin="@(new A.Thickness(0))" Text="Effort" />
+                <ComboBox T="AgentOption" ItemsSource="@efforts" SelectedIndex="@Math.Max(0, efforts.FindIndex(o => o.Id == (f.Setup.Effort ?? "")))" HorizontalAlignment="HorizontalAlignment.Stretch"
+                          AutomationProperties.Name="Effort" OnSelectionChanged="PickEffort"
+                          ToolTip.Tip="How hard it thinks: higher is slower and uses more of your allowance. Which levels work depends on the model." />
+            </StackPanel>
+        </Grid>
+        @if (_otherModel)
+        {
+            <TextBox Classes="inline" Text="@(f.Setup.Model ?? "")" TextChanged='v => f.Setup = f.Setup with { Model = string.IsNullOrWhiteSpace(v) ? null : v.Trim() }'
+                     AutomationProperties.Name="Model name" PlaceholderText="@($"The model's name, as {agent.Name} calls it")" Margin="@(new A.Thickness(0, 4, 0, 0))" />
+        }
+        @if (Missing(agent) is { } missing)
+        {
+            <TextBlock Classes="meta" TextWrapping="TextWrapping.Wrap" Margin="@(new A.Thickness(0, 3, 0, 0))" Text="@missing" />
+        }
         var have = CommandCatalog.Lines(f.Commands).ToHashSet();
         var popular = CommandCatalog.All.Where(c => c.Popular && have.Contains(c.Command)).Select(c => c.Command).ToList();
         PrepareCommands(have);
@@ -97,9 +129,13 @@
                     </Border>
                 </Popup>
             </Panel>
-            <TextBlock Classes="label" Margin="@(new A.Thickness(0))" VerticalAlignment="VerticalAlignment.Center" Text="Commands Claude Code may run"
-                       ToolTip.Tip="Each allows that command with any arguments. Claude Code may always edit the solution's files; any other command is refused." />
+            <TextBlock Classes="label" Margin="@(new A.Thickness(0))" VerticalAlignment="VerticalAlignment.Center" Text="@($"Commands {agent.Name} may run")"
+                       ToolTip.Tip="@agent.CommandsNote" />
         </DockPanel>
+        @if (agent != Agents.Claude)
+        {
+            <TextBlock Classes="meta" TextWrapping="TextWrapping.Wrap" Text="@agent.CommandsNote" />
+        }
         <AutoCompleteBox Classes="commands" Text="@f.Commands" TextChanged='v => f.Commands = v ?? ""' Margin="@(new A.Thickness(0, 6, 0, 0))"
                          PlaceholderText="One per line, e.g. dotnet build: start typing for suggestions"
                          AsyncPopulator="Suggestions" FilterMode="AC.AutoCompleteFilterMode.None" TextSelector="(typed, picked) => CommandCatalog.Complete(typed, picked)"
@@ -118,21 +154,21 @@
             ? $"{f.Name} starts in {f.Folder}, with a ChangeGraph repository (a .cg folder) and the feature main: the root of the project's features."
             : $"{f.Folder} has no ChangeGraph repository yet. Creating one adds a .cg folder there and records its files as release r0, with the feature main: the root of the project's features.")" />
         <TextBlock Classes="muted" TextWrapping="TextWrapping.Wrap" Margin="@(new A.Thickness(0, 6, 0, 0))"
-                   Text="Describe what the project is and what it should do. Claude Code reads the folder (changing nothing) and proposes its first features, for you to review." />
+                   Text="@($"Describe what the project is and what it should do. {Agents.Of(f.Agent).Name} reads the folder (changing nothing) and proposes its first features, for you to review.")" />
         <TextBlock Classes="label" Text="The project" />
         <TextBox Classes="inline" Text="@f.Description" TextChanged='v => f.Description = v ?? ""' AcceptsReturn="true" MinHeight="120" MaxHeight="260"
                  TextWrapping="TextWrapping.Wrap" IsEnabled="@(!planning)"
                  PlaceholderText="For example: an online bakery shop. Customers browse breads and cakes, order for pickup or delivery, and pay by card; staff manage the menu and orders." />
         @if (planning)
         {
-            <TextBlock Classes="muted" Margin="@(new A.Thickness(0, 8, 0, 0))" Text="Claude Code is reading the folder and planning the features…" />
+            <TextBlock Classes="muted" Margin="@(new A.Thickness(0, 8, 0, 0))" Text="@(Agents.Of(f.Agent).Name + " is reading the folder and planning the features…")" />
         }
         <DockPanel Margin="@(new A.Thickness(0, 14, 0, 0))">
             <Button DockPanel.Dock="@AC.Dock.Left" Classes="ghost" IsEnabled="@(!planning)" OnClick='() => { S.Echo("/project back"); S.BackToDetails(); }' ToolTip.Tip="Back to the folder, name and commands"><TextBlock Text="Back" /></Button>
             <StackPanel Orientation="Orientation.Horizontal" Spacing="6" HorizontalAlignment="HorizontalAlignment.Right">
                 <Button Classes="ghost" IsCancel="true" OnClick='() => { S.Echo("/project cancel"); S.CancelProjectForm(); }' ToolTip.Tip="Close without creating anything (Esc)"><Icon Of="Icons.Dismiss" Text="Cancel" /></Button>
                 <Button Classes="ghost" IsEnabled="@(!planning)" OnClick='() => { S.Echo("/project create bare"); S.CreateProject(false); }' ToolTip.Tip="Create the repository with just main; add features yourself later"><Icon Of="Icons.Add" Text="Create without features" /></Button>
-                <Button Classes="primary" IsEnabled="@(!planning && f.Description.Trim().Length > 0)" OnClick="() => { S.EchoProjectForm(); return S.PlanFeatures(); }" ToolTip.Tip="Claude Code proposes the features; nothing is created until you confirm them"><Icon Of="Icons.Send" Text="@(planning ? "Planning…" : "Suggest features")" /></Button>
+                <Button Classes="primary" IsEnabled="@(!planning && f.Description.Trim().Length > 0)" OnClick="() => { S.EchoProjectForm(); return S.PlanFeatures(); }" ToolTip.Tip="The agent proposes the features; nothing is created until you confirm them"><Icon Of="Icons.Send" Text="@(planning ? "Planning…" : "Suggest features")" /></Button>
             </StackPanel>
         </DockPanel>
     };
@@ -142,7 +178,7 @@
         var planning = S.Planning;
         var kept = f.Plan.Count(x => x.Keep);
         <TextBlock Classes="muted" TextWrapping="TextWrapping.Wrap"
-                   Text="Claude Code proposes these features under main. Untick the ones you don't want (with what is under them); you can rename, add and delete features later." />
+                   Text="@($"{Agents.Of(f.Agent).Name} proposes these features under main. Untick the ones you don't want (with what is under them); you can rename, add and delete features later.")" />
         <ScrollViewer MaxHeight="380" Margin="@(new A.Thickness(0, 8, 0, 0))">
             <StackPanel Spacing="2">
                 <TextBlock Classes="h3" Text="main" />
@@ -169,18 +205,81 @@
         </ScrollViewer>
         @if (planning)
         {
-            <TextBlock Classes="muted" Margin="@(new A.Thickness(0, 8, 0, 0))" Text="Claude Code is planning the features again…" />
+            <TextBlock Classes="muted" Margin="@(new A.Thickness(0, 8, 0, 0))" Text="@(Agents.Of(f.Agent).Name + " is planning the features again…")" />
         }
         <DockPanel Margin="@(new A.Thickness(0, 14, 0, 0))">
             <Button DockPanel.Dock="@AC.Dock.Left" Classes="ghost" IsEnabled="@(!planning)" OnClick='() => { S.Echo("/project back"); S.BackToDescription(); }' ToolTip.Tip="Change the description, then ask again"><TextBlock Text="Back" /></Button>
             <StackPanel Orientation="Orientation.Horizontal" Spacing="6" HorizontalAlignment="HorizontalAlignment.Right">
                 <Button Classes="ghost" IsCancel="true" OnClick='() => { S.Echo("/project cancel"); S.CancelProjectForm(); }' ToolTip.Tip="Close without creating anything (Esc)"><Icon Of="Icons.Dismiss" Text="Cancel" /></Button>
-                <Button Classes="ghost" IsEnabled="@(!planning)" OnClick='() => { S.Echo("/project suggest"); return S.PlanFeatures(); }' ToolTip.Tip="Ask Claude Code for another proposal from the same description"><Icon Of="Icons.Reset" Text="Suggest again" /></Button>
+                <Button Classes="ghost" IsEnabled="@(!planning)" OnClick='() => { S.Echo("/project suggest"); return S.PlanFeatures(); }' ToolTip.Tip="Ask the agent for another proposal from the same description"><Icon Of="Icons.Reset" Text="Suggest again" /></Button>
                 <Button Classes="primary" IsEnabled="@(!planning)" OnClick='() => { S.Echo("/project create"); S.CreateProject(true); }'
                         ToolTip.Tip="Create the repository, and the ticked features under main"><Icon Of="Icons.Add" Text="@(kept == 0 ? "Create without features" : $"Create with {Plural(kept, "feature")}")" /></Button>
             </StackPanel>
         </DockPanel>
     };
+
+    // ---------- the coding agent, its model and effort ----------
+
+    /// <summary>An entry of the agent, model and effort drop-downs; "" is the agent's own default.</summary>
+    public sealed record AgentOption(string Id, string Text)
+    {
+        public override string ToString() => Text;
+    }
+
+    const string Other = "?";
+    static readonly ImmutableList<AgentOption> AgentOptions = [.. Agents.All.Select(a => new AgentOption(a.Id, a.Name))];
+
+    bool _otherModel;
+    (string Agent, string? Missing)? _looked;
+
+    // The lists are kept while their entries are the same: a new list makes a ComboBox pick again (see FilePanel).
+    ImmutableList<AgentOption> _models = [], _efforts = [];
+
+    /// <summary>The agent's default, its known models, the one chosen when it isn't one of them, and "Other…".</summary>
+    ImmutableList<AgentOption> ModelOptions(AgentInfo agent, string? chosen)
+    {
+        var names = agent.Models.ToList();
+        if (chosen is not null && !_otherModel && !names.Contains(chosen)) names.Add(chosen);
+        List<AgentOption> list = [new("", "Its default"), .. names.Select(m => new AgentOption(m, m)), new(Other, "Other…")];
+        if (!list.SequenceEqual(_models)) _models = [.. list];
+        return _models;
+    }
+
+    ImmutableList<AgentOption> EffortOptions(AgentInfo agent)
+    {
+        List<AgentOption> list = [new("", "Its default"), .. agent.Efforts.Select(x => new AgentOption(x, x))];
+        if (!list.SequenceEqual(_efforts)) _efforts = [.. list];
+        return _efforts;
+    }
+
+    static AgentOption? Picked(AC.SelectionChangedEventArgs e) => e.AddedItems.Count > 0 ? e.AddedItems[0] as AgentOption : null;
+
+    void PickAgent(AC.SelectionChangedEventArgs e)
+    {
+        if (S.PForm is not { } f || Picked(e) is not { } o || o.Id == f.Agent) return;
+        f.Agent = o.Id;
+        _otherModel = false;
+    }
+
+    void PickModel(AC.SelectionChangedEventArgs e)
+    {
+        if (S.PForm is not { } f || Picked(e) is not { } o) return;
+        _otherModel = o.Id == Other;
+        if (!_otherModel) f.Setup = f.Setup with { Model = o.Id.Length > 0 ? o.Id : null };
+    }
+
+    void PickEffort(AC.SelectionChangedEventArgs e)
+    {
+        if (S.PForm is not { } f || Picked(e) is not { } o) return;
+        f.Setup = f.Setup with { Effort = o.Id.Length > 0 ? o.Id : null };
+    }
+
+    /// <summary>What to do when the agent's program isn't on this computer; looked up once for each agent picked.</summary>
+    string? Missing(AgentInfo agent)
+    {
+        if (_looked?.Agent != agent.Id) _looked = (agent.Id, agent.Locate() is null ? $"{agent.Name} wasn't found on this computer. {agent.Setup}" : null);
+        return _looked?.Missing;
+    }
 
     AutoCompleteBox? _commands;
     AC.AutoCompleteBox? _hooked;

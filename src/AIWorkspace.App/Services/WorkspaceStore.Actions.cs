@@ -24,21 +24,32 @@ public sealed class ProjectForm
     public string Folder { get; set; } = "";
     /// <summary>The GitHub repository: cloned from, or shared to.</summary>
     public string Remote { get; set; } = "";
-    /// <summary>Shell commands Claude Code may run, one per line.</summary>
+    /// <summary>Shell commands the agent may run, one per line.</summary>
     public string Commands { get; set; } = "";
 
+    /// <summary>The coding agent's id.</summary>
+    public string Agent { get; set; } = Agents.Claude.Id;
+    /// <summary>The model and effort for each agent, by its id: picking another agent and back keeps them.</summary>
+    public Dictionary<string, AgentSetup> Setups { get; init; } = [];
+    /// <summary>The picked agent's model and effort.</summary>
+    public AgentSetup Setup
+    {
+        get => Setups.GetValueOrDefault(Agent) ?? new();
+        set => Setups[Agent] = value;
+    }
+
     /// <summary>
-    /// "details" (folder, name, repository, commands); for a folder with no ChangeGraph repository yet, "describe"
-    /// (what the project is, to plan its features) and then "review" (Claude Code's proposed features).
+    /// "details" (folder, name, repository, agent, commands); for a folder with no ChangeGraph repository yet, "describe"
+    /// (what the project is, to plan its features) and then "review" (the agent's proposed features).
     /// </summary>
     public string Step { get; set; } = "details";
-    /// <summary>What the user says the project is, for Claude Code to plan its first features.</summary>
+    /// <summary>What the user says the project is, for the agent to plan its first features.</summary>
     public string Description { get; set; } = "";
-    /// <summary>The features Claude Code proposed, in tree order.</summary>
+    /// <summary>The features the agent proposed, in tree order.</summary>
     public List<PlannedFeature> Plan { get; set; } = [];
 }
 
-/// <summary>A feature Claude Code proposed for a new project: its path under main, what it's for, and whether to make it.</summary>
+/// <summary>A feature the agent proposed for a new project: its path under main, what it's for, and whether to make it.</summary>
 public sealed class PlannedFeature
 {
     public string Path { get; init; } = "";
@@ -481,7 +492,7 @@ public sealed partial class WorkspaceStore
     public void AskDeleteTask()
     {
         if (Task(U.Task) is not { } t) return;
-        if (Running.Contains(t.Id)) { Fail("Claude Code is working on this task. Stop it first."); return; }
+        if (Running.Contains(t.Id)) { Fail(AgentOf(t).Name + " is working on this task. Stop it first."); return; }
         var ids = TaskSubtree(t.Id);
         var ns = ids.Count - 1;
         var subs = ns > 0 ? $" and its {Plural(ns, "sub-task")}" : "";
@@ -540,6 +551,8 @@ public sealed partial class WorkspaceStore
             Remote = p?.Remote ?? "",
             Commands = string.Join('\n', p?.Commands ?? []),
             Location = mode == "new" ? DefaultLocation() : "",
+            Agent = Agents.Of(p?.Agent).Id,
+            Setups = new(p?.AgentSetups ?? []),
         };
         Changed?.Invoke();
     }
@@ -618,11 +631,17 @@ public sealed partial class WorkspaceStore
         var name = f.Name.Trim();
         var commands = f.Commands.Split('\n').Select(c => c.Trim()).Where(c => c.Length > 0).Distinct().ToList();
         var remote = f.Remote.Trim();
+        if (f.Setup.Model is { } model && !Agents.IsModelName(model))
+        {
+            Fail($"“{model}” can't be a model's name: use letters, digits and . _ - : / @ [ ], starting with a letter or digit.");
+            return;
+        }
 
         if (f.Mode == "settings")
         {
             if (Proj(f.ProjectId) is not { } p) return;
             p.Commands = commands;
+            UseAgent(p, f);
             if (name.Length > 0) p.Name = name;
             if ((p.Remote ?? "") != remote)
             {
@@ -668,7 +687,7 @@ public sealed partial class WorkspaceStore
                 Fail($"{made} couldn't be made: {ex.Message}");
                 return;
             }
-            // On to describing it, so Claude Code can plan its first features (or skip that).
+            // On to describing it, so the agent can plan its first features (or skip that).
             f.Folder = made;
             f.Name = name;
             f.Step = "describe";
@@ -696,18 +715,18 @@ public sealed partial class WorkspaceStore
             }
             Busy = $"Cloning {remote}…";
             Commit();
-            Background(() => Solution.Clone(remote, folder), s => AddProject(name, folder, remote, commands, s));
+            Background(() => Solution.Clone(remote, folder), s => AddProject(name, folder, remote, commands, s, f));
             return;
         }
 
         if (!Directory.Exists(folder)) { Fail($"The folder {folder} is not there."); return; }
         if (Solution.IsRepository(folder))
         {
-            try { AddProject(name, folder, remote, commands, Solution.Open(folder)); }
+            try { AddProject(name, folder, remote, commands, Solution.Open(folder), f); }
             catch (Exception ex) when (ex is CgException or IOException) { Fail(ex.Message); }
             return;
         }
-        // No repository yet: describe the project, and Claude Code plans its first features (or skip that).
+        // No repository yet: describe the project, and the agent plans its first features (or skip that).
         f.Folder = folder;
         f.Name = name;
         f.Step = "describe";
@@ -715,9 +734,17 @@ public sealed partial class WorkspaceStore
         Commit();
     }
 
-    internal Project AddProject(string name, string folder, string remote, List<string> commands, Solution s)
+    /// <summary>Gives a project the agent, model and effort chosen in the dialog.</summary>
+    private static void UseAgent(Project p, ProjectForm f)
+    {
+        p.Agent = f.Agent == Agents.Claude.Id ? null : f.Agent;
+        p.AgentSetups = f.Setups.Where(x => x.Value != new AgentSetup()).ToDictionary(x => x.Key, x => x.Value);
+    }
+
+    internal Project AddProject(string name, string folder, string remote, List<string> commands, Solution s, ProjectForm f)
     {
         var p = new Project { Id = NewId("p-"), Name = name, Folder = folder, Commands = commands };
+        UseAgent(p, f);
         if (remote.Length > 0)
         {
             try

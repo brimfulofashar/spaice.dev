@@ -209,10 +209,10 @@ public sealed partial class WorkspaceStore
         return null;
     }
 
-    /// <summary>Whether Claude Code is describing the files a version's recording changed.</summary>
+    /// <summary>Whether the agent is describing the files a version's recording changed.</summary>
     public bool IsDescribing(FileVersion v) => _running.ContainsKey(AboutKey(v.Id));
 
-    /// <summary>Why a version changed the file: the task and Claude Code's final reply, and what changed in the file.</summary>
+    /// <summary>Why a version changed the file: the task and the agent's final reply, and what changed in the file.</summary>
     public string WhyOf(FileVersion v)
     {
         var t = Task(v.Task);
@@ -225,7 +225,7 @@ public sealed partial class WorkspaceStore
         var units = string.Join("\n", cs.Select(c => "- " + Cap(c.Summary)).Distinct());
         var footer = $"\n\n**In this file**\n{units}\n\n*Recorded in **/{first.Origin}** by {first.Author}, {When(v.Time)}.*";
         return t is not null
-            ? $"## {t.Title}\n\n" + (RecordingOf(v.Id)?.Reply ?? "*Claude Code gave no reply.*") + footer
+            ? $"## {t.Title}\n\n" + (RecordingOf(v.Id)?.Reply ?? $"*{AgentOf(t).Name} gave no reply.*") + footer
             : $"## {first.Intent}" + footer;
     }
 }
