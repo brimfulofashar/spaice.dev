@@ -248,7 +248,7 @@ footer a{color:#e8f1f8}
           <li><span>Chain commands with <code>;</code> and they run in order: <code>/cd /main/Banner; /tick; /release v1.2</code> goes to the feature, ticks it and releases it in one go.</span></li>
           <li><span>If one command in a chain fails, the rest don't run, so a mistyped <code>/cd</code> never lets <code>/release</code> act on the wrong feature. A question can be answered in the same line: <code>/feature delete; /yes</code>.</span></li>
           <li><span>Narrow everything to some days with <code>/period 7d</code> or <code>/period 18 Dec..20 Dec</code>, and set up a project with <code>/project new</code>.</span></li>
-          <li><span>The agent's own slash commands go straight through to it, and <code>!npm test</code> runs one of the project's allowed commands.</span></li>
+          <li><span>The agent's own slash commands go to it if it takes them, and <code>!npm test</code> runs one of the project's allowed commands.</span></li>
           <li><span>Tab completes commands, options, features and files. ↑ and ↓ bring back what you typed, <code>Ctrl+R</code> searches it, and <code>Alt+1</code> jumps back to the chat from anywhere.</span></li>
           <li><span>Make the room you need: fold any blade to a strip with <code>/fold</code>, or send the chat across the whole window with <code>/chat full</code>. The same chat also sits under your tasks, and folds down when you want the space.</span></li>
         </ul>
@@ -319,8 +319,8 @@ footer a{color:#e8f1f8}
     <article class="benefit flip">
       <div class="copy">
         <span class="kicker">Permission not Forgiveness</span>
-        <h2>The agent only runs commands you've allowed</h2>
-        <p class="lede">For each project you choose which commands the agent may run, such as <code>dotnet build</code> or <code>npm test</code>. Anything else is refused.</p>
+        <h2>You choose the commands the agent may run</h2>
+        <p class="lede">Each project has its own list, such as <code>dotnet build</code> or <code>npm test</code>. How firmly it holds depends on the agent: some refuse anything else, and one that can't is told your list and works inside its own sandbox.</p>
         <ul>
           <li><span>Common commands are listed for you, each with a note on what allowing it means.</span></li>
           <li><span>Only one task can have unsaved edits at a time, which keeps each change easy to review.</span></li>
@@ -328,7 +328,21 @@ footer a{color:#e8f1f8}
           <li><span>The same list applies to you in the chat: <code>!dotnet test</code> runs if it's allowed, and anything else, or anything chained with <code>&amp;</code> or <code>|</code>, is refused.</span></li>
         </ul>
       </div>
-      <div class="frame"><button class="zoom" type="button" aria-label="Enlarge"><img src="images/commands.png" width="648" height="600" alt="The commands the AI agent may run: a tree of .NET, Node, Python, Git and other commands, with dotnet build, dotnet test and git status ticked."></button></div>
+      <div class="frame"><button class="zoom" type="button" aria-label="Enlarge"><img src="images/commands.png" width="640" height="642" alt="The commands the AI agent may run: a tree of .NET, Node, Python, Git and other commands, with dotnet build, dotnet test and git status ticked."></button></div>
+    </article>
+
+    <article class="benefit">
+      <div class="copy">
+        <span class="kicker">Choice not Lock-in</span>
+        <h2>Pick the agent, the model and the effort for each project</h2>
+        <p class="lede">Your features, tasks and history belong to the project, not to the agent that wrote the code. Change the agent in the project's settings and everything recorded so far stays where it is.</p>
+        <ul>
+          <li><span>New tasks use the agent you pick. A task you've already started stays with its own, so it doesn't lose the conversation.</span></li>
+          <li><span>Each agent's model and effort are remembered when you switch, or you can leave them at the agent's defaults.</span></li>
+          <li><span>Or type it: <code>/project agent</code>, <code>/project model</code> and <code>/project effort</code>.</span></li>
+        </ul>
+      </div>
+      <div class="frame"><button class="zoom" type="button" aria-label="Enlarge"><img src="images/agent-settings.png" width="640" height="363" alt="Project settings with drop-downs for the coding agent, model and effort. The agent list is open, showing Claude Code, Codex and Antigravity."></button></div>
     </article>
   </div>
 </section>
@@ -430,12 +444,13 @@ footer a{color:#e8f1f8}
   <div class="wrap">
     <h2 class="center">Questions</h2>
     <div class="faq">
-      <details><summary>Which AI agents can I use?</summary><p>At the moment, Claude Code. spaice talks to the agent through a small interface rather than being built around one tool, so it isn't locked to a single provider.</p></details>
-      <details><summary>What do I need to run it?</summary><p>A supported AI coding agent that's signed in on your computer. For Claude Code, that means <code>claude</code> on your PATH, or the copy the Claude desktop app keeps (run it once in a terminal and type <code>/login</code>). If you want to push to GitHub, you'll also need git set up with your GitHub credentials.</p></details>
+      <details><summary>Which AI agents can I use?</summary><p>Claude Code, Codex and Antigravity. You choose one for each project, along with its model and effort. Codex and Antigravity support is new: it's built from their published documentation and hasn't been proven on real projects yet, so try it on something small first.</p></details>
+      <details><summary>Does it matter which agent I choose?</summary><p>The features, tasks, recordings and releases work the same way. The differences are in what the agents allow. Claude Code refuses commands that aren't on your list. So does Antigravity, unless your own Antigravity settings allow them. Codex can't be held to a list, so it's told yours and relies on its own sandbox, where commands can only change files in the project's folder and can't use the network. Slash commands go to Claude Code and Antigravity, but not to Codex.</p></details>
+      <details><summary>What do I need to run it?</summary><p>A supported AI coding agent that's signed in on your computer. For Claude Code, that means <code>claude</code> on your PATH, or the copy the Claude desktop app keeps (run it once in a terminal and type <code>/login</code>). For Codex or Antigravity, install its command-line tool and run <code>codex</code> or <code>agy</code> once in a terminal to sign in. If you want to push to GitHub, you'll also need git set up with your GitHub credentials.</p></details>
       <details><summary>Will it use my AI subscription?</summary><p>Yes. spaice runs the agent's own command-line tool, so usage counts against your account exactly as it would if you ran the agent in a terminal yourself.</p></details>
       <details><summary>Where does my code go?</summary><p>spaice runs locally and keeps its own data on your machine. Your code is sent wherever your AI agent sends it, and to GitHub when you push, publish or release.</p></details>
       <details><summary>What's ChangeGraph?</summary><p>It's the version control spaice uses under the hood. Rather than commits, it records changes by feature and keeps track of which changes depend on which. It still publishes ordinary git branches and tags, so the rest of your team can carry on using git.</p></details>
-      <details><summary>I'd rather work in a terminal. Is this for me?</summary><p>It should suit you. Everything you can click has a command you can type in the chat, which stays pinned on the left: <code>/cd</code> and <code>/ls</code> to move around, <code>/task</code>, <code>/period</code> and <code>/project</code> to manage work, <code>/diff</code> and <code>/why</code> to read changes. Plain text goes to the agent, and its own slash commands are passed straight through. <code>/help</code> lists them all. spaice isn't a terminal itself, so a command that only works on the agent's interactive screen won't do anything useful here.</p></details>
+      <details><summary>I'd rather work in a terminal. Is this for me?</summary><p>It should suit you. Everything you can click has a command you can type in the chat, which stays pinned on the left: <code>/cd</code> and <code>/ls</code> to move around, <code>/task</code>, <code>/period</code> and <code>/project</code> to manage work, <code>/diff</code> and <code>/why</code> to read changes. Plain text goes to the agent, and so do its own slash commands if it takes them. <code>/help</code> lists them all. spaice isn't a terminal itself, so a command that only works on the agent's interactive screen won't do anything useful here.</p></details>
       <details><summary>Can I use it on an existing project?</summary><p>Yes. Open the folder and describe what's in it, and the agent will suggest features based on the code that's there. Changes recorded outside spaice get picked up as well.</p></details>
     </div>
   </div>
