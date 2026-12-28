@@ -198,19 +198,28 @@ public sealed partial class WorkspaceStore
     /// file was made (in the version's own feature and those it builds on). Null when none was written yet.
     /// </summary>
     public string? AboutOf(FileVersion v)
-        => Safely(() => U.File is { } path && Sol(U.Project) is { } s ? AboutIn(s, SetAfter(s, v, path), path) : null, null);
+        => Safely(() => U.File is { } path && Sol(U.Project) is { } s ? AboutIn(s, SetAfter(s, v, path), path, SaidHere()) : null, null);
 
     /// <summary>
     /// The latest description of a file among a set of changes: as ChangeGraph has it, whoever wrote it, or as it came with
     /// a recording here that ChangeGraph hasn't been told of yet.
     /// </summary>
-    private string? AboutIn(Solution s, HashSet<string> set, string path)
+    private static string? AboutIn(Solution s, HashSet<string> set, string path, Dictionary<string, (long Time, Dictionary<string, string> About)> here)
     {
         var said = s.PurposeOf(path, set);
         foreach (var (group, changes) in RecordingsOfFile(s, path))
-            if (changes.Any(c => set.Contains(c.Id)) && RecordingOf(group) is { } rec && rec.About.GetValueOrDefault(path) is { Length: > 0 } about)
+            if (changes.Any(c => set.Contains(c.Id)) && here.TryGetValue(group, out var rec) && rec.About.GetValueOrDefault(path) is { Length: > 0 } about)
                 return said is { } x && Millis(x.Time) >= rec.Time ? x.Text : about;
         return said?.Text;
+    }
+
+    /// <summary>What was said about files with the recordings here, by recording: a copy, so another thread can read it.</summary>
+    private Dictionary<string, (long Time, Dictionary<string, string> About)> SaidHere()
+    {
+        var said = new Dictionary<string, (long, Dictionary<string, string>)>(StringComparer.Ordinal);
+        foreach (var r in D.Tasks.SelectMany(t => t.Recordings).Where(r => r.About.Count > 0))
+            said.TryAdd(r.Group, (r.Time, new(r.About, StringComparer.Ordinal)));
+        return said;
     }
 
     /// <summary>Whether the agent is describing the files a version's recording changed.</summary>

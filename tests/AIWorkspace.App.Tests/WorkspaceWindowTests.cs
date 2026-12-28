@@ -541,6 +541,7 @@ public class WorkspaceWindowTests
         app.Agent.Work = _ => { app.Write("css/banner.css", ".banner {\n  background: navy;\n  padding: 8px;\n}\n"); return "It is blue now."; };
         app.Pump();
         app.Click(app.ButtonWithText("Send"));
+        app.WaitForAgent();
 
         var request = app.Agent.Prompts[^1];
         Assert.Equal(app.Folder, request.Folder);
@@ -1027,6 +1028,7 @@ public class WorkspaceWindowTests
 
         app.Window.KeyTextInput("second line");
         app.PressKey(Avalonia.Input.Key.Enter, Avalonia.Input.PhysicalKey.Enter);
+        app.WaitForAgent();
         Assert.Equal(asked + 1, app.Agent.Prompts.Count);
         Assert.Equal("First line" + box.NewLine + "second line", app.Agent.Prompts[^1].Prompt.Replace("\r\n", box.NewLine));
         Assert.Equal("First line", app.Store.Task(app.Store.U.Task)!.Title);

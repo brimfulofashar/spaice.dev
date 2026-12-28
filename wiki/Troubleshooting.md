@@ -46,6 +46,10 @@ You're in `main`. Click a feature and send your prompt there.
 
 It's done. Type `/reopen` to carry on with it, or `/new` to start another one. If it waits for an answer to a plan, [answer that first](Plans.md#answer-it).
 
+### The window stops for a few seconds
+
+In a project with thousands of files, opening it, starting a task and marking one as done can take a few seconds each. Wait a moment: nothing is lost.
+
 ### Tasks are grey, or changes are missing
 
 The Period slider is set to a few days. Press **All time**, or type `/period all`.
