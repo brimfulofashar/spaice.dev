@@ -75,9 +75,9 @@ These are about the app and the projects people make with it, not about this rep
 
 ## The libraries in `external`
 
-- **A fresh clone doesn't build.** Only `external/ChangeGraph` is in this repository. Blazonia, MarkView.Avalonia and BlazorTextDiff are clones of other people's repositories with changes that are not committed anywhere. Never reset, clean, delete or clone them again: the changes would be lost.
-- **`external` is ignored by git.** Changes to tracked files are picked up as usual, but a new file in `external/ChangeGraph` needs `git add -f`, or it is left out without a word.
-- **ChangeGraph is a copy of its own repository**, with changes of our own that the README lists. When updating it, apply them again and update the README's version and list.
+- **They are plain copies of other repositories, with changes of our own**, kept here so that a fresh clone builds. The README lists, for each, the version it came from and what was changed.
+- **Don't replace one with a newer version as it is:** our changes would be lost. Apply them again on top, run the library's own tests, and update the README's version and list.
+- **Keep their licence files.** Blazonia, MarkView.Avalonia and BlazorTextDiff are other people's work under the MIT licence.
 
 ## Git, GitHub and releases
 
