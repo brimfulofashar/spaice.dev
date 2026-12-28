@@ -1,0 +1,308 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:mv="using:MarkView.Avalonia"
+             xmlns:local="using:MarkView.Avalonia.Demo"
+             xmlns:ce="using:MarkView.Avalonia.Demo.ColorExtension"
+             xmlns:ms="using:MarkView.Avalonia.Demo.MermaidStyles"
+             mc:Ignorable="d" d:DesignWidth="1024" d:DesignHeight="768"
+             x:Class="MarkView.Avalonia.Demo.Views.MainView"
+             x:DataType="local:MainViewModel">
+
+  <UserControl.Resources>
+    <local:OutlineFilterConverter x:Key="OutlineFilterConverter" />
+  </UserControl.Resources>
+
+  <DockPanel>
+    <!-- Page tabs, with the switch between the rendered page and its markdown on their right -->
+    <DockPanel DockPanel.Dock="Top">
+      <Border DockPanel.Dock="Right" VerticalAlignment="Top" Margin="12,10,12,0"
+              BorderBrush="{DynamicResource ButtonBorderBrush}" BorderThickness="1" CornerRadius="4" ClipToBounds="True">
+        <Border.Styles>
+          <Style Selector="RadioButton">
+            <Setter Property="Theme" Value="{StaticResource {x:Type ToggleButton}}" />
+            <Setter Property="CornerRadius" Value="0" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="12,5" />
+          </Style>
+        </Border.Styles>
+        <StackPanel Orientation="Horizontal">
+          <RadioButton Content="Preview" IsChecked="{Binding IsPreviewSelected}"
+                       ToolTip.Tip="Show the rendered page" />
+          <RadioButton Content="Markdown" IsChecked="{Binding IsSourceSelected}"
+                       ToolTip.Tip="Show the markdown the page is rendered from" />
+          <RadioButton Content="Side by side" IsChecked="{Binding IsSideBySideSelected}"
+                       ToolTip.Tip="Show the markdown on the left of the rendered page" />
+        </StackPanel>
+      </Border>
+      <TabControl SelectedIndex="{Binding SelectedIndex}">
+        <TabItem Header="Feature Showcase" />
+        <TabItem Header="Extensions Showcase" />
+        <TabItem Header="Custom Styling" />
+        <TabItem Header="Color Extension" />
+        <TabItem Header="Right to Left" />
+        <TabItem Header="README" />
+      </TabControl>
+    </DockPanel>
+
+    <!-- Top bar: navigation on the left, find in the middle, appearance and view options on the right -->
+    <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,*,Auto" Margin="12,8">
+      <Grid.Styles>
+        <Style Selector="Button.icon, ToggleButton.icon">
+          <Setter Property="Width" Value="32" />
+          <Setter Property="Height" Value="32" />
+          <Setter Property="Padding" Value="0" />
+          <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Path.icon">
+          <Setter Property="Width" Value="16" />
+          <Setter Property="Height" Value="16" />
+          <Setter Property="StrokeThickness" Value="1.5" />
+          <Setter Property="StrokeLineCap" Value="Round" />
+          <Setter Property="StrokeJoin" Value="Round" />
+          <Setter Property="Stroke" Value="{Binding $parent[TemplatedControl].Foreground}" />
+        </Style>
+        <Style Selector=":disabled Path.icon">
+          <Setter Property="Opacity" Value="0.4" />
+        </Style>
+        <!-- The find box's own buttons, flat inside the box -->
+        <Style Selector="TextBox#FindBox Button">
+          <Setter Property="Width" Value="24" />
+          <Setter Property="Height" Value="24" />
+          <Setter Property="Padding" Value="0" />
+          <Setter Property="Background" Value="Transparent" />
+          <Setter Property="BorderThickness" Value="0" />
+          <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+      </Grid.Styles>
+
+      <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="4">
+        <!-- Outline -->
+        <ToggleButton x:Name="OutlineToggle" Classes="icon" Padding="4"
+                      ToolTip.Tip="Outline" AutomationProperties.Name="Outline">
+          <PathIcon Data="{StaticResource text_bullet_list_tree_regular}" />
+        </ToggleButton>
+        <Popup x:Name="OutlinePopup"
+               IsOpen="{Binding #OutlineToggle.IsChecked, Mode=TwoWay}" IsLightDismissEnabled="True"
+               PlacementTarget="{Binding #OutlineToggle}">
+          <Border Background="{DynamicResource MenuFlyoutPresenterBackground}"
+                  BorderBrush="{DynamicResource MenuFlyoutPresenterBorderBrush}"
+                  BorderThickness="{DynamicResource MenuFlyoutPresenterBorderThemeThickness}"
+                  CornerRadius="{DynamicResource OverlayCornerRadius}"
+                  Padding="8" MinWidth="260" MaxWidth="360" MaxHeight="420">
+            <DockPanel>
+              <TextBox x:Name="OutlineFilterBox" DockPanel.Dock="Top"
+                       PlaceholderText="Filter headings" Margin="0,0,0,8" />
+              <ScrollViewer>
+                <ListBox x:Name="OutlineList"
+                         Background="Transparent"
+                         SelectionChanged="OnOutlineSelectionChanged">
+                  <ListBox.ItemsSource>
+                    <MultiBinding Converter="{StaticResource OutlineFilterConverter}">
+                      <Binding ElementName="MarkdownView" Path="TableOfContents" />
+                      <Binding ElementName="OutlineFilterBox" Path="Text" />
+                    </MultiBinding>
+                  </ListBox.ItemsSource>
+                  <ListBox.ItemTemplate>
+                    <DataTemplate DataType="local:OutlineRow">
+                      <TextBlock Text="{Binding Entry.Text}" Margin="{Binding Indent}"
+                                 TextTrimming="CharacterEllipsis" />
+                    </DataTemplate>
+                  </ListBox.ItemTemplate>
+                </ListBox>
+              </ScrollViewer>
+            </DockPanel>
+          </Border>
+        </Popup>
+        <Button Classes="icon" Click="OnGoBackClicked" IsEnabled="{Binding CanGoBack}"
+                ToolTip.Tip="Go back" AutomationProperties.Name="Go back">
+          <Path Classes="icon" Data="M13,8 H3 M7.5,3.5 L3,8 L7.5,12.5" />
+        </Button>
+        <Button Classes="icon" Click="OnGoForwardClicked" IsEnabled="{Binding CanGoForward}"
+                ToolTip.Tip="Go forward" AutomationProperties.Name="Go forward">
+          <Path Classes="icon" Data="M3,8 H13 M8.5,3.5 L13,8 L8.5,12.5" />
+        </Button>
+        <Button Content="Open…" Click="OnOpenFileClicked" Margin="4,0,0,0"
+                ToolTip.Tip="Open a Markdown file" VerticalAlignment="Center" />
+      </StackPanel>
+
+      <!-- Find in document: Ctrl+F focuses the box, Enter / Shift+Enter move between matches, Esc clears.
+           Centred, and narrower than the space between the two groups on a wide window. -->
+      <TextBox Grid.Column="1" x:Name="FindBox" MaxWidth="360" Margin="12,0" VerticalAlignment="Center"
+               PlaceholderText="Find (Ctrl+F)"
+               AutomationProperties.Name="Find in document"
+               TextChanged="OnFindTextChanged" KeyDown="OnFindBoxKeyDown">
+        <TextBox.InnerLeftContent>
+          <Path Classes="icon" Margin="8,0,0,0" Opacity="0.7"
+                Data="M6.5,1.5 A5,5 0 1 1 6.5,11.5 A5,5 0 1 1 6.5,1.5 Z M10.2,10.2 L14.5,14.5" />
+        </TextBox.InnerLeftContent>
+        <TextBox.InnerRightContent>
+          <StackPanel Orientation="Horizontal" Margin="0,0,4,0">
+            <TextBlock x:Name="FindStatus" VerticalAlignment="Center" Margin="0,0,4,0" FontSize="12"
+                       Foreground="{DynamicResource TextControlPlaceholderForeground}" />
+            <Button x:Name="FindPreviousButton" Click="OnFindPreviousClicked" IsEnabled="False"
+                    ToolTip.Tip="Previous match (Shift+Enter)" AutomationProperties.Name="Previous match">
+              <Path Classes="icon" Data="M3,10 L8,5 L13,10" />
+            </Button>
+            <Button x:Name="FindNextButton" Click="OnFindNextClicked" IsEnabled="False"
+                    ToolTip.Tip="Next match (Enter)" AutomationProperties.Name="Next match">
+              <Path Classes="icon" Data="M3,6 L8,11 L13,6" />
+            </Button>
+          </StackPanel>
+        </TextBox.InnerRightContent>
+      </TextBox>
+
+      <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4">
+        <!-- Light / dark: the icon shows the current theme -->
+        <Button Classes="icon" Click="OnToggleThemeClicked"
+                ToolTip.Tip="Switch between light and dark" AutomationProperties.Name="Light or dark theme">
+          <Panel>
+            <Path Classes="icon" IsVisible="{Binding IsLightTheme}"
+                  Data="M8,5 A3,3 0 1 1 8,11 A3,3 0 1 1 8,5 Z M8,1 V2.5 M8,13.5 V15 M1,8 H2.5 M13.5,8 H15 M3.05,3.05 L4.1,4.1 M11.9,11.9 L12.95,12.95 M3.05,12.95 L4.1,11.9 M11.9,4.1 L12.95,3.05" />
+            <Path Classes="icon" IsVisible="{Binding !IsLightTheme}"
+                  Data="M9.5,1.5 A6.5,6.5 0 1 0 14.5,10 A5,5 0 0 1 9.5,1.5 Z" />
+          </Panel>
+        </Button>
+        <ComboBox SelectedIndex="{Binding ThemePresetIndex}" VerticalAlignment="Center"
+                  ToolTip.Tip="Theme preset" AutomationProperties.Name="Theme preset">
+          <ComboBoxItem Content="Default" />
+          <ComboBoxItem Content="GitHub" />
+          <ComboBoxItem Content="Chat" />
+          <ComboBoxItem Content="Docs" />
+        </ComboBox>
+        <!-- Viewer options that change how the document is drawn -->
+        <DropDownButton VerticalAlignment="Center" Height="32"
+                        ToolTip.Tip="View options" AutomationProperties.Name="View options">
+          <Path Classes="icon"
+                Data="M2,4 H14 M2,8 H14 M2,12 H14 M5,2.5 V5.5 M10.5,6.5 V9.5 M7,10.5 V13.5" />
+          <DropDownButton.Flyout>
+            <MenuFlyout Placement="BottomEdgeAlignedRight">
+              <MenuItem Header="Show only the first lines" ToggleType="CheckBox"
+                        IsChecked="{Binding IsFirstLinesOnly, Mode=TwoWay}"
+                        ToolTip.Tip="Show only the first 10 lines of the page (MaxLines), with a Show more button below them" />
+              <MenuItem Header="Clickable tasks" ToggleType="CheckBox"
+                        IsChecked="{Binding #MarkdownView.AreTaskListsInteractive, Mode=TwoWay}"
+                        ToolTip.Tip="Render task-list items as checkboxes you can toggle" />
+              <MenuItem Header="Foldable headings" ToggleType="CheckBox"
+                        IsChecked="{Binding #MarkdownView.AreHeadingsFoldable, Mode=TwoWay}"
+                        ToolTip.Tip="Start each heading with a button that hides or shows its section" />
+              <MenuItem Header="Detect text direction" ToggleType="CheckBox"
+                        IsChecked="{Binding #MarkdownView.DetectTextDirection, Mode=TwoWay}"
+                        ToolTip.Tip="Lay out each block right to left or left to right from its first letter, like dir=&quot;auto&quot; in HTML" />
+              <MenuItem Header="Image zoom" ToggleType="CheckBox"
+                        IsChecked="{Binding #MarkdownView.IsImageZoomEnabled, Mode=TwoWay}"
+                        ToolTip.Tip="Open a clicked image or diagram in a lightbox, where it can be zoomed and panned" />
+              <MenuItem Header="Smooth scrolling" ToggleType="CheckBox"
+                        IsChecked="{Binding #MarkdownView.IsSmoothScrollingEnabled, Mode=TwoWay}"
+                        ToolTip.Tip="Animate the jumps to headings, from the outline or from links to them" />
+              <MenuItem Header="Lazy rendering" ToggleType="CheckBox"
+                        IsChecked="{Binding #MarkdownView.IsLazyRenderingEnabled, Mode=TwoWay}"
+                        ToolTip.Tip="Load images, typeset formulas and colour code only when they come within a screen of the visible area" />
+              <MenuItem Header="Virtualization" ToggleType="CheckBox"
+                        IsChecked="{Binding #MarkdownView.IsVirtualizationEnabled, Mode=TwoWay}"
+                        ToolTip.Tip="Keep only the blocks within a screen of the visible area in the visual tree, for long documents" />
+              <MenuItem StaysOpenOnClick="True"
+                        ToolTip.Tip="Scales every font size of the document, on top of the text size chosen in the system settings.">
+                <MenuItem.Header>
+                  <StackPanel Spacing="2">
+                    <TextBlock Text="{Binding #MarkdownView.EffectiveTextScale, StringFormat='Text size: {0:P0}'}" />
+                    <Slider Minimum="0.5" Maximum="2" TickFrequency="0.1" IsSnapToTickEnabled="True" Width="240"
+                            Value="{Binding #MarkdownView.TextScale, Mode=TwoWay}"
+                            AutomationProperties.Name="Text size" />
+                  </StackPanel>
+                </MenuItem.Header>
+              </MenuItem>
+              <Separator />
+              <MenuItem Header="Code line numbers" ToggleType="CheckBox"
+                        IsChecked="{Binding #MarkdownView.ShowCodeBlockLineNumbers, Mode=TwoWay}"
+                        ToolTip.Tip="Number the lines of code blocks" />
+              <MenuItem Header="Wrap long code lines" ToggleType="CheckBox"
+                        IsChecked="{Binding #MarkdownView.WrapCodeBlockLines, Mode=TwoWay}"
+                        ToolTip.Tip="Wrap code lines longer than their block" />
+              <MenuItem Header="Short code blocks" ToggleType="CheckBox"
+                        IsChecked="{Binding IsCodeHeightLimited, Mode=TwoWay}"
+                        ToolTip.Tip="Cap code blocks at 160 pixels; taller blocks scroll inside themselves" />
+              <MenuItem Header="Code language labels" ToggleType="CheckBox"
+                        IsChecked="{Binding #MarkdownView.ShowCodeBlockLanguage, Mode=TwoWay}"
+                        ToolTip.Tip="Show the language of each code block next to its copy button" />
+              <MenuItem Header="Copy buttons on hover" ToggleType="CheckBox"
+                        IsChecked="{Binding #MarkdownView.ShowCodeBlockCopyButtonOnHover, Mode=TwoWay}"
+                        ToolTip.Tip="Show the copy buttons of code blocks and formulas only while the pointer is over them" />
+              <Separator />
+              <MenuItem Header="Edit the source" ToggleType="CheckBox" Click="OnEditClicked"
+                        IsChecked="{Binding IsEditing, Mode=OneWay}"
+                        IsEnabled="{Binding !IsColorExtensionSelected}"
+                        ToolTip.Tip="Edit the page's markdown in place of the Markdown view, beside the page; each change re-renders only the blocks it touches, and the page keeps its scroll position. Changing the page closes the editor." />
+              <MenuItem Header="Stream the document" Click="OnStreamClicked"
+                        IsEnabled="{Binding !IsColorExtensionSelected}"
+                        ToolTip.Tip="Replay the page through a streaming session, with the chunk size and interval below, following the end. Changing the page, opening a file or changing a view option above stops the replay." />
+              <MenuItem Header="Heal incomplete syntax" ToggleType="CheckBox"
+                        IsChecked="{Binding HealIncompleteSyntax, Mode=TwoWay}"
+                        ToolTip.Tip="Close the syntax left open at the end of the streamed text (an unmatched ` or **, a link without its closing parenthesis) between updates, so it renders as it will once complete. Takes effect at once in a replay." />
+              <MenuItem StaysOpenOnClick="True"
+                        ToolTip.Tip="Characters appended at each step of a replay; takes effect at once.">
+                <MenuItem.Header>
+                  <StackPanel Spacing="2">
+                    <TextBlock Text="{Binding ReplayChunkSizeLabel}" />
+                    <Slider Minimum="8" Maximum="64" TickFrequency="1" IsSnapToTickEnabled="True" Width="240"
+                            Value="{Binding ReplayChunkSize, Mode=TwoWay}"
+                            AutomationProperties.Name="Replay chunk size" />
+                  </StackPanel>
+                </MenuItem.Header>
+              </MenuItem>
+              <MenuItem StaysOpenOnClick="True"
+                        ToolTip.Tip="Pause between two steps of a replay; takes effect at once. Around 200 ms with a small chunk is the pace of a language model.">
+                <MenuItem.Header>
+                  <StackPanel Spacing="2">
+                    <TextBlock Text="{Binding ReplayIntervalLabel}" />
+                    <Slider Minimum="16" Maximum="256" TickFrequency="1" IsSnapToTickEnabled="True" Width="240"
+                            Value="{Binding ReplayInterval, Mode=TwoWay}"
+                            AutomationProperties.Name="Replay interval" />
+                  </StackPanel>
+                </MenuItem.Header>
+              </MenuItem>
+            </MenuFlyout>
+          </DropDownButton.Flyout>
+        </DropDownButton>
+      </StackPanel>
+    </Grid>
+
+    <!-- Page content: the rendered page, its markdown, or both side by side -->
+    <Grid x:Name="PageArea" ColumnDefinitions="*,Auto,*">
+      <!-- The markdown, shown as a highlighted code block by a viewer of its own -->
+      <mv:MarkdownViewer x:Name="SourceView" Grid.Column="0"
+                         IsVisible="{Binding IsSourceViewShown}"
+                         AutoScrollToEnd="True"
+                         ShowCodeBlockLineNumbers="True" WrapCodeBlockLines="True"
+                         AutomationProperties.Name="Markdown source"
+                         Padding="4" />
+      <!-- The markdown in an editor, in place of the source view while the page is edited -->
+      <TextBox Grid.Column="0" IsVisible="{Binding IsEditorShown}"
+               Text="{Binding EditedMarkdown, Mode=TwoWay}"
+               AcceptsReturn="True" AcceptsTab="True" TextWrapping="Wrap"
+               FontFamily="Cascadia Mono,Consolas,Menlo,DejaVu Sans Mono,monospace" FontSize="13"
+               AutomationProperties.Name="Markdown editor" />
+      <GridSplitter x:Name="PageSplitter" Grid.Column="1" Width="4" ResizeDirection="Columns" />
+      <Grid x:Name="PreviewArea" Grid.Column="2" IsVisible="{Binding IsPreviewShown}">
+        <mv:MarkdownViewer x:Name="MarkdownView"
+                           Source="{Binding Source}" Markdown="{Binding Markdown}" BaseUri="{Binding BaseUri}"
+                           AutoScrollToEnd="True" IsIncrementalRenderingEnabled="True"
+                           IsSmoothScrollingEnabled="True"
+                           ShowCodeBlockLanguage="True"
+                           IsImageZoomEnabled="True"
+                           Classes.custom-styled="{Binding IsCustomStyled}"
+                           CodeBlockMaxHeight="{Binding CodeBlockMaxHeight}"
+                           MaxLines="{Binding FirstLinesMaxLines}"
+                           IsExpanded="{Binding IsFirstLinesExpanded}"
+                           Classes.first-lines="{Binding IsFirstLinesOnly}"
+                           IsVisible="{Binding !IsColorExtensionSelected}"
+                           Padding="4" />
+        <ce:ColorExtensionView IsVisible="{Binding IsColorExtensionSelected}" />
+      </Grid>
+      <!-- Opened by the "Styles" button of a Mermaid diagram -->
+      <ms:MermaidStylesDialog x:Name="StylesDialog" Grid.ColumnSpan="3" />
+    </Grid>
+  </DockPanel>
+
+</UserControl>

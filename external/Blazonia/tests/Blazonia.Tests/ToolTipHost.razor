@@ -1,0 +1,16 @@
+@* A button whose tooltip and accessible name the test changes. *@
+<Button ToolTip.Tip="@Tip" AutomationProperties.Name="@Tip">Go</Button>
+
+@code {
+    public static ToolTipHost Current { get; private set; } = default!;
+
+    public string Tip { get; set; } = "Starts it";
+
+    protected override void OnInitialized() => Current = this;
+
+    public Task SetAsync(string tip) => InvokeAsync(() =>
+    {
+        Tip = tip;
+        StateHasChanged();
+    });
+}

@@ -1,0 +1,12 @@
+@* An Expander whose open state the test reads back through IsExpandedChanged. *@
+<Expander Header="@("Details")" IsExpanded="@Open" IsExpandedChanged="v => Open = v == true">
+    <TextBlock Text="Inside" />
+</Expander>
+
+@code {
+    public static ExpanderHost Current { get; private set; } = default!;
+
+    public bool Open { get; set; } = true;
+
+    protected override void OnInitialized() => Current = this;
+}

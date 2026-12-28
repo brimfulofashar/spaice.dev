@@ -1,0 +1,79 @@
+@* One row: a line of each text side by side, one line of the inline view, or the button for a run of hidden unchanged lines. *@
+
+@if (Item.Hidden is { } hidden)
+{
+    <Border Classes="diff-hidden-summary">
+        <Button Classes="diff-show-hidden" OnClick="() => OnShowHiddenLines.InvokeAsync(hidden)">
+            @($"⋯  Show {hidden.HiddenLineCount:N0} unchanged {(hidden.HiddenLineCount == 1 ? "line" : "lines")}")
+        </Button>
+    </Border>
+}
+else if (Item.Inline is { } inline)
+{
+    <Grid Classes="diff-row inline" ColumnDefinitions="@Layout.Columns">
+        <Border Classes="@($"line-number inline old {inline.Css}")" Grid.Column="0">
+            <TextBlock Text="@inline.OldNumber?.ToString()" />
+        </Border>
+        <Border Classes="@($"line-number inline new {inline.Css}")" Grid.Column="1">
+            <TextBlock Text="@inline.NewNumber?.ToString()" />
+        </Border>
+        <Border Classes="@($"line-sign {inline.Css}")" Grid.Column="2">
+            <TextBlock Text="@inline.Sign" />
+        </Border>
+        <Border Classes="@($"line inline {inline.Css}-line")" Grid.Column="3" MinWidth="@Layout.LeftTextWidth">
+            <TextDiffLine Model="@inline.Line" WrapLines="@Layout.Wrap" />
+        </Border>
+    </Grid>
+}
+else
+{
+    var left = Diff.OldText.Lines[Item.LineIndex];
+    var right = Diff.NewText.Lines[Item.LineIndex];
+    @if (Side == DiffRowSide.Both)
+    {
+        <Grid Classes="diff-row" ColumnDefinitions="@Layout.Columns">
+            <Border Classes="@NumberClasses(left, "left")" Grid.Column="0">
+                <TextBlock Text="@left.Position?.ToString()" />
+            </Border>
+            <Border Classes="@LineClasses(left, "left")" Grid.Column="1" MinWidth="@Layout.LeftTextWidth">
+                <TextDiffLine Model="@left" WrapLines="@Layout.Wrap" />
+            </Border>
+            <Border Classes="@NumberClasses(right, "right")" Grid.Column="2">
+                <TextBlock Text="@right.Position?.ToString()" />
+            </Border>
+            <Border Classes="@LineClasses(right, "right")" Grid.Column="3" MinWidth="@Layout.RightTextWidth">
+                <TextDiffLine Model="@right" WrapLines="@Layout.Wrap" />
+            </Border>
+        </Grid>
+    }
+    else
+    {
+        var isLeft = Side == DiffRowSide.Left;
+        var line = isLeft ? left : right;
+        var pane = isLeft ? "left" : "right";
+        <Grid Classes="diff-row" ColumnDefinitions="@Layout.SideColumns">
+            <Border Classes="@NumberClasses(line, pane)" Grid.Column="0">
+                <TextBlock Text="@line.Position?.ToString()" />
+            </Border>
+            <Border Classes="@LineClasses(line, pane)" Grid.Column="1" MinWidth="@(isLeft ? Layout.LeftTextWidth : Layout.RightTextWidth)">
+                <TextDiffLine Model="@line" WrapLines="false" />
+            </Border>
+        </Grid>
+    }
+}
+
+@code {
+    [Parameter, EditorRequired] public DiffRowItem Item { get; set; } = default!;
+    [Parameter, EditorRequired] public SideBySideDiffModel Diff { get; set; } = default!;
+    [Parameter, EditorRequired] public DiffRowLayout Layout { get; set; } = default!;
+    [Parameter] public EventCallback<DiffDisplayRow> OnShowHiddenLines { get; set; }
+
+    /// <summary>Both texts in one row, or one side's line for a pane of its own.</summary>
+    [Parameter] public DiffRowSide Side { get; set; }
+
+    private static string Kind(DiffPiece line) => line.Type.ToString().ToLowerInvariant();
+
+    private static string NumberClasses(DiffPiece line, string pane) => $"line-number {pane} {Kind(line)}";
+
+    private static string LineClasses(DiffPiece line, string pane) => $"line {pane} {Kind(line)}-line";
+}
