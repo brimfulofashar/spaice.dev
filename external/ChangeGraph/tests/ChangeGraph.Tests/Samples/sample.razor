@@ -1,0 +1,38 @@
+@page "/orders/{Id:int}"
+@using Shop.Orders
+@inject IStore Store
+@* @code { int no; } *@
+<h1 class="card @Kind">@Order.Total.ToString("0.00") } me@example.com</h1>
+@if (Order.Paid)
+{
+    <p>It's paid } @Order.Date</p>
+}
+else if (Items.Count > 0) {
+    @foreach (var item in Items)
+    {
+        <ItemRow Item="item" Total="5" OnPay="@(() => { Pay("}"); })" />
+    }
+}
+<style>
+    .card {
+        color: red;
+    }
+</style>
+
+@code {
+    [Parameter] public Order Order { get; set; } = default!;
+    private const string Brace = "}";
+
+    /// <summary>Saves it</summary>
+    private async Task Save()
+    {
+        await Store.Save(Order);
+    }
+
+    private RenderFragment Bold => @<b>@Order.Total</b>;
+
+    private class Line
+    {
+        public int Count;
+    }
+}

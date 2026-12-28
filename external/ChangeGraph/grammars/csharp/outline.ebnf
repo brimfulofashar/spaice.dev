@@ -1,4 +1,65 @@
 <?brackets ( ) [ ] { }?>
+<?resolve types-by-arity?>
+<?resolve wrappers Nullable?>
+<?resolve types class struct interface record union enum delegate?>
+<?resolve opens extension?>
+<?resolve scopes namespace?>
+<?resolve values field property event?>
+<?resolve enums enum?>
+<?resolve typed before?>
+<?resolve member . ?. ::?>
+<?resolve self this?>
+<?resolve super base?>
+<?resolve implicit-self?>
+<?resolve declare var?>
+<?resolve assign =?>
+<?resolve new new?>
+<?resolve inherit :?>
+<?resolve import using?>
+<?resolve modules names global?>
+<?resolve lambda =>?>
+<?resolve for foreach for?>
+<?resolve in in?>
+<?resolve cast as?>
+<?resolve test is?>
+<?resolve receiver this?>
+<?resolve attribute-suffix Attribute?>
+<?resolve hole { }?>
+<?resolve hole-prefix $?>
+<?resolve gives?>
+<?resolve gives?>
+<?resolve built-in System Microsoft?>
+<?resolve library System Microsoft Windows?>
+<?resolve gives .GetType=Type .ToString=string .GetHashCode=number?>
+<?resolve gives string.Trim,TrimStart,TrimEnd,ToLower,ToUpper,ToLowerInvariant,ToUpperInvariant,Substring,Replace,Insert,Remove,PadLeft,PadRight,ToString,Join,Concat,Format,Normalize=string?>
+<?resolve gives string.Split=string[] string.Length,IndexOf,LastIndexOf,IndexOfAny,CompareTo,GetHashCode=number?>
+<?resolve gives string.StartsWith,EndsWith,Contains,Equals,IsNullOrEmpty,IsNullOrWhiteSpace=bool string.ToCharArray=char[]?>
+<?resolve gives StringBuilder.Append,AppendLine,Insert,Remove,Replace,AppendFormat,Clear=StringBuilder StringBuilder.ToString=string StringBuilder.Length=number?>
+<?resolve gives Regex.Match=Match Regex.Matches=Match[] Regex.Replace=string Regex.IsMatch=bool Regex.Split=string[] Match.Groups=GroupCollection?>
+<?resolve gives GroupCollection.Item=Group Match.Value,Group.Value=string Match.Success,Group.Success=bool Match.Index,Length=number Match.NextMatch=Match?>
+<?resolve gives File.ReadAllText=string File.ReadAllLines,ReadLines=string[] File.Exists,Directory.Exists=bool?>
+<?resolve gives Directory.GetFiles,EnumerateFiles,GetDirectories,EnumerateDirectories=string[] Directory.GetCurrentDirectory=string?>
+<?resolve gives Path.Combine,GetFileName,GetExtension,GetDirectoryName,GetFullPath,GetFileNameWithoutExtension,GetRelativePath,GetTempPath,Join=string?>
+<?resolve gives Environment.NewLine,CurrentDirectory,GetEnvironmentVariable,MachineName,UserName=string?>
+<?resolve gives DateTime.Now,UtcNow,Today,AddDays,AddHours,AddMinutes,ToUniversalTime,ToLocalTime=DateTime DateTimeOffset.Now,UtcNow=DateTimeOffset?>
+<?resolve gives DateTime.ToString,DateTimeOffset.ToString,TimeSpan.ToString,Guid.ToString=string Guid.NewGuid=Guid Type.Name,FullName,Namespace=string?>
+<?resolve gives Type.Assembly=Assembly Assembly.GetName=AssemblyName Assembly.GetExecutingAssembly,GetEntryAssembly=Assembly Exception.Message,StackTrace=string?>
+<?resolve gives Process.Start=Process Console.ReadLine=string Console.Out,Error=TextWriter?>
+<?resolve words var await async get set init value add remove when select global nameof with and or not dynamic?>
+<?resolve words-before from where partial record yield scoped required file?>
+<?resolve joins?>
+<?resolve numbers sbyte byte short ushort int uint long ulong nint nuint float double decimal?>
+<?resolve reals float double decimal?>
+<?resolve texts string?>
+<?resolve chars char?>
+<?resolve bools bool?>
+<?resolve any-type object dynamic?>
+<?resolve same-type String=string Int32=int Int64=long Int16=short UInt32=uint UInt64=ulong UInt16=ushort Byte=byte SByte=sbyte Boolean=bool Char=char Double=double Single=float Decimal=decimal Object=object IntPtr=nint UIntPtr=nuint?>
+<?resolve fits sbyte=short,int,long,float,double,decimal,nint byte=short,ushort,int,uint,long,ulong,float,double,decimal,nint,nuint short=int,long,float,double,decimal,nint ushort=int,uint,long,ulong,float,double,decimal,nint,nuint?>
+<?resolve fits int=long,float,double,decimal,nint uint=long,ulong,float,double,decimal,nuint long=float,double,decimal ulong=float,double,decimal nint=long,float,double,decimal nuint=ulong,float,double,decimal char=ushort,int,uint,long,ulong,float,double,decimal float=double?>
+<?resolve fits string=IEnumerable,IComparable,IEquatable,ICloneable,IConvertible,ReadOnlySpan,ReadOnlyMemory?>
+<?resolve fits []=IEnumerable,ICollection,IList,IReadOnlyList,IReadOnlyCollection,Span,ReadOnlySpan,Memory,ReadOnlyMemory,Array List=IEnumerable,ICollection,IList,IReadOnlyList,IReadOnlyCollection HashSet=IEnumerable,ICollection,ISet,IReadOnlySet,IReadOnlyCollection?>
+<?resolve fits Dictionary=IDictionary,IReadOnlyDictionary,IEnumerable,ICollection,IReadOnlyCollection Queue=IEnumerable,IReadOnlyCollection,ICollection Stack=IEnumerable,IReadOnlyCollection,ICollection DateTime=DateTimeOffset,IComparable,IFormattable TimeSpan=IComparable,IFormattable Guid=IComparable,IFormattable StringBuilder=ISerializable?>
 
 /**
  * C# 15 (.NET 11) outline grammar.

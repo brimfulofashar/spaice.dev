@@ -1,0 +1,106 @@
+<?template vue?>
+<?embed script javascript?>
+<?embed typed typescript?>
+<?embed style css?>
+<?resolve markup?>
+<?resolve with html css javascript typescript?>
+
+/**
+ * Vue single-file components (Vue 3.5, and the Vue 2 syntax still in use), as far as an outline needs them.
+ *
+ * What is in <script>, <script setup> and <style> is divided into units by the grammars named in <?embed?>
+ * (lang="ts" and lang="tsx" use the one for "typed"); the template is not. The code in it is read by the resolver.
+ * Because one file holds several languages, and what ends a piece depends on the one around it, <?template?> hands
+ * the file to a built-in reader (Syntax/Markup) that follows these productions.
+ *
+ * Paste this file into https://www.bottlecaps.de/rr/ui to see the railroad diagrams.
+ */
+document ::= ( template | script | style | custom | Comment | Text )* EOF
+
+/** lang="pug" is not read */
+template ::= TemplateStart ( element_start | element_end | interpolation | Comment | Text )* TemplateEnd
+
+/** Functions, classes and variables in it are units.
+    @unit script @name ScriptStart */
+script   ::= ScriptStart Text* ScriptEnd
+
+/** Rules in it are units; lang="scss" and the like are not read.
+    @unit style @name StyleStart */
+style    ::= StyleStart Text* StyleEnd
+
+/** <i18n>, <docs>, … */
+custom   ::= StartTag Text* EndTag
+
+interpolation
+         ::= '{{' expression '}}'
+
+element_start
+         ::= '<' TagName ( directive | attribute )* '/'? '>'
+
+element_end
+         ::= EndTag
+
+/** v-if="…", :total="…", @pay="…", #item="{ order }", v-model:open.lazy="…" */
+directive
+         ::= ( 'v-' Name ( ':' argument )? | ( ':' | '.' | '@' | '#' ) argument ) modifier* ( '=' '"' ( loop | slot_props | expression ) '"' )?
+
+argument ::= Name | '[' expression ']'
+
+modifier ::= '.' Name
+
+/** v-for="(order, index) in orders" */
+loop     ::= Text ( 'in' | 'of' ) expression
+
+/** what a slot hands to its content: names, or a pattern that takes them apart */
+slot_props
+         ::= Text
+
+/** JavaScript, or TypeScript when the script is */
+expression
+         ::= Text
+
+attribute
+         ::= Name ( '=' ( '"' Text* '"' | "'" Text* "'" | Text ) )?
+
+<?TOKENS?>
+
+TemplateStart
+         ::= '<template' Attributes '>'
+
+TemplateEnd
+         ::= '</template' S? '>'
+
+ScriptStart
+         ::= '<script' Attributes '>'
+
+ScriptEnd
+         ::= '</script' S? '>'
+
+StyleStart
+         ::= '<style' Attributes '>'
+
+StyleEnd ::= '</style' S? '>'
+
+StartTag ::= '<' [A-Za-z] [^#x20#x9#xA#xD/>]* Attributes '>'
+
+EndTag   ::= '</' [A-Za-z] [^>]* '>'
+
+TagName  ::= [A-Za-z] [^#x20#x9#xA#xD/>]*
+
+Name     ::= [A-Za-z_$] [A-Za-z0-9_$-]*
+
+/** name, name=value, name="value", name='value' */
+Attributes
+         ::= ( [^"'>] | '"' [^"]* '"' | "'" [^']* "'" )*
+
+Comment  ::= '<!--' ( [^#x2D] | '-' [^#x2D] | '--' [^>] )* '-->'
+
+Text     ::= [^<{}"'=:.@#()#x5B#x5D#x20#x9#xA#xD]+ | '<'
+
+Whitespace
+         ::= S
+          /* ws: definition */
+
+S        ::= [#x20#x9#xD#xA#xC]+
+
+EOF      ::= $

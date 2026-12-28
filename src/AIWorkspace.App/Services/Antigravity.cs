@@ -36,6 +36,7 @@ public sealed class AntigravityAgent : CliAgent
     public static List<string> Arguments(AgentRequest request, string settingsFile, string? schemaFile)
     {
         var args = new List<string> { "--input-format", "stream-json", "--output-format", "stream-json", "--mode", "accept-edits", "--settings", settingsFile };
+        if (request.Read is { Length: > 0 } read) args.AddRange(["--add-dir", read]);
         if (request.Model is { Length: > 0 } model) args.AddRange(["--model", model]);
         if (request.Effort is { Length: > 0 } effort) args.AddRange(["--effort", effort]);
         if (schemaFile is not null) args.AddRange(["--json-schema", schemaFile]);

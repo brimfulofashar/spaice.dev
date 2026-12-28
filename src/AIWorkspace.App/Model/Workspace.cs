@@ -49,7 +49,8 @@ public sealed record AgentSetup
 
 /// <summary>
 /// A feature or sub-feature as the trees show it, made from the project's ChangeGraph features (not saved).
-/// Its id is "project:feature/path". The top-level features (a new project has one: ChangeGraph's "main") are the roots.
+/// Its id is "project:feature/path". The trunk ("main") is the root: it holds the releases and no work, and the top-level
+/// features are shown under it.
 /// </summary>
 public sealed class FeatureNode
 {
@@ -60,6 +61,8 @@ public sealed class FeatureNode
     public string Name { get; init; } = "";
     /// <summary>The ChangeGraph feature path ("Shop/Banner").</summary>
     public string Feature { get; init; } = "";
+    /// <summary>It is the branch that holds the releases, not a feature to work in.</summary>
+    public bool IsTrunk { get; init; }
 }
 
 /// <summary>A set of prompts to the agent that change the solution's files, within one feature.</summary>
@@ -113,7 +116,7 @@ public sealed class Recording
 /// <summary>One part of a task's work, in the feature it belongs in.</summary>
 public sealed class PlanPart
 {
-    /// <summary>The feature's full path, such as "main/ContentComponents/CallToAction".</summary>
+    /// <summary>The feature's full path, such as "ContentComponents/CallToAction".</summary>
     [JsonPropertyName("feature")] public string Feature { get; set; } = "";
     /// <summary>Whether the plan makes the feature.</summary>
     [JsonPropertyName("new")] public bool New { get; set; }

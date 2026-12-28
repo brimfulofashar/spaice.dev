@@ -1,4 +1,21 @@
 <?brackets ( ) { } $( )?>
+<?resolve values variable?>
+<?resolve typed none?>
+<?resolve sigil $?>
+<?resolve declare local declare typeset export readonly?>
+<?resolve assign =?>
+<?resolve import source .?>
+<?resolve modules global?>
+<?resolve commands?>
+<?resolve for for?>
+<?resolve in in?>
+<?resolve lines?>
+<?resolve hole $( )?>
+<?resolve hole ${ }?>
+<?resolve hole ` `?>
+<?resolve hole-name $?>
+<?resolve plain-quotes '?>
+<?resolve words if then else elif fi for while until do done case esac in select function time coproc return exit shift set unset break continue trap true false?>
 
 /**
  * Bash outline grammar: GNU Bash 5.3 (Bash Reference Manual, "Shell Syntax", "Shell Functions",

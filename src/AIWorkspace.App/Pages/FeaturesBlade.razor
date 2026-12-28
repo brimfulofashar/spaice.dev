@@ -125,8 +125,9 @@
 
     string TickTip(FeatureNode n, Tick tick)
     {
-        var used = _usedNodes.Contains(n.Id) ? " The ticked features use it, so it goes with them." : "";
+        var used = _usedNodes.Contains(n.Id) ? " The ticked features build on it, so it goes with them." : "";
         return tick == Tick.Full ? "Ticked, with every feature under it: click to untick them" + "." + used
+            : n.IsTrunk && S.Subtree(n.Id).Count == 1 ? "Ticking main ticks every feature under it; there are none yet."
             : (tick == Tick.Part ? (S.Subtree(n.Id).Any(S.U.Checked.Contains) ? "Some of the features here are ticked." : "Not ticked.") + used + " " : "")
               + "Tick it and every feature under it, to publish or release them";
     }
@@ -134,7 +135,7 @@
     /// <summary>What is ticked, with Publish and Release; or the box to name the release.</summary>
     RenderFragment Ship(Project p) => __builder =>
     {
-        var summary = $"{_checked.Count} ticked" + (_used.Count > 0 ? $" · {_used.Count} more they use (half ticked): " + string.Join(", ", _used.Select(f => "/" + f)) : "");
+        var summary = $"{_checked.Count} ticked" + (_used.Count > 0 ? $" · {_used.Count} more they build on (half ticked): " + string.Join(", ", _used.Select(f => "/" + f)) : "");
         <Border Classes="legend ship" DockPanel.Dock="@AC.Dock.Bottom">
             <StackPanel Spacing="4">
                 <TextBlock Classes="muted" Text="@summary" TextWrapping="TextWrapping.Wrap" />
@@ -146,9 +147,10 @@
                     {
                         <TextBlock Classes="meta warn" Text="@problem" TextWrapping="TextWrapping.Wrap" />
                     }
+                    @Fit(draft)
                     <StackPanel Orientation="Orientation.Horizontal" Spacing="4">
-                        <Button Classes="primary" IsEnabled="@(_release.Trim().Length > 0 && problem is null && S.Busy is null)"
-                                ToolTip.Tip="@(p.Remote is null ? "Create the release: these features and what they use, and nothing from earlier releases" : "Create the release (these features and what they use, and nothing from earlier releases) and publish it to GitHub's main branch, tagged with its name")"
+                        <Button Classes="primary" IsEnabled="@(_release.Trim().Length > 0 && problem is null && S.Busy is null && draft.Trial is not { Conflicts.Count: > 0 })"
+                                ToolTip.Tip="@(p.Remote is null ? "Create the release: these features and those they build on, and nothing from earlier releases" : "Create the release (these features and those they build on, and nothing from earlier releases) and publish it to GitHub's main branch, tagged with its name")"
                                 OnClick='() => { S.Echo("/release " + _release.Trim()); return S.Release(_release); }'><Icon Of="Icons.Save" Text="Release" /></Button>
                         <Button Classes="ghost" ToolTip.Tip="Don't release (Esc)" OnClick="S.CancelRelease"><TextBlock Text="Cancel" /></Button>
                     </StackPanel>
@@ -157,14 +159,44 @@
                 {
                     <StackPanel Orientation="Orientation.Horizontal" Spacing="4">
                         <Button Classes="ghost" IsEnabled="@(p.Remote is not null && S.Busy is null)" OnClick='() => { S.Echo("/publish"); S.AskPublish(); }'
-                                ToolTip.Tip="@(p.Remote is null ? "Set the project's GitHub repository in its settings to publish" : "Publish the ticked features and those they use to GitHub, each as its own branch holding only its own work (asks first)")"><Icon Of="Icons.Open" Text="Publish" /></Button>
+                                ToolTip.Tip="@(p.Remote is null ? "Set the project's GitHub repository in its settings to publish" : "Publish the ticked features and those they build on to GitHub, each as its own branch (asks first)")"><Icon Of="Icons.Open" Text="Publish" /></Button>
                         <Button Classes="ghost" IsEnabled="@(S.Busy is null)" OnClick="S.BeginRelease"
-                                ToolTip.Tip="Release the ticked features and those they use: name it, then it's created and published to GitHub"><Icon Of="Icons.Save" Text="Release…" /></Button>
+                                ToolTip.Tip="Release the ticked features and those they build on: name it, then it's created and published to GitHub"><Icon Of="Icons.Save" Text="Release…" /></Button>
                         <Button Classes="ghost" ToolTip.Tip="Untick every feature" OnClick='() => { S.Echo("/untick all"); S.ClearChecks(); }'><Icon Of="Icons.Dismiss" Text="Clear" /></Button>
                     </StackPanel>
                 }
             </StackPanel>
         </Border>
+    };
+
+    /// <summary>What the release would be: that it fits together, what may be missing, or what stops it.</summary>
+    static RenderFragment Fit(ReleaseDraft draft) => __builder =>
+    {
+        const int shown = 6;
+        if (draft.Problem is { } problem)
+        {
+            <TextBlock Classes="meta warn" Text="@("It can't be put together: " + problem)" TextWrapping="TextWrapping.Wrap" />
+        }
+        else if (draft.Trial is not { } trial)
+        {
+            <TextBlock Classes="meta" Text="Putting it together to see that it fits…" />
+        }
+        else
+        {
+            var stops = trial.Conflicts.Count > 0;
+            var list = stops ? trial.Conflicts : trial.Warnings;
+            <TextBlock Classes="@(stops ? "meta warn" : "meta")" TextWrapping="TextWrapping.Wrap"
+                       Text="@(stops ? "It can't be released yet. Two features changed the same thing: change it in one of them, or untick one."
+                               : list.Count > 0 ? $"{Plural(trial.Files, "file")}. Worth checking first:" : $"{Plural(trial.Files, "file")}, and it all fits together.")" />
+            @foreach (var line in list.Take(shown))
+            {
+                <TextBlock Classes="meta" Text="@("• " + line)" TextWrapping="TextWrapping.Wrap" />
+            }
+            @if (list.Count > shown)
+            {
+                <TextBlock Classes="meta" Text="@($"• and {list.Count - shown} more")" ToolTip.Tip="@string.Join("\n", list.Skip(shown))" />
+            }
+        }
     };
 
     void ReleaseKeys(AI.KeyEventArgs e)

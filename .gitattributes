@@ -1,0 +1,2 @@
+# ChangeGraph is kept exactly as its own repository has it: its tests compare files that end their lines with LF.
+external/ChangeGraph/** -text

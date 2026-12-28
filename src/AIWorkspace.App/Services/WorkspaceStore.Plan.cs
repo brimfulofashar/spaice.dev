@@ -140,8 +140,8 @@ public sealed partial class WorkspaceStore
     }
 
     /// <summary>
-    /// Creates the folder's ChangeGraph repository (its files recorded as release r0, with the feature main) and,
-    /// when <paramref name="withPlan"/>, the kept features under main, each with its purpose.
+    /// Starts ChangeGraph in the folder (its files become release r0, on main) and, when <paramref name="withPlan"/>, makes
+    /// the kept features, each with its purpose.
     /// </summary>
     public void CreateProject(bool withPlan)
     {
@@ -160,18 +160,18 @@ public sealed partial class WorkspaceStore
         {
             try
             {
-                s.Change(r => r.FeatureNew("/main/" + x.Path));
+                s.NewFeature(x.Path);
                 made.Add(x);
             }
-            catch (CgException ex) { failed ??= $"/main/{x.Path} wasn't made: {ex.Message}"; }
+            catch (CgException ex) { failed ??= $"/{x.Path} wasn't made: {ex.Message}"; }
         }
         var description = f.Description.Trim();
         var p = AddProject(f.Name, f.Folder, f.Remote.Trim(), commands, s, f);
-        foreach (var x in made.Where(x => x.Purpose.Length > 0)) p.Purposes["main/" + x.Path] = x.Purpose;
-        if (description.Length > 0) p.Purposes["main"] = description;
+        foreach (var x in made.Where(x => x.Purpose.Length > 0)) p.Purposes[x.Path] = x.Purpose;
+        if (description.Length > 0) p.Purposes[s.Trunk] = description;
         _nodes = null;
         if (failed is not null) Problem = new Problem(failed);
-        else if (made.Count > 0) Problem = new Problem($"Created the repository with {Plural(made.Count, "feature")} under main.", Good: true);
+        else if (made.Count > 0) Problem = new Problem($"Created the project with {Plural(made.Count, "feature")}.", Good: true);
         Commit();
     }
 

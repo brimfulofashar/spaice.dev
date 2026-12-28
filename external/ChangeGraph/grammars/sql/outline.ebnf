@@ -1,5 +1,13 @@
 <?brackets ( )?>
 <?case-insensitive?>
+<?resolve types table view type domain schema?>
+<?resolve scopes package?>
+<?resolve typed none?>
+<?resolve member .?>
+<?resolve tables?>
+<?resolve modules global?>
+<?resolve code-in DollarQuoted?>
+<?resolve words select from where insert into update delete create alter drop table view index function procedure returns return language as on join left right inner outer full cross group by order having limit offset union all distinct and or not null is in exists between like case when then else end begin declare if elsif loop while for primary key foreign references constraint unique check default values set with recursive replace temporary temp trigger schema sequence type domain grant revoke to execute each row statement before after using cascade restrict only fetch first next rows cast?>
 
 /**
  * SQL outline grammar: the schema definition statements of ISO/IEC 9075-2:2023 (SQL:2023), with the

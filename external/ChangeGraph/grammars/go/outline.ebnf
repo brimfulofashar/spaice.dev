@@ -1,5 +1,47 @@
 <?brackets ( ) [ ] { }?>
 <?layout semicolons after=Identifier,Number,Imaginary,Rune,String,RawString,break,continue,fallthrough,return,++,--,),],}?>
+<?resolve types struct interface?>
+<?resolve values field var const embed?>
+<?resolve embeds embed?>
+<?resolve aliases type?>
+<?resolve typed space?>
+<?resolve generics [ ]?>
+<?resolve member .?>
+<?resolve declare var const?>
+<?resolve assign = :=?>
+<?resolve construct literal?>
+<?resolve import import?>
+<?resolve modules folder?>
+<?resolve functions func?>
+<?resolve for for?>
+<?resolve in range?>
+<?resolve receiver group?>
+<?resolve built-in any append bool byte cap clear close comparable complex complex128 complex64 copy delete error false float32 float64 imag int int16 int32 int64 int8?>
+<?resolve built-in iota len make max min new nil panic print println real recover rune string true uint uint16 uint32 uint64 uint8 uintptr?>
+<?resolve library archive arena bufio builtin bytes cmp compress container context crypto database debug embed encoding errors expvar flag fmt go hash html image index?>
+<?resolve library internal io iter log maps math mime net os path plugin reflect regexp runtime slices sort strconv strings structs sync syscall testing text time?>
+<?resolve library unicode unique unsafe weak?>
+<?resolve gives len,cap,copy=number error.Error=string?>
+<?resolve gives strings.Join,Repeat,Replace,ReplaceAll,Title,ToLower,ToTitle,ToUpper,Trim,TrimLeft,TrimPrefix,TrimRight,TrimSpace,TrimSuffix,Map=string?>
+<?resolve gives strings.Fields,Split,SplitN,SplitAfter=string[] strings.Contains,HasPrefix,HasSuffix,EqualFold,ContainsRune,ContainsAny=bool?>
+<?resolve gives strings.Count,Index,IndexByte,LastIndex=number strings.NewReader=Reader strings.NewReplacer=Replacer Replacer.Replace=string?>
+<?resolve gives fmt.Sprintf,Sprint,Sprintln=string fmt.Errorf=error errors.New,Join,Unwrap=error strconv.Itoa,Quote,FormatInt,FormatBool,FormatFloat=string?>
+<?resolve gives filepath.Join,Base,Dir,Ext,Clean,ToSlash,FromSlash,VolumeName=string path.Join,Base,Dir,Ext,Clean=string filepath.IsAbs=bool os.Getenv,TempDir=string?>
+<?resolve gives os.Args,Environ=string[] os.Stdout,Stderr,Stdin=File time.Now,Date,Unix=Time time.Since,Until=Duration Time.Format,String=string Time.Sub=Duration?>
+<?resolve gives Time.Add,UTC,Local,Truncate=Time Duration.String=string Duration.Seconds,Milliseconds=number regexp.MustCompile=Regexp?>
+<?resolve gives Regexp.ReplaceAllString,FindString,String=string Regexp.MatchString=bool Regexp.FindStringSubmatch,FindAllString=string[] reflect.TypeOf=Type?>
+<?resolve gives reflect.ValueOf=Value big.NewInt,NewRat,NewFloat=BigNumber bytes.NewReader=Reader bytes.NewBuffer,NewBufferString=Buffer?>
+<?resolve gives Buffer.String,Builder.String=string Buffer.Bytes=byte[] Buffer.Len,Builder.Len=number?>
+<?resolve seals-basics?>
+<?resolve numbers int int8 int16 int32 int64 uint uint8 uint16 uint32 uint64 uintptr float32 float64 complex64 complex128 byte rune?>
+<?resolve reals float32 float64 complex64 complex128?>
+<?resolve texts string?>
+<?resolve chars rune?>
+<?resolve bools bool?>
+<?resolve any-type any comparable?>
+<?resolve same-type byte=uint8 rune=int32?>
+<?resolve structural interface?>
+<?resolve fits map=any []=any error=any?>
 
 /**
  * Go outline grammar: Go 1.27 (The Go Programming Language Specification, August 2026), including

@@ -1,4 +1,5 @@
 using System.Text;
+using ChangeGraph.Git;
 using ChangeGraph.Model;
 using ChangeGraph.Storage;
 using ChangeGraph.Text;
@@ -19,8 +20,13 @@ public sealed class UnitState
     /// <summary>Last change that edited the unit's own text (placement edits excluded).</summary>
     public string? LastEditBy { get; set; }
 
+    /// <summary>Last change that did anything to its text, if only to place a member.</summary>
+    public string? LastTouchBy { get; set; }
+
     /// <summary>Change that gave the unit its current name (add or rename).</summary>
     public string NameIntroducedBy { get; set; } = "";
+
+    internal UnitState Copy() => (UnitState)MemberwiseClone();
 }
 
 /// <summary>A computed snapshot: the structured result of applying a change set.</summary>
@@ -33,6 +39,9 @@ public sealed class Snapshot
     public List<ConflictInfo> Conflicts { get; } = new();
     public List<string> Adaptations { get; } = new();
     public List<string> Applied { get; } = new();
+
+    /// <summary>For each unit, the changes that edited its text (placement edits excluded), in order.</summary>
+    public Dictionary<string, List<string>> Editors { get; } = new(StringComparer.Ordinal);
 
     /// <summary>
     /// Units created independently by different changes but recognised as the same symbol
@@ -60,6 +69,42 @@ public sealed class Snapshot
         }
         return result;
     }
+
+    /// <summary>One that can be changed without changing this one.</summary>
+    internal Snapshot Copy()
+    {
+        var s = new Snapshot { ChangeSet = new HashSet<string>(ChangeSet) };
+        foreach (var (k, v) in Files) s.Files[k] = v;
+        foreach (var (k, v) in FileLanguage) s.FileLanguage[k] = v;
+        s.Units.EnsureCapacity(Units.Count);
+        foreach (var (k, v) in Units) s.Units[k] = v.Copy();
+        s.Conflicts.AddRange(Conflicts);
+        s.Adaptations.AddRange(Adaptations);
+        s.Applied.AddRange(Applied);
+        s.Editors.EnsureCapacity(Editors.Count);
+        foreach (var (k, v) in Editors) s.Editors[k] = new List<string>(v);
+        foreach (var (k, v) in Links) s.Links[k] = v;
+        s.LinkLog.AddRange(LinkLog);
+        foreach (var (k, v) in _hashes) s._hashes[k] = v;
+        return s;
+    }
+
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> _hashes = new(StringComparer.Ordinal);
+
+    /// <summary>What git calls a file with this text, or null when there is no such file. Only for a snapshot that is done.</summary>
+    public string? HashOf(string path) => Files.ContainsKey(path) ? _hashes.GetOrAdd(path, p => GitHash.Of(Render(p))) : null;
+
+    /// <summary>That of every file.</summary>
+    public SortedDictionary<string, string> Hashes()
+    {
+        if (_hashes.Count < Files.Count) Parallel.ForEach(Files.Keys, p => HashOf(p));
+        return new SortedDictionary<string, string>(_hashes, StringComparer.Ordinal);
+    }
+
+    /// <summary>To be called when something in a file changes.</summary>
+    internal void Changed(string? path) { if (path != null) _hashes.TryRemove(path, out _); }
+
+    internal void Known(string path, string hash) => _hashes[path] = hash;
 
     public string Resolve(string unitId)
     {
@@ -134,13 +179,5 @@ public sealed class Snapshot
         var result = new SortedDictionary<string, string>(StringComparer.Ordinal);
         foreach (var path in Files.Keys) result[path] = Render(path);
         return result;
-    }
-
-    public static string HashFiles(IDictionary<string, string> fileBlobs)
-    {
-        var sb = new StringBuilder();
-        foreach (var (path, blob) in fileBlobs.OrderBy(p => p.Key, StringComparer.Ordinal))
-            sb.Append(path).Append('\0').Append(blob).Append('\n');
-        return Hashing.Sha256(sb.ToString());
     }
 }

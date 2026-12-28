@@ -1,0 +1,25 @@
+@model Shop.Order
+@{
+    ViewData["Title"] = "Orders";
+    <p>text</p>
+    void Local(string s) { <b>@s</b> }
+}
+@functions {
+    private string Money(decimal value)
+    {
+        return value.ToString("0.00");
+    }
+}
+@section Scripts {
+    <script>
+        function pay(id) {
+            return "@Model.Id" + id;
+        }
+    </script>
+    <style>
+        @@media print {
+            .big { color: red }
+        }
+    </style>
+}
+@Html.DisplayFor(m => m.Total) @@me

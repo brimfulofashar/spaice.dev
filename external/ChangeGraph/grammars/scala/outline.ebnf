@@ -1,5 +1,61 @@
 <?brackets ( ) [ ] { } INDENT DEDENT?>
 <?layout offside after=:,=,=>,?=>,<-,then,else,do,with,yield,try,catch,finally,match,return,throw braces=open?>
+<?resolve types class trait object enum?>
+<?resolve opens extension?>
+<?resolve values val var given?>
+<?resolve enums enum?>
+<?resolve aliases type?>
+<?resolve typed after :?>
+<?resolve returns :?>
+<?resolve generics [ ]?>
+<?resolve member .?>
+<?resolve self this?>
+<?resolve super super?>
+<?resolve implicit-self?>
+<?resolve declare val var?>
+<?resolve assign =?>
+<?resolve new new?>
+<?resolve construct call?>
+<?resolve inherit extends with derives?>
+<?resolve import import?>
+<?resolve package package?>
+<?resolve modules names?>
+<?resolve platform jvm?>
+<?resolve functions def?>
+<?resolve lambda => braces?>
+<?resolve it _?>
+<?resolve trailing-block?>
+<?resolve infix?>
+<?resolve matches?>
+<?resolve for for?>
+<?resolve in <-?>
+<?resolve lines?>
+<?resolve implicit-return?>
+<?resolve hole ${ }?>
+<?resolve hole-name $?>
+<?resolve gives?>
+<?resolve built-in java javax Any AnyRef AnyVal Array Boolean BigDecimal BigInt Byte Char Class ClassCastException CharSequence Double Either Error Exception Float?>
+<?resolve built-in Function IllegalArgumentException IllegalStateException IndexOutOfBoundsException Int Integer Iterable Iterator Left List Long Map Math?>
+<?resolve built-in NoSuchElementException None Nothing Null NumberFormatException Numeric Object Option Ordering Predef Range Right RuntimeException Seq Set Short Some?>
+<?resolve built-in Stream String StringBuilder System Thread Throwable Unit UnsupportedOperationException Vector assert assume classOf deprecated identity implicitly?>
+<?resolve built-in locally print printf println require summon tailrec throws transient volatile?>
+<?resolve library java javax scala?>
+<?resolve gives implicitly,summon=* .getClass=Class .toString=string .hashCode=number?>
+<?resolve gives string.trim,toLowerCase,toUpperCase,substring,replace,replaceAll,stripPrefix,stripSuffix,stripMargin,format,mkString,reverse,capitalize,take,drop,takeRight,dropRight,takeWhile,dropWhile,concat,toString,padTo,filter=string?>
+<?resolve gives string.split=string[] string.length,size,indexOf,lastIndexOf,toInt,toLong,toDouble,charAt,hashCode=number?>
+<?resolve gives string.contains,startsWith,endsWith,isEmpty,nonEmpty,exists,forall,equals=bool [].mkString=string StringBuilder.append=StringBuilder?>
+<?resolve gives StringBuilder.toString,result=string Class.getName,getSimpleName=string Object.toString=string Throwable.getMessage,Exception.getMessage=string?>
+<?resolve gives File.getName,getPath,getAbsolutePath=string Source.fromFile,fromString,fromURL,fromInputStream=Source Source.getLines=string[]?>
+<?resolve words abstract case catch class def do else end enum export extends false final finally for given if implicit import inline lazy match new null object opaque open override package private protected return sealed super then throw trait true try type using val var while with yield?>
+<?resolve joins?>
+<?resolve numbers Byte Short Int Long Float Double BigInt BigDecimal?>
+<?resolve reals Float Double BigDecimal?>
+<?resolve texts String?>
+<?resolve chars Char?>
+<?resolve bools Boolean?>
+<?resolve any-type Any AnyRef Object AnyVal?>
+<?resolve implicits?>
+<?resolve fits Byte=Short,Int,Long,Float,Double Short=Int,Long,Float,Double Int=Long,Float,Double,BigInt,BigDecimal Long=Float,Double,BigInt,BigDecimal Float=Double Double=BigDecimal Char=Int,Long,Float,Double String=CharSequence,Comparable,Seq,Iterable,IndexedSeq?>
 
 /**
  * Scala outline grammar: Scala 3.9 LTS (Scala 3 Reference, "Scala 3 Syntax Summary").

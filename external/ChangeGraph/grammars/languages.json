@@ -5,10 +5,13 @@
   "languages": [
     {"name": "bash", "extensions": [".sh", ".bash", ".zsh", ".ksh"]},
     {"name": "c", "extensions": [".c", ".h"]},
-    {"name": "cpp", "extensions": [".cpp", ".cc", ".cxx", ".c++", ".hpp", ".hh", ".hxx", ".ipp", ".tpp"]},
+    {"name": "cpp", "extensions": [".cpp", ".cc", ".cxx", ".c++", ".hpp", ".hh", ".hxx", ".ipp", ".tpp"],
+     "whenTextHas": {".h": "^\\s*(class|namespace|template|using|public|private|protected)\\b"}},
     {"name": "csharp", "extensions": [".cs", ".csx"]},
+    {"name": "css", "extensions": [".css"]},
     {"name": "dart", "extensions": [".dart"]},
     {"name": "go", "extensions": [".go"]},
+    {"name": "html", "extensions": [".html", ".htm"]},
     {"name": "java", "extensions": [".java"]},
     {"name": "javascript", "extensions": [".js", ".mjs", ".cjs", ".jsx"]},
     {"name": "kotlin", "extensions": [".kt", ".kts"]},
@@ -17,11 +20,12 @@
     {"name": "powershell", "extensions": [".ps1", ".psm1", ".psd1"]},
     {"name": "python", "extensions": [".py", ".pyi"]},
     {"name": "r", "extensions": [".r", ".R"]},
-    {"name": "ruby", "extensions": [".rb", ".rake", ".gemspec", ".ru"]},
+    {"name": "razor", "extensions": [".cshtml", ".razor"]},
     {"name": "rust", "extensions": [".rs"]},
     {"name": "scala", "extensions": [".scala", ".sc"]},
     {"name": "sql", "extensions": [".sql", ".ddl", ".pgsql", ".psql"]},
     {"name": "swift", "extensions": [".swift"]},
-    {"name": "typescript", "extensions": [".ts", ".tsx", ".mts", ".cts"]}
+    {"name": "typescript", "extensions": [".ts", ".tsx", ".mts", ".cts"]},
+    {"name": "vue", "extensions": [".vue"]}
   ]
 }

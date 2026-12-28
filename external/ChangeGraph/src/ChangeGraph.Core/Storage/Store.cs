@@ -15,6 +15,14 @@ public static class Ids
     {
         Span<byte> bytes = stackalloc byte[10];
         RandomNumberGenerator.Fill(bytes);
+        return Spell(prefix, bytes);
+    }
+
+    /// <summary>The id that everyone gives to the same thing: worked out from what it is.</summary>
+    public static string Of(char prefix, string what) => Spell(prefix, SHA256.HashData(Encoding.UTF8.GetBytes(what)).AsSpan(0, 10));
+
+    private static string Spell(char prefix, ReadOnlySpan<byte> bytes)
+    {
         var sb = new StringBuilder(17).Append(prefix);
         int buffer = 0, bits = 0;
         foreach (var b in bytes)
@@ -54,76 +62,62 @@ public static class Json
 
     public static T Deserialize<T>(string json) => JsonSerializer.Deserialize<T>(json, Options)!;
 
-    public static T Read<T>(string path) => Deserialize<T>(File.ReadAllText(path));
+    /// <summary>On one line: for what people never open.</summary>
+    private static readonly JsonSerializerOptions Tight = new(Options) { WriteIndented = false };
 
-    public static void Write<T>(string path, T value)
+    public static byte[] Pack<T>(T value) => JsonSerializer.SerializeToUtf8Bytes(value, Tight);
+
+    public static T Unpack<T>(byte[] json) => JsonSerializer.Deserialize<T>(json.AsSpan().StartsWith(Encoding.UTF8.Preamble) ? json.AsSpan(3) : json, Options)!;
+
+    public static T Read<T>(string path)
     {
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        var tmp = path + ".tmp";
-        File.WriteAllText(tmp, Serialize(value));
-        File.Move(tmp, path, overwrite: true);
+        try { return Unpack<T>(Files.Read(path)) ?? throw new JsonException("it is empty"); }
+        catch (JsonException e) { throw new CgException($"{path} is damaged ({e.Message}). 'cg verify --repair' tries to restore it."); }
     }
+
+    /// <summary>Replaces a file as a whole; it is on the disk when this returns.</summary>
+    public static void Write<T>(string path, T value) => Files.Write(path, Serialize(value));
 }
 
-/// <summary>Content-addressed, compressed blob storage: .cg/objects/ab/cdef…</summary>
+/// <summary>The texts of a repository, each named by its SHA-256.</summary>
 public sealed class ObjectStore
 {
-    private readonly string _root;
+    private readonly PackStore _packs;
     public const string Empty = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
 
-    public ObjectStore(string root)
+    internal ObjectStore(PackStore packs)
     {
-        _root = root;
-        Directory.CreateDirectory(root);
+        _packs = packs;
     }
-
-    private string PathFor(string hash) => Path.Combine(_root, hash[..2], hash[2..]);
 
     public string Put(string text)
     {
         var bytes = Encoding.UTF8.GetBytes(text);
         var hash = Hashing.Sha256(bytes);
-        var path = PathFor(hash);
-        if (File.Exists(path)) return hash;
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        var tmp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
-        using (var fs = File.Create(tmp))
-        using (var z = new ZLibStream(fs, CompressionLevel.Fastest))
-            z.Write(bytes);
-        File.Move(tmp, path, overwrite: true);
+        if (hash != Empty) _packs.Add(hash, PackKind.Object, bytes);
         return hash;
     }
 
     public string Get(string hash)
-    {
-        if (hash == Empty) return "";
-        using var fs = File.OpenRead(PathFor(hash));
-        using var z = new ZLibStream(fs, CompressionMode.Decompress);
-        using var ms = new MemoryStream();
-        z.CopyTo(ms);
-        return Encoding.UTF8.GetString(ms.ToArray());
-    }
+        => hash == Empty ? "" : Encoding.UTF8.GetString(_packs.Get(hash)
+            ?? throw new CgException($"The text {hash[..Math.Min(12, hash.Length)]} is missing from cg's data. 'cg verify' says what it affects, 'cg verify --repair' tries to get it back."));
 
-    public bool Has(string hash) => hash == Empty || File.Exists(PathFor(hash));
+    public bool Has(string hash) => hash == Empty || _packs.Has(hash);
 
     /// <summary>The stored (compressed) bytes of an object, for sending to a remote.</summary>
-    public byte[] RawBytes(string hash) => File.ReadAllBytes(PathFor(hash));
+    public byte[] RawBytes(string hash) => _packs.GetRaw(hash) ?? throw new CgException($"The text {hash[..12]} is missing from cg's data; see 'cg verify'");
 
     /// <summary>Stores an object received from a remote, after checking that it is what its name says.</summary>
     public void PutRaw(string hash, byte[] compressed)
     {
-        var path = PathFor(hash);
-        if (File.Exists(path)) return;
-        using (var ms = new MemoryStream(compressed))
-        using (var z = new ZLibStream(ms, CompressionMode.Decompress))
-        using (var plain = new MemoryStream())
-        {
-            z.CopyTo(plain);
-            if (Hashing.Sha256(plain.ToArray()) != hash) throw new CgException($"object {hash[..12]} from the remote is corrupt");
-        }
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        var tmp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
-        File.WriteAllBytes(tmp, compressed);
-        File.Move(tmp, path, overwrite: true);
+        if (Has(hash)) return;
+        if (!IsWhole(hash, compressed)) throw new CgException($"object {hash[..Math.Min(12, hash.Length)]} from the remote is corrupt");
+        _packs.Add(hash, PackKind.Object, null, compressed);
+    }
+
+    internal static bool IsWhole(string hash, byte[] compressed)
+    {
+        try { return Hashing.Sha256(ChangeGraph.Storage.Pack.Unpack(compressed)) == hash; }
+        catch (InvalidDataException) { return false; }
     }
 }

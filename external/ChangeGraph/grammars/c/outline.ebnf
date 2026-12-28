@@ -1,4 +1,15 @@
 <?brackets ( ) [ ] { }?>
+<?resolve types struct union enum?>
+<?resolve open-enums?>
+<?resolve values variable?>
+<?resolve enums enum?>
+<?resolve aliases typedef?>
+<?resolve typed before?>
+<?resolve member . ->?>
+<?resolve assign =?>
+<?resolve construct literal?>
+<?resolve include #include?>
+<?resolve modules global?>
 
 /**
  * C outline grammar: C23 (ISO/IEC 9899:2024).

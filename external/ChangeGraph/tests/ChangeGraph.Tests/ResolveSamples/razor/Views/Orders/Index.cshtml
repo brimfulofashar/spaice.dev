@@ -1,0 +1,22 @@
+
+@model List<Order>
+@{
+    var all = Store.All(); @* => _ViewImports.cshtml.Store, IStore.All *@
+}
+@foreach (var order in Model) @* => none *@
+{
+    <h2 class="title @(order.Total > 3 ? "big" : "")">@order.Name</h2> @* => .title, .big, Order.Total, Order.Name *@
+    foreach (var line in order.Lines) @* => Order.Lines *@
+    {
+        <partial name="_Line" model="line" /> @* => _Line.cshtml *@
+        @await Html.PartialAsync("_Line", line) @* => _Line.cshtml *@
+    }
+    <p>Total } here</p> @* => none *@
+    @:Total: @order.Total @* => Order.Total *@
+}
+<form asp-action="Pay"> @* => OrdersController.Pay *@
+    <input asp-for="@Model[0].Name" /> @* => Order.Name *@
+    @Html.DisplayFor(m => m[0].Total) @* => Order.Total *@
+    <button onclick="confirmPay(@Model.Count)">Pay</button> @* => confirmPay *@
+</form>
+@User.Name me@Order.Name @* => none *@

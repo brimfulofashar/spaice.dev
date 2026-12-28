@@ -41,7 +41,7 @@ public sealed partial class WorkspaceStore
     /// <summary>The "!" command that's running, if any.</summary>
     public string? CommandRunning { get; private set; }
 
-    /// <summary>Where the prompt is, as a shell would show it: "Shop:/main/Banner".</summary>
+    /// <summary>Where the prompt is, as a shell would show it: "Shop:/Banner".</summary>
     public string PromptPath
         => (Proj(U.Project)?.Name ?? "spaice") + ":" + (Node(U.Node) is { } n ? "/" + n.Feature : "");
 
@@ -82,7 +82,7 @@ public sealed partial class WorkspaceStore
     }
 
     /// <summary>
-    /// The commands of a chained line, "/cd /main/Banner; /tick; /publish", or null when it isn't one: every piece
+    /// The commands of a chained line, "/cd /Banner; /tick; /publish", or null when it isn't one: every piece
     /// between the semicolons (outside quotes) must start with a slash, so a prompt with a semicolon in it stays whole.
     /// </summary>
     public static List<string>? SplitChain(string text)
@@ -191,7 +191,7 @@ public sealed partial class WorkspaceStore
     {
         var t = Task(U.Task);
         if (Node(U.Node) is not { } n) return U.Project is null ? "Pick a project first: /cd <project>:" : "Pick a feature first: /cd <feature>";
-        if (n.Feature.Length == 0) return "Pick a feature: a task works in one feature.";
+        if (n.IsTrunk && t is null) return $"/{n.Feature} only holds the releases. Pick a feature to work in (/cd <feature>), or add one (/feature new <name>).";
         if (t is { Done: true }) return $"This {(t.Parent is null ? "task" : "sub-task")} is done. /reopen it to add to it, or /new to start another.";
         if (t is { Plan: not null }) return "Review the plan first: /plan go, /plan here or /plan cancel.";
         if (t is { Queued: not null }) return "This task waits for its turn in the plan.";
@@ -366,7 +366,7 @@ public sealed partial class WorkspaceStore
         }
         var sb = new StringBuilder();
         sb.AppendLine("Plain text goes to the agent. /command runs one of these; !command runs one of the project's allowed commands.");
-        sb.AppendLine("Chain commands with ; to run them in order, e.g. /cd /main/Banner; /tick; /publish. A command that fails stops the rest.");
+        sb.AppendLine("Chain commands with ; to run them in order, e.g. /cd /Banner; /tick; /publish. A command that fails stops the rest.");
         foreach (var c in SpaiceCommands.All) sb.AppendLine($"  {("/" + c.Name + " " + c.Args).TrimEnd(),-34} {c.Help}");
         if (AgentCommands.Count > 0)
             sb.AppendLine("The agent's own commands go to it as a prompt: " + string.Join(" ", AgentCommands.Select(c => "/" + c))
@@ -412,8 +412,8 @@ public sealed partial class WorkspaceStore
     }
 
     /// <summary>
-    /// The feature a path leads to: "/main/Banner" (or "/Banner") from the root, "Banner" or "../Footer" from
-    /// <paramref name="from"/>, nothing (or "/") for the root. Names are matched ignoring case.
+    /// The feature a path leads to: "/Banner" (or "/main/Banner", as the tree shows it) from the root, "Banner" or
+    /// "../Footer" from <paramref name="from"/>, nothing (or "/") for the root. Names are matched ignoring case.
     /// </summary>
     private FeatureNode? ResolveFeature(string project, FeatureNode? from, string path, out string error)
     {
@@ -422,6 +422,9 @@ public sealed partial class WorkspaceStore
         if (root is null) { error = "The project has no features yet."; return null; }
         path = path.Trim();
         if (path is "" or "/" or "~") return root;
+        // The whole path first: a branch made elsewhere can be called "fix/login" without there being a "fix".
+        if ((path.StartsWith('/') || from is null || from == root)
+            && Nodes().Values.FirstOrDefault(n => n.Project == project && string.Equals(n.Feature, path.Trim('/'), StringComparison.OrdinalIgnoreCase)) is { } whole) return whole;
         FeatureNode? at = path.StartsWith('/') ? null : from ?? root;
         foreach (var part in path.Split('/', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
@@ -473,7 +476,8 @@ public sealed partial class WorkspaceStore
             var mark = t.Done ? "✓" : _running.ContainsKey(t.Id) || IsPlanning(t.Id) ? "●" : "○";
             sb.AppendLine($"{i + 1,3} {mark} {(t.Parent is not null ? "↳ " : "")}{t.Title}{(t.Id == U.Task ? "   ← open" : "")}");
         }
-        if (tasks.Count == 0) sb.AppendLine(n.Feature.Length > 0 ? "No tasks here yet: type a prompt to start one." : "No tasks here.");
+        if (n.IsTrunk && Sol(n.Project) is { } sol) sb.AppendLine("Releases: " + string.Join(", ", Safely(sol.Releases, []).Select(r => r.Name)));
+        if (tasks.Count == 0) sb.AppendLine(n.IsTrunk ? "No tasks: work goes in features." : "No tasks here yet: type a prompt to start one.");
         Out(sb.ToString().TrimEnd());
         return Done;
     }
@@ -786,8 +790,8 @@ public sealed partial class WorkspaceStore
         var feature = Task(U.Task) is { } t ? FeatureOf(t) : Node(U.Node) is { Feature.Length: > 0 } n ? n.Feature : null;
         if (feature is not null && s.Head != feature)
         {
-            if (s.IsDirty) return No($"The folder has edits not recorded yet in /{s.Head}. Finish or discard them before running in /{feature}.");
-            try { s.Change(r => r.Switch("/" + feature)); }
+            if (s.IsDirty && !s.CanCarryTo(feature)) return No($"The folder has edits not recorded yet in /{s.Head}. Finish or discard them before running in /{feature}.");
+            try { s.Switch(feature); }
             catch (CgException ex) { return No(ex.Message); }
         }
         var args = SplitArgs(line);

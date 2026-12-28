@@ -1,0 +1,7 @@
+:root {
+  --one: 1;
+}
+
+@keyframes spin {
+  to { top: 0; }
+}

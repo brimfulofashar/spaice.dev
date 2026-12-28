@@ -343,14 +343,14 @@ public sealed partial class WorkspaceStore
         return tid;
     }
 
-    /// <summary>Creates a ChangeGraph feature: top level (on the latest release) under the project, else under its parent.</summary>
+    /// <summary>Creates a feature: under main it branches off the project's original code (r0), else off its parent.</summary>
     private void NewFeature(string? parentNode, string name)
     {
         if (Node(parentNode) is not { } parent || Sol(parent.Project) is not { } s) { Changed?.Invoke(); return; }
-        var path = parent.Feature.Length == 0 ? name : parent.Feature + "/" + name;
+        var path = parent.IsTrunk ? name : parent.Feature + "/" + name;
         try
         {
-            s.Change(r => r.FeatureNew("/" + path));
+            s.NewFeature(path);
         }
         catch (CgException ex)
         {
@@ -366,11 +366,11 @@ public sealed partial class WorkspaceStore
     {
         if (Node(nodeId) is not { Parent: not null } n || Sol(n.Project) is not { } s) { Changed?.Invoke(); return; }
         var from = n.Feature;
-        var to = from[..from.LastIndexOf('/')] + "/" + name;
-        if (to == from) { Changed?.Invoke(); return; }
+        if (name == n.Name) { Changed?.Invoke(); return; }
+        string to;
         try
         {
-            s.Change(r => r.FeatureRename("/" + from, name));
+            to = s.RenameFeature(from, name);
         }
         catch (CgException ex)
         {
@@ -422,6 +422,8 @@ public sealed partial class WorkspaceStore
             D.Projects.Remove(p);
             U.Range.Remove(p.Id);
             _solutions.Remove(p.Id);
+            try { if (Directory.Exists(CopyFolder(p.Id))) Directory.Delete(CopyFolder(p.Id), recursive: true); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* only a copy, in the app's own folder */ }
             SelectProject(D.Projects.FirstOrDefault()?.Id);
         }, "Remove");
     }
@@ -438,29 +440,20 @@ public sealed partial class WorkspaceStore
         var subs = ids.Count > 1 ? $", its {Plural(ids.Count - 1, "sub-feature")}" : "";
         // Recordings only these features have (in no release and no other feature): ChangeGraph deletes them only when
         // told to, so the confirmation names them.
-        var lost = Safely(() => OnlyIn(s, n.Feature), []);
+        var lost = Safely(() => s.OnlyIn(n.Feature), []);
+        var pushed = Proj(n.Project)?.Remote is not null && ids.Any(id => s.IsPushed(Node(id)!.Feature));
         var text = $"/{n.Feature}{subs} and {Plural(nt, "task")} will be deleted. "
                    + (lost.Count == 0
                        ? "Its recorded changes stay, in the releases or other features that have them."
                        : $"{Plural(lost.Count, "recording")} in it {(lost.Count == 1 ? "is" : "are")} in no release and no other feature "
                          + $"({string.Join("; ", lost.Take(5))}{(lost.Count > 5 ? "; …" : "")}), so {(lost.Count == 1 ? "it goes" : "they go")} with it. "
-                         + "ChangeGraph keeps the data: 'cg op undo' at the command line brings the feature back.");
+                         + "ChangeGraph keeps the data: 'cg op undo' at the command line brings the feature back.")
+                   + (pushed ? " Its branch on GitHub stays there." : "");
         Ask("Delete feature", text, () =>
         {
             try
             {
-                s.Change(r =>
-                {
-                    // The folder can't be on a feature being deleted: move it to another one first (it must have no unrecorded edits).
-                    if (r.AffectsHead(n.Feature))
-                    {
-                        var others = s.Features().Select(f => f.Name).Where(f => f != n.Feature && !f.StartsWith(n.Feature + "/", StringComparison.Ordinal)).ToList();
-                        var other = others.Contains("main") ? "main" : others.FirstOrDefault()
-                                    ?? throw new CgException($"/{n.Feature} holds every feature, so the folder has nowhere else to go.");
-                        r.Switch("/" + other);
-                    }
-                    r.FeatureDelete("/" + n.Feature, recursive: true, force: lost.Count > 0);
-                });
+                s.DeleteFeature(n.Feature, force: lost.Count > 0);
             }
             catch (CgException ex)
             {
@@ -471,21 +464,6 @@ public sealed partial class WorkspaceStore
             _nodes = null;
             SelectNode(n.Parent);
         });
-    }
-
-    /// <summary>
-    /// The recordings (by intent, oldest first) that a feature and its sub-features have and no release or other feature
-    /// does: the work deleting them would drop.
-    /// </summary>
-    private static List<string> OnlyIn(Solution s, string feature)
-    {
-        var store = s.Repo.Store;
-        bool Doomed(string f) => f == feature || f.StartsWith(feature + "/", StringComparison.Ordinal);
-        var kept = store.AllReleases().SelectMany(r => r.ChangeSet).ToHashSet(StringComparer.Ordinal);
-        foreach (var f in store.AllFeatures().Where(f => !Doomed(f.Name))) kept.UnionWith(f.Changes);
-        return store.AllFeatures().Where(f => Doomed(f.Name)).SelectMany(f => f.Changes).Where(id => !kept.Contains(id))
-            .Distinct().Select(s.ChangeById).OfType<ChangeGraph.Model.Change>().GroupBy(c => c.Group).Select(g => g.OrderBy(c => c.Time).First())
-            .OrderBy(c => c.Time).Select(c => c.Intent is { Length: > 0 } i ? i : c.Summary).ToList();
     }
 
     /// <summary>Deletes a task and its sub-tasks here. What they recorded stays in the feature; edits not recorded yet are discarded.</summary>
@@ -674,6 +652,11 @@ public sealed partial class WorkspaceStore
                 Fail($"{made} is already there, with files in it. Choose another name or place, or use Open to add that folder.");
                 return;
             }
+            if (Solution.InsideOf(made) is { } outer)
+            {
+                Fail($"{made} would be inside the git repository {outer}, and a project needs one of its own. Choose another place, or use Open to add that folder.");
+                return;
+            }
             try
             {
                 if (!Directory.Exists(made))
@@ -720,9 +703,14 @@ public sealed partial class WorkspaceStore
         }
 
         if (!Directory.Exists(folder)) { Fail($"The folder {folder} is not there."); return; }
-        if (Solution.IsRepository(folder))
+        if (Solution.InsideOf(folder) is { } top)
         {
-            try { AddProject(name, folder, remote, commands, Solution.Open(folder), f); }
+            Fail($"{folder} is inside the git repository {top}, and a project needs one of its own. Open that folder instead.");
+            return;
+        }
+        if (Solution.IsRepository(folder) || Solution.IsStartedElsewhere(folder))
+        {
+            try { AddProject(name, folder, remote, commands, Solution.IsRepository(folder) ? Solution.Open(folder) : Solution.Init(folder), f); }
             catch (Exception ex) when (ex is CgException or IOException) { Fail(ex.Message); }
             return;
         }
@@ -749,17 +737,15 @@ public sealed partial class WorkspaceStore
         {
             try
             {
-                if (!s.Repo.Remotes().Any(r => r.Name == "origin" && r.Url == remote)) s.SetRemote(remote);
+                s.SetRemote(remote);
                 p.Remote = remote;
             }
             catch (CgException ex) { Problem = new Problem(ex.Message); }
         }
-        else if (s.Repo.Remotes().FirstOrDefault(r => r.Name == "origin") is { } origin)
-        {
-            p.Remote = origin.Url;
-        }
+        else p.Remote = s.Remote;
         _solutions[p.Id] = s;
         D.Projects.Add(p);
+        Safely(() => Adopt(p, s), false);
         PForm = null;
         Busy = null;
         SelectProject(p.Id);

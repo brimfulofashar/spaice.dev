@@ -1,5 +1,5 @@
 using AIWorkspace.App.Model;
-using ChangeGraph.Remote;
+using ChangeGraph.Git;
 using ChangeGraph.Storage;
 
 namespace AIWorkspace.App.Services;
@@ -7,8 +7,14 @@ namespace AIWorkspace.App.Services;
 /// <summary>How a feature's box in the tree is ticked.</summary>
 public enum Tick { None, Part, Full }
 
-/// <summary>The release being named: the project, and the name typed so far.</summary>
-public sealed record ReleaseDraft(string Project, string Name);
+/// <summary>The release being named: the project, the name typed so far, and what it would hold (once that is put together).</summary>
+public sealed record ReleaseDraft(string Project, string Name)
+{
+    public ReleaseTrial? Trial { get; init; }
+
+    /// <summary>Why it couldn't be put together to look at.</summary>
+    public string? Problem { get; init; }
+}
 
 /// <summary>Checking features, then publishing or releasing them (with the features they use); pushing a task.</summary>
 public sealed partial class WorkspaceStore
@@ -39,8 +45,8 @@ public sealed partial class WorkspaceStore
     }
 
     /// <summary>
-    /// The project's ticked features, and the features they use: those whose changes theirs build on (a sub-feature
-    /// builds on its parent), and the features those use, all the way down.
+    /// The project's ticked features, and the features they bring along: those they are in (a sub-feature builds on its
+    /// parent) and those they use, all the way down.
     /// </summary>
     public (List<string> Checked, List<string> Uses) Selection(string? project)
         => Safely(() => ReadSelection(project), ([], []));
@@ -48,34 +54,22 @@ public sealed partial class WorkspaceStore
     private (List<string> Checked, List<string> Uses) ReadSelection(string? project)
     {
         if (Sol(project) is not { } s) return ([], []);
-        var picked = U.Checked.Select(Node).OfType<FeatureNode>().Where(n => n.Project == project).Select(n => n.Feature)
+        // main holds the releases: ticking it ticks the features under it, and it isn't one of them.
+        var picked = U.Checked.Select(Node).OfType<FeatureNode>().Where(n => n.Project == project && !n.IsTrunk).Select(n => n.Feature)
             .Distinct().OrderBy(f => f, StringComparer.Ordinal).ToList();
-        if (picked.Count == 0) return ([], []);
-        var all = s.AllChanges();
-        // Each feature's own work: the changes it made and still holds (not those it withdrew).
-        var held = s.Features().ToDictionary(x => x.Name, x => x.Changes.ToHashSet(StringComparer.Ordinal), StringComparer.Ordinal);
-        var byOrigin = all.Values.Where(c => held.TryGetValue(c.Origin, out var h) && h.Contains(c.Id))
-            .GroupBy(c => c.Origin).ToDictionary(g => g.Key, g => g.ToList());
-        var pulled = PulledFrom(s);
+        return picked.Count == 0 ? ([], []) : (picked, Brings(s, picked));
+    }
+
+    /// <summary>What features bring along when they are pushed, published or released: their parents and what they use, all the way down.</summary>
+    private static List<string> Brings(Solution s, IReadOnlyCollection<string> picked)
+    {
+        var uses = s.UsesOf();
         var seen = picked.ToHashSet(StringComparer.Ordinal);
         var queue = new Queue<string>(picked);
-        var uses = new List<string>();
-        void Use(string f)
-        {
-            if (!s.HasFeature(f) || !seen.Add(f)) return;
-            uses.Add(f);
-            queue.Enqueue(f);
-        }
         while (queue.TryDequeue(out var f))
-        {
-            if (f.LastIndexOf('/') is var slash and > 0) Use(f[..slash]);
-            foreach (var from in pulled.GetValueOrDefault(f, [])) Use(from);
-            foreach (var c in byOrigin.GetValueOrDefault(f, []))
-                foreach (var d in c.Deps)
-                    if (all.TryGetValue(d.On, out var on) && on.Origin != f) Use(on.Origin);
-        }
-        uses.Sort(StringComparer.Ordinal);
-        return (picked, uses);
+            foreach (var next in uses.GetValueOrDefault(f, []).Concat(s.Feature(f)?.Parent is { } parent ? [parent] : []))
+                if (seen.Add(next)) queue.Enqueue(next);
+        return seen.Except(picked).Order(StringComparer.Ordinal).ToList();
     }
 
     /// <summary>
@@ -92,8 +86,8 @@ public sealed partial class WorkspaceStore
     // ---------- publishing ----------
 
     /// <summary>
-    /// Asks, then publishes the ticked features and those they use, each as its own branch on GitHub holding only that
-    /// feature's own work: the files its recordings touch, on the original code. What it uses is on those features' branches.
+    /// Asks, then publishes the ticked features and those they bring along, each as its own branch on GitHub holding only
+    /// that feature's own work, on the original code (or on its parent). What it uses is on those features' branches.
     /// </summary>
     public void AskPublish()
     {
@@ -103,44 +97,64 @@ public sealed partial class WorkspaceStore
         if (p.Remote is null) { Fail("Set the project's GitHub repository in its settings first."); return; }
         var features = picked.Concat(uses).ToList();
         Ask("Publish features",
-            $"Publish {Plural(features.Count, "feature")} to {p.Remote}, each as its own branch holding only that feature's own work, recorded so far:\n"
-            + string.Join("\n", features.Select(f => $"• /{f}  →  {ChangeGraph.Engine.Repository.BranchFor(f)}" + (uses.Contains(f) ? "   (used by the ticked ones)" : ""))),
+            $"Publish {Plural(features.Count, "feature")} to {p.Remote}, each as its own branch with the work recorded in it so far:\n"
+            + string.Join("\n", features.Select(f => $"• /{f}  →  {s.BranchOf(f)}" + (uses.Contains(f) ? "   (the ticked ones build on it)" : ""))),
             () => _ = Publish(p, s, features), "Publish");
     }
 
     private async Task Publish(Project p, Solution s, List<string> features)
     {
-        var ui = SynchronizationContext.Current;
-        Progress(0, features.Count, $"Publishing /{features[0]}…");
+        var what = $"Publishing {(features.Count == 1 ? "/" + features[0] : Plural(features.Count, "feature"))}…";
+        Busy = what;
         Commit();
-        var done = new List<string>();
         try
         {
-            await System.Threading.Tasks.Task.Run(() =>
-            {
-                for (var i = 0; i < features.Count; i++)
-                {
-                    var (f, step) = (features[i], i);
-                    Post(ui, () => Progress(step, features.Count, $"Publishing /{f}…"));
-                    var r = s.Change(repo => repo.FeaturePublish("/" + f, remember: false, ownWork: true));
-                    lock (done) done.Add($"/{f} → {r.Branch}" + (r.Pushed ? "" : " (already up to date)"));
-                }
-            });
-            Busy = null;
-            Problem = new Problem($"Published to {p.Remote}: " + string.Join(", ", done) + ".", Good: true);
+            var sending = Sending(what);
+            var sent = await System.Threading.Tasks.Task.Run(() => s.Push(features, sending));
+            MarkPushed(p, s, features);
+            Problem = new Problem((sent.News == 0 ? $"{p.Remote} has them already: " : $"Published to {p.Remote}: ")
+                                  + string.Join(", ", features.Select(f => $"/{f} → {s.BranchOf(f)}")) + "." + (sent.Note is { } note ? " " + note : ""), Good: true);
         }
-        catch (Exception ex) when (ex is CgException or IOException or InvalidOperationException)
+        catch (Exception ex) when (IsTrouble(ex))
         {
-            Busy = null;
-            Problem = new Problem((done.Count > 0 ? "Published " + string.Join(", ", done) + ", then stopped. " : "Not published. ") + ex.Message,
-                "Try again", () => _ = Publish(p, s, features));
+            Problem = new Problem("Not published: " + ex.Message, "Try again", () => _ = Publish(p, s, features));
         }
+        Busy = null;
         Commit();
+    }
+
+    /// <summary>What can go wrong with the repository or the network, for the user to see.</summary>
+    private static bool IsTrouble(Exception e)
+        => e is CgException or IOException or InvalidOperationException or InvalidDataException or UnauthorizedAccessException or System.Net.Http.HttpRequestException or TaskCanceledException;
+
+    /// <summary>The recordings in these features are on GitHub now.</summary>
+    private void MarkPushed(Project p, Solution s, IEnumerable<string> features)
+    {
+        var there = features.Where(s.IsPushed).ToHashSet(StringComparer.Ordinal);
+        foreach (var r in D.Tasks.Where(t => ProjectOf(t) == p.Id && there.Contains(FeatureOf(t))).SelectMany(t => t.Recordings)) r.Pushed = true;
+    }
+
+    /// <summary>Says in the top bar how much has been sent, a few times a second: "Publishing 3 features…  1.4 MB".</summary>
+    private Action<long> Sending(string what)
+    {
+        var ui = SynchronizationContext.Current;
+        var next = Environment.TickCount64 + 300;
+        return bytes =>
+        {
+            if (Environment.TickCount64 < next) return;
+            next = Environment.TickCount64 + 300;
+            Post(ui, () =>
+            {
+                if (Busy?.StartsWith(what, StringComparison.Ordinal) != true) return;
+                Busy = $"{what}  {bytes / 1048576.0:0.0} MB";
+                Changed?.Invoke();
+            });
+        };
     }
 
     /// <summary>
     /// Shows in the top bar how far a long job has got, as text like the rest:
-    /// "Publishing /main/Pages/Home…  [####······] 2/5".
+    /// "Releasing v1.0…  [#####·····] 1/2".
     /// </summary>
     private void Progress(int done, int total, string what)
     {
@@ -156,8 +170,24 @@ public sealed partial class WorkspaceStore
     public void BeginRelease()
     {
         if (U.Project is not { } pid || Selection(pid).Checked.Count == 0) return;
-        RForm = new ReleaseDraft(pid, "");
+        var draft = RForm = new ReleaseDraft(pid, "");
         Commit();
+        if (Sol(pid) is not { } s) return;
+        var (picked, uses) = Selection(pid);
+        var features = picked.Concat(uses).ToList();
+        _ = Look();
+
+        // What it would be is put together while the name is typed, so what doesn't fit shows before it is made.
+        async Task Look()
+        {
+            ReleaseTrial? trial = null;
+            string? problem = null;
+            try { trial = await System.Threading.Tasks.Task.Run(() => s.Trial(features)); }
+            catch (Exception ex) when (IsTrouble(ex)) { problem = ex.Message; }
+            if (RForm != draft) return;
+            RForm = draft with { Trial = trial, Problem = problem };
+            Changed?.Invoke();
+        }
     }
 
     public void CancelRelease()
@@ -173,23 +203,23 @@ public sealed partial class WorkspaceStore
         if (name.Length == 0) return null;
         if (name.Any(ch => char.IsWhiteSpace(ch) || ch is '~' or '^' or ':' or '?' or '*' or '[' or '\\') || name.Contains("..") || name.EndsWith('.') || name.StartsWith('-'))
             return "Not a valid git tag name: no spaces, and none of ~ ^ : ? * [ \\ or ..";
-        if (RForm is { } d && Safely(() => Sol(d.Project)?.Repo.Store.HasRelease(name) == true, false))
+        if (RForm is { } d && Safely(() => Sol(d.Project)?.HasRelease(name) == true, false))
             return $"There is already a release “{name}”.";
         return null;
     }
 
     /// <summary>
-    /// Creates the release: the ticked features and those they use, on the project's original code and nothing else.
-    /// No earlier release is carried over, so a feature that shipped before is left out by not ticking it. With a
-    /// GitHub repository, the release is then published there as a commit on main (its files exactly the release's,
-    /// so a feature left out is deleted there too), tagged with its name.
+    /// Creates the release: the ticked features and those they bring along, on the project's original code and nothing
+    /// else. No earlier release is carried over, so a feature that shipped before is left out by not ticking it. main moves
+    /// to it: a commit whose files are exactly the release's, tagged with its name. With a GitHub repository, main, the tag
+    /// and the features go there next.
     /// </summary>
     public async Task Release(string? name)
     {
         name = (name ?? "").Trim();
         if (RForm is not { } d || Proj(d.Project) is not { } p || Sol(p.Id) is not { } s || name.Length == 0) return;
         if (ReleaseNameProblem(name) is { } problem) { Fail(problem); return; }
-        if (!GitRepo.ValidRefName("refs/tags/" + name)) { Fail($"“{name}” can't be a git tag name."); return; }
+        if (!GitRepo.IsBranchName(name)) { Fail($"“{name}” can't be a git tag name."); return; }
         var (picked, uses) = Selection(p.Id);
         if (picked.Count == 0) return;
         var features = picked.Concat(uses).ToList();
@@ -197,80 +227,68 @@ public sealed partial class WorkspaceStore
         var steps = p.Remote is null ? 1 : 2;
         Progress(0, steps, $"Releasing {name}: putting together {Plural(features.Count, "feature")}…");
         Commit();
-        var created = false;
-        var ui = SynchronizationContext.Current;
+        List<string>? created = null;
         try
         {
-            var published = await System.Threading.Tasks.Task.Run(() =>
+            (created, var kept) = await System.Threading.Tasks.Task.Run(() => s.Release(name, features));
+            _nodes = null;
+            var what = $"Released {name}: {string.Join(", ", created.Select(f => "/" + f))} on the original code. Nothing else from earlier releases is in it."
+                       + (kept is null ? "" : $" /{s.Trunk} had commits that weren't releases: they are kept in /{kept}.");
+            if (p.Remote is null)
+                Problem = new Problem(what + " No GitHub repository is set, so it stays in this folder.", Good: true);
+            else
             {
-                var report = s.Change(r => r.ReleaseCreate(name, features.Select(f => "/" + f).ToList(), Original(r)));
-                created = true;
-                if (p.Remote is null) return null;
-                Post(ui, () => Progress(1, steps, $"Releasing {name}: publishing it to GitHub…"));
-                return s.Change(r => r.ReleasePublish(name));
-            });
-            Busy = null;
-            var what = $"Released {name}: {string.Join(", ", features.Select(f => "/" + f))} on the original code. Nothing else from earlier releases is in it.";
-            Problem = new Problem(what + (published is null
-                ? " No GitHub repository is set, so it stays in this folder."
-                : $" Published to {p.Remote} as {published.Branch}, tagged {name}."), Good: true);
+                Progress(1, steps, $"Releasing {name}: publishing it to GitHub…");
+                var sent = await System.Threading.Tasks.Task.Run(() => s.PublishRelease(name, replace: false));
+                MarkPushed(p, s, created);
+                Problem = new Problem(what + $" Published to {p.Remote} as {s.Trunk}, tagged {name}." + (sent.Note is { } note ? " " + note : ""), Good: true);
+            }
         }
-        catch (OutsideChangesException ex) when (created)
+        catch (OutsideChangesException ex) { AskReplace(p, s, name, ex); }
+        catch (Exception ex) when (IsTrouble(ex))
         {
-            Busy = null;
-            AskReplace(p, s, name, ex);
-        }
-        catch (Exception ex) when (ex is CgException or IOException or InvalidOperationException)
-        {
-            Busy = null;
-            Problem = created
-                ? new Problem($"Released {name} in this folder, but not published: {ex.Message}", "Try again", () => _ = PublishRelease(p, s, name))
+            Problem = created is not null
+                ? new Problem($"Released {name} in this folder, but not all of it is on GitHub: {ex.Message}", "Try again", () => _ = PublishRelease(p, s, name))
                 : new Problem($"Not released: {ex.Message}");
         }
+        Busy = null;
         Commit();
     }
 
-    /// <summary>The release of the code the folder held before any feature: the one every feature is built on.</summary>
-    private static string Original(ChangeGraph.Engine.Repository r)
-        => r.Store.AllReleases().First(x => x.BaseRelease is null).Name;
-
     /// <summary>
-    /// main only ever holds releases, so changes made there outside spaice are a slip: says what they are, and asks before
-    /// publishing the release over them. Until then the release stays in this folder.
+    /// main only ever holds releases, so commits made there outside spaice are a slip: says what they are, and asks before
+    /// the release takes their place. Until then the release stays in this folder.
     /// </summary>
     private void AskReplace(Project p, Solution s, string name, OutsideChangesException e)
     {
-        Problem = new Problem($"Released {name} in this folder, but not published: main on GitHub has changes that weren't made by spaice.",
+        Problem = new Problem($"Released {name} in this folder, but not published: {s.Trunk} on GitHub has commits that weren't made by spaice.",
             "Try again", () => _ = PublishRelease(p, s, name));
         const int shown = 8;
         Ask("Replace changes on GitHub",
-            $"main on {p.Remote} has changes that weren't made by spaice:\n"
+            $"{s.Trunk} on {p.Remote} has commits that weren't made by spaice:\n"
             + string.Join("\n", e.Items.Take(shown).Select(x => "• " + x))
             + (e.Items.Count > shown ? $"\n• and {e.Items.Count - shown} more" : "")
-            + $"\n\nmain only holds releases, so publishing {name} replaces what they changed with the release's files. They stay in main's history.",
+            + $"\n\n{s.Trunk} only holds releases, so publishing {name} replaces them: they go from {s.Trunk}, and from its history on GitHub. To keep one, make a branch of it there first.",
             () => _ = PublishRelease(p, s, name, replace: true), "Publish anyway");
     }
 
     private async Task PublishRelease(Project p, Solution s, string name, bool replace = false)
     {
-        Busy = $"Publishing {name}…";
+        var what = $"Publishing {name}…";
+        Busy = what;
         Commit();
         try
         {
-            var published = await System.Threading.Tasks.Task.Run(() => s.Change(r => r.ReleasePublish(name, force: replace)));
-            Problem = new Problem($"Published {name} to {p.Remote} as {published.Branch}, tagged {name}."
-                + (replace ? " It replaced the changes made there outside spaice." : ""), Good: true);
+            var sending = Sending(what);
+            var sent = await System.Threading.Tasks.Task.Run(() => s.PublishRelease(name, replace, sending));
+            MarkPushed(p, s, s.WorkFeatures().Select(f => f.Name));
+            Problem = new Problem($"Published {name} to {p.Remote} as {s.Trunk}, tagged {name}."
+                + (replace ? " It replaced the commits made there outside spaice." : "") + (sent.Note is { } note ? " " + note : ""), Good: true);
         }
-        catch (OutsideChangesException ex)
+        catch (OutsideChangesException ex) { AskReplace(p, s, name, ex); }
+        catch (Exception ex) when (IsTrouble(ex))
         {
-            Busy = null;
-            AskReplace(p, s, name, ex);
-            Commit();
-            return;
-        }
-        catch (Exception ex) when (ex is CgException or IOException or InvalidOperationException)
-        {
-            Problem = new Problem($"{name} is not published: {ex.Message}", "Try again", () => _ = PublishRelease(p, s, name));
+            Problem = new Problem($"{name} is not all published: {ex.Message}", "Try again", () => _ = PublishRelease(p, s, name));
         }
         Busy = null;
         Commit();
@@ -285,21 +303,24 @@ public sealed partial class WorkspaceStore
     public bool NotPushed(WorkTask t) => Proj(ProjectOf(t))?.Remote is not null && t.Recordings.Any(r => !r.Pushed);
 
     /// <summary>
-    /// Pushes the task's recordings to the project's GitHub repository. ChangeGraph pushes the repository's data as a
-    /// whole, so everything recorded so far goes with them.
+    /// Pushes the task's recordings to the project's GitHub repository: its feature's branch, and those of the features it
+    /// builds on, so what is there makes sense by itself.
     /// </summary>
     public async Task PushTask(string id)
     {
         if (Task(id) is not { } t || Proj(ProjectOf(t)) is not { } p || Sol(p.Id) is not { } s || !CanPush(t)) return;
-        Busy = $"Pushing {p.Name}…";
+        var what = $"Pushing /{FeatureOf(t)}…";
+        Busy = what;
         Commit();
         try
         {
-            var lines = await System.Threading.Tasks.Task.Run(() => s.Change(r => r.Push()).Lines);
-            foreach (var r in D.Tasks.Where(x => ProjectOf(x) == p.Id).SelectMany(x => x.Recordings)) r.Pushed = true;
-            Say(t, "note", "Pushed to " + p.Remote + ", with everything else recorded so far." + (lines.Count > 0 ? "\n" + string.Join("\n", lines) : ""));
+            var sending = Sending(what);
+            List<string> features = [FeatureOf(t), .. Brings(s, [FeatureOf(t)])];
+            var sent = await System.Threading.Tasks.Task.Run(() => s.Push(features, sending));
+            MarkPushed(p, s, features);
+            Say(t, "note", $"Pushed to {p.Remote}: " + string.Join(", ", features.Select(f => $"/{f} → {s.BranchOf(f)}")) + "." + (sent.Note is { } note ? " " + note : ""));
         }
-        catch (Exception ex) when (ex is CgException or IOException or InvalidOperationException)
+        catch (Exception ex) when (IsTrouble(ex))
         {
             Say(t, "error", "Not pushed: " + ex.Message);
             Problem = new Problem("Not pushed: " + ex.Message, "Try again", () => _ = PushTask(id));

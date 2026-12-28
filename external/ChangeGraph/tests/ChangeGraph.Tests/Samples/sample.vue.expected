@@ -1,0 +1,5 @@
+interface Order  2-4
+  property total  3-3
+variable open  11-11
+function toggle  13-15
+rule .card  25-27

@@ -1,0 +1,117 @@
+<?brackets ( ) [ ] { }?>
+<?minified 300?>
+<?resolve styles?>
+<?resolve with javascript?>
+<?resolve values rule definition block?>
+
+/**
+ * CSS outline grammar: CSS Snapshot 2026 (CSS Syntax Module Level 3, with nesting, layers, containers and
+ * custom properties).
+ *
+ * Units are the rules, named by their selector, and the at-rules. @media, @supports, @layer, @container and
+ * @scope hold rules of their own. Rules nested in another rule (&:hover { … }) are part of its text.
+ *
+ * Paste this file into https://www.bottlecaps.de/rr/ui to see the railroad diagrams.
+ */
+stylesheet
+         ::= ( at_statement | conditional_group | at_rule | style_rule | other | stray )* EOF
+
+/** .card:hover, .card:focus-within { … }
+    @unit rule @name selector_list */
+style_rule
+         ::= selector_list '{' Group* '}'
+
+selector_list
+         ::= ( Any - ( '{' | '}' | ';' | AtKeyword ) ) ( Any - ( '{' | '}' | ';' ) )*
+
+/** @media (width < 600px) { rules }
+    @unit block @container @name group_prelude */
+conditional_group
+         ::= group_prelude '{' ( at_statement | conditional_group | at_rule | style_rule | group_other )* '}'
+
+group_prelude
+         ::= group_keyword ( Any - ( '{' | '}' | ';' ) )*
+
+group_keyword
+         ::= '@media' | '@supports' | '@layer' | '@container' | '@scope' | '@starting-style' | '@document' | '@-moz-document'
+
+/** @keyframes spin { … }, @font-face { … }, @page { … }, @property --size { … }
+    @unit definition @name at_prelude */
+at_rule  ::= at_prelude '{' Group* '}'
+
+at_prelude
+         ::= ( AtKeyword - group_keyword ) ( Any - ( '{' | '}' | ';' ) )*
+
+/** @import url(base.css); @charset "utf-8"; @layer reset, base; */
+at_statement
+         ::= AtKeyword ( Any - ( '{' | '}' | ';' ) )* ';'
+
+/** @water */
+group_other
+         ::= Group
+
+/** Anything else is skipped, never a unit.
+    @water */
+other    ::= Group
+
+/** A closing bracket without its opener.
+    @water */
+stray    ::= Closer
+
+/** A token, or a whole bracketed group.
+    @builtin group */
+Group    ::= '(' Group* ')'
+           | '[' Group* ']'
+           | '{' Group* '}'
+           | Token
+
+/** Any single token.
+    @builtin any */
+Any      ::= Token
+
+/** @builtin closer */
+Closer   ::= ')' | ']' | '}'
+
+<?TOKENS?>
+
+/** Names, with escapes (sm\:flex) and custom properties (--accent). */
+Identifier
+         ::= '-'* NameStart NamePart*
+
+NameStart
+         ::= [A-Za-z_] | [#x80-#xFFFF] | '\' [^#xA]
+
+NamePart ::= NameStart | [0-9#x2D]
+
+ClassName
+         ::= '.' '-'* NameStart NamePart*
+
+Hash     ::= '#' NamePart+
+
+AtKeyword
+         ::= '@' '-'* NameStart NamePart*
+
+/** 12px, 1.5em, 50%, 1e3 */
+Number   ::= [+#x2D]? ( [0-9]+ ( '.' [0-9]+ )? | '.' [0-9]+ ) ( [eE] [+#x2D]? [0-9]+ )? ( '%' | [A-Za-z]+ )?
+
+String   ::= '"' ( [^"\#xA] | '\' #xD? #xA | '\' [^#xA] )* '"'
+           | "'" ( [^'\#xA] | '\' #xD? #xA | '\' [^#xA] )* "'"
+
+/** url(img/logo.svg) without quotes */
+Url      ::= [uU] [rR] [lL] '(' [#x20#x9]* ( [^"'()#x20#x9#xA#xD\] | '\' . )+ [#x20#x9]* ')'
+
+Token    ::= Identifier | ClassName | Hash | AtKeyword | Number | String | Url | Punctuator
+
+Punctuator
+         ::= '::' | '~=' | '|=' | '^=' | '$=' | '*=' | '>=' | '<=' | [^#x20#x9#xA#xD#xC]
+
+Whitespace
+         ::= S | Comment | '<!--' | '-->'
+          /* ws: definition */
+
+S        ::= [#x20#x9#xD#xA#xC]+
+
+/** @comment */
+Comment  ::= '/*' ( [^*] | '*'+ [^*/] )* '*'+ '/'
+
+EOF      ::= $

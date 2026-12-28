@@ -59,7 +59,8 @@ public sealed class Lexer
     private ulong _whitespaceMask;
 
     // Combined automaton, built lazily: a state is the set of (token, state) pairs still alive.
-    private readonly List<CombinedState> _states = new();
+    // Worked out as text needs them, under a lock; several files can be read at the same time.
+    private volatile CombinedState[] _states = Array.Empty<CombinedState>();
     private readonly Dictionary<string, int> _stateIndex = new();
 
     public IReadOnlyList<string> KindNames => _kindNames;
@@ -196,7 +197,7 @@ public sealed class Lexer
         var hasComment = new bool[starts.Count];
 
         var state = new LexState(this, text);
-        var pos = 0;
+        var pos = text.Length > 0 && text[0] == '\uFEFF' ? 1 : 0; // a byte order mark is not code
         var newline = true;
         while (pos < text.Length)
         {
@@ -286,7 +287,7 @@ public sealed class Lexer
 
         // The combined automaton for every DFA-based token and literal.
         var s = 0;
-        if (_states.Count == 0) InitialState();
+        if (_states.Length == 0) lock (_stateIndex) if (_states.Length == 0) InitialState();
         var cs = _states[0];
         Record(cs, 0, text, pos, ref bestLen, ref bestKinds, ref bestLiteral);
         for (var i = pos; i < text.Length; i++)
@@ -353,7 +354,7 @@ public sealed class Lexer
         public int AcceptLiteral = -1;
         public bool HasTrailing;
         public int[] Ascii = Enumerable.Repeat(-2, 128).ToArray(); // -2: not computed
-        public Dictionary<char, int>? Other;
+        public readonly System.Collections.Concurrent.ConcurrentDictionary<char, int> Other = new();
     }
 
     private void InitialState()
@@ -381,8 +382,8 @@ public sealed class Lexer
             }
             else if (cs.AcceptLiteral < 0) cs.AcceptLiteral = m - _literalDfaStart;
         }
-        id = _states.Count;
-        _states.Add(cs);
+        id = _states.Length;
+        _states = _states.Append(cs).ToArray();
         _stateIndex[key] = id;
         return id;
     }
@@ -395,7 +396,7 @@ public sealed class Lexer
             var cached = cs.Ascii[c];
             if (cached != -2) return cached;
         }
-        else if (cs.Other != null && cs.Other.TryGetValue(c, out var o)) return o;
+        else if (cs.Other.TryGetValue(c, out var o)) return o;
 
         var parts = new List<(int, int)>();
         foreach (var (m, st) in cs.Parts)
@@ -403,10 +404,10 @@ public sealed class Lexer
             var n = MachineDfa(m).States[st].Next(c);
             if (n >= 0) parts.Add((m, n));
         }
-        var result = parts.Count == 0 ? -1 : Intern(parts);
-        cs = _states[s];
+        int result;
+        lock (_stateIndex) result = parts.Count == 0 ? -1 : Intern(parts);
         if (c < 128) cs.Ascii[c] = result;
-        else (cs.Other ??= new())[c] = result;
+        else cs.Other[c] = result;
         return result;
     }
 

@@ -1,0 +1,15 @@
+
+<li class="card" @onclick="Click">@Order.Name @Count</li> @* => .card, OrderCard.Click, OrderCard.Order, Order.Name, OrderCard.Count *@
+
+@code {
+    [Parameter] public Order Order { get; set; } = default!;
+    [Parameter] public int Count { get; set; }
+    [Parameter] public string Title { get; set; } = "";
+    [Parameter] public EventCallback<Order> OnRemove { get; set; }
+
+    private async Task Click()
+    {
+        await OnRemove.InvokeAsync(Order); // => OrderCard.OnRemove, OrderCard.Order
+        Log(Count); // => OrderCard.Log, OrderCard.Count
+    }
+}

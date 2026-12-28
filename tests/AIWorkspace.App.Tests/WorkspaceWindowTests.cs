@@ -46,9 +46,9 @@ public class WorkspaceWindowTests
         app.Click(Primary());
         Assert.Equal("describe", app.Store.PForm?.Step);
         Assert.True(Directory.Exists(folder));
-        Assert.False(Directory.Exists(Path.Combine(folder, ".cg")));
+        Assert.False(Directory.Exists(Path.Combine(folder, ".git")));
         app.Pump();
-        Assert.NotEmpty(app.Texts($"Bakery starts in {folder}, with a ChangeGraph repository (a .cg folder) and the feature main: the root of the project's features."));
+        Assert.NotEmpty(app.Texts($"Bakery starts in {folder}, with a git repository that ChangeGraph records its features in. Each feature branches off the project as it starts; main holds its releases."));
         app.Click(app.ButtonWithText("Back"));
         Assert.False(Directory.Exists(folder));
 
@@ -62,7 +62,7 @@ public class WorkspaceWindowTests
         app.Store.CreateProject(withPlan: true);
         var p = Assert.Single(app.Store.D.Projects);
         Assert.Equal(("Bakery", folder), (p.Name, p.Folder));
-        Assert.True(Directory.Exists(Path.Combine(folder, ".cg")));
+        Assert.True(Directory.Exists(Path.Combine(folder, ".git", "cg")));
         Assert.Contains("main", app.Store.Sol(p.Id)!.Features().Select(x => x.Name));
         Assert.True(app.Store.Problem is { Good: true }, app.Store.Problem?.Text);
 
@@ -97,17 +97,17 @@ public class WorkspaceWindowTests
 
         // No repository yet: describe the project, or create it without features. Nothing is created until then.
         Assert.Equal("describe", app.Store.PForm?.Step);
-        Assert.False(Directory.Exists(Path.Combine(app.Folder, ".cg")));
+        Assert.False(Directory.Exists(Path.Combine(app.Folder, ".git")));
         app.Pump();
         Assert.NotEmpty(app.Texts("Describe the project"));
         app.Click(app.ButtonWithText("Create without features"));
 
         Assert.Null(app.Store.PForm);
-        Assert.True(Directory.Exists(Path.Combine(app.Folder, ".cg")));
+        Assert.True(Directory.Exists(Path.Combine(app.Folder, ".git", "cg")));
         var p = app.Store.D.Projects.Single();
         Assert.Equal("site", p.Name);
         Assert.Equal(p.Id, app.Store.U.Project);
-        // ChangeGraph's "main" is the root of the project's features.
+        // main, which holds the releases, is the root of the tree.
         Assert.Equal(["main"], app.Store.Sol(p.Id)!.Features().Select(f => f.Name));
         Assert.Equal(WorkspaceStore.NodeId(p.Id, "main"), app.Store.U.Node);
         Assert.Null(app.Store.Node(app.Store.U.Node)!.Parent);
@@ -124,7 +124,7 @@ public class WorkspaceWindowTests
               {"path":"Catalog","purpose":"Lists the breads and cakes."},
               {"path":"Checkout/Payment","purpose":"Takes card payments."},
               {"path":"Checkout","purpose":"Turns a basket into an order."},
-              {"path":"main/Admin","purpose":"Lets staff manage the menu."},
+              {"path":"Admin","purpose":"Lets staff manage the menu."},
               {"path":"Order history","purpose":"Not a valid name."}]}
             """;
         app.Store.BeginProjectForm("open");
@@ -141,9 +141,9 @@ public class WorkspaceWindowTests
         var request = app.Agent.Requests.Single();
         Assert.Equal((AgentMode.ReadOnly, WorkspaceStore.PlanSchema, app.Folder), (request.Mode, request.Schema, request.Folder));
         Assert.Contains("An online bakery", request.Prompt);
-        Assert.False(Directory.Exists(Path.Combine(app.Folder, ".cg")));
+        Assert.False(Directory.Exists(Path.Combine(app.Folder, ".git")));
 
-        // Its proposal, cleaned up: tree order, no "main/" prefix, the name with a space dropped.
+        // Its proposal, cleaned up: tree order, no "" prefix, the name with a space dropped.
         var f = app.Store.PForm!;
         Assert.Equal("review", f.Step);
         Assert.Equal(["Catalog", "Checkout", "Checkout/Payment", "Admin"], f.Plan.Select(x => x.Path));
@@ -160,8 +160,8 @@ public class WorkspaceWindowTests
 
         var p = app.Store.D.Projects.Single();
         var s = app.Store.Sol(p.Id)!;
-        Assert.Equal(["main", "main/Catalog", "main/Checkout", "main/Checkout/Payment"], s.Features().Select(x => x.Name).Order());
-        Assert.Equal("Takes card payments.", p.Purposes["main/Checkout/Payment"]);
+        Assert.Equal(["Catalog", "Checkout", "Checkout/Payment", "main"], s.Features().Select(x => x.Name).Order(StringComparer.Ordinal));
+        Assert.Equal("Takes card payments.", p.Purposes["Checkout/Payment"]);
         Assert.StartsWith("An online bakery", p.Purposes["main"]);
         Assert.True(app.Store.Problem is { Good: true });
         Assert.Equal((app.Theme("WsAdd"), app.Theme("WsAddInk")), app.MessageColours());   // good news is green, not red
@@ -171,13 +171,13 @@ public class WorkspaceWindowTests
         app.Store.SolveProblem();
 
         // Each feature's purpose shows on it and goes into Claude Code's brief.
-        var payment = WorkspaceStore.NodeId(p.Id, "main/Checkout/Payment");
+        var payment = WorkspaceStore.NodeId(p.Id, "Checkout/Payment");
         Assert.Equal("Takes card payments.", app.Store.PurposeOf(app.Store.Node(payment)!));
         app.Store.SelectNode(payment);
         app.Prompt("Add a card form", () => app.Write("pay.html", "<form></form>\n"));
         var brief = app.Agent.Prompts[^1].System!;
-        Assert.Contains("- /main/Checkout: Turns a basket into an order.", brief);
-        Assert.Contains("- /main/Checkout/Payment: Takes card payments.", brief);
+        Assert.Contains("- /Checkout: Turns a basket into an order.", brief);
+        Assert.Contains("- /Checkout/Payment: Takes card payments.", brief);
         Assert.Contains("- /main: An online bakery", brief);
     }
 
@@ -222,21 +222,21 @@ public class WorkspaceWindowTests
         Assert.NotNull(app.Store.Edit);
 
         app.Store.CommitEdit("Close-button");
-        Assert.True(app.Store.Sol(app.Project.Id)!.HasFeature("main/Banner/Close-button"));
-        Assert.Equal(WorkspaceStore.NodeId(app.Project.Id, "main/Banner/Close-button"), app.Store.U.Node);
+        Assert.True(app.Store.Sol(app.Project.Id)!.HasFeature("Banner/Close-button"));
+        Assert.Equal(WorkspaceStore.NodeId(app.Project.Id, "Banner/Close-button"), app.Store.U.Node);
     }
 
     [AvaloniaFact]
     public void A_feature_is_made_under_the_picked_one_whichever_feature_the_folder_holds()
     {
         using var app = new AppHarness();
-        Assert.Equal("main/Banner", app.Store.Sol(app.Project.Id)!.Head);
+        Assert.Equal("Banner", app.Store.Sol(app.Project.Id)!.Head);
 
         app.NewFeature("Checkout", app.RootNode);
 
         var s = app.Store.Sol(app.Project.Id)!;
-        Assert.True(s.HasFeature("main/Checkout"));
-        Assert.False(s.HasFeature("main/Banner/main/Checkout"));
+        Assert.True(s.HasFeature("Checkout"));
+        Assert.False(s.HasFeature("Banner/Checkout"));
         Assert.Equal(["main"], app.Store.TopNodes(app.Project.Id).Select(n => n.Feature));
     }
 
@@ -249,7 +249,7 @@ public class WorkspaceWindowTests
         app.Store.SaveProjectForm();
 
         Assert.Equal("Bakery shop!", app.Project.Name);
-        Assert.True(app.Store.Sol(app.Project.Id)!.HasFeature("main/Banner"));
+        Assert.True(app.Store.Sol(app.Project.Id)!.HasFeature("Banner"));
         app.Store.SelectNode(app.RootNode);
         app.Pump();
 
@@ -263,16 +263,16 @@ public class WorkspaceWindowTests
     {
         using var app = new AppHarness();
         app.NewFeature("Close", app.BannerNode);
-        var close = WorkspaceStore.NodeId(app.Project.Id, "main/Banner/Close");
+        var close = WorkspaceStore.NodeId(app.Project.Id, "Banner/Close");
 
         app.Store.ToggleCheck(app.BannerNode);
         Assert.Equal([app.BannerNode, close], app.Store.U.Checked.Order());
         var (picked, uses) = app.Store.Selection(app.Project.Id);
-        Assert.Equal(["main/Banner", "main/Banner/Close"], picked);
-        Assert.Equal(["main"], uses);   // Banner builds on main
+        Assert.Equal(["Banner", "Banner/Close"], picked);
+        Assert.Empty(uses);   // Banner starts at the original code: it brings nothing along
         var used = uses.Select(f => WorkspaceStore.NodeId(app.Project.Id, f)).ToHashSet();
         Assert.Equal(Tick.Full, app.Store.TickOf(app.BannerNode, used));
-        Assert.Equal(Tick.Part, app.Store.TickOf(app.RootNode, used));
+        Assert.Equal(Tick.Part, app.Store.TickOf(app.RootNode, used));   // main itself isn't ticked
 
         app.Store.ToggleCheck(close);   // untick the sub-feature: Banner is only half ticked
         Assert.Equal(Tick.Part, app.Store.TickOf(app.BannerNode, used));
@@ -301,30 +301,37 @@ public class WorkspaceWindowTests
 
         app.Store.ToggleCheck(checkout);
         var (picked, uses) = app.Store.Selection(app.Project.Id);
-        Assert.Equal(["main/Checkout"], picked);
-        Assert.Equal(["main", "main/Banner"], uses);   // its parent, and the feature whose banner it changed
+        Assert.Equal(["Checkout"], picked);
+        Assert.Equal(["Banner"], uses);   // the feature it is linked to
         var used = uses.Select(f => WorkspaceStore.NodeId(app.Project.Id, f)).ToHashSet();
         Assert.Equal(Tick.Part, app.Store.TickOf(app.BannerNode, used));
         app.Pump();
-        Assert.NotEmpty(app.Texts("1 ticked · 2 more they use (half ticked): /main, /main/Banner"));
+        Assert.NotEmpty(app.Texts("1 ticked · 1 more they build on (half ticked): /Banner"));
         app.Screenshot("13-uses");
 
         app.Click(app.ButtonWithText("Publish"));
-        Assert.Contains("• /main/Banner  →  cg/main/Banner/_   (used by the ticked ones)", app.Store.Confirm!.Text);
+        Assert.Contains("• /Banner  →  Banner   (the ticked ones build on it)", app.Store.Confirm!.Text);
         app.Store.Answer(true);
-        Assert.Equal("Publishing /main/Checkout…  [··········] 0/3", app.Store.Busy);   // how far it has got, in the top bar
+        Assert.Equal("Publishing 2 features…", app.Store.Busy);   // in the top bar, with how much is sent once it goes
         app.WaitIdle();
 
         var branches = AppHarness.Git(app.Remote!, "branch", "--list");
-        Assert.All(new[] { "cg/main/_", "cg/main/Banner/_", "cg/main/Checkout/_" }, b => Assert.Contains(b, branches));
-        Assert.Contains("navy", AppHarness.Git(app.Remote!, "show", "cg/main/Checkout/_:css/banner.css"));
+        Assert.All(new[] { "main", "Banner", "Checkout" }, b => Assert.Contains(b, branches));
+        Assert.Contains("navy", AppHarness.Git(app.Remote!, "show", "Checkout:css/checkout.css"));
+        Assert.Contains("refs/cg/data", AppHarness.Git(app.Remote!, "for-each-ref"));   // what ChangeGraph knows goes along
+        // main is the original code, and every feature starts there.
+        var r0 = AppHarness.Git(app.Remote!, "rev-parse", "r0^{commit}").Trim();
+        Assert.Equal(r0, AppHarness.Git(app.Remote!, "rev-parse", "main").Trim());
+        Assert.All(new[] { "Banner", "Checkout" }, b => Assert.Equal(r0, AppHarness.Git(app.Remote!, "merge-base", "main", b).Trim()));
         Assert.True(app.Store.Problem is { Good: true }, app.Store.Problem?.Text);
 
-        // Each branch holds only its feature's own work: Checkout's blue banner.css, not Banner's edit to index.html,
-        // which is on Banner's branch.
-        Assert.DoesNotContain("banner", AppHarness.Git(app.Remote!, "show", "cg/main/Checkout/_:index.html"));
-        Assert.Contains("class=\"banner\"", AppHarness.Git(app.Remote!, "show", "cg/main/Banner/_:index.html"));
-        Assert.StartsWith("main/Checkout: 1 recording(s)", AppHarness.Git(app.Remote!, "log", "-1", "--format=%s", "cg/main/Checkout/_"));
+        // Each branch holds only its feature's own work: Checkout's css, not Banner's edit to index.html, which is on
+        // Banner's branch.
+        Assert.DoesNotContain("banner", AppHarness.Git(app.Remote!, "show", "Checkout:index.html"));
+        Assert.Contains("class=\"banner\"", AppHarness.Git(app.Remote!, "show", "Banner:index.html"));
+        Assert.Equal("", AppHarness.Git(app.Remote!, "ls-tree", "-r", "--name-only", "Checkout", "css/banner.css"));
+        Assert.StartsWith("Make checkout blue", AppHarness.Git(app.Remote!, "log", "-1", "--format=%s", "Checkout"));
+        Assert.All(app.Store.D.Tasks, t => Assert.False(app.Store.NotPushed(t)));
     }
 
     [AvaloniaFact]
@@ -340,10 +347,13 @@ public class WorkspaceWindowTests
         app.Wait(app.Store.Release("v1.0"));
 
         Assert.True(app.Store.Problem is { Good: true }, app.Store.Problem?.Text);
-        var release = app.Store.Sol(app.Project.Id)!.Repo.Store.GetRelease("v1.0");
-        Assert.Equal(["main", "main/Banner", "main/Checkout"], release.Features.Keys.Order());
+        var release = app.Store.Sol(app.Project.Id)!.Releases().Single(r => r.Name == "v1.0");
+        Assert.Equal(["Banner", "Checkout"], release.Features.Keys.Order());
         Assert.Contains("v1.0", AppHarness.Git(app.Remote!, "tag", "--list"));
-        Assert.Contains("navy", AppHarness.Git(app.Remote!, "show", "v1.0:css/banner.css"));
+        Assert.Contains("navy", AppHarness.Git(app.Remote!, "show", "v1.0:css/checkout.css"));
+        // main is that release, here and there.
+        Assert.Equal(release.Commit, AppHarness.Git(app.Folder, "rev-parse", "main").Trim());
+        Assert.Equal(release.Commit, AppHarness.Git(app.Remote!, "rev-parse", "main").Trim());
         Assert.Contains("class=\"banner\"", AppHarness.Git(app.Remote!, "show", "main:index.html"));
         Assert.Null(app.Store.RForm);
     }
@@ -356,11 +366,11 @@ public class WorkspaceWindowTests
         app.Store.ToggleCheck(checkout);
         app.Store.BeginRelease();
         app.Wait(app.Store.Release("v1.0"));
-        Assert.Contains("navy", AppHarness.Git(app.Remote!, "show", "v1.0:css/banner.css"));
+        Assert.Contains("navy", AppHarness.Git(app.Remote!, "show", "v1.0:css/checkout.css"));
 
         // Checkout (and the Banner it uses) turn out buggy: release another feature without them.
         app.NewFeature("Hours", app.RootNode);
-        var hours = WorkspaceStore.NodeId(app.Project.Id, "main/Hours");
+        var hours = WorkspaceStore.NodeId(app.Project.Id, "Hours");
         app.Store.SelectNode(hours);
         app.Prompt("Add the opening hours", () => app.Write("hours.html", "<p>Open 8 till 6</p>\n"));
         app.Done(app.Store.U.Task!);
@@ -370,13 +380,15 @@ public class WorkspaceWindowTests
         app.Wait(app.Store.Release("v1.1"));
 
         Assert.True(app.Store.Problem is { Good: true }, app.Store.Problem?.Text);
-        var repo = app.Store.Sol(app.Project.Id)!.Repo.Store;
-        var release = repo.GetRelease("v1.1");
-        Assert.Equal(["main", "main/Hours"], release.Features.Keys.Order());
-        Assert.Contains("hours.html", release.Files.Keys);
-        Assert.DoesNotContain("css/banner.css", release.Files.Keys);
-        Assert.DoesNotContain("js/banner.js", release.Files.Keys);
-        Assert.DoesNotContain("banner", repo.Objects.Get(release.Files["index.html"]));
+        var s = app.Store.Sol(app.Project.Id)!;
+        var release = s.Releases().Single(r => r.Name == "v1.1");
+        Assert.Equal(["Hours"], release.Features.Keys.Order());
+        var here = AppHarness.Git(app.Folder, "ls-tree", "-r", "--name-only", "v1.1");
+        Assert.Contains("hours.html", here);
+        Assert.DoesNotContain("banner", here);
+        Assert.DoesNotContain("checkout", here);
+        // Hours was made after v1.0, and still starts at the original code rather than at that release.
+        Assert.Equal(AppHarness.Git(app.Folder, "rev-parse", "r0^{commit}").Trim(), AppHarness.Git(app.Folder, "rev-parse", "Hours^").Trim());
         Assert.Contains("nothing else from earlier releases", app.Store.Problem!.Text, StringComparison.OrdinalIgnoreCase);
 
         // On GitHub, main is the new release exactly: the banner's files are gone from it.
@@ -384,7 +396,8 @@ public class WorkspaceWindowTests
         Assert.Contains("hours.html", files);
         Assert.DoesNotContain("banner", files);
         Assert.DoesNotContain("banner", AppHarness.Git(app.Remote!, "show", "main:index.html"));
-        Assert.Contains("navy", AppHarness.Git(app.Remote!, "show", "v1.0:css/banner.css"));   // the old release is still there
+        Assert.Contains("navy", AppHarness.Git(app.Remote!, "show", "v1.0:css/checkout.css"));   // the old release is still there
+        Assert.Equal("v1.0", AppHarness.Git(app.Remote!, "describe", "--tags", "--abbrev=0", "main^2").Trim());   // and main only went forward
     }
 
     [AvaloniaFact]
@@ -420,10 +433,10 @@ public class WorkspaceWindowTests
         app.WaitIdle();
 
         Assert.True(app.Store.Problem is { Good: true }, app.Store.Problem?.Text);
-        Assert.Contains("replaced the changes made there outside spaice", app.Store.Problem!.Text);
+        Assert.Contains("replaced the commits made there outside spaice", app.Store.Problem!.Text);
         Assert.Contains("v1.1", AppHarness.Git(app.Remote!, "tag", "--list"));
         Assert.DoesNotContain("notes.txt", AppHarness.Git(app.Remote!, "ls-tree", "-r", "--name-only", "main"));
-        Assert.Contains("Add a note", AppHarness.Git(app.Remote!, "log", "--format=%s", "main"));   // still in main's history
+        Assert.DoesNotContain("Add a note", AppHarness.Git(app.Remote!, "log", "--format=%s", "main"));   // main holds releases only
     }
 
     [AvaloniaFact]
@@ -431,7 +444,7 @@ public class WorkspaceWindowTests
     {
         using var app = new AppHarness(remote: true);
         app.NewFeature("Logo", app.RootNode);
-        var logo = WorkspaceStore.NodeId(app.Project.Id, "main/Logo");
+        var logo = WorkspaceStore.NodeId(app.Project.Id, "Logo");
         app.Store.SelectNode(logo);
         var png = new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0x0D, 0x49, 0x48, 0x44, 0x52 };
         app.Prompt("Add the logo", () =>
@@ -454,7 +467,7 @@ public class WorkspaceWindowTests
         app.Store.BeginRelease();
         app.Wait(app.Store.Release("v1.0"));
         Assert.True(app.Store.Problem is { Good: true }, app.Store.Problem?.Text);
-        Assert.Contains("img/logo.png", app.Store.Sol(app.Project.Id)!.Repo.Store.GetRelease("v1.0").Files.Keys);
+        Assert.Contains("img/logo.png", AppHarness.Git(app.Folder, "ls-tree", "-r", "--name-only", "v1.0"));
         var local = AppHarness.Git(app.Folder, "hash-object", Path.Combine(app.Folder, "img", "logo.png")).Trim();
         Assert.Equal(local, AppHarness.Git(app.Remote!, "rev-parse", "v1.0:img/logo.png").Trim());
 
@@ -469,17 +482,16 @@ public class WorkspaceWindowTests
     }
 
     [AvaloniaFact]
-    public void A_feature_no_longer_uses_one_whose_pulled_work_it_withdrew()
+    public void A_feature_no_longer_uses_one_it_is_unlinked_from()
     {
         using var app = new AppHarness();
         var checkout = UsingBanner(app);
         app.Store.ToggleCheck(checkout);
-        Assert.Contains("main/Banner", app.Store.Selection(app.Project.Id).Uses);
+        Assert.Contains("Banner", app.Store.Selection(app.Project.Id).Uses);
 
         var s = app.Store.Sol(app.Project.Id)!;
-        var pulled = s.Repo.Store.GetFeature("main/Checkout").Pulls.SelectMany(x => x.Changes).ToList();
-        s.Change(r => { foreach (var id in pulled) r.Withdraw(id, "/main/Checkout", withDependents: true); });
-        Assert.DoesNotContain("main/Banner", app.Store.Selection(app.Project.Id).Uses);
+        s.Change(r => { r.FeatureUndepend("/Banner", "/Checkout"); });
+        Assert.DoesNotContain("Banner", app.Store.Selection(app.Project.Id).Uses);
     }
 
     [AvaloniaFact]
@@ -500,21 +512,19 @@ public class WorkspaceWindowTests
         finish.Set();
         slow.Wait();
 
-        Assert.Contains(features, f => f.Name == "main/Banner");
+        Assert.Contains(features, f => f.Name == "Banner");
         Assert.NotEmpty(head);
         Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5), $"reading waited {watch.Elapsed}");
     }
 
-    /// <summary>Adds /main/Checkout, which pulls /main/Banner's banner and makes it blue: it uses Banner.</summary>
+    /// <summary>Adds /Checkout, linked to /Banner as a task's plan does, with some css of its own.</summary>
     private static string UsingBanner(AppHarness app)
     {
         app.NewFeature("Checkout", app.RootNode);
-        var checkout = WorkspaceStore.NodeId(app.Project.Id, "main/Checkout");
-        var s = app.Store.Sol(app.Project.Id)!;
-        var banner = s.Group(app.Banner.Recordings[0].Group).Select(c => c.Id).ToList();
-        s.Change(r => r.Pull("/main/Banner", null, banner, into: "/main/Checkout"));
+        var checkout = WorkspaceStore.NodeId(app.Project.Id, "Checkout");
+        app.Store.Sol(app.Project.Id)!.Link("Checkout", ["Banner"]);
         app.Store.SelectNode(checkout);
-        app.Prompt("Make the banner blue", () => app.Write("css/banner.css", ".banner { background: navy; }\n"));
+        app.Prompt("Make checkout blue", () => app.Write("css/checkout.css", ".checkout { background: navy; }\n"));
         app.Done(app.Store.U.Task!);
         Assert.Single(app.Store.Task(app.Store.U.Task)!.Recordings);
         return checkout;
@@ -580,7 +590,7 @@ public class WorkspaceWindowTests
         var changes = s.Group(rec.Group);
         Assert.NotEmpty(changes);
         Assert.All(changes, c => Assert.Equal("Add a banner to the home page", c.Intent));
-        Assert.All(changes, c => Assert.Equal("main/Banner", c.Origin));
+        Assert.All(changes, c => Assert.Equal("Banner", c.Origin));
         Assert.Equal("Added a gold banner above the heading, styled in css/banner.css.", rec.Reply);
         Assert.False(s.IsDirty);
         Assert.Null(app.Project.Editing);
@@ -613,8 +623,8 @@ public class WorkspaceWindowTests
         Assert.Equal([app.Close.Recordings[0].Group, app.Banner.Recordings[0].Group], history.Shown.Take(2).Select(v => v.Id));
         Assert.Equal(["Let visitors close the banner", "Add a banner to the home page", "The original file"], history.Shown.Select(v => v.Title));
         Assert.Equal(app.Banner.Recordings[0].Group, history.Sel.Id);   // the picked task's
-        Assert.Equal("main/Banner", history.Shown[0].Feature);
-        Assert.Contains("/main/Banner", app.Store.DetailOf(history.Shown[0]));
+        Assert.Equal("Banner", history.Shown[0].Feature);
+        Assert.Contains("/Banner", app.Store.DetailOf(history.Shown[0]));
 
         // Each is compared with the file as the recording before it left it.
         var (before, after) = app.Store.TextsOf(history.Shown[0]);
@@ -710,19 +720,19 @@ public class WorkspaceWindowTests
     {
         using var app = new AppHarness();
         var s = app.Store.Sol(app.Project.Id)!;
-        app.Store.SelectNode(app.RootNode);
+        app.NewFeature("Heading", app.RootNode);
         app.Prompt("Fix the typo in the heading", () => app.Write("index.html", AppHarness.IndexHtml.Replace("Welcome", "Welcome!")));
 
-        Assert.Equal("main", s.Head);
-        Assert.DoesNotContain("banner", app.Read("index.html"));   // the root feature doesn't have the banner
+        Assert.Equal("Heading", s.Head);
+        Assert.DoesNotContain("banner", app.Read("index.html"));   // a feature beside Banner doesn't have the banner
         app.Done(app.Store.U.Task!);
 
         app.Store.SelectNode(app.BannerNode);
         app.Write("notes.txt", "edited by hand\n");
         app.Store.ClearTask();
         app.Prompt("Anything", () => { });
-        Assert.StartsWith("The folder has edits not recorded yet in /main.", app.Store.Problem?.Text);
-        Assert.Equal("main", s.Head);
+        Assert.StartsWith("The folder has edits not recorded yet in /Heading.", app.Store.Problem?.Text);
+        Assert.Equal("Heading", s.Head);
     }
 
     [AvaloniaFact]
@@ -794,10 +804,11 @@ public class WorkspaceWindowTests
         app.WaitIdle();
 
         var branches = AppHarness.Git(remote, "branch", "--list");
-        Assert.Contains(ChangeGraph.Engine.Repository.DataBranch, branches);
-        Assert.DoesNotContain("cg/", branches);   // nothing published
+        Assert.Contains("Banner", branches);
+        Assert.Contains("refs/cg/data", AppHarness.Git(remote, "for-each-ref"));
+        Assert.Equal("r0", AppHarness.Git(remote, "tag", "--list").Trim());   // nothing released
         Assert.False(app.Store.NotPushed(app.Banner));
-        Assert.False(app.Store.NotPushed(app.Close));   // pushed with it: ChangeGraph pushes everything recorded
+        Assert.False(app.Store.NotPushed(app.Close));   // pushed with it: they are in the same feature
         Assert.Contains(app.Banner.Messages, m => m.Text.StartsWith("Pushed to " + remote));
         Assert.Equal(0, NotPushedMarks(app));
     }
@@ -814,7 +825,7 @@ public class WorkspaceWindowTests
 
         Assert.NotEmpty(app.Texts("banner.css"));
         Assert.NotEmpty(app.Texts("site.css"));   // unchanged, in a folder that holds a changed file
-        Assert.Contains(app.All<TextBlock>(), t => t.Text == "5 files in the solution");
+        Assert.Contains(app.All<TextBlock>(), t => t.Text == "6 files in the solution");   // with the .gitignore the new repository got
         app.Screenshot("03-tree");
     }
 
@@ -847,7 +858,7 @@ public class WorkspaceWindowTests
         app.Store.AskDeleteTask();
         app.Pump();
         Assert.NotEmpty(app.Texts("Delete task"));
-        Assert.Contains("What it recorded (1 recording) stays in /main/Banner.", app.Store.Confirm!.Text);
+        Assert.Contains("What it recorded (1 recording) stays in /Banner.", app.Store.Confirm!.Text);
         app.Screenshot("06-confirm");
         app.Click(app.ButtonWithText("Cancel"));
 
@@ -870,9 +881,9 @@ public class WorkspaceWindowTests
         app.PressKey(Avalonia.Input.Key.Enter, Avalonia.Input.PhysicalKey.Enter);
 
         var s = app.Store.Sol(app.Project.Id)!;
-        Assert.True(s.HasFeature("main/Promo"));
-        Assert.False(s.HasFeature("main/Banner"));
-        var promo = WorkspaceStore.NodeId(app.Project.Id, "main/Promo");
+        Assert.True(s.HasFeature("Promo"));
+        Assert.False(s.HasFeature("Banner"));
+        var promo = WorkspaceStore.NodeId(app.Project.Id, "Promo");
         Assert.Equal(promo, app.Store.U.Node);
         Assert.All(new[] { app.Banner, app.Close }, t => Assert.Equal(promo, t.Node));
         Assert.Null(app.Store.Edit);

@@ -13,4 +13,12 @@
     </EmbeddedResource>
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="ChangeGraph.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Lokad.Git/Lokad.Git.csproj" />
+  </ItemGroup>
+
 </Project>

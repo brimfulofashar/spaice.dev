@@ -16,7 +16,7 @@
             var after = selAfter ?? "";
             var before = (old is not null ? S.TextsOf(old).After : selBefore) ?? "";
             var (pl, mi) = LineStat(before, after);
-            var binary = BinaryNote(selBefore is null && old is null ? null : before, selAfter);
+            var binary = S.BinaryNote(selBefore is null && old is null ? null : before, selAfter, file);
             var compared = Cap(S.NameOf(sel)) + " compared with " + (old is not null ? S.NameOf(old) : selBefore is null ? "nothing (the file was new)" : "the file before it");
             var why = S.WhyOf(sel);
             <ScrollViewer>

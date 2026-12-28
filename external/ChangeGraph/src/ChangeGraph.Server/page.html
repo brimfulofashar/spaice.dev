@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ChangeGraph</title>
+<style>
+:root{color-scheme:light dark;--page:#f6f7f5;--card:#fff;--ink:#1c2321;--soft:#5b6662;--line:#dde2de;--accent:#0b6b57;--on-accent:#fff;--bad:#a4262c;--bad-bg:#fbeceb;--warn:#7a5200;--warn-bg:#fdf3dc;--calm-bg:#e9f3ef}
+@media (prefers-color-scheme:dark){:root{--page:#141817;--card:#1c2220;--ink:#e6ebe8;--soft:#9ba8a3;--line:#303936;--accent:#5cc3a6;--on-accent:#0d1412;--bad:#ff9a94;--bad-bg:#3a1f1f;--warn:#f0c469;--warn-bg:#352b17;--calm-bg:#1d2f29}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--page);color:var(--ink);font:16px/1.5 system-ui,"Segoe UI",sans-serif}
+main,header{max-width:880px;margin:0 auto;padding:0 16px}
+header{padding-top:24px}
+main{padding-bottom:180px}
+h1{font-size:1.5rem;margin:0}
+h2{font-size:1.05rem;margin:32px 0 8px}
+p{margin:4px 0}
+.soft{color:var(--soft);font-size:.9rem}
+code{font:.9em ui-monospace,Consolas,monospace;overflow-wrap:anywhere}
+ul{list-style:none;margin:0;padding:0;background:var(--card);border:1px solid var(--line);border-radius:10px}
+li{padding:12px 14px;border-top:1px solid var(--line)}
+li:first-child{border-top:0}
+label.row{display:grid;grid-template-columns:24px 1fr;gap:10px;cursor:pointer}
+input[type=checkbox]{width:20px;height:20px;margin:2px 0 0;accent-color:var(--accent)}
+#moves{display:flex;align-items:center;gap:8px;min-height:44px}
+#on{flex:1 1 180px;min-width:0}
+.name{font-weight:600;overflow-wrap:anywhere}
+.tag{display:inline-block;font-size:.8rem;padding:1px 8px;border-radius:99px;margin:4px 6px 0 0;background:var(--calm-bg)}
+.tag.bad{background:var(--bad-bg);color:var(--bad)}
+.tag.warn{background:var(--warn-bg);color:var(--warn)}
+.finding{overflow-wrap:anywhere}
+.bar{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line)}
+.bar>div{max-width:880px;margin:0 auto;padding:12px 16px calc(12px + env(safe-area-inset-bottom));display:grid;gap:8px}
+.act{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+input[type=text],select{font:inherit;color:inherit;background:var(--page);border:1px solid var(--soft);border-radius:8px;padding:8px 10px;min-height:44px}
+input[type=text]{flex:1 1 130px;min-width:0}
+button{font:inherit;font-weight:600;min-height:44px;padding:8px 16px;border-radius:8px;border:1px solid var(--accent);background:transparent;color:var(--accent);cursor:pointer}
+button.main{background:var(--accent);color:var(--on-accent)}
+button.small{min-height:36px;padding:4px 12px;margin-top:8px;font-size:.9rem}
+form.act{margin-top:8px}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+#result{max-height:32vh;overflow:auto}
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">ChangeGraph</h1>
+  <p class="soft">Clone: <code id="clone"></code></p>
+  <p class="soft" id="status" role="status"></p>
+</header>
+<main>
+  <div id="phase"></div>
+  <section id="ready" hidden>
+    <h2>Features</h2>
+    <ul id="features"></ul>
+    <h2>Between features</h2>
+    <ul id="findings"></ul>
+    <h2>Releases</h2>
+    <ul id="releases"></ul>
+  </section>
+</main>
+<div class="bar" id="bar" hidden><div>
+  <div id="result" role="status"></div>
+  <div class="act">
+    <label for="on">Build on</label><select id="on"></select>
+    <label id="moves" hidden><input type="checkbox" id="latest"> Make it the latest</label>
+  </div>
+  <div class="act">
+    <input type="text" id="name" placeholder="Release name, e.g. v1.2" aria-label="Release name" autocomplete="off">
+    <button id="try">Try</button><button id="release" class="main">Release</button>
+  </div>
+</div></div>
+<script>
+const $ = id => document.getElementById(id);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const picked = new Set();
+// Of these features only the recordings that are still ticked; and releases whose own work is taken in.
+const only = new Map(), taken = new Set();
+// And features that stop at one: it is in, and nothing that came after.
+const stops = new Map();
+const plain = () => { only.clear(); taken.clear(); stops.clear(); };
+let state = null, shown = '', busy = false;
+const ago = when => {
+  const s = (Date.now() - new Date(when)) / 1000;
+  for (const [n, u] of [[86400 * 30, 'month'], [86400, 'day'], [3600, 'hour'], [60, 'minute']]) if (s >= n) { const k = Math.floor(s / n); return k + ' ' + u + (k > 1 ? 's' : '') + ' ago'; }
+  return 'just now';
+};
+const count = (n, one, many) => n + ' ' + (n === 1 ? one : many);
+async function call(path, body) {
+  const r = await fetch(path, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-ChangeGraph': '1' }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({ error: 'The server answered ' + r.status }));
+  if (!r.ok) throw new Error(j.error || 'The server answered ' + r.status);
+  return j;
+}
+const words = { conflict: 'Conflict', break: 'Breaks together', shared: 'Both changed it', marked: 'Marked', accepted: 'Accepted' };
+function finding(f) {
+  const li = el('li', 'finding');
+  li.append(el('span', 'tag ' + (f.kind === 'conflict' ? 'bad' : f.kind === 'break' || f.kind === 'marked' ? 'warn' : ''), words[f.kind]));
+  if (f.features.length) li.append(el('span', 'name', f.features.map(x => '/' + x).join(' and ')));
+  li.append(el('p', '', f.text));
+  if (f.note) li.append(el('p', 'soft', f.note));
+  if (f.id) {
+    const back = f.kind === 'accepted', b = el('button', 'small', back ? 'Open again' : 'Not a problem');
+    b.onclick = () => { open = open === f.id ? '' : f.id; shown = ''; draw(state); $('who')?.focus(); };
+    li.append(open === f.id ? decide(f.id, back) : b);
+  }
+  return li;
+}
+// Whoever decides says who and why: the others see it, with cg as well.
+let open = '';
+function decide(id, back) {
+  const form = el('form', 'act'), who = el('input'), why = el('input'), ok = el('button', 'main', back ? 'Open again' : 'Accept'), no = el('button', '', 'Cancel');
+  who.type = why.type = 'text'; who.id = 'who'; who.placeholder = 'Your name'; why.placeholder = back ? 'Why is it one after all?' : 'Why is it not a problem?';
+  who.required = why.required = true; who.setAttribute('aria-label', 'Your name'); why.setAttribute('aria-label', why.placeholder); why.style.flexBasis = '240px';
+  try { who.value = localStorage.getItem('who') || ''; } catch { }
+  no.type = 'button'; no.onclick = () => { open = ''; shown = ''; draw(state); };
+  const wrong = el('p', 'tag bad'); wrong.hidden = true;
+  form.onsubmit = async e => {
+    e.preventDefault(); ok.disabled = true; busy = true;
+    try { localStorage.setItem('who', who.value.trim()); } catch { }
+    try { const s = await call(back ? '/api/reopen' : '/api/accept', { id, who: who.value, why: why.value }); open = ''; shown = ''; draw(s); }
+    catch (x) { wrong.textContent = x.message; wrong.hidden = false; ok.disabled = false; }
+    finally { busy = false; bar(); }
+  };
+  form.append(who, why, ok, no, wrong);
+  return form;
+}
+function draw(s) {
+  state = s;
+  const key = JSON.stringify(s);
+  $('status').textContent = s.error ? 'Problem: ' + s.error : s.checking ? 'Checking the features against each other…' : s.phase === 'ready' ? 'Checked' + (s.checkSeconds >= 0.1 ? ' in ' + s.checkSeconds.toFixed(1) + ' s' : '') + '.' : '';
+  if (key === shown) return;
+  shown = key;
+  document.title = $('title').textContent = s.name.replace(/\.git$/, '');
+  const phase = $('phase'); phase.replaceChildren();
+  if (s.phase === 'empty') phase.append(el('h2', '', 'Nothing here yet'), el('p', '', 'Push a repository to the address above. With cg that is: cg push --all'));
+  if (s.phase === 'unstarted') {
+    const b = el('button', 'main', 'Start here');
+    b.onclick = () => act(() => call('/api/start', {}), 'Reading the code…');
+    phase.append(el('h2', '', 'Where does the history of releases start?'), el('p', '', 'What the branches have in common becomes the first release, r0. Every branch that goes on from there is a feature.'), b);
+  }
+  $('ready').hidden = $('bar').hidden = s.phase !== 'ready';
+  for (const p of [...picked]) if (!s.features.some(f => f.name === p)) picked.delete(p);
+  $('features').replaceChildren(...s.features.map(f => {
+    const li = el('li'), row = el('label', 'row'), box = el('input'), text = el('div');
+    box.type = 'checkbox'; box.checked = picked.has(f.name);
+    box.onchange = () => { box.checked ? picked.add(f.name) : picked.delete(f.name); plain(); $('result').replaceChildren(); bar(); };
+    text.append(el('div', 'name', '/' + f.name));
+    if (f.last) text.append(el('div', '', f.last));
+    text.append(el('div', 'soft', count(f.changes, 'change', 'changes') + (f.parent ? ' on /' + f.parent : ' on ' + f.base) + ' · ' + f.author + ', ' + ago(f.when)));
+    if (f.needs.length) text.append(el('div', 'soft', 'Needs ' + f.needs.map(x => '/' + x).join(', ')));
+    const bad = s.findings.filter(x => x.features.includes(f.name));
+    const n = k => bad.filter(x => x.kind === k).length;
+    if (n('conflict')) text.append(el('span', 'tag bad', count(n('conflict'), 'conflict', 'conflicts')));
+    if (n('break')) text.append(el('span', 'tag warn', count(n('break'), 'break', 'breaks')));
+    if (f.revoked) text.append(el('span', 'tag bad', count(f.revoked, 'change', 'changes') + ' marked as wrong'));
+    if (f.releasedIn.length) text.append(el('span', 'tag', 'in ' + f.releasedIn.at(-1) + (f.newer ? ', has more since' : '')));
+    row.append(box, text); li.append(row); return li;
+  }));
+  const some = (list, make, none) => list.length ? list.map(make) : [el('li', 'soft', none)];
+  const wrong = s.findings.filter(f => f.kind !== 'accepted'), fine = s.findings.filter(f => f.kind === 'accepted');
+  $('findings').replaceChildren(...some(wrong, finding, s.checking ? 'Being checked…' : fine.length ? 'Nothing that is still open.' : 'All of them fit together.'), ...fine.map(finding));
+  $('releases').replaceChildren(...some(s.releases, r => {
+    const li = el('li');
+    li.append(el('span', 'name', r.name), el('span', 'soft', '  ' + ago(r.when) + ' · commit ' + r.commit + (r.base ? ' · on ' + r.base : '')));
+    if (r.latest) li.append(' ', el('span', 'tag', 'latest'));
+    li.append(el('div', '', r.features.length + r.with.length ? [...r.with.map(x => 'what ' + x + ' adds'), ...r.features].join(', ') : 'Where the history starts'));
+    if (r.along.length) li.append(el('div', 'soft', 'with ' + r.along.map(x => '/' + x).join(', ') + ', which they need'));
+    if (r.conflicts) li.append(el('span', 'tag bad', count(r.conflicts, 'conflict', 'conflicts')));
+    return li;
+  }, 'None yet.'));
+  const on = $('on').value;
+  // r0 is where the history starts: on it, a release has the ticked features, what they need, and no others.
+  $('on').replaceChildren(...s.releases.map(r => { const o = el('option', '', r.name + (r.base ? (r.latest ? ', the latest' : '') : ': fresh, only what is ticked')); o.value = r.name; return o; }));
+  $('on').value = s.releases.some(r => r.name === on) && on !== last ? on : s.releases.find(r => r.latest)?.name;
+  last = s.releases.find(r => r.latest)?.name;
+  bar();
+}
+let last = '';
+function bar() {
+  $('moves').hidden = !state || !!state.releases.find(r => r.name === $('on').value)?.latest;
+  $('try').disabled = busy || !picked.size;
+  $('release').disabled = busy || !picked.size || !$('name').value.trim();
+  $('release').textContent = picked.size ? 'Release ' + picked.size : 'Release';
+}
+function say(...parts) { $('result').replaceChildren(...parts); }
+async function act(work, doing) {
+  busy = true; bar(); say(el('p', 'soft', doing));
+  try { const r = await work(); if (r && r.phase) { say(); draw(r); } return r; }
+  catch (e) { say(el('p', 'tag bad', e.message)); }
+  finally { busy = false; bar(); }
+}
+const ask = () => ({ name: $('name').value.trim(), features: [...new Set([...picked, ...stops.keys()])].filter(f => !only.has(f)).map(f => stops.has(f) ? f + '@' + stops.get(f) : f), changes: [...only.values()].flatMap(x => [...x]), with: [...taken], on: $('on').value, latest: !$('moves').hidden && $('latest').checked });
+// What was there at the first try stays in the list, so that it can be ticked again.
+let offered = new Map();
+function adds(t) {
+  const cut = (f, id) => { const b = el('button', 'small', 'Stop here'); b.onclick = () => { only.delete(f); stops.set(f, id); $('try').onclick(); }; return b; };
+  if (!only.size) offered = new Map(t.added.filter(a => picked.has(a.feature) && !a.from).map(a => [a.feature, a.recordings]));
+  const out = [], row = (r, box) => { const li = el('li'), l = el(box ? 'label' : 'div', box ? 'row' : ''), d = el('div'); d.append(el('div', '', r.intent || r.id), el('div', 'soft', r.author + ', ' + ago(r.time) + (r.needed ? ' · what you ticked builds on it' : ''))); if (box) l.append(box); l.append(d); li.append(l); return li; };
+  for (const [f, all] of offered) {
+    const now = t.added.find(a => a.feature === f && !a.from)?.recordings ?? [], ul = el('ul');
+    for (const r of all) {
+      const box = el('input'), here = now.find(x => x.id === r.id);
+      box.type = 'checkbox'; box.checked = !!here; box.disabled = !!here?.needed;
+      box.onchange = () => {
+        const some = only.get(f) ?? new Set(all.map(x => x.id));
+        box.checked ? some.add(r.id) : some.delete(r.id);
+        some.size === all.length ? only.delete(f) : only.set(f, some);
+        $('try').onclick();
+      };
+      const li = row({ ...r, needed: here?.needed }, all.length > 1 && !stops.has(f) ? box : null);
+      if (r !== all.at(-1) && !only.has(f)) li.append(cut(f, r.id));
+      ul.append(li);
+    }
+    out.push(el('p', 'name', '/' + f + ' adds'), ul);
+  }
+  for (const a of t.added.filter(a => !a.from && !offered.has(a.feature))) {
+    const ul = el('ul'), by = t.along.find(x => x.name === a.feature);
+    ul.append(...a.recordings.map((r, i) => { const li = row(r); if (i < a.recordings.length - 1) li.append(cut(a.feature, r.id)); return li; }));
+    out.push(el('p', 'name', (by ? 'With /' : '/') + a.feature + (by ? ', which ' + by.neededBy.map(x => '/' + x).join(' and ') + (by.neededBy.length > 1 ? ' need' : ' needs') + (by.updated ? '. ' + t.on + ' has an older state of it' : '') : ' adds')), ul);
+  }
+  for (const p of t.pinned) {
+    const line = el('p', '', '/' + p.feature + ' stops at “' + p.intent + '”' + (p.later ? ': ' + count(p.later, 'later recording stays', 'later recordings stay') + ' out. ' : '. ')), b = el('button', 'small', 'Take all of it');
+    b.onclick = () => { stops.delete(p.feature); $('try').onclick(); };
+    line.append(b); out.push(line);
+  }
+  for (const a of t.added.filter(a => a.from)) { const ul = el('ul'); ul.append(...a.recordings.map(r => row(r))); out.push(el('p', 'name', a.from + ' adds, of /' + a.feature), ul); }
+  for (const x of t.behind.slice(0, 10)) out.push(el('p', 'soft', x.newer ? '/' + x.feature + ' is still at “' + x.intent + '”: ' + count(x.left, 'later recording is', 'later recordings are') + ' not in it.' : count(x.left, 'recording', 'recordings') + ' of /' + x.feature + (x.left > 1 ? ' are' : ' is') + ' not in it.'));
+  for (const r of t.leftOut) {
+    const p = el('p', '', r.release + ' was made on ' + r.on + ' and has ' + r.has.join(', ') + ', which this release does not. '), b = el('button', 'small', 'Take that in');
+    b.onclick = () => { taken.add(r.release); $('try').onclick(); };
+    p.append(b); out.push(p);
+  }
+  return out;
+}
+$('try').onclick = async () => {
+  const t = await act(() => call('/api/trial', ask()), 'Putting them together…');
+  if (!t) return;
+  const list = el('ul'), told = adds(t);
+  list.append(...t.findings.map(finding));
+  for (const a of t.along.filter(a => !t.added.some(x => x.feature === a.name))) told.push(el('p', '', 'With /' + a.name + ', which ' + a.neededBy.map(x => '/' + x).join(' and ') + (a.neededBy.length > 1 ? ' need' : ' needs') + (a.updated ? '. ' + t.on + ' has an older state of it' : '') + '.'));
+  if (t.without.length) told.push(el('p', '', 'Without what the latest release has: ' + t.without.join(', ') + '.'));
+  say(...told, el('p', '', t.findings.length ? 'Look at this before you release:' : 'It fits together: ' + count(t.files, 'file', 'files') + '.'), ...(t.findings.length ? [list] : []));
+};
+$('release').onclick = async () => {
+  const name = $('name').value.trim();
+  const r = await act(() => call('/api/release', ask()), 'Making the release…');
+  if (r) { $('name').value = ''; $('latest').checked = false; picked.clear(); plain(); shown = ''; draw(r); say(el('p', '', name + ' is made. Get it with: cg fetch')); }
+};
+$('name').oninput = bar;
+$('on').onchange = () => { plain(); bar(); $('result').replaceChildren(); };
+async function poll() {
+  if (!busy && !open) try { draw(await call('/api/state')); } catch (e) { $('status').textContent = 'The server cannot be reached: ' + e.message; }
+  setTimeout(poll, 2500);
+}
+poll();
+fetch('/api/state').then(r => r.json()).then(s => $('clone').textContent = 'cg clone ' + location.origin + '/' + s.name);
+</script>
+</body>
+</html>

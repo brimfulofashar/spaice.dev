@@ -21,7 +21,7 @@ public class PromptTests
     [Fact]
     public void A_command_line_splits_into_its_name_and_arguments()
     {
-        Assert.Equal(("cd", "main/Banner"), SpaiceCommands.Split("/CD  main/Banner "));
+        Assert.Equal(("cd", "Banner"), SpaiceCommands.Split("/CD  Banner "));
         Assert.Equal(("ls", ""), SpaiceCommands.Split("/ls"));
         Assert.Equal(["dotnet", "test", "--filter", "Name~Banner closes"], WorkspaceStore.SplitArgs("dotnet test --filter \"Name~Banner closes\""));
         Assert.All(SpaiceCommands.All, c => Assert.False(string.IsNullOrWhiteSpace(c.Help)));
@@ -44,7 +44,7 @@ public class PromptTests
         Assert.Equal(app.RootNode, app.Store.U.Node);
         app.Wait(app.Store.Submit("/cd banner")!);   // names ignore case
         Assert.Equal(app.BannerNode, app.Store.U.Node);
-        Assert.EndsWith(":/main/Banner", app.Store.PromptPath);
+        Assert.EndsWith(":/Banner", app.Store.PromptPath);
 
         app.Wait(app.Store.Submit("/ls")!);
         var ls = LastOut(app);
@@ -178,7 +178,7 @@ public class PromptTests
         Assert.Equal("/diffview ", box.Text);
         Assert.Equal("/peek ", app.Store.Complete("/pee"));
         Assert.Equal("/pe", app.Store.Complete("/pe"));   // /peek and /period
-        Assert.Equal("/cd /main/Banner/", app.Store.Complete("/cd /main/B"));
+        Assert.Equal("/cd /Banner/", app.Store.Complete("/cd /B"));
     }
 
     [AvaloniaFact]

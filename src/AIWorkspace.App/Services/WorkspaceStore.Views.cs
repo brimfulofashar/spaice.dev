@@ -105,7 +105,7 @@ public sealed partial class WorkspaceStore
 
     /// <summary>For a binary file, what the task did to it, in place of line counts; null for a text file.</summary>
     public string? BinaryNoteOf(FileRow row)
-        => Task(U.Task) is { } t && TaskTexts(t, row.Path) is var (before, after) ? BinaryNote(before, after) : null;
+        => Task(U.Task) is { } t && TaskTexts(t, row.Path) is var (before, after) ? BinaryNote(before, after, row.Path) : null;
 
     /// <summary>Lines a task added and removed in a file.</summary>
     public (int Added, int Removed) StatOf(FileRow row)

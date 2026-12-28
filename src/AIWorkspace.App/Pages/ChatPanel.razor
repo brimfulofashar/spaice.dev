@@ -55,7 +55,7 @@
             <StackPanel Margin="@(new A.Thickness(10, 4))" Spacing="6">
                 @if (T is null)
                 {
-                    <TextBlock Classes="empty" Text="@(N is { Feature.Length: > 0 } ? $"Type what needs doing, for example “Add a banner to the home page”. Sending it starts a task in {N.Name}, and {S.CurrentAgent.Name} makes the changes in the solution folder. Mark the task as done to record them in the feature." : "Pick a feature first, or type /cd to go to one. /help lists the commands.")" />
+                    <TextBlock Classes="empty" Text="@(N is { IsTrunk: false } ? $"Type what needs doing, for example “Add a banner to the home page”. Sending it starts a task in {N.Name}, and {S.CurrentAgent.Name} makes the changes in the solution folder. Mark the task as done to record them in the feature." : N is not null ? $"/{N.Feature} holds the releases. Pick a feature to start a task in it, or add one." : "Pick a feature first, or type /cd to go to one. /help lists the commands.")" />
                 }
                 else if (T.Messages.Count == 0)
                 {
@@ -202,7 +202,7 @@
     /// </summary>
     ImmutableList<PlaceOption> PlaceOptions(string taskId, PlanPart part)
     {
-        var all = S.Sol(S.Task(taskId) is { } t ? ProjectOf(t) : null)?.Features().Select(f => f.Name).Order(StringComparer.Ordinal).ToList() ?? [];
+        var all = S.Sol(S.Task(taskId) is { } t ? ProjectOf(t) : null)?.WorkFeatures().Select(f => f.Name).Order(StringComparer.Ordinal).ToList() ?? [];
         var list = new List<PlaceOption> { new(part.Feature, "/" + part.Feature + (part.New ? "  (new)" : "")) };
         list.AddRange(all.Where(f => f != part.Feature).Select(f => new PlaceOption(f, "/" + f)));
         var key = taskId + "|" + part.Feature;
@@ -286,7 +286,7 @@
             : t is { Queued: not null } ? "This task waits for its turn in the plan."
             : n is { } node && S.IsRunningIn(node.Project) ? "The agent is working in this solution…"
             : t is not null ? $"Add to this {Kind(t)}… (Enter sends, Shift+Enter for a new line)"
-            : n is { Feature.Length: > 0 } ? "Describe a new task…"
+            : n is { IsTrunk: false } ? "Describe a new task…"
             : n is not null ? "Pick a feature to start a task in it." : "/help lists the commands; /cd goes to a feature";
 
     static string Who(string who, string agent) => who switch

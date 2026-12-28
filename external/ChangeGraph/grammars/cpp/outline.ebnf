@@ -1,4 +1,31 @@
 <?brackets ( ) [ ] { }?>
+<?resolve receiver dot?>
+<?resolve types class struct union enum concept?>
+<?resolve open-enums?>
+<?resolve scopes namespace extern?>
+<?resolve values field variable?>
+<?resolve enums enum?>
+<?resolve aliases typedef alias?>
+<?resolve typed before?>
+<?resolve returns ->?>
+<?resolve member . -> ::?>
+<?resolve self this?>
+<?resolve implicit-self?>
+<?resolve declare auto?>
+<?resolve assign =?>
+<?resolve new new?>
+<?resolve construct call literal?>
+<?resolve inherit :?>
+<?resolve import using?>
+<?resolve include #include?>
+<?resolve modules global?>
+<?resolve for for?>
+<?resolve in :?>
+<?resolve deref?>
+<?resolve bools bool?>
+<?resolve chars char?>
+<?resolve number-enums?>
+<?resolve fits bool=int?>
 
 /**
  * C++ outline grammar: C++26 (working draft N5050, technically complete March 2026; ISO/IEC 14882).
@@ -63,8 +90,13 @@ struct_specifier
 union_specifier
          ::= template_head* attribute_specifier* 'union' class_head ';'
 
+/** A macro may stand before the name: class MYLIB_API Order { … }; */
 class_head
-         ::= attribute_specifier* class_head_name ( 'final' | 'trivially_relocatable_if_eligible' | 'replaceable_if_eligible' )* base_clause? member_specification declarator_list?
+         ::= attribute_specifier* class_head_name class_head_rest
+           | attribute_specifier* identifier class_head_name class_head_rest
+
+class_head_rest
+         ::= ( 'final' | 'trivially_relocatable_if_eligible' | 'replaceable_if_eligible' )* base_clause? member_specification declarator_list?
 
 class_head_name
          ::= qualified_name

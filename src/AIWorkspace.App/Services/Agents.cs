@@ -16,8 +16,9 @@ public enum AgentMode { Edit, ReadOnly }
 /// <param name="Schema">A JSON schema its final answer must follow.</param>
 /// <param name="Model">The model to use; null for the agent's own default.</param>
 /// <param name="Effort">How hard it thinks ("low", "high"…); null for the agent's own default.</param>
+/// <param name="Read">Another folder it may read.</param>
 public sealed record AgentRequest(string Folder, string Prompt, string? Session, IReadOnlyList<string> Commands, AgentMode Mode,
-    string? System = null, bool Fork = false, string? Schema = null, string? Model = null, string? Effort = null);
+    string? System = null, bool Fork = false, string? Schema = null, string? Model = null, string? Effort = null, string? Read = null);
 
 /// <summary>
 /// Something the agent did while it worked: "session" (its id), "text" (what it said), "tool" (a tool it used) or

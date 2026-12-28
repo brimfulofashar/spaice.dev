@@ -1,5 +1,68 @@
 <?brackets ( ) [ ] { } INDENT DEDENT?>
 <?layout offside indent=INDENT dedent=DEDENT newline=NEWLINE?>
+<?resolve types class?>
+<?resolve wrappers Optional Union Annotated Final ClassVar Type type Awaitable?>
+<?resolve values variable?>
+<?resolve aliases type?>
+<?resolve typed after :?>
+<?resolve returns ->?>
+<?resolve generics [ ]?>
+<?resolve member .?>
+<?resolve self self cls?>
+<?resolve super super?>
+<?resolve assigned-fields?>
+<?resolve assign = := local?>
+<?resolve construct call?>
+<?resolve constructors __init__ __new__ __post_init__?>
+<?resolve inherit (?>
+<?resolve import import from?>
+<?resolve modules file?>
+<?resolve functions def lambda?>
+<?resolve for for?>
+<?resolve in in?>
+<?resolve hole { }?>
+<?resolve hole-prefix ft?>
+<?resolve test isinstance?>
+<?resolve built-in abs aiter all anext any ascii bin bool breakpoint bytearray bytes callable chr classmethod compile complex delattr dict dir divmod enumerate eval exec?>
+<?resolve built-in filter float format frozenset getattr globals hasattr hash help hex id input int isinstance issubclass iter len list locals map max memoryview min?>
+<?resolve built-in next object oct open ord pow print property range repr reversed round set setattr slice sorted staticmethod str sum super tuple type vars zip?>
+<?resolve built-in __import__ BaseException Exception ArithmeticError AssertionError AttributeError BlockingIOError BrokenPipeError BufferError ChildProcessError?>
+<?resolve built-in ConnectionError EOFError EnvironmentError FileExistsError FileNotFoundError FloatingPointError GeneratorExit IOError ImportError IndentationError?>
+<?resolve built-in IndexError InterruptedError IsADirectoryError KeyError KeyboardInterrupt LookupError MemoryError ModuleNotFoundError NameError NotADirectoryError?>
+<?resolve built-in NotImplementedError NotImplemented OSError OverflowError PermissionError ProcessLookupError RecursionError ReferenceError RuntimeError?>
+<?resolve built-in StopAsyncIteration StopIteration SyntaxError SystemError SystemExit TabError TimeoutError TypeError UnboundLocalError UnicodeDecodeError?>
+<?resolve built-in UnicodeEncodeError UnicodeError ValueError ZeroDivisionError Warning BytesWarning DeprecationWarning FutureWarning ImportWarning?>
+<?resolve built-in PendingDeprecationWarning ResourceWarning RuntimeWarning SyntaxWarning UnicodeWarning UserWarning?>
+<?resolve library __future__ abc argparse array ast asyncio atexit base64 binascii bisect builtins calendar cmath codecs codeop collections colorsys compileall?>
+<?resolve library concurrent configparser contextlib contextvars copy copyreg csv ctypes curses dataclasses datetime decimal difflib dis doctest email encodings enum?>
+<?resolve library errno fcntl filecmp fileinput fnmatch fractions ftplib functools gc getopt getpass gettext glob graphlib grp gzip hashlib heapq hmac html http imaplib?>
+<?resolve library importlib inspect io ipaddress itertools json keyword linecache locale logging lzma marshal math mimetypes mmap msvcrt multiprocessing netrc numbers?>
+<?resolve library operator os pathlib pdb pickle pkgutil platform plistlib poplib posixpath pprint profile pstats pty pwd pyclbr queue random re readline reprlib?>
+<?resolve library resource sched secrets select selectors shelve shlex shutil signal site smtplib socket socketserver sqlite3 ssl stat statistics string stringprep?>
+<?resolve library struct subprocess symtable sys sysconfig syslog tarfile tempfile termios textwrap threading time timeit tkinter token tokenize tomllib trace traceback?>
+<?resolve library tracemalloc tty turtle types typing unicodedata unittest urllib uuid venv warnings wave weakref webbrowser winreg winsound wsgiref xml xmlrpc zipapp?>
+<?resolve library zipfile zipimport zlib zoneinfo typing_extensions?>
+<?resolve gives str,repr,ascii,chr,format,input,hex,oct,bin=string len,int,float,ord,hash,id,sum,round=number bool,isinstance,issubclass,callable,hasattr=bool?>
+<?resolve gives open=file dir=string[] range=number[]?>
+<?resolve gives string.capitalize,casefold,center,expandtabs,format,join,ljust,lower,lstrip,removeprefix,removesuffix,replace,rjust,rstrip,strip,swapcase,title,translate,upper,zfill=string?>
+<?resolve gives string.split,rsplit,splitlines,partition,rpartition=string[] string.encode=bytes bytes.decode,hex=string string.find,index,count,rfind,rindex=number?>
+<?resolve gives string.startswith,endswith,isalnum,isalpha,isdigit,islower,isspace,isupper,isidentifier=bool?>
+<?resolve gives sys.stdout,stderr,stdin,__stdout__,__stderr__,__stdin__=file sys.argv,path=string[] sys.platform,version,executable=string sys.exc_info=exc_info?>
+<?resolve gives file.read,readline=string file.readlines=string[] file.buffer=file os.getcwd,getenv,fsdecode,sep,linesep=string os.listdir=string[] os.environ=environ?>
+<?resolve gives os.fspath=string environ.get=string os.stat=stat_result?>
+<?resolve gives path.join,abspath,basename,dirname,expanduser,expandvars,normpath,realpath,relpath,normcase=string path.exists,isfile,isdir,isabs,islink=bool?>
+<?resolve gives path.split,splitext=string[] re.compile=Pattern re.match,search,fullmatch=Match re.finditer=Match[] re.sub,escape=string re.split=string[]?>
+<?resolve gives Pattern.match,search,fullmatch=Match Pattern.finditer=Match[] Pattern.sub=string Pattern.split=string[] Match.group=string Match.start,end=number?>
+<?resolve gives io.StringIO,BytesIO,open,TextIOWrapper=file json.dumps=string time.time,monotonic,perf_counter=number inspect.signature=Signature?>
+<?resolve gives inspect.cleandoc,getdoc=string textwrap.dedent,indent,fill=string shutil.which=string tempfile.mkdtemp,gettempdir=string?>
+<?resolve numbers int float complex?>
+<?resolve reals float complex?>
+<?resolve texts str?>
+<?resolve bools bool?>
+<?resolve any-type object Any?>
+<?resolve narrows?>
+<?resolve same-type List=list Dict=dict Set=set Tuple=tuple FrozenSet=frozenset?>
+<?resolve fits bool=int,float,complex int=float,complex float=complex str=Sequence,Iterable,Collection,Container bytes=Sequence,Iterable,Buffer list=Sequence,Iterable,Collection,MutableSequence,Container dict=Mapping,Iterable,Collection,MutableMapping,Container set=Iterable,Collection,AbstractSet,MutableSet,Container tuple=Sequence,Iterable,Collection,Container frozenset=Iterable,Collection,AbstractSet?>
 
 /**
  * Python outline grammar: Python 3.15 (The Python Language Reference, "Full Grammar specification",

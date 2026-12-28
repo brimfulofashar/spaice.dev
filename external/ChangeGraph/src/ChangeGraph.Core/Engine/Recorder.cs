@@ -1,3 +1,4 @@
+using ChangeGraph.Git;
 using ChangeGraph.Model;
 using ChangeGraph.Storage;
 using ChangeGraph.Syntax;
@@ -10,18 +11,29 @@ namespace ChangeGraph.Engine;
 /// (all sharing one group and intent), so later a single symbol can be pulled, withdrawn
 /// or revoked without dragging the rest of the edit along.
 /// </summary>
-public sealed class Recorder(RepoStore store, LanguageRegistry languages)
+public sealed partial class Recorder(RepoStore store, LanguageRegistry languages)
 {
-    public List<Change> Plan(Snapshot snap, IReadOnlyDictionary<string, string> disk,
-        string feature, string intent, string author, DateTimeOffset time)
-        => new Session(store, languages, snap, feature, intent, author, time).Run(disk);
+    /// <summary>What went wrong while finding dependencies in the last plan, if anything.</summary>
+    public string? Warning { get; private set; }
 
-    private sealed class Session
+    /// <param name="needs">Dependencies the author declares: "Checkout.Pay -> orders.sql: reads the table".</param>
+    /// <param name="look">Only to show what was edited (cg status): nothing is stored, and what the code uses is left out.</param>
+    /// <param name="seed">What this is a recording of, for ids that are the same wherever it is recorded; ids are random without.</param>
+    public List<Change> Plan(Snapshot snap, IReadOnlyDictionary<string, string> disk,
+        string feature, string intent, string author, DateTimeOffset time, IReadOnlyList<string>? needs = null, bool look = false, string? seed = null)
+    {
+        var session = new Session(store, languages, snap, feature, intent, author, time) { Look = look, Seed = seed };
+        var changes = session.Run(disk, needs ?? Array.Empty<string>());
+        Warning = session.Warning;
+        return changes;
+    }
+
+    private sealed partial class Session
     {
         private readonly RepoStore _store;
         private readonly LanguageRegistry _languages;
         private readonly Snapshot _snap;
-        private readonly string _feature, _intent, _author, _group;
+        private readonly string _feature, _intent, _author;
         private readonly DateTimeOffset _time;
         private readonly Dictionary<string, Change> _changes = new();
         private readonly List<string> _order = new();
@@ -40,7 +52,6 @@ public sealed class Recorder(RepoStore store, LanguageRegistry languages)
             _intent = intent;
             _author = author;
             _time = time;
-            _group = Ids.New('g');
         }
 
         private Change For(string unitId)
@@ -49,7 +60,6 @@ public sealed class Recorder(RepoStore store, LanguageRegistry languages)
             c = new Change
             {
                 Id = Ids.New('c'),
-                Group = _group,
                 Intent = _intent,
                 Author = _author,
                 Origin = _feature,
@@ -60,19 +70,78 @@ public sealed class Recorder(RepoStore store, LanguageRegistry languages)
             return c;
         }
 
-        private string Put(string text) => _store.Objects.Put(text);
+        public bool Look { get; init; }
+        public string? Seed { get; init; }
 
-        public List<Change> Run(IReadOnlyDictionary<string, string> disk)
+        private readonly Dictionary<string, int> _made = new(StringComparer.Ordinal);
+
+        /// <summary>An id for a new unit: the same for everyone who reads the same commit.</summary>
+        private string NewUnit(string? parent, string kind, string name)
+        {
+            if (Seed == null) return Ids.New('u');
+            var what = $"{parent}\n{kind}\n{name}";
+            var n = _made[what] = _made.GetValueOrDefault(what) + 1;
+            return Ids.Of('u', $"{Seed}\n{what}\n{n}");
+        }
+
+        /// <summary>
+        /// Names the changes by what they do and what they build on, now that all of it is known. A commit that was cherry-picked
+        /// has the same author, time and message as the first one: what both do to the same code is the same change, and what they
+        /// do to code that came about in another way is not.
+        /// </summary>
+        private void Name()
+        {
+            var group = Seed == null ? Ids.New('g') : Ids.Of('g', Seed);
+            foreach (var (unit, c) in _changes)
+            {
+                c.Group = group;
+                if (Seed == null) continue;
+                var below = c.Ops.SelectMany(o => Below(o, _ => null)).Select(b => b.On).Concat(Settles(unit) is { } x ? [x.ChangeA, x.ChangeB] : []).OfType<string>().Distinct().Order(StringComparer.Ordinal).ToList();
+                c.Upon = below.Count > 0 ? Ids.Of('b', string.Join(' ', below)) : null;
+                c.Id = c.NameFrom(Seed);
+            }
+        }
+
+        /// <summary>The conflict that an edit of this unit puts an end to.</summary>
+        private ConflictInfo? Settles(string unit) => _coreEdited.Contains(unit) ? _snap.Conflicts.FirstOrDefault(x => x.Unit == unit && x.ChangeA != "" && x.ChangeB != "") : null;
+
+        /// <summary>The changes without which one cannot be applied, and why.</summary>
+        /// <param name="pending">What to give for one of this recording, which makes this unit.</param>
+        private IEnumerable<(string? On, string Reason)> Below(Op op, Func<string, string?> pending)
+        {
+            string? CreatorOf(string unit) => _snap.Units.TryGetValue(unit, out var s) ? s.CreatedBy : _changes.ContainsKey(unit) ? pending(unit) : null;
+            _snap.Units.TryGetValue(op.Unit, out var state);
+            return op.Kind switch
+            {
+                OpKind.FileRemove => _snap.UnitsIn(op.Path!).SelectMany(u => new[] { ((string?)u.CreatedBy, "removes its file"), (u.LastEditBy, "removes its file") }),
+                OpKind.UnitAdd => [(CreatorOf(op.Parent!), "parent")],
+                OpKind.UnitRemove => _snap.SelfAndDescendants(op.Unit).SelectMany(u => new[] { ((string?)u.CreatedBy, "removes it"), (u.LastEditBy, "removes it") }),
+                OpKind.Rename => [(state?.CreatedBy, "renames it"), (state?.NameIntroducedBy, "renames it")],
+                OpKind.Move => [(state?.CreatedBy, "moves it"), (CreatorOf(op.Parent!), "new parent")],
+                OpKind.Edit when op.Placement => [(CreatorOf(op.Unit), "parent")],
+                OpKind.Edit when state != null => [(state.CreatedBy, "edits it"), (state.LastEditBy, "previous edit")],
+                _ => [],
+            };
+        }
+
+        private string Put(string text) => Look ? "" : _store.Objects.Put(text);
+
+        public List<Change> Run(IReadOnlyDictionary<string, string> disk, IReadOnlyList<string> needs)
         {
             var paths = _snap.Files.Keys.Union(disk.Keys).OrderBy(p => p, StringComparer.Ordinal).ToList();
             foreach (var path in paths)
             {
+                if (disk is GitFiles files && _snap.HashOf(path) is { } hash && files.IdOf(path) == hash) continue;
                 var snapText = _snap.Files.ContainsKey(path) ? _snap.Render(path) : null;
                 var diskText = disk.GetValueOrDefault(path);
                 if (snapText == diskText) continue;
                 if (diskText == null) RemoveFile(path);
                 else RecordFile(path, snapText, diskText);
             }
+            Name();
+            _disk = disk;
+            if (!Look && _order.Count > 0) FindUses(disk);
+            if (needs.Count > 0 && _order.Count > 0) ReadNeeds(needs);
             var result = _order.Select(u => Finish(u, _changes[u])).ToList();
             return result;
         }
@@ -93,7 +162,7 @@ public sealed class Recorder(RepoStore store, LanguageRegistry languages)
 
             if (snapText == null)
             {
-                var rootId = Ids.New('u');
+                var rootId = NewUnit(null, "file", path);
                 idOf[parsed.Root] = rootId;
                 For(rootId).Ops.Add(new Op
                 {
@@ -110,10 +179,12 @@ public sealed class Recorder(RepoStore store, LanguageRegistry languages)
             foreach (var u in parsed.Root.SelfAndDescendants())
             {
                 if (idOf.ContainsKey(u)) continue;
-                idOf[u] = Ids.New('u');
+                idOf[u] = NewUnit(idOf[u.Parent!], u.Kind, u.Name);
                 _newUnits[idOf[u]] = u;
             }
             string IdOf(ParsedUnit u) => idOf[u];
+            _parsed[path] = parsed;
+            _idsOf[path] = idOf;
 
             foreach (var pu in parsed.Root.SelfAndDescendants())
                 ProcessUnit(parsed, pu, IdOf(pu), pu.Parent != null ? IdOf(pu.Parent) : null, IdOf, path);
@@ -143,7 +214,7 @@ public sealed class Recorder(RepoStore store, LanguageRegistry languages)
         {
             var matchedOld = idOf.Values.ToHashSet();
             var oldChildren = _snap.Children(oldParentId).Where(c => !matchedOld.Contains(c.Id)).ToList();
-            // Pair by kind+name. When a name occurs more than once on either side (re-opened Ruby
+            // Pair by kind+name. When a name occurs more than once on either side (partial
             // classes, Swift extensions, Go const groups, a shell variable assigned twice), pair the
             // duplicates by content with an order-preserving alignment, so removing or adding one of
             // them is seen as exactly that and not as a cascade of edits to its namesakes.
@@ -346,92 +417,31 @@ public sealed class Recorder(RepoStore store, LanguageRegistry languages)
         private Change Finish(string unitId, Change c)
         {
             var deps = new List<Dependency>();
-            void Dep(string? on, string reason)
+            void Dep(string? on, string reason, DependencyBasis basis = DependencyBasis.Structure)
             {
-                if (on == null || on == c.Id || deps.Any(d => d.On == on)) return;
-                deps.Add(new Dependency { On = on, Reason = reason });
+                if (on == null || on == c.Id) return;
+                if (deps.FirstOrDefault(d => d.On == on) is { } there)
+                {
+                    // Without it, it cannot be applied: that counts more than any use of it.
+                    if (there.Basis != DependencyBasis.Structure && basis == DependencyBasis.Structure) (there.Reason, there.Basis) = (reason, basis);
+                    return;
+                }
+                deps.Add(new Dependency { On = on, Reason = reason, Basis = basis });
             }
-            string? CreatorOf(string unit) =>
-                _snap.Units.TryGetValue(unit, out var s) ? s.CreatedBy
-                : _changes.TryGetValue(unit, out var pending) ? pending.Id : null;
-
             var touches = new List<string>();
             foreach (var op in c.Ops)
             {
-                _snap.Units.TryGetValue(op.Unit, out var state);
-                switch (op.Kind)
-                {
-                    case OpKind.FileAdd:
-                        touches.Add(op.Unit);
-                        break;
-                    case OpKind.FileRemove:
-                        foreach (var u in _snap.UnitsIn(op.Path!))
-                        {
-                            touches.Add(u.Id);
-                            Dep(u.CreatedBy, "removes its file");
-                            Dep(u.LastEditBy, "removes its file");
-                        }
-                        break;
-                    case OpKind.UnitAdd:
-                        touches.Add(op.Unit);
-                        Dep(CreatorOf(op.Parent!), "parent");
-                        c.Defines.Add(op.Name!);
-                        break;
-                    case OpKind.UnitRemove:
-                        foreach (var u in _snap.SelfAndDescendants(op.Unit))
-                        {
-                            touches.Add(u.Id);
-                            Dep(u.CreatedBy, "removes it");
-                            Dep(u.LastEditBy, "removes it");
-                        }
-                        break;
-                    case OpKind.Rename:
-                        touches.Add(op.Unit);
-                        Dep(state?.CreatedBy, "renames it");
-                        Dep(state?.NameIntroducedBy, "renames it");
-                        c.Defines.Add(op.Name!);
-                        break;
-                    case OpKind.Move:
-                        touches.Add(op.Unit);
-                        Dep(state?.CreatedBy, "moves it");
-                        Dep(CreatorOf(op.Parent!), "new parent");
-                        break;
-                    case OpKind.Edit when op.Placement:
-                        Dep(CreatorOf(op.Unit), "parent");
-                        break;
-                    case OpKind.Edit:
-                        touches.Add(op.Unit);
-                        if (state != null)
-                        {
-                            Dep(state.CreatedBy, "edits it");
-                            Dep(state.LastEditBy, "previous edit");
-                        }
-                        break;
-                }
+                foreach (var (on, reason) in Below(op, pending => _changes[pending].Id)) Dep(on, reason);
+                if (op.Kind == OpKind.FileRemove) touches.AddRange(_snap.UnitsIn(op.Path!).Select(u => u.Id));
+                else if (op.Kind == OpKind.UnitRemove) touches.AddRange(_snap.SelfAndDescendants(op.Unit).Select(u => u.Id));
+                else if (!op.Placement) touches.Add(op.Unit);
+                if (op.Kind is OpKind.UnitAdd or OpKind.Rename) c.Defines.Add(op.Name!);
             }
 
-            // Symbol dependencies: names this change's code uses, resolved to whoever introduced them.
-            if (_coreEdited.Contains(unitId) && _refs.TryGetValue(unitId, out var names))
-            {
-                var index = NameIndex();
-                var ownName = CurrentName(unitId);
-                foreach (var name in names.Where(n => n != ownName).OrderBy(n => n, StringComparer.Ordinal))
-                {
-                    if (!index.TryGetValue(name, out var holders)) continue;
-                    var introducers = holders.Where(h => h != unitId)
-                        .Select(h => _changes.TryGetValue(h, out var pc) && pc.Ops.Any(o => o.Kind is OpKind.Rename or OpKind.UnitAdd)
-                            ? pc.Id
-                            : _snap.Units.TryGetValue(h, out var s) ? s.NameIntroducedBy : null)
-                        .OfType<string>().Distinct().ToList();
-                    if (introducers.Count == 0) continue;
-                    c.References.Add(name);
-                    foreach (var i in introducers) Dep(i, $"uses '{name}'");
-                }
-            }
+            AddUses(unitId, c, (on, reason, basis) => Dep(on, reason, basis));
 
             // Editing a conflicted unit records a resolution for that pair of changes.
-            var conflict = _snap.Conflicts.FirstOrDefault(x => x.Unit == unitId && x.ChangeA != "" && x.ChangeB != "");
-            if (conflict != null && _coreEdited.Contains(unitId))
+            if (Settles(unitId) is { } conflict)
             {
                 c.Resolves = new List<string> { conflict.ChangeA, conflict.ChangeB };
                 Dep(conflict.ChangeA, "resolves conflict");
@@ -439,6 +449,8 @@ public sealed class Recorder(RepoStore store, LanguageRegistry languages)
             }
 
             c.Deps = deps;
+            c.Follows = c.Ops.Where(o => o.Kind is OpKind.Edit or OpKind.UnitRemove or OpKind.Move).Select(o => _snap.Units.GetValueOrDefault(o.Unit)?.LastTouchBy).OfType<string>().Where(id => id != c.Id && deps.All(d => d.On != id || d.IsSymbolic)).Distinct().ToList();
+            if (c.Follows.Count == 0) c.Follows = null;
             c.Touches = touches.Distinct().ToList();
             c.Summary = Summarise(unitId, c);
             return c;

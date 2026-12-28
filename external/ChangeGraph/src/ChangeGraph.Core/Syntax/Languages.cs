@@ -19,6 +19,9 @@ public abstract class GrammarSource
 
     public static GrammarSource Folder(string dir) => new FolderSource(dir);
 
+    /// <summary>Changes when a grammar does. The built-in ones change with cg itself.</summary>
+    public virtual string Fingerprint => "0";
+
     public static GrammarSource BuiltIn { get; } = new EmbeddedSource();
 
     private sealed class FolderSource(string dir) : GrammarSource
@@ -26,6 +29,11 @@ public abstract class GrammarSource
         private string Full(string rel) => Path.Combine(dir, rel.Replace('/', Path.DirectorySeparatorChar));
         public override string? Read(string rel) => File.Exists(Full(rel)) ? File.ReadAllText(Full(rel)) : null;
         public override string Describe(string rel) => Full(rel);
+
+        private string? _fingerprint;
+        public override string Fingerprint => _fingerprint ??= !Directory.Exists(dir) ? "none"
+            : Storage.Hashing.Sha256(string.Join('\n', Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal)
+                .Select(f => Path.GetRelativePath(dir, f) + " " + Storage.Hashing.Sha256(File.ReadAllBytes(f)))))[..12];
     }
 
     /// <summary>
@@ -85,6 +93,12 @@ public sealed class LanguageSpec
     public string Name { get; set; } = "";
     public List<string> Extensions { get; set; } = new();
 
+    /// <summary>
+    /// Extensions that belong to another language unless the text matches a pattern: a .h file is C unless
+    /// it holds C++ declarations. Only the code map looks at this; recording goes by extension.
+    /// </summary>
+    public Dictionary<string, string> WhenTextHas { get; set; } = new();
+
     /// <summary>Path of the EBNF outline grammar (default: &lt;name&gt;/outline.ebnf).</summary>
     public string? Grammar { get; set; }
 }
@@ -133,9 +147,24 @@ public sealed class Language
         }
     }
 
+    /// <summary>The languages that see each other's names: JavaScript and TypeScript.</summary>
+    internal string Family => HasGrammar && Grammar.Source.Settings("resolve").Select(s => s.Split(' ', StringSplitOptions.RemoveEmptyEntries)).FirstOrDefault(s => s is ["family", _]) is { } said ? said[1] : Name;
+
+    /// <summary>"html" or "razor" for a file that holds several languages, which a reader of its own takes apart.</summary>
+    public string? Template => HasGrammar ? Grammar.Source.Setting("template")?.Trim() : null;
+
+    internal LanguageRegistry Registry { get; set; } = null!;
+
+    private Dictionary<string, Language>? _embedded;
+
+    /// <summary>The languages in a page, by where they stand: script, style, code.</summary>
+    internal IReadOnlyDictionary<string, Language> Embedded
+        => _embedded ??= Grammar.Source.Settings("embed").Select(e => e.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+            .Where(e => e.Length == 2 && Registry.ByName(e[1]) != null).ToDictionary(e => e[0], e => Registry.ByName(e[1])!, StringComparer.Ordinal);
+
     /// <summary>True for kinds whose members are units of their own (namespaces, classes, ...).</summary>
     public bool IsContainer(string kind)
-        => HasGrammar && Grammar.IsContainer(kind);
+        => HasGrammar && (Grammar.IsContainer(kind) || Template != null && Embedded.Values.Any(l => l.IsContainer(kind)));
 
     internal static JsonSerializerOptions JsonOptions => Options;
 }
@@ -169,7 +198,7 @@ public sealed class LanguageRegistry
 
     public static LanguageRegistry Load(GrammarSource source)
     {
-        var reg = new LanguageRegistry();
+        var reg = new LanguageRegistry { Fingerprint = source.Fingerprint };
         var json = source.Read("languages.json");
         if (json == null) return reg;
         using var doc = JsonDocument.Parse(json,
@@ -177,12 +206,15 @@ public sealed class LanguageRegistry
         foreach (var el in doc.RootElement.GetProperty("languages").EnumerateArray())
         {
             var spec = el.Deserialize<LanguageSpec>(Language.JsonOptions)!;
-            var lang = new Language(spec, source);
+            var lang = new Language(spec, source) { Registry = reg };
             reg._byName[spec.Name] = lang;
             foreach (var ext in spec.Extensions) reg._byExtension[ext] = lang;
         }
         return reg;
     }
+
+    /// <summary>Changes when a grammar does.</summary>
+    public string Fingerprint { get; private init; } = "";
 
     public IEnumerable<Language> All => _byName.Values;
 
@@ -191,6 +223,15 @@ public sealed class LanguageRegistry
 
     public Language? ForPath(string path)
         => _byExtension.TryGetValue(Path.GetExtension(path), out var l) ? l : null;
+
+    /// <summary>The language of a file by its extension and, where that is ambiguous, its text.</summary>
+    public Language? ForText(string path, string text)
+    {
+        var ext = Path.GetExtension(path);
+        foreach (var l in _byName.Values)
+            if (l.Spec.WhenTextHas.TryGetValue(ext, out var pattern) && System.Text.RegularExpressions.Regex.IsMatch(text, pattern, System.Text.RegularExpressions.RegexOptions.Multiline)) return l;
+        return ForPath(path);
+    }
 
     /// <summary>True when the language's outline grammar loads and declares some unit.</summary>
     public bool IsAvailable(Language lang)

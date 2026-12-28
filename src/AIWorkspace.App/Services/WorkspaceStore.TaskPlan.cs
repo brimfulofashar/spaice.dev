@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using AIWorkspace.App.Model;
+using ChangeGraph.Engine;
 using ChangeGraph.Storage;
 
 namespace AIWorkspace.App.Services;
@@ -9,8 +10,9 @@ namespace AIWorkspace.App.Services;
 /// A new task's plan: before anything is made, the agent (reading only) decides which features its work belongs in,
 /// reusing features that fit (an empty one especially) and proposing new ones where none does. When it all fits the
 /// task's own feature the task just starts. When it spreads, the plan waits for approval; then each part in another
-/// feature becomes its own task there, built and recorded in order, and the features that use one take its recorded
-/// work in first (a pull), so they build on it. The task itself comes last and stays open, like any task.
+/// feature becomes its own task there, built and recorded in order, and the features that use one are linked to it: the
+/// agent gets its code to read, and it goes along when they are published or released. The task itself comes last and
+/// stays open, like any task.
 /// </summary>
 public sealed partial class WorkspaceStore
 {
@@ -58,7 +60,7 @@ public sealed partial class WorkspaceStore
             return;
         }
         var feature = FeatureOf(task);
-        var parts = result.Error is null ? Safely(() => ParseTaskPlan(result.Reply, feature, s.Features().Select(f => f.Name).ToHashSet(StringComparer.Ordinal)), null) : null;
+        var parts = result.Error is null ? Safely(() => ParseTaskPlan(result.Reply, feature, s.WorkFeatures().Select(f => f.Name).ToHashSet(StringComparer.Ordinal), s.Trunk), null) : null;
         if (parts is null)
             Say(task, "note", $"{agent.Name} couldn't plan where this work goes ({result.Error ?? "its answer had no plan"}), so it works on it all in /{feature}.");
         else if (Spreads(parts))
@@ -75,7 +77,7 @@ public sealed partial class WorkspaceStore
         await Run(task, p, s, text, cancel);
     }
 
-    /// <summary>Whether a plan does more than work in the task's own feature: other parts, new features, or features to take in.</summary>
+    /// <summary>Whether a plan does more than work in the task's own feature: other parts, new features, or features to use.</summary>
     public static bool Spreads(List<PlanPart> parts) => parts.Count > 1 || parts.Any(x => x.New || x.Uses.Count > 0);
 
     private string TaskPlanPrompt(WorkTask task, Project p, Solution s, string text)
@@ -86,10 +88,9 @@ public sealed partial class WorkspaceStore
             .AppendLine().AppendLine($"The task, started in the feature /{feature}:").AppendLine(text).AppendLine()
             .AppendLine("The solution's features, with what each is for and the files it has made itself. A sub-feature builds on its parent and holds its parent's files; " +
                         "features side by side don't see each other's files unless one uses the other:");
-        var store = s.Repo.Store;
-        foreach (var f in s.Features().OrderBy(f => f.Name, StringComparer.Ordinal))
+        foreach (var f in s.WorkFeatures().OrderBy(f => f.Name, StringComparer.Ordinal))
         {
-            var own = Safely(() => store.GetFeature(f.Name).Changes.Select(s.ChangeById).OfType<ChangeGraph.Model.Change>()
+            var own = Safely(() => f.Changes.Select(s.ChangeById).OfType<ChangeGraph.Model.Change>()
                 .SelectMany(s.PathsOf).Distinct().Take(8).ToList(), []);
             var purpose = p.Purposes.GetValueOrDefault(f.Name) is { Length: > 0 } why ? OneLine(why, 200) : "no purpose given";
             sb.AppendLine($"- /{f.Name}: {purpose}. " + (own.Count > 0 ? "Files: " + string.Join(", ", own) + "." : "No files yet."));
@@ -101,26 +102,26 @@ public sealed partial class WorkspaceStore
             .AppendLine("- Before proposing a new feature, check every feature above by name and by purpose. If one already covers the part, even in other words " +
                         "(a call to action and a CTA button are the same thing; an image and a picture are), use that one. " +
                         "Features are made to be reused: a new one that duplicates an existing one splits the work in two.")
-            .AppendLine("- Only when no feature covers a part, propose a new one (\"new\": true): a sub-feature where it belongs, or a new top-level feature under the root. " +
+            .AppendLine("- Only when no feature covers a part, propose a new one (\"new\": true): a sub-feature where it belongs, or a new top-level feature. " +
                         "Names use letters, digits, - _ or . (no spaces); give it a one-sentence purpose.")
             .AppendLine($"- The part for /{feature} is this task itself: put it last. The other parts come first, each before the parts that use it.")
             .AppendLine("- \"uses\" lists the features a part builds on (existing ones, or new ones in the plan), other than its own parent features. " +
-                        "A part can't use a feature under it: everything under a feature builds on that feature, so taking a sub-feature's work into it " +
-                        "would hand that work to all of them. Work that builds on a sub-feature goes in that sub-feature, or in a feature beside it.")
+                        "Whatever a part uses goes along with it when it is published or released.")
             .AppendLine($"- If all the work fits /{feature}, reply with that one part and nothing in \"uses\".")
             .AppendLine("- \"work\" says what to build in that feature, in a few sentences, for someone who hasn't seen the task.")
             .AppendLine("- " + LayoutRule)
-            .Append("""Reply with JSON only, features as full paths: {"parts":[{"feature":"/main/Components/CallToAction","new":false,"purpose":"","work":"...","uses":[]},""")
-            .Append($$"""{"feature":"/{{feature}}","new":false,"purpose":"","work":"...","uses":["/main/Components/CallToAction"]}]}""");
+            .Append("""Reply with JSON only, features as full paths: {"parts":[{"feature":"/Components/CallToAction","new":false,"purpose":"","work":"...","uses":[]},""")
+            .Append($$"""{"feature":"/{{feature}}","new":false,"purpose":"","work":"...","uses":["/Components/CallToAction"]}]}""");
         return sb.ToString();
     }
 
     /// <summary>
-    /// The agent's plan, checked: features as full paths (a missing root is put back), names ChangeGraph takes,
-    /// a new feature's missing parents added, uses only of features in the solution or the plan and not the part's own
-    /// parents; parts in build order (a part before those that use it), the task's own feature last. Null without JSON.
+    /// The agent's plan, checked: features as full paths (main, which holds no work, taken off the front; work for main
+    /// itself is the task's own), names ChangeGraph takes, a new feature's missing parents added, uses only of features in
+    /// the solution or the plan and not the part's own parents; parts in build order (a part before those that use it),
+    /// the task's own feature last. Null without JSON.
     /// </summary>
-    public static List<PlanPart>? ParseTaskPlan(string? reply, string feature, IReadOnlySet<string> features)
+    public static List<PlanPart>? ParseTaskPlan(string? reply, string feature, IReadOnlySet<string> features, string trunk = "main")
     {
         if (reply is null) return null;
         int a = reply.IndexOf('{'), b = reply.LastIndexOf('}');
@@ -134,12 +135,14 @@ public sealed partial class WorkspaceStore
         }
         catch (JsonException) { return null; }
 
-        var root = feature.Split('/')[0];
         string? Path(string? raw)
         {
             var path = (raw ?? "").Trim().Trim('/');
             if (path.Length == 0) return null;
-            if (!features.Contains(path) && path != root && !path.StartsWith(root + "/", StringComparison.Ordinal)) path = root + "/" + path;
+            if (features.Contains(path)) return path;
+            if (path == trunk) return feature;
+            if (path.StartsWith(trunk + "/", StringComparison.Ordinal)) path = path[(trunk.Length + 1)..];
+            if (path == Repository.LatestBranch) return null;   // ChangeGraph's own branch
             var segments = path.Split('/');
             return segments.Any(x => x.Length == 0 || FeatureNameProblem(x) is not null) ? null : path;
         }
@@ -196,8 +199,7 @@ public sealed partial class WorkspaceStore
         if (list.FirstOrDefault(x => x.Feature == feature) is not { } own)
             list.Add(own = new PlanPart { Feature = feature });
         own.New = false;
-        // Uses: of features that are there or planned, not of the part itself or its parents (it holds their files already), and not
-        // of features under it (taking their work in would hand it to every feature under the part).
+        // Uses: of features that are there or planned, not of the part itself or its parents (it holds their files already).
         var known = features.Union(list.Select(x => x.Feature)).ToHashSet(StringComparer.Ordinal);
         foreach (var x in list)
             x.Uses = x.Uses.Distinct().Where(f => known.Contains(f) && Usable(x.Feature, f)).ToList();
@@ -232,12 +234,9 @@ public sealed partial class WorkspaceStore
         {
             try
             {
-                s.Change(r =>
-                {
-                    foreach (var x in made.Where(x => !s.HasFeature(x.Feature))) r.FeatureNew("/" + x.Feature);
-                });
+                foreach (var x in made.Where(x => !s.HasFeature(x.Feature))) s.NewFeature(x.Feature);
             }
-            catch (CgException ex) { Fail(ex.Message); return; }
+            catch (CgException ex) { _nodes = null; Fail(ex.Message); return; }
             foreach (var x in made.Where(x => x.Purpose.Length > 0)) p.Purposes[x.Feature] = x.Purpose;
             _nodes = null;
         }
@@ -301,7 +300,7 @@ public sealed partial class WorkspaceStore
         }
         else
         {
-            if (!s.HasFeature(to)) return;
+            if (!s.HasFeature(to) || s.IsTrunk(to)) return;
             part.Feature = to;
             part.New = false;
             part.Purpose = "";
@@ -386,16 +385,15 @@ public sealed partial class WorkspaceStore
     }
 
     /// <summary>
-    /// Whether work in <paramref name="feature"/> can build on <paramref name="used"/> by taking its recorded work in: not
-    /// itself, not one of its parents (it has their files already), and not a feature under it (every feature under it
-    /// would get that work, and with it every branch and release).
+    /// Whether work in <paramref name="feature"/> can use <paramref name="used"/>: not itself, and not one of its parents
+    /// (it has their files already). A feature under it is fine: nothing is copied into either.
     /// </summary>
     public static bool Usable(string feature, string used)
-        => used != feature && !feature.StartsWith(used + "/", StringComparison.Ordinal) && !used.StartsWith(feature + "/", StringComparison.Ordinal);
+        => used != feature && !feature.StartsWith(used + "/", StringComparison.Ordinal);
 
     /// <summary>
-    /// Sends a task's queued prompt: the folder goes to its feature, takes in the recorded work of the features it uses,
-    /// and the agent works. Returns whether it finished without a problem.
+    /// Sends a task's queued prompt: the feature is linked to those it uses, the folder goes to it, and the agent works.
+    /// Returns whether it finished without a problem.
     /// </summary>
     private async Task<bool> RunQueued(WorkTask t, Project p, Solution s)
     {
@@ -410,27 +408,17 @@ public sealed partial class WorkspaceStore
                 "Open that task", () => { SelectNode(owner.Node); SelectTask(owner.Id); });
             return false;
         }
-        if (s.Head != feature && s.IsDirty)
+        if (s.Head != feature && s.IsDirty && !s.CanCarryTo(feature))
         {
             Fail($"The folder has edits not recorded yet in /{s.Head}. Discard them, or record them by finishing their task, first.",
                 "Discard edits…", () => AskDiscardEdits(p.Id));
             return false;
         }
-        var took = new List<string>();
+        List<string> linked;
         try
         {
-            s.Change(r =>
-            {
-                if (r.Head != feature) r.Switch("/" + feature);
-                foreach (var used in t.Uses.Where(u => r.Store.HasFeature(u) && Usable(feature, u)))
-                {
-                    var have = r.FullSet(r.Store.GetFeature(feature));
-                    var ids = r.FullSet(r.Store.GetFeature(used)).Where(c => !have.Contains(c)).ToList();
-                    if (ids.Count == 0) continue;
-                    r.Pull("/" + used, null, ids, "/" + feature);
-                    took.Add($"/{used} ({Plural(ids.Count, "change")})");
-                }
-            });
+            if (s.Head != feature) s.Switch(feature);
+            linked = s.Link(feature, t.Uses.Where(u => s.HasFeature(u) && Usable(feature, u)));
         }
         catch (CgException ex)
         {
@@ -439,7 +427,7 @@ public sealed partial class WorkspaceStore
             Commit();
             return false;
         }
-        if (took.Count > 0) Say(t, "note", $"Took in the recorded work of {string.Join(", ", took)}, so /{feature} builds on it.");
+        if (linked.Count > 0) Say(t, "note", $"/{feature} uses {string.Join(", ", linked.Select(f => "/" + f))} from now on: their work stays in their own features, and goes along when /{feature} is published or released.");
         t.Queued = null;
         if (t.PartOf is not null || !t.Messages.Any(m => m.Who == "you")) Say(t, "you", text);
         p.Editing = t.Id;

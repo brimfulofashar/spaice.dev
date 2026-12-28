@@ -138,10 +138,10 @@ public sealed class AppHarness : IDisposable
 
     public Project Project => Store.D.Projects.Single();
 
-    /// <summary>The project's root feature: ChangeGraph's "main".</summary>
+    /// <summary>The root of the project's tree: "main", which holds the releases.</summary>
     public string RootNode => WorkspaceStore.NodeId(Project.Id, "main");
 
-    public string BannerNode => WorkspaceStore.NodeId(Project.Id, "main/Banner");
+    public string BannerNode => WorkspaceStore.NodeId(Project.Id, "Banner");
 
     public WorkTask Banner => Store.D.Tasks.Single(t => t.Title == "Add a banner to the home page");
 

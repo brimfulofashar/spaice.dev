@@ -1,4 +1,47 @@
 <?brackets ( ) [ ] { }?>
+<?resolve types class mixin enum?>
+<?resolve opens extension?>
+<?resolve values field getter setter variable?>
+<?resolve enums enum?>
+<?resolve aliases typedef?>
+<?resolve typed before?>
+<?resolve member . ?. .. ?..?>
+<?resolve self this?>
+<?resolve super super?>
+<?resolve implicit-self?>
+<?resolve declare var final late const?>
+<?resolve assign =?>
+<?resolve new new const?>
+<?resolve construct call?>
+<?resolve inherit extends implements with on?>
+<?resolve import import export part?>
+<?resolve modules file?>
+<?resolve lambda => {?>
+<?resolve for for?>
+<?resolve in in?>
+<?resolve cast as?>
+<?resolve test is?>
+<?resolve hole ${ }?>
+<?resolve hole-name $?>
+<?resolve built-in ArgumentError AssertionError BigInt Comparable ConcurrentModificationError DateTime Deprecated Duration Enum Error Exception Expando FormatException?>
+<?resolve built-in Function Future Invocation Iterable Iterator List Map MapEntry Match NoSuchMethodError Null Object Pattern RangeError RegExp RegExpMatch RuneIterator?>
+<?resolve built-in Runes Set Sink StackTrace StateError Stopwatch Stream String StringBuffer StringSink Symbol Type TypeError UnimplementedError UnsupportedError Uri?>
+<?resolve built-in WeakReference bool deprecated double identical identityHashCode int num override pragma print?>
+<?resolve gives .toString=string .hashCode=number .runtimeType=Type?>
+<?resolve gives string.toLowerCase,toUpperCase,trim,trimLeft,trimRight,substring,replaceAll,replaceFirst,replaceRange,padLeft,padRight,toString=string?>
+<?resolve gives string.split=string[] string.length,indexOf,lastIndexOf,codeUnitAt,compareTo,hashCode=number?>
+<?resolve gives string.isEmpty,isNotEmpty,startsWith,endsWith,contains=bool [].join=string [].length,indexOf=number StringBuffer.toString=string?>
+<?resolve gives StringBuffer.length=number RegExp.firstMatch,matchAsPrefix=Match RegExp.allMatches=Match[] RegExp.hasMatch=bool Match.group=string?>
+<?resolve gives Match.start,end=number DateTime.now=DateTime Uri.parse=Uri Uri.toString=string?>
+<?resolve words assert async await break case catch class const continue default do else enum extends extension factory false final finally for get if implements import in is late library mixin new null on operator part required rethrow return set static super switch sync this throw true try typedef var void while with yield abstract covariant external base sealed interface show hide export?>
+<?resolve seals-basics?>
+<?resolve numbers int double num?>
+<?resolve reals double num?>
+<?resolve texts String?>
+<?resolve bools bool?>
+<?resolve any-type Object dynamic?>
+<?resolve narrows?>
+<?resolve fits int=num,Comparable double=num,Comparable num=Comparable String=Comparable,Pattern List=Iterable Set=Iterable Map=Object DateTime=Comparable Duration=Comparable?>
 
 /**
  * Dart outline grammar: Dart 3.14 (Dart Programming Language Specification, with the language features

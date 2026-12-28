@@ -34,13 +34,13 @@ public class ActionCommandTests
         Assert.Contains("[x] Home", LastOut(app));
         Run(app, "/project drop Home");
         Assert.Contains("[ ] Home", LastOut(app));
-        Run(app, "/project keep /main/Home");
+        Run(app, "/project keep /Home");
         Assert.Contains("[x] Home", LastOut(app));
         Run(app, "/project create");
         Assert.Null(app.Store.PForm);
         var bakery = app.Store.D.Projects.Single(p => p.Name == "Bakery");
         Assert.Equal(bakery.Id, app.Store.U.Project);
-        Assert.Contains("main/Home", app.Store.Sol(bakery.Id)!.Features().Select(f => f.Name));
+        Assert.Contains("Home", app.Store.Sol(bakery.Id)!.Features().Select(f => f.Name));
 
         Run(app, "/project rename Cakes");
         Assert.Equal("Cakes", bakery.Name);
@@ -74,15 +74,15 @@ public class ActionCommandTests
         using var app = new AppHarness();
         Run(app, "/cd /");
         Run(app, "/feature new Footer");
-        var footer = WorkspaceStore.NodeId(app.Project.Id, "main/Footer");
+        var footer = WorkspaceStore.NodeId(app.Project.Id, "Footer");
         Assert.Equal(footer, app.Store.U.Node);
         Run(app, "/feature new bad name");
         Assert.Equal("err", app.Store.Shell[^1].Who);
         Run(app, "/feature rename Foot");
-        Assert.Equal(WorkspaceStore.NodeId(app.Project.Id, "main/Foot"), app.Store.U.Node);
+        Assert.Equal(WorkspaceStore.NodeId(app.Project.Id, "Foot"), app.Store.U.Node);
         Run(app, "/feature delete");
         Run(app, "/yes");
-        Assert.DoesNotContain("main/Foot", app.Store.Sol(app.Project.Id)!.Features().Select(f => f.Name));
+        Assert.DoesNotContain("Foot", app.Store.Sol(app.Project.Id)!.Features().Select(f => f.Name));
 
         Run(app, "/cd Banner");
         Run(app, "/task add a");
@@ -114,8 +114,8 @@ public class ActionCommandTests
         Run(app, "/cd /");
         Run(app, "/tick Banner");
         Assert.Contains(app.BannerNode, app.Store.U.Checked);
-        Assert.Contains("Ticked: /main/Banner", LastOut(app));
-        Run(app, "/untick /main/Banner");
+        Assert.Contains("Ticked: /Banner", LastOut(app));
+        Run(app, "/untick /Banner");
         Assert.DoesNotContain(app.BannerNode, app.Store.U.Checked);
         Run(app, "/tick Banner");
         Run(app, "/untick all");
@@ -171,7 +171,7 @@ public class ActionCommandTests
         Assert.Contains("Files", app.Store.U.Collapsed);
         Run(app, "/unfold files");
         Assert.DoesNotContain("Files", app.Store.U.Collapsed);
-        Run(app, "/cd /main/Banner; /ls; /task 1; /diff index.html");
+        Run(app, "/cd /Banner; /ls; /task 1; /diff index.html");
         Assert.Equal("index.html", app.Store.U.File);
         Run(app, "/close file");   // the file, not the blade: the task stays picked
         Assert.Null(app.Store.U.File);
@@ -230,7 +230,7 @@ public class ActionCommandTests
     [Fact]
     public void A_line_of_commands_splits_at_its_semicolons()
     {
-        Assert.Equal(["/cd /main/Banner", "/tick", "/publish"], WorkspaceStore.SplitChain("/cd /main/Banner; /tick ;/publish"));
+        Assert.Equal(["/cd /Banner", "/tick", "/publish"], WorkspaceStore.SplitChain("/cd /Banner; /tick ;/publish"));
         Assert.Equal(["/cd /", "/ls"], WorkspaceStore.SplitChain("/cd /; /ls;"));   // a trailing semicolon is fine
         Assert.Null(WorkspaceStore.SplitChain("/ls"));
         Assert.Null(WorkspaceStore.SplitChain("/project describe A shop; it sells bread"));   // not every piece is a command
@@ -242,25 +242,25 @@ public class ActionCommandTests
     public void Chained_commands_run_in_order_and_stop_at_the_first_failure()
     {
         using var app = new AppHarness();
-        Run(app, "/cd /main/Banner; /tick; /files tree");
+        Run(app, "/cd /Banner; /tick; /files tree");
         Assert.Equal(app.BannerNode, app.Store.U.Node);
         Assert.Contains(app.BannerNode, app.Store.U.Checked);
         Assert.Equal("tree", app.Store.U.FilesView);
-        Assert.Equal(["/cd /main/Banner", "/tick", "/files tree"], app.Store.Shell.Where(l => l.Who == "cmd").TakeLast(3).Select(l => l.Text));
-        Assert.Equal("/cd /main/Banner; /tick; /files tree", app.Store.U.History[^1]);   // remembered as typed
+        Assert.Equal(["/cd /Banner", "/tick", "/files tree"], app.Store.Shell.Where(l => l.Who == "cmd").TakeLast(3).Select(l => l.Text));
+        Assert.Equal("/cd /Banner; /tick; /files tree", app.Store.U.History[^1]);   // remembered as typed
 
         // A failing /cd stops the chain, so /untick all doesn't act on the feature we're still in.
-        Run(app, "/cd /main/Nowhere; /untick all");
+        Run(app, "/cd /Nowhere; /untick all");
         Assert.Contains(app.BannerNode, app.Store.U.Checked);
         Assert.Contains("didn't run: /untick all", LastOut(app));
 
         // A question and its answer can go in one line.
         Run(app, "/feature new Footer; /feature delete; /yes");
-        Assert.DoesNotContain("main/Banner/Footer", app.Store.Sol(app.Project.Id)!.Features().Select(f => f.Name));
+        Assert.DoesNotContain("Banner/Footer", app.Store.Sol(app.Project.Id)!.Features().Select(f => f.Name));
         Assert.Null(app.Store.Confirm);
 
         // Completion works on the last command of a chain.
-        Assert.Equal("/cd /main/Banner; /files tree", app.Store.Complete("/cd /main/Banner; /files tr"));
+        Assert.Equal("/cd /Banner; /files tree", app.Store.Complete("/cd /Banner; /files tr"));
         Assert.Equal("/ls; /peek ", app.Store.Complete("/ls; /pee"));
     }
 
