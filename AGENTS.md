@@ -51,6 +51,7 @@ dotnet publish src/AIWorkspace.App -c Release -o <a new folder>
 | `src/AIWorkspace.App/Controls` | Avalonia controls. Their components in `generated` are generated: don't edit those |
 | `tests/AIWorkspace.App.Tests` | Headless tests that drive the real window. `AppHarness.cs` sets one up, with a stand-in for the agent |
 | `external` | The libraries the app is built with, as source |
+| `KB.md` | Every feature and every decision with its reason, and what was turned down |
 | `index.html`, `images` | The website |
 
 ## Rules of the product
