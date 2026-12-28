@@ -1,0 +1,70 @@
+# The window and the keyboard
+
+[Guide](README.md) › The window and the keyboard
+
+## The blades
+
+| Blade | What it's for |
+|---|---|
+| **Chat** | Talking to the agent and typing commands. It stays on the left |
+| **Projects** | Your projects |
+| **Features** | The picked project's features, with the boxes you tick to ship them |
+| **Tasks** | The picked feature's tasks, with the same chat underneath |
+| **Changes** | What the picked task changed |
+
+They work from left to right: pick a project to see its features, a feature to see its tasks, and a task to see its changes. The path at the top of the window shows where you are. Click a part of it to go there.
+
+## Make room
+
+- **Resize a blade** by dragging its right edge.
+- **Fold a blade** to a narrow strip with the button at its top right. The button on the strip opens it again.
+- **Give the chat the whole window** with the button in its heading, or `/chat full`. `/chat partial` puts it back.
+- **Fold the chat under the tasks** with the button in its heading, to see more tasks.
+
+spaice remembers all of this for the next time, along with what you had open.
+
+## Shortcuts
+
+| Keys | What they do |
+|---|---|
+| `Alt+1` | Go to the chat |
+| `Alt+2` to `Alt+5` | Go to Projects, Features, Tasks or Changes |
+| `Esc` | In the chat box: stop the agent. In a dialog: cancel |
+
+**In the chat box**
+
+| Keys | What they do |
+|---|---|
+| `Enter` | Send |
+| `Shift+Enter` | New line |
+| `Tab` | Complete |
+| `↑` `↓` | Choose from the list, or go through what you typed before |
+| `Ctrl+R` | Search what you typed before |
+
+**In the features and tasks**
+
+| Keys | What they do |
+|---|---|
+| Arrow keys | Move, open and close |
+| `F2` | Rename |
+| `Delete` | Delete, after asking |
+| `Space` | Mark the picked task as done or not done |
+
+**On the edge of a blade or the ends of the Period slider**
+
+| Keys | What they do |
+|---|---|
+| `←` `→` | Move it a little |
+| `Shift` with `←` `→` | Move a blade's edge faster |
+| `Page Up`, `Page Down`, `Home`, `End` | Move the slider faster, or to its ends |
+
+## Signs you'll see
+
+| Sign | Meaning |
+|---|---|
+| `[ ]` `[x]` | On a feature: not ticked, ticked. On a task: not done, done |
+| `[~]` | Only part of what's under the feature is ticked, or it goes along with one that is |
+| **in folder** | The feature whose files are in your project's folder now |
+| **A** **M** **D** | A new, changed or deleted file |
+| ↗ ↙ ⇅ | [How features depend on each other](Features.md#see-what-uses-what) |
+| A green or red bar at the top | Something worked, or didn't. Press **×** to hide it |

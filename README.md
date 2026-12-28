@@ -2,6 +2,8 @@
 
 A desktop app for building solutions feature by feature with a coding agent: Claude Code, Codex or Antigravity. Each project is a solution folder with a git repository that [ChangeGraph](https://github.com/brimfulofashar/ChangeGraph) records features in; a task is a set of prompts to the agent within one feature, and marking it as done records the files it changed into that feature, ready to push to GitHub.
 
+**New to spaice? Read the [user guide](wiki/README.md).** This file is about how the app works inside and how to build it.
+
 It started as the feature workspace prototype, rebuilt as an Avalonia desktop app. Its UI is written in Razor with [Blazonia](https://github.com/Blazonia/Blazonia), Markdown is shown with [MarkView.Avalonia](https://github.com/Kryptos-FR/MarkView.Avalonia), and diffs with [BlazorTextDiff](https://github.com/lzinga/BlazorTextDiff). Everything targets Avalonia 12.2.2, the newest release.
 
 The window is a row of blades, each in the context of the one to its left. Every blade folds to a narrow strip and opens again (its own button, `/fold` and `/unfold`, or going to it with Alt+1–5, a breadcrumb or `/peek`). The last open blade fills what the others leave of the window.
@@ -92,7 +94,8 @@ dotnet test external/BlazorTextDiff/tests/BlazorTextDiff.Blazonia.Tests
 |---|---|
 | `AGENTS.md` | How a coding agent works in this repository: commands, rules and what to check before a commit |
 | `CLAUDE.md`, `GEMINI.md`, `.github/copilot-instructions.md` | Lead Claude Code, Gemini CLI, Antigravity and GitHub Copilot to `AGENTS.md` |
-| `KB.md` | The knowledge base: every feature with the version that brought it, every decision with its reason, what was not built, and the known limits |
+| `KB.md` | The knowledge base: every feature with its command, every decision with its reason, what was not built, and the known limits |
+| `wiki` | The user guide: how to use spaice, from installing it to releasing, with every command |
 | `index.html`, `images` | The website, https://brimfulofashar.github.io/spaice.dev/ |
 | `src/AIWorkspace.App/Model` | The app's own data: projects, tasks with their prompts and recordings, file descriptions, where the user left off |
 | `src/AIWorkspace.App/Services` | `Solution`: one project's ChangeGraph repository, with what the blades read cached (`.Share.cs`: cloning, pushing and releasing; `.Notes.cs`: tasks, replies, descriptions and chats). `Transcript`: a chat as the text ChangeGraph keeps. `Agents`: the coding agents and `CliAgent`, which runs one's command-line program; `ClaudeCode`, `Codex` and `Antigravity`: the adapter for each. `WorkspaceStore`: queries, views, period filter, actions, the task workflow (`.Agent.cs`), telling ChangeGraph about tasks (`.Keep.cs`), saving |
