@@ -200,13 +200,17 @@ public sealed partial class WorkspaceStore
     public string? AboutOf(FileVersion v)
         => Safely(() => U.File is { } path && Sol(U.Project) is { } s ? AboutIn(s, SetAfter(s, v, path), path) : null, null);
 
-    /// <summary>The latest description of a file among the recordings in a set of changes.</summary>
+    /// <summary>
+    /// The latest description of a file among a set of changes: as ChangeGraph has it, whoever wrote it, or as it came with
+    /// a recording here that ChangeGraph hasn't been told of yet.
+    /// </summary>
     private string? AboutIn(Solution s, HashSet<string> set, string path)
     {
+        var said = s.PurposeOf(path, set);
         foreach (var (group, changes) in RecordingsOfFile(s, path))
-            if (changes.Any(c => set.Contains(c.Id)) && RecordingOf(group)?.About.GetValueOrDefault(path) is { Length: > 0 } about)
-                return about;
-        return null;
+            if (changes.Any(c => set.Contains(c.Id)) && RecordingOf(group) is { } rec && rec.About.GetValueOrDefault(path) is { Length: > 0 } about)
+                return said is { } x && Millis(x.Time) >= rec.Time ? x.Text : about;
+        return said?.Text;
     }
 
     /// <summary>Whether the agent is describing the files a version's recording changed.</summary>

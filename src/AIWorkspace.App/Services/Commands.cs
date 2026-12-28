@@ -41,6 +41,7 @@ public static class SpaiceCommands
         // shipping
         new("tick", "[feature]", "Tick a feature (and those under it) to publish or release", (s, a) => s.CmdTick(a, true)),
         new("untick", "[feature | all]", "Untick a feature, or all of them", (s, a) => s.CmdTick(a, false)),
+        new("share", "", "Let the task's chat go to GitHub with the next push (asks first); without it, chats stay on this computer", (s, a) => s.CmdShare(a)),
         new("push", "", "Push the task's feature, and those it builds on, to GitHub", (s, a) => s.CmdPush(a)),
         new("publish", "", "Publish the ticked features (or this one), each as its own branch", (s, a) => s.CmdPublish(a)),
         new("release", "<name> [on <release>]", "Release the ticked features (or this one) as <name>, on the original code or on an earlier release", (s, a) => s.CmdRelease(a)),

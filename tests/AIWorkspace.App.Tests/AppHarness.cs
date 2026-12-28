@@ -170,9 +170,14 @@ public sealed class AppHarness : IDisposable
     {
         Agent.Work = _ => { work(); return reply; };
         Wait(Store.Send(text));
+        Wait(Store.Keeping);
     }
 
-    public void Done(string taskId) => Wait(Store.ToggleDone(taskId));
+    public void Done(string taskId)
+    {
+        Wait(Store.ToggleDone(taskId));
+        Wait(Store.Keeping);
+    }
 
     /// <summary>Waits until the store is no longer busy (pushing, publishing, releasing), running the UI thread's jobs.</summary>
     public void WaitIdle()

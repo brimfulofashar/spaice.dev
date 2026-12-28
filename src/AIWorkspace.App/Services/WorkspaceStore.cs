@@ -111,9 +111,9 @@ public sealed partial class WorkspaceStore
             File.WriteAllText(tmp, JsonSerializer.Serialize(D, Json));
             File.Move(tmp, _file, overwrite: true);
         }
-        catch (IOException)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            // Keep working in memory; the next save tries again.
+            // Another program has the file for a moment. Keep working in memory; the next save tries again.
         }
     }
 

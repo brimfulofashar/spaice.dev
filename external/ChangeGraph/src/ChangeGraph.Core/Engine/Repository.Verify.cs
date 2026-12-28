@@ -152,6 +152,7 @@ public sealed partial class Repository
                     if (name.StartsWith("features/", StringComparison.Ordinal)) { var f = Json.Unpack<Feature>(bytes); Named(f.Name, "features/"); features.Add(f); }
                     else if (name.StartsWith("releases/", StringComparison.Ordinal)) { var r = Json.Unpack<Release>(bytes); Named(r.Name, "releases/"); releases.Add(r); }
                     else if (name == "status.json") Json.Unpack<StatusTable>(bytes);
+                    else if (name == "notes.json") foreach (var id in Json.Unpack<NoteTable>(bytes).Known) _notes.Add(id);
                     else if (name == "decisions.json") foreach (var id in Json.Unpack<DecisionTable>(bytes).Known) _decisions.Add(id);
                 }
                 catch (Exception e) when (e is System.Text.Json.JsonException or CgException or NullReferenceException)
@@ -173,6 +174,7 @@ public sealed partial class Repository
             return (features, releases);
         }
 
+        private readonly HashSet<string> _notes = new(StringComparer.Ordinal);
         private readonly HashSet<string> _decisions = new(StringComparer.Ordinal);
 
         private Operation? ReadOperation(string id)
@@ -229,6 +231,10 @@ public sealed partial class Repository
             }
             foreach (var (commit, who) in features.Select(f => (f.Tip, "/" + f.Name)).Concat(releases.Select(r => ((string?)r.Commit, "release " + r.Name))))
                 if (commit is { Length: 40 } && (_damaged.Contains(commit) || !_store.KnowsCommit(commit))) Lost(commit, who);
+            foreach (var id in _notes)
+                if (_damaged.Contains(id) || _store.GetNote(id) is not { } n) Lost(id, "what was said about tasks and files");
+                else if (!IsWhole(n)) _problems.Add($"note {Ids.Short(id)} does not say what it is called after");
+                else if (n.Body != null && (_damaged.Contains(n.Body) || !_store.Objects.Has(n.Body))) Lost(n.Body, $"the conversation {Ids.Short(id)}");
             foreach (var id in _decisions)
                 if (_damaged.Contains(id) || _store.GetDecision(id) is not { } d) Lost(id, "what people have decided");
                 else if (!IsWhole(d)) _problems.Add($"decision {Ids.Short(id)} does not say what it is called after");
@@ -345,6 +351,9 @@ public sealed partial class Repository
 
         private static bool IsDecision(string id) => id.Length < 40 && id.StartsWith('d');
 
+        /// <summary>No commit says it.</summary>
+        private static bool IsNote(string id) => id.Length < 40 && id[0] is 't' or 'k' or 'e' or 'p';
+
         /// <summary>Looks for good copies of what is damaged or missing, and writes the damaged packs again without it.</summary>
         private void Recover()
         {
@@ -354,7 +363,7 @@ public sealed partial class Repository
             void Found(string id, byte[] plain, string where)
             {
                 if (!wanted.Contains(id) && (!all || _store.Packs.Has(id))) return;
-                if (id.StartsWith('d') && id.Length < 40) return;
+                if (IsDecision(id) || IsNote(id)) return;
                 if (id.Length == 40 || id.Length == 64 ? id.Length == 40 || Hashing.Sha256(plain) != id : Json.Unpack<Change>(plain).Id != id) return;
                 _store.Packs.Replace(id, id.Length == 64 ? PackKind.Object : RepoStore.KindOf(Json.Unpack<Change>(plain)), plain);
                 _store.ForgetChange(id);
@@ -387,7 +396,17 @@ public sealed partial class Repository
             }
             foreach (var (path, _) in _store.Packs.Damaged.ToList()) Aside(path);
             _store.Packs.Reload();
-            if (wanted.Any(w => !IsDecision(w)) || all) FromCommits(wanted);
+            if (wanted.Any(w => !IsDecision(w) && !IsNote(w)) || all) FromCommits(wanted);
+            var silent = _notes.Where(id => !_store.Packs.Has(id) || _store.GetNote(id) is { Body: { } body } && !_store.Objects.Has(body)).ToHashSet();
+            if (silent.Count > 0)
+            {
+                foreach (var body in silent.Where(_store.Packs.Has).Select(id => _store.GetNote(id)!.Body!)) wanted.Remove(body);
+                var notes = _store.GetNotes();
+                notes.Known.RemoveAll(silent.Contains);
+                notes.Shared.RemoveAll(silent.Contains);
+                _store.SaveNotes(notes);
+                _done.Add($"{silent.Count} note(s) about tasks and files are lost; 'cg fetch' gets those that were shared");
+            }
             // A decision is in a commit's message if at all.
             var lost = wanted.Where(w => IsDecision(w) && !_store.Packs.Has(w)).ToList();
             if (lost.Count == 0) return;

@@ -320,11 +320,12 @@ public static partial class Program
             case "record":
             {
                 var msg = a.Option("-m", "--message") ?? throw new CgException("record needs -m <intent>");
-                var r = repoAt.Record(msg, a.Option("--author"), a.Options("--needs"));
+                var r = repoAt.Record(msg, a.Option("--author"), a.Options("--needs"), a.Option("--about"), a.Option("--task"), a.Option("--by"));
                 if (r.Finished != null) o.WriteLine($"The {r.Finished} is finished.");
                 if (r.Changes.Count == 0) { if (r.Finished == null) o.WriteLine("Nothing to record."); return 0; }
                 o.WriteLine($"Recorded {r.Changes.Count} change(s) in group {Ids.Short(r.Changes[0].Group)} on '{repoAt.Head}':");
                 foreach (var c in r.Changes) o.WriteLine($"  {Ids.Short(c.Id)}  {c.Summary}{DepNote(c)}");
+                if (repoAt.Descriptions().GetValueOrDefault(r.Changes[^1].Group)?.Task is { } of) o.WriteLine($"  for task {Ids.Short(of)}  \"{repoAt.Tasks().GetValueOrDefault(of)?.Title}\"");
                 foreach (var n in r.Notified) o.WriteLine($"  notified {n}");
                 foreach (var l in r.Linked) o.WriteLine($"  link: {l}");
                 foreach (var d in r.Doubts) o.WriteLine($"  not certain: {d}");
@@ -345,6 +346,15 @@ public static partial class Program
                 var name = a.Option("--feature") is { } fl ? repoAt.ResolveFeaturePath(fl) : repoAt.Head;
                 return Log(repoAt, name, o);
             }
+            case "task": return Tasks(repoAt, a, cwd, o);
+            case "describe":
+            {
+                var n = repoAt.Describe(a.Required(1, "recording"), a.Option("-m", "--message"), a.Option("--task"), a.Option("--by"), a.Option("--author"));
+                o.WriteLine($"Said about {Ids.Short(n.Group!)}.");
+                About(repoAt, n, "  ", o, whole: true);
+                return 0;
+            }
+            case "purpose": return Purpose(repoAt, a, o);
             case "show": return Show(repoAt, a.Required(1, "change"), o);
             case "deps":
                 return a.Positional(1) switch
@@ -417,6 +427,7 @@ public static partial class Program
         foreach (var c in s.Conflicts) o.WriteLine($"Conflict in {c.Path} {c.Name}: {Ids.Short(c.ChangeA)} vs {Ids.Short(c.ChangeB)} (edit and record to resolve)");
         foreach (var d in repo.KnownNeeds())
             o.WriteLine($"Needs '/{d.Need.On}'" + (d.Missing ? ", which no longer exists" : d.Gone.Count > 0 ? $", which no longer has {d.Gone[0].ToName}: cg feature needs" : d.Changed.Count > 0 ? $", which has changed {d.Changed[0].Link.ToName} since: cg feature needs" : ""));
+        if (repo.CurrentTask is { } task && repo.Tasks().TryGetValue(task, out var t)) o.WriteLine($"Task {Ids.Short(task)}: {t.Title}");
         if (s.UnreadNotices > 0) o.WriteLine($"{s.UnreadNotices} unread notice(s): cg notices");
         return 0;
     }
@@ -426,11 +437,14 @@ public static partial class Program
         var f = repo.Store.GetFeature(feature);
         var status = repo.Store.GetStatus();
         o.WriteLine($"Feature '{f.Name}' ({repo.BaseLabel(f)}): {f.Changes.Count} change(s) of its own");
+        var said = repo.Descriptions();
+        var tasks = said.Count > 0 ? repo.Tasks() : [];
         foreach (var group in f.Changes.Select(repo.Store.GetChange).GroupBy(c => c.Group))
         {
             var first = group.First();
             o.WriteLine($"* {Ids.Short(first.Group)}  {first.Time:yyyy-MM-dd HH:mm}  {first.Author}  \"{first.Intent}\"" +
                         (first.Origin != f.Name ? $"  [from {first.Origin}]" : ""));
+            if (said.TryGetValue(first.Group, out var about)) About(repo, about, "    ", o, tasks: tasks);
             foreach (var c in group) o.WriteLine($"    {Ids.Short(c.Id)}  {c.Summary}{Flag(status, c.Id)}");
         }
         foreach (var p in f.Pulls)
@@ -476,6 +490,7 @@ public static partial class Program
             o.WriteLine(c.Origin == "(import)" ? $"  from the start  {c.Author}" : $"  {c.Time:u}  {c.Author}");
             o.WriteLine($"  intent:  {c.Intent}");
             o.WriteLine($"  summary: {c.Summary}");
+            if (repo.Descriptions().TryGetValue(c.Group, out var about)) About(repo, about, "  ", o, whole: true);
             foreach (var op in c.Ops)
                 o.WriteLine($"  op {op.Kind}{(op.Placement ? " (placement)" : "")} unit {Ids.Short(op.Unit)} {op.Name ?? op.Path}".TrimEnd());
             foreach (var d in c.Deps) o.WriteLine($"  needs {Ids.Short(d.On)}  {d.Reason}");
@@ -990,7 +1005,7 @@ public static partial class Program
 
         private static readonly HashSet<string> Flags = new()
         {
-            "--dry-run", "--with-dependents", "--switch", "--trace", "--tokens", "--time", "--ack", "--allow-conflicts", "--force", "-r", "--recursive", "-a", "--all", "--sure", "--no-take", "--repair",
+            "--dry-run", "--with-dependents", "--switch", "--trace", "--tokens", "--time", "--ack", "--allow-conflicts", "--force", "-r", "--recursive", "-a", "--all", "--sure", "--no-take", "--repair", "--share", "--missing",
         };
 
         private List<string> PositionalList()
@@ -998,7 +1013,7 @@ public static partial class Program
             var list = new List<string>();
             for (var i = 0; i < argv.Length; i++)
             {
-                if (argv[i].StartsWith('-'))
+                if (argv[i].StartsWith('-') && argv[i].Length > 1)
                 {
                     if (!Flags.Contains(argv[i])) i++;
                     continue;

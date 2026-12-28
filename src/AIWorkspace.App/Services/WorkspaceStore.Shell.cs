@@ -492,7 +492,7 @@ public sealed partial class WorkspaceStore
         {
             if (Task(U.Task) is not { } open) { Err("Open a task first: /ls lists them, /task <number> opens one."); return Done; }
             if (verb == "sub") AddSubTask(open.Id, rest);
-            else if (verb == "rename") open.Title = rest;
+            else if (verb == "rename") RenameTask(open, rest);
             else { AskDeleteTask(); SayAnswer(); }
             return Done;
         }
@@ -678,6 +678,14 @@ public sealed partial class WorkspaceStore
             return;
         }
         await PushTask(t.Id);
+    }
+
+    internal Task CmdShare(string args)
+    {
+        if (Task(U.Task) is not { } t) { Err("Open a task first: /share shares its chat."); return Done; }
+        AskShareChat(t.Id);
+        if (Confirm is not null) SayAnswer();
+        return Done;
     }
 
     /// <summary>Ticks the picked feature when nothing is ticked, so /publish and /release act on it.</summary>

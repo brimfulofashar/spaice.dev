@@ -56,6 +56,9 @@ public static partial class Program
         try
         {
             foreach (var line in Exchange.ShareMarks(repo, server, remote)) o.WriteLine("  " + line);
+            var (sent, news) = Exchange.ShareNotes(repo, server);
+            if (sent > 0) o.WriteLine($"Shared {sent} note(s) about tasks and files with {remote}.");
+            foreach (var line in news) o.WriteLine("  " + line);
         }
         catch (Exception e) when (Fails(e)) { Console.Error.WriteLine($"note: marks and dependencies were not shared with {remote}: {e.Message.Split('\n')[0]}"); }
     }
@@ -188,6 +191,7 @@ public static partial class Program
                     var s = data.Send(repo, tips.Concat(repo.Store.AllReleases().Select(r => r.Commit)), Ways(logins), held);
                     if (s.Commits > 0) o.WriteLine($"Sent along what {s.Commits} commit(s) stand for ({Math.Max(1, s.Bytes / 1024):N0} KB): others do not have to work it out.");
                     else if (s.Marks) o.WriteLine($"Shared marks and dependencies with {remote}.");
+                    if (s.Notes > 0) o.WriteLine($"Shared {s.Notes} note(s) about tasks and files with {remote}.");
                     foreach (var line in s.News) o.WriteLine("  " + line);
                     if (s.No != null) Console.Error.WriteLine($"note: the commits are pushed; what cg knows about them is not: {s.No}");
                 }

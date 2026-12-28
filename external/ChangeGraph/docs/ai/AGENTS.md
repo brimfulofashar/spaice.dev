@@ -36,7 +36,12 @@ The same text is printed by `cg help ai`. Copy this file into a project as `AGEN
 12. **Do not copy another feature's code into yours to make it compile.** Features are isolated: when `/Banner` uses `Cta.Show` from `/CTA`,
     its branch does not have that class, and that is right. `cg record` links the two (`link: ...`), and a release takes `/CTA` along.
     To build, run `cg feature export <folder>` and build there (section 6.11).
-13. **When unsure of a command's options, run `cg help <command>`** (e.g. `cg help release`).
+13. **Say why, for whoever comes next.** Work for a task: `cg task new "<title>" --link <issue>` once (or `cg task start <task>` if `cg task list` has it), then give every
+    `cg record` an `--about` that says what it does *for that task*, with `--by <your model name>`. For a file that you add, or whose job you change, say what it is
+    for: `cg purpose <file> -m "..." --by <your model name>`. Before you change a file, read `cg purpose <file>` (section 6.12).
+14. **Never share a conversation on your own.** `cg task talk` keeps it on this computer. `--share` and `cg task share` give it to everyone who can read the repository, for good:
+    only when the user asks, and after looking for passwords, keys and private things in it.
+15. **When unsure of a command's options, run `cg help <command>`** (e.g. `cg help release`).
     It never changes anything.
 
 ---
@@ -53,6 +58,7 @@ The same text is printed by `cg help ai`. Copy this file into a project as `AGEN
 | **Feature** | A git branch, seen as a set of changes on top of a release (top-level features) or on top of a parent feature (nested ones). Features are **paths like folders**: `/main`, `/main/Feature1`, `/Discount/Rounding`. A nested feature sees everything its parent has, live. The branch has the feature's name, with `+` before a nested one: `/main/Feature1` is the branch `main+Feature1`. |
 | **Current feature** | The branch that is checked out. `cg status` names it. Recording adds changes to it. |
 | **Branches of others** | After `cg fetch`, a branch that only `origin` has is a feature as well. It can be checked, pulled from and released; `cg feature switch` makes the branch here first. |
+| **Task** | What recordings are for (`t...`). A recording can have a **description** (what it does for the task), a task can have **conversations** (`k...`), and a file has a **purpose**. `cg` stores them; it never writes them itself. |
 | **Operation log** | Every command that changes the repository is logged and can be undone, restored to or reverted; the branches follow. What was done with git is in it as `git`. |
 
 Feature path rules (for every `<path>` argument):
@@ -112,8 +118,11 @@ config key, a template), declare it (6.10). `*.min.js` and `*.min.css` are one u
 |---|---|---|
 | `cg status` | see the current feature, unrecorded edits, conflicts, unread notices | `On feature '/main' (base r0)` then `Unrecorded edits:` lines `  edit method Total`, or `No unrecorded edits.`; conflicts as `Conflict in <file> <unit>: <changeA> vs <changeB> (edit and record to resolve)` |
 | `cg feature list [<path>] [-r] [--all]` | see features; `--all` = whole tree; `*` marks the current one | indented tree, `Name/` has sub-features, `N changes` |
+| `cg task list` / `cg task show <task>` | the tasks (`*`: the one that recordings are for) / one task: its recordings, what they do for it, their files, its conversations. `<task>`: id, link, issue key or title | `* <group>  <date>  <author>  "<intent>"  [/<feature>]`, the description, `    file <path>` lines, `  conversation <id>  <name>` |
+| `cg task read <conversation>` | a conversation, word for word | the text |
+| `cg purpose [<file>] [--missing]` | what a file is for; without a file: all of them; `--missing`: those of which nobody has said it | `<path>: <text>`; one per line with `--missing` |
 | `cg log --symbol <name>` | why a class, method or file is as it is: every change to it from every feature, the newest first. Read it before you change code whose purpose is not clear | `<kind> <name>  (<file>)`, then `* <date>  <author>  "<intent>"  [in <release>]` or `[not released, in /<feature>]`, then `    <change>  <summary>` lines |
-| `cg log [--feature <path>]` | a feature's own recordings, in the order they were made | `* <group>  <date>  <author>  "<intent>"` then `    <change>  <summary>` lines |
+| `cg log [--feature <path>]` | a feature's own recordings, in the order they were made | `* <group>  <date>  <author>  "<intent>"`, then `    task: ...` and `    about: ...` if somebody said so, then `    <change>  <summary>` lines |
 | `cg show <change>` | one change: intent, author, operations, dependencies | |
 | `cg deps <change>` | what a change depends on and what depends on it | `  <change>  <summary>  (<reason>)`; `- not needed, Ann decided: ...` when somebody denied it |
 | `cg deps decisions [--all]` | what people decided about dependencies and breaks | `<decision>  A does not need B: <reason>`, then who, when, and `- open again: ...` when it no longer counts |
@@ -207,6 +216,9 @@ of `cg op log` lines.
 | make a change | edit files → `cg status` → `cg record -m "<why>"` |
 | work on something separately | `cg feature new /Name --switch` (or `Sub --switch` for a child of the current feature) |
 | see what a feature has | `cg log --feature <path>` |
+| work on an issue or a request | `cg task new "<title>" --link <issue>` → edit → `cg record -m "<why>" --about "<what it does for the task>" --by <model>` |
+| say what a file is for | `cg purpose <file> -m "<text>" --by <model>` |
+| see what was done for an issue | `cg task show <issue>` |
 | see why code is as it is | `cg log --symbol Order.Refund`, then `cg show <change>` |
 | copy one function's work from another feature | `cg pull <from> --symbol <Name> --dry-run`, then without `--dry-run` |
 | undo the last thing done | `cg op undo` |
@@ -273,6 +285,9 @@ cg release trial --on r3 --features /Banner,/CTA@g98dk87ir    # "4 later recordi
 ```
 `'/Banner' needs Cta.Show, which is not in it: '/CTA' stops at g98dk87ir, and would have to go on to gatw5tbny` means that the recording is too early:
 use the one it names, or ask the user. `all of '/CTA' comes along, and not only what you named` means that `--changes` was not enough: use `/CTA@<group>`.
+Run `cg fetch` before a trial. `/Pay: origin has 2 commit(s) that are not in yours, so they are not in this release` means that teammates have pushed work which
+this release would lack: ask the user, and `cg fetch --merge --all` brings it in (exit 2: conflicts to resolve first). Then trial again.
+
 A pin holds for that one release. `/CTA is still at g98dk87ir "Call to action": 3 later recording(s) are not in it` in a later one is no error: tell the user, who may want
 to select `/CTA` again, without `@`, to take all of it.
 What `--on` already has of a feature stays, so a feature that is in it needs no `@` unless something newer of it is needed.
@@ -377,6 +392,23 @@ the things called X, `declared: X` was declared.
 
 ---
 
+### 6.12 Say why code is as it is
+```sh
+cg task list                                       # is it there already? then: cg task start <task>
+cg task new "Fee is a hundred times too high" -m "Customers pay 200%." --link https://acme.example/issues/SHOP-12
+# edit files ...
+cg record -m "Fix the fee" --about "The rate was a percentage used as a factor; now it is a fraction." --by claude-opus-5-6
+cg purpose src/Pay.cs -m "Works out what a payment costs." --by claude-opus-5-6
+cg task stop                                       # when it is done, so that other work is not counted to it
+```
+- `--about`: what this recording does for the task, in one to five sentences. Not a list of edits (`cg` has those), and not the intent again.
+- A purpose is one to three sentences on what the file is responsible for, and what does not belong into it. No history. Say it again when that has changed.
+- Forgot it? `cg describe <group> -m "..." --task <task> --by <model>`. The last word counts.
+- A conversation: write it to a text file outside the project, then `cg task talk <task> <file> --by <model>`, or pipe it in with `-` as the file. The same `--name` replaces the one before. It stays on this computer (rule 14).
+- Do not make things up: when you do not know what a file is for, leave it out.
+
+---
+
 ## 7. Errors and what to do
 
 | Message contains | Meaning | Do |
@@ -391,6 +423,8 @@ the things called X, `declared: X` was declared.
 | `There is a branch ..., so git cannot have one called ...` | git cannot have `fix` and `fix/login` | choose another name |
 | `unrecorded edits` / `Record them (cg record) or discard them (cg discard) first` | working folder has edits | `cg record -m "..."` (or `cg discard` if they are unwanted) and retry |
 | `Unknown feature '...': neither ... nor ...` | path matched nothing | `cg feature list --all`; use an absolute path |
+| `There is no task '...'` | nothing of that id, link or title | `cg task list` |
+| `/... has no file '...'` | `cg purpose` before the file was recorded, or in another feature | record it first |
 | `matches N operations` / `No change or group matches` | id prefix wrong or ambiguous | copy a longer id from `cg log` / `cg op log` |
 | `has N unresolved conflict(s)` | release blocked by conflicts | resolve (6.6), or pass `--allow-conflicts` / `--force` only if the user asked |
 | `is the current feature` / `contains the current feature` | can't delete what you are in | `cg feature switch /main` first |

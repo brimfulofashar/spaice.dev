@@ -29,8 +29,9 @@ public sealed record Along(string Name, IReadOnlyList<string> NeededBy, bool Upd
 /// <param name="Added">What each feature adds, by recordings.</param>
 /// <param name="Pinned">Features that stop at a recording.</param>
 /// <param name="Behind">Features that have more than what is in it.</param>
+/// <param name="Waiting">What another repository has of these features and this one does not.</param>
 /// <param name="LeftOut">Releases beside the line that have something this one would not.</param>
-public sealed record Trial(string On, int Changes, int Files, IReadOnlyList<AddedWork> Added, IReadOnlyList<PinnedWork> Pinned, IReadOnlyList<BehindWork> Behind, IReadOnlyList<MissingFix> LeftOut, IReadOnlyList<Along> Along, IReadOnlyList<string> Without, IReadOnlyList<Finding> Findings);
+public sealed record Trial(string On, int Changes, int Files, IReadOnlyList<AddedWork> Added, IReadOnlyList<PinnedWork> Pinned, IReadOnlyList<BehindWork> Behind, IReadOnlyList<WaitingWork> Waiting, IReadOnlyList<MissingFix> LeftOut, IReadOnlyList<Along> Along, IReadOnlyList<string> Without, IReadOnlyList<Finding> Findings);
 
 /// <summary>
 /// Reads what is pushed and keeps what the page shows. One thing at a time touches the repository; the page is never
@@ -199,8 +200,8 @@ public sealed class Workbench : BackgroundService
     public Task<Trial> Try(string[] features, string? on, string[]? changes = null, string[]? with = null) => Alone(() => With(repo =>
     {
         var r = repo.TrialRelease(features.Select(f => "/" + f).ToList(), on, changes, with);
-        return new Trial(r.Release.On!, r.Release.ChangeSet.Count, r.Snapshot.Files.Count, r.Added, r.Pinned, r.Behind, r.LeftOut, r.Along.Select(a => new Along(a.Name, a.NeededBy, r.Updated.Contains(a.Name))).ToList(), r.Without,
-            Findings(repo, r.Release.Conflicts, (r.Warnings ?? []).Except(r.LeftOut.Select(l => l.ToString())).Select(w => ((string?)null, (Change?)null, w)), [], null).Concat((r.Marked ?? []).Select(m => new Finding("marked", [], m))).ToList());
+        return new Trial(r.Release.On!, r.Release.ChangeSet.Count, r.Snapshot.Files.Count, r.Added, r.Pinned, r.Behind, r.Waiting, r.LeftOut, r.Along.Select(a => new Along(a.Name, a.NeededBy, r.Updated.Contains(a.Name))).ToList(), r.Without,
+            Findings(repo, r.Release.Conflicts, (r.Warnings ?? []).Except(r.LeftOut.Select(l => l.ToString())).Except(r.Waiting.Select(w => w.ToString())).Select(w => ((string?)null, (Change?)null, w)), [], null).Concat((r.Marked ?? []).Select(m => new Finding("marked", [], m))).ToList());
     }));
 
     /// <summary>Somebody says that a break is none, or takes that back.</summary>
@@ -263,6 +264,12 @@ public sealed class Workbench : BackgroundService
     }
 
     public Task<SharedMarks> Marks() => Alone(() => Ready(r => r.Marks()));
+
+    public Task<List<string>> Notes() => Alone(() => Ready(r => r.NotesToShare()));
+    public Task<byte[]?> Note(string id) => Alone(() => Ready(r => r.NoteToSend(id)));
+
+    public Task AddNote(byte[] note)
+        => Repository.ReadNote(note) is { } whole ? Alone(() => Ready(r => r.LearnNotes([whole]))) : throw new CgException("That is not a note that this version of cg understands");
 
     /// <summary>Replaces the marks if they are still called what whoever sends these has seen.</summary>
     public Task<SharedMarks?> SetMarks(string seen, SharedMarks marks) => Alone(() => Ready(r => r.Together("sync", () =>

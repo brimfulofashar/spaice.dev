@@ -326,7 +326,7 @@ public sealed partial class WorkspaceStore
                 return;
             case { Kind: 't' }:
                 Add("cmd", "/task rename " + val);
-                if (Task(e.Id) is { } t) t.Title = val;
+                if (Task(e.Id) is { } t) RenameTask(t, val);
                 break;
         }
         Commit();
@@ -479,6 +479,7 @@ public sealed partial class WorkspaceStore
         var recorded = ids.Select(Task).OfType<WorkTask>().Sum(x => x.Recordings.Count);
         var text = $"{t.Title}{subs} will be deleted."
                    + (recorded > 0 ? $" What it recorded ({Plural(recorded, "recording")}) stays in /{FeatureOf(t)}." : "")
+                   + (ids.Select(Task).Any(x => x?.Cg is not null) ? " ChangeGraph keeps its name, the replies and the chat with the repository." : "")
                    + (pending ? $" Its edits not recorded yet ({Plural(sol!.DirtyFiles().Count, "file")}) are discarded: the files go back to /{sol.Head}." : "")
                    + " This can't be undone.";
         Ask("Delete task", text, () =>
@@ -489,6 +490,8 @@ public sealed partial class WorkspaceStore
                 catch (CgException ex) { Fail(ex.Message); return; }
             }
             if (p is not null && p.Editing is { } editing && ids.Contains(editing)) p.Editing = null;
+            // Its recordings stay in the repository, and don't come back as tasks from there.
+            p?.Adopted.AddRange(ids.Select(Task).OfType<WorkTask>().SelectMany(x => x.Recordings).Select(r => r.Group).Except(p.Adopted).ToList());
             RemoveTasks(ids);
             SelectTask(t.Parent is not null && Task(t.Parent) is not null ? t.Parent : null);
         });

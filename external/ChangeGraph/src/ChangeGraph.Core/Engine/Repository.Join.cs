@@ -91,4 +91,11 @@ public sealed partial class Repository
             .Where(f => there.TryGetValue(remote + "/" + f.Branch, out var tip) && tip != f.Tip && !Git.IsAncestor(tip, f.Tip!))
             .Select(f => (f, there[remote + "/" + f.Branch], Git.CountSince(Git.Split(f.Tip!, there[remote + "/" + f.Branch]) ?? there[remote + "/" + f.Branch], there[remote + "/" + f.Branch], 1000))).ToList();
     }
+
+    /// <summary>What was fetched for some features, or for those they are in, and is not in them: a release is made without it.</summary>
+    private List<WaitingWork> WaitingFor(IEnumerable<string> features)
+    {
+        var names = features.Where(Store.HasFeature).SelectMany(f => Ancestry(Store.GetFeature(f))).Where(f => f.Branch.Length > 0).DistinctBy(f => f.Name).ToDictionary(f => f.Name, f => Git.RemoteOf(f.Branch) ?? "origin", StringComparer.Ordinal);
+        return names.Values.Distinct().Order(StringComparer.Ordinal).SelectMany(remote => Behind(remote).Where(b => names.GetValueOrDefault(b.Feature.Name) == remote).Select(b => new WaitingWork(b.Feature.Name, remote, b.Commits))).ToList();
+    }
 }

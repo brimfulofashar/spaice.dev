@@ -131,6 +131,15 @@ share.MapPost("/lacks", async (Workbench w, HttpContext http) => Results.Text(st
 share.MapPost("/get", async (Workbench w, HttpContext http) => Results.File(w.PackUp(await Ids(http)), "application/octet-stream"));
 share.MapPost("/offer", async (Workbench w, HttpContext http) => { await w.Offer(http.Request.Body, http.RequestAborted); return Results.NoContent(); });
 share.MapGet("/marks", async (Workbench w, HttpContext http) => Marks(http, await w.Marks()));
+share.MapGet("/notes", async (Workbench w) => Results.Text(string.Join('\n', await w.Notes())));
+share.MapGet("/notes/{id}", async (Workbench w, string id) => await w.Note(id) is { } note ? Results.Bytes(note, "application/json") : Results.NotFound());
+share.MapPost("/notes", async (Workbench w, HttpContext http) =>
+{
+    using var body = new MemoryStream();
+    await http.Request.Body.CopyToAsync(body);
+    await w.AddNote(body.ToArray());
+    return Results.NoContent();
+});
 share.MapPut("/marks", async (Workbench w, HttpContext http) =>
 {
     using var body = new MemoryStream();

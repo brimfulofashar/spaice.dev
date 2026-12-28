@@ -20,6 +20,12 @@ internal enum PackKind : byte
 
     /// <summary>What a person decided about a dependency or a break, named by what it says.</summary>
     Decision = 5,
+
+    /// <summary>What code was written for and what it does for that (Note), named by what it says.</summary>
+    Task = 6,
+    Conversation = 7,
+    Description = 8,
+    Purpose = 9,
 }
 
 /// <summary>

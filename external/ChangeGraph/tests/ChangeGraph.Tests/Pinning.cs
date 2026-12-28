@@ -74,6 +74,37 @@ public static partial class Tests
         Check.Equal("", Behind(["/One"], "r3"), "/Four has never been in a release");
     }
 
+    public static void WhatWaitsAtTheRemoteIsTold()
+    {
+        var (ann, at) = TwoGoesOn();
+        using var _ = ann;
+        using var place = Bare();
+        ann.Repo.Git.AddRemote("origin", place.Path);
+        PushAll(ann);
+        using var folder = new TempFolder("cgwait-");
+        using var bob = ClonedFrom(place.Path, folder.Path);
+        bob.Repo.Switch("/Two");
+        foreach (var m in new[] { "ABCDEFG", "ABCDEFGH" }) { bob.Write("Two.cs", TwoCs(m)); bob.Record("By Bob"); }
+        PushAll(bob);
+
+        string Waiting(string[] features, string on = "r0", string[]? changes = null) => string.Join("; ", ann.Repo.TrialRelease(features, on, changes).Waiting.Select(w => $"{w.Feature} {w.Remote} {w.Commits}"));
+        Check.Equal("", Waiting(["/Two"]), "nobody has looked");
+        Fetched(ann);
+        Check.Equal("Two origin 2", Waiting(["/Two"]), "of a feature that is chosen");
+        Check.Contains(Told(ann.Repo.TrialRelease(["/One"], "r0")), "/Two: origin has 2 commit(s) that are not in yours, so they are not in this release; 'cg fetch --merge --all' brings them in", "or that comes along");
+        Check.Equal("", Waiting(["/Three"]), "not of one that is not in it");
+        Check.Equal("", Waiting(["/One", "/Two@" + at["C"]]), "nor of one that is to stop earlier");
+        Check.Equal("", Waiting([], "r1", [at["D"]]), "nor of single recordings");
+        ann.Repo.FeatureNew("/Two/Part");
+        Work(ann, "Two/Part", "Part.cs", "namespace Shop;\n\npublic class Part { }\n");
+        Check.Equal("Two origin 2", Waiting(["/Two/Part"]), "but of what a nested one sits in");
+
+        var (f, tip, commits) = ann.Repo.Behind("origin").Single();
+        ann.Repo.Join(f.Name, tip, "origin");
+        Check.Equal("", Waiting(["/Two"]), "and no more once it is in");
+        Check.Contains(ann.Repo.TrialRelease(["/Two"], "r0").Snapshot.Render("Two.cs"), "H()", "with the work of both");
+    }
+
     public static void APinHoldsWhateverIsNeeded()
     {
         var (r, at) = TwoGoesOn();
