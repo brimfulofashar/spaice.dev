@@ -65,7 +65,7 @@ The workspace is saved to `%LOCALAPPDATA%\AIWorkspace\workspace.json`, or to the
 dotnet publish src/AIWorkspace.App -c Release -o dist
 ```
 
-This makes one `AIWorkspace.exe` (about 104 MB) that runs without .NET installed: it holds the .NET runtime and Avalonia's native Skia and HarfBuzz libraries. Only `Assets\FluentIcons-LICENSE.txt`, the icon font's licence, is beside it. It's for 64-bit Windows; add `-r win-arm64` for ARM. Without `-o` it goes to `src\AIWorkspace.App\bin\Release\net10.0\win-x64\publish`. The project file sets this up for publishing only, since the tests reference the app, and drops the debug symbols SkiaSharp and HarfBuzzSharp ship (`DropPackagePdbs`).
+This makes one `AIWorkspace.exe` (about 107 MB) that runs without .NET installed: it holds the .NET runtime and Avalonia's native Skia and HarfBuzz libraries. Only `Assets\FluentIcons-LICENSE.txt`, the icon font's licence, is beside it. It's for 64-bit Windows; add `-r win-arm64` for ARM. Without `-o` it goes to `src\AIWorkspace.App\bin\Release\net10.0\win-x64\publish`. The project file sets this up for publishing only, since the tests reference the app, and drops the debug symbols SkiaSharp and HarfBuzzSharp ship (`DropPackagePdbs`).
 
 ## Test
 
@@ -91,6 +91,8 @@ dotnet test external/BlazorTextDiff/tests/BlazorTextDiff.Blazonia.Tests
 
 | Path | Holds |
 |---|---|
+| `AGENTS.md` | How a coding agent works in this repository: commands, rules and what to check before a commit |
+| `index.html`, `images` | The website, https://brimfulofashar.github.io/spaice.dev/ |
 | `src/AIWorkspace.App/Model` | The app's own data: projects, tasks with their prompts and recordings, file descriptions, where the user left off |
 | `src/AIWorkspace.App/Services` | `Solution`: one project's ChangeGraph repository, with what the blades read cached (`.Share.cs`: cloning, pushing and releasing; `.Notes.cs`: tasks, replies, descriptions and chats). `Transcript`: a chat as the text ChangeGraph keeps. `Agents`: the coding agents and `CliAgent`, which runs one's command-line program; `ClaudeCode`, `Codex` and `Antigravity`: the adapter for each. `WorkspaceStore`: queries, views, period filter, actions, the task workflow (`.Agent.cs`), telling ChangeGraph about tasks (`.Keep.cs`), saving |
 | `src/AIWorkspace.App/Pages` | The Razor components: one per blade, plus the frame, inline name box, timeline and badge. `TreeItems.cs` holds the trees' items |
