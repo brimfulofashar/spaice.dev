@@ -279,6 +279,7 @@ public sealed partial class WorkspaceStore
 
     public void BeginEdit(InlineEdit edit)
     {
+        if (edit is { Kind: 't', IsNew: true } && Task(edit.Parent) is { } above && SubTaskRefused(above, "adding a sub-task")) return;
         Edit = edit;
         PForm = null;
         if (edit is { Kind: 'n', IsNew: true, Parent: { } np }) U.Folded.Remove(np);
@@ -332,10 +333,31 @@ public sealed partial class WorkspaceStore
         Commit();
     }
 
-    /// <summary>Adds a sub-task under a task, in its feature, and picks it. Null when there's no such task.</summary>
+    /// <summary>
+    /// Whether a sub-task can't be opened under this task now; says why. While this task, or one above it, has edits not
+    /// recorded yet (or the agent is working on it), an open sub-task would only be in the way: it couldn't take a prompt,
+    /// since only one task at a time may have such edits, and the task above couldn't be done, since it has an open sub-task.
+    /// </summary>
+    private bool SubTaskRefused(WorkTask above, string doing)
+    {
+        if (Proj(ProjectOf(above)) is not { Editing: { } editing } || TaskChain(above).Find(x => x.Id == editing) is not { } owner) return false;
+        if (_running.ContainsKey(owner.Id))
+        {
+            Fail($"{AgentOf(owner).Name} is working on “{owner.Title}”. Wait for it to finish, then mark the task as done before {doing}.");
+            return true;
+        }
+        var s = Sol(ProjectOf(above));
+        s?.Touch();
+        if (s is not { IsDirty: true }) return false;
+        Fail($"“{owner.Title}” has edits not recorded yet. Mark it as done to record them, or discard them, before {doing}.",
+            "Mark it as done", () => _ = ToggleDone(owner.Id));
+        return true;
+    }
+
+    /// <summary>Adds a sub-task under a task, in its feature, and picks it. Null when there's no such task, or it can't have one now.</summary>
     private string? AddSubTask(string? parentId, string title)
     {
-        if (Task(parentId) is not { } parent) return null;
+        if (Task(parentId) is not { } parent || SubTaskRefused(parent, "adding a sub-task")) return null;
         StretchPeriodToNow();
         var tid = NewId("t-");
         D.Tasks.Add(new WorkTask { Id = tid, Node = parent.Node, Parent = parent.Id, Title = title, Time = Now });

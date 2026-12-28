@@ -8,12 +8,13 @@ spaice is a desktop app for building software feature by feature with a coding a
 
 ## Before every commit
 
-Check these four against the change, and update what is no longer true in the same commit:
+Check these five against the change, and update what is no longer true in the same commit:
 
 1. **`README.md`**: what the app does, how to run, test and publish it, the layout, and what was changed in the libraries under `external`.
 2. **`AGENTS.md`** (this file) and the files that lead to it: commands, layout, rules and traps.
 3. **The website, `index.html`**: what it says the app does, its commands, its questions and answers, and its screenshots in `images`.
 4. **The user guide, `wiki`**: the steps, the names of buttons, the commands and the messages it quotes.
+5. **The knowledge base, `KB.md`**: the features, the decisions with their reasons, and the known limits. It has no version numbers or dates.
 
 If one of them needs no change, leave it alone, and say in your report that you checked it.
 
@@ -63,6 +64,7 @@ These are about the app and the projects people make with it, not about this rep
 - **ChangeGraph is the source of truth** for features, recordings, tasks, replies and file descriptions. The app's own file holds only what ChangeGraph has no place for.
 - **A top-level feature branches off `main` as the project started (`r0`)**, whatever has been released since. A sub-feature branches off its parent. A feature's branch holds only its own work.
 - **`main` holds only releases.** A release holds the ticked features and what they build on, and nothing from earlier releases unless the user picks one to build on.
+- **Only one task in a project has edits not recorded yet**, also between a task and its sub-tasks. So a sub-task can't be added or reopened while a task above it has them.
 - **Nothing goes to GitHub on its own**, and nothing there is replaced without asking.
 - **Task names, final replies and file descriptions go along with every push. Chats don't**, unless the user shares one. Never send a prompt or a chat along without that.
 - **Everything the user can click has a slash command.**

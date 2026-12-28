@@ -740,11 +740,13 @@ public class WorkspaceWindowTests
     {
         using var app = new AppHarness();
         app.Store.SelectNode(app.BannerNode);
-        app.Prompt("Animate the banner", () => app.Write("css/banner.css", ".banner { animation: slide 1s; }\n"));
+        app.Prompt("Animate the banner", () => { });
         var parent = app.Store.U.Task!;
         app.Store.BeginEdit(new InlineEdit('t', true, Parent: parent));
         app.Store.CommitEdit("Respect reduced motion");
         var sub = app.Store.U.Task!;
+        app.Store.SelectTask(parent);
+        app.Prompt("Make it slide", () => app.Write("css/banner.css", ".banner { animation: slide 1s; }\n"));
 
         app.Done(parent);
         Assert.False(app.Store.Task(parent)!.Done);
@@ -762,6 +764,82 @@ public class WorkspaceWindowTests
         Assert.True(app.Store.Task(parent)!.Done);
         Assert.Single(app.Store.Task(parent)!.Recordings);
         Assert.Empty(app.Store.Task(sub)!.Recordings);
+    }
+
+    [AvaloniaFact]
+    public void A_sub_task_cannot_be_added_while_the_task_has_edits_not_recorded()
+    {
+        using var app = new AppHarness();
+        app.Store.SelectNode(app.BannerNode);
+        // Nor while the agent works on it: its edits are on their way.
+        string? meanwhile = null;
+        app.Prompt("Animate the banner", () =>
+        {
+            app.Store.BeginEdit(new InlineEdit('t', true, Parent: app.Store.U.Task!));
+            meanwhile = app.Store.Problem?.Text;
+            app.Write("css/banner.css", ".banner { animation: slide 1s; }\n");
+        });
+        var parent = app.Store.U.Task!;
+        Assert.Equal("Claude Code is working on “Animate the banner”. Wait for it to finish, then mark the task as done before adding a sub-task.", meanwhile);
+        app.Store.DismissProblem();
+
+        // By the button: it says why, and no name is asked for.
+        app.Pump();
+        app.Click(app.ButtonWithText("Sub-task"));
+        app.Pump();
+        Assert.Null(app.Store.Edit);
+        Assert.Equal("“Animate the banner” has edits not recorded yet. Mark it as done to record them, or discard them, before adding a sub-task.", app.Store.Problem?.Text);
+        app.Store.DismissProblem();
+
+        // By the command.
+        app.Wait(app.Store.Submit("/task sub Respect reduced motion")!);
+        Assert.Empty(app.Store.TaskKids(parent));
+        Assert.StartsWith("“Animate the banner” has edits not recorded yet.", app.Store.Problem?.Text);
+
+        // The bar's button records the edits. The task can then have sub-tasks, and they can take prompts.
+        Assert.Equal("Mark it as done", app.Store.Problem?.ActionLabel);
+        app.Store.SolveProblem();
+        app.Pump();
+        app.Wait(app.Store.Keeping);
+        Assert.True(app.Store.Task(parent)!.Done);
+        Assert.Single(app.Store.Task(parent)!.Recordings);
+        app.Wait(app.Store.Submit("/task sub Respect reduced motion")!);
+        Assert.Null(app.Store.Problem);
+        var sub = app.Store.TaskKids(parent).Single();
+        app.Prompt("Turn it off for reduced motion", () => app.Write("css/motion.css", "@media (prefers-reduced-motion) { .banner { animation: none; } }\n"));
+        Assert.Null(app.Store.Problem);
+
+        // The same holds for a sub-task's own sub-tasks.
+        app.Store.BeginEdit(new InlineEdit('t', true, Parent: sub.Id));
+        Assert.StartsWith("“Respect reduced motion” has edits not recorded yet.", app.Store.Problem?.Text);
+        app.Store.DismissProblem();
+        app.Done(sub.Id);
+        Assert.Single(sub.Recordings);
+    }
+
+    [AvaloniaFact]
+    public void A_sub_task_cannot_be_reopened_while_the_task_has_edits_not_recorded()
+    {
+        using var app = new AppHarness();
+        app.Store.SelectNode(app.BannerNode);
+        app.Prompt("Animate the banner", () => { });
+        var parent = app.Store.U.Task!;
+        app.Wait(app.Store.Submit("/task sub Respect reduced motion")!);
+        var sub = app.Store.U.Task!;
+        app.Done(sub);
+        app.Store.SelectTask(parent);
+        app.Prompt("Make it slide", () => app.Write("css/banner.css", ".banner { animation: slide 1s; }\n"));
+
+        app.Done(sub);   // reopen
+        Assert.True(app.Store.Task(sub)!.Done);
+        Assert.Equal("“Animate the banner” has edits not recorded yet. Mark it as done to record them, or discard them, before reopening its sub-task.", app.Store.Problem?.Text);
+        app.Store.DismissProblem();
+
+        app.Done(parent);
+        Assert.True(app.Store.Task(parent)!.Done);
+        app.Done(sub);   // now it reopens, and with it the task above it
+        Assert.False(app.Store.Task(sub)!.Done);
+        Assert.False(app.Store.Task(parent)!.Done);
     }
 
     [AvaloniaFact]

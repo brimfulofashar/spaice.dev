@@ -28,6 +28,12 @@ Its sandbox has no network. Download them yourself in a terminal or, if the comm
 
 Another task isn't finished. Open it, then mark it as done or throw its edits away. [More on this](Tasks.md#one-task-at-a-time).
 
+If you were adding or reopening a sub-task, the task above it is the one to finish first. Press **Mark it as done** in the bar. [More on sub-tasks](Tasks.md#split-a-task-up).
+
+### "… sub-task is not done yet"
+
+A task can't be finished while it has open sub-tasks. Finish them first. One you haven't used can be marked as done as it is, or deleted.
+
 ### "The agent is already working in this solution"
 
 One agent works in a project at a time. Wait until it's finished, or type `/stop`.
