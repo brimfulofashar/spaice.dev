@@ -1,4 +1,6 @@
 using AIWorkspace.App.Services;
+using Avalonia.Automation;
+using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Xunit;
 
@@ -142,6 +144,98 @@ public class BranchingTests
         Assert.StartsWith("Not released:", app.Store.Problem?.Text);
         Assert.Equal(main, Rev(app.Folder, "main"));
         Assert.False(app.Store.Sol(app.Project.Id)!.HasRelease("v1.0"));
+    }
+
+    [AvaloniaFact]
+    public void A_release_built_on_an_earlier_one_keeps_what_that_has()
+    {
+        using var app = new AppHarness();
+        app.NewFeature("Checkout", app.RootNode);
+        app.Prompt("Pay by card", () => app.Write("pay.html", "<form></form>\n"));
+        app.Done(app.Store.U.Task!);
+        app.Store.ToggleCheck(app.BannerNode);
+        app.Store.BeginRelease();
+        app.Pump();
+        Assert.DoesNotContain(app.All<ComboBox>(), c => AutomationProperties.GetName(c) == "Build on");   // only the original code yet
+        app.Wait(app.Store.Release("v1.0"));
+
+        // The box starts at the original code; picking v1.0 puts it together again and says what stays.
+        app.Store.ClearChecks();
+        app.Store.ToggleCheck(WorkspaceStore.NodeId(app.Project.Id, "Checkout"));
+        app.Store.BeginRelease();
+        Trial(app);
+        var fresh = app.Store.RForm!.Trial!.Files;
+        var box = app.All<ComboBox>().Single(c => AutomationProperties.GetName(c) == "Build on");
+        Assert.Equal(["r0, the original code", "v1.0"], box.Items.Select(i => i!.ToString()));
+        Assert.Equal(0, box.SelectedIndex);
+        box.SelectedIndex = 1;
+        app.Pump();
+        Assert.Equal("v1.0", app.Store.RForm!.On);
+        Trial(app);
+        Assert.Equal(fresh + 2, app.Store.RForm!.Trial!.Files);   // css/banner.css and js/banner.js
+        Assert.NotEmpty(app.Texts("Keeps everything in v1.0, ticked or not: /Banner."));
+        app.Screenshot("34-build-on");
+        app.Wait(app.Store.Release("v1.1"));
+        Assert.True(app.Store.Problem is { Good: true }, app.Store.Problem?.Text);
+        Assert.Contains("/Checkout on v1.0, with everything v1.0 has.", app.Store.Problem!.Text);
+        Assert.Contains("css/banner.css", Files(app.Folder, "main"));
+        Assert.Contains("pay.html", Files(app.Folder, "main"));
+        Assert.Equal(Rev(app.Folder, "v1.0^{commit}"), Rev(app.Folder, "main^"));
+        Assert.Equal(["Banner", "Checkout"], app.Store.Sol(app.Project.Id)!.Holds("v1.1"));
+
+        // The next one is on the original code again, unless it is told otherwise.
+        app.Store.BeginRelease();
+        Assert.Null(app.Store.RForm!.On);
+        app.Wait(app.Store.Release("v2.0"));
+        Assert.True(app.Store.Problem is { Good: true }, app.Store.Problem?.Text);
+        Assert.DoesNotContain("css/banner.css", Files(app.Folder, "main"));
+
+        // On an older one than the latest: main still goes forward, and nothing of the latest comes along.
+        app.Store.ClearChecks();
+        app.Store.ToggleCheck(app.BannerNode);
+        app.Store.BeginRelease("v1.0");
+        Trial(app);
+        Assert.Contains("/Banner adds nothing: v1.0 has all of it", app.Store.RForm!.Trial!.Warnings);
+        app.Wait(app.Store.Release("v1.0.1"));
+        Assert.True(app.Store.Problem is { Good: true }, app.Store.Problem?.Text);
+        Assert.Contains("css/banner.css", Files(app.Folder, "main"));
+        Assert.DoesNotContain("pay.html", Files(app.Folder, "main"));
+        AppHarness.Git(app.Folder, "merge-base", "--is-ancestor", "v2.0", "main");
+        Assert.Equal(Rev(app.Folder, "v1.0.1^{commit}"), Rev(app.Folder, "main"));
+    }
+
+    [AvaloniaFact]
+    public void The_release_command_takes_the_release_to_build_on()
+    {
+        using var app = new AppHarness();
+        app.NewFeature("Checkout", app.RootNode);
+        app.Prompt("Pay by card", () => app.Write("pay.html", "<form></form>\n"));
+        app.Done(app.Store.U.Task!);
+        Release(app, "v1.0", app.BannerNode);
+        app.Store.ClearChecks();
+        app.Store.ToggleCheck(WorkspaceStore.NodeId(app.Project.Id, "Checkout"));
+        var s = app.Store.Sol(app.Project.Id)!;
+
+        Assert.Equal(["/release v1.1 on v1.0", "/release v1.1 on r0"], app.Store.Suggest("/release v1.1 ").Select(x => x.Insert));
+        app.Wait(app.Store.Submit("/release v1.1 on v9")!);
+        app.Wait(app.Store.Submit("/release v1.1 on")!);
+        Assert.False(s.HasRelease("v1.1"));
+        Assert.False(s.HasRelease("v1.1 on"));
+
+        app.Wait(app.Store.Submit("/release v1.1 --on V1.0")!);
+        Assert.True(app.Store.Problem is { Good: true }, app.Store.Problem?.Text);
+        Assert.Contains("css/banner.css", Files(app.Folder, "v1.1"));
+        Assert.Contains("pay.html", Files(app.Folder, "v1.1"));
+
+        app.Wait(app.Store.Submit("/release v2.0 on r0")!);
+        Assert.Contains("on the original code", app.Store.Problem!.Text);
+        Assert.DoesNotContain("css/banner.css", Files(app.Folder, "v2.0"));
+    }
+
+    static void Trial(AppHarness app)
+    {
+        app.Wait(System.Threading.Tasks.Task.Run(() => { while (app.Store.RForm is { Trial: null, Problem: null }) Thread.Sleep(5); }));
+        app.Pump();
     }
 
     [AvaloniaFact]

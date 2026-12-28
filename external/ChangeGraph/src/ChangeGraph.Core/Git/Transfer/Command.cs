@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Text;
 
 namespace ChangeGraph.Git.Transfer;
@@ -19,6 +21,19 @@ internal static class Command
         if (any) words.Add(word.ToString());
         return words;
     }
+
+    /// <summary>
+    /// Whether a console program started from here would open a window of its own: in Windows, from an app with windows.
+    /// It is hidden then, and cannot ask the user anything.
+    /// </summary>
+    public static bool Hidden { get; } = OperatingSystem.IsWindows() && GetConsoleWindow() == 0;
+
+    /// <summary>How to start one that is spoken to over its input and output.</summary>
+    public static ProcessStartInfo Talk(string program)
+        => new(program) { UseShellExecute = false, RedirectStandardInput = true, RedirectStandardOutput = true, CreateNoWindow = Hidden };
+
+    [DllImport("kernel32.dll")]
+    private static extern nint GetConsoleWindow();
 
     /// <summary>Looks for one where programs are, and where git keeps its own.</summary>
     public static string? Find(string name)

@@ -197,30 +197,42 @@ public sealed partial class Solution
     /// <summary>Every release, the latest first; the original code is the last.</summary>
     public List<Release> Releases() => Cached("releases", r => r.Store.AllReleases().ToList()).OrderByDescending(x => x.On is not null).ThenByDescending(x => x.Created).ToList();
 
-    /// <summary>Puts a release of these features together on the original code, without making it.</summary>
-    public ReleaseTrial Trial(IReadOnlyList<string> features)
-        => Cached("trial:" + string.Join(',', features), r =>
+    /// <summary>The features whose work a release has: its own, and those of the releases it builds on.</summary>
+    public List<string> Holds(string release)
+    {
+        var all = Releases().ToDictionary(x => x.Name, StringComparer.Ordinal);
+        var held = new HashSet<string>(StringComparer.Ordinal);
+        for (var at = all.GetValueOrDefault(release); at is not null; at = at.On is { } on ? all.GetValueOrDefault(on) : null)
+            held.UnionWith(at.Features.Keys);
+        return held.Order(StringComparer.Ordinal).ToList();
+    }
+
+    /// <summary>Puts a release of these features together on the original code, or on another release, without making it.</summary>
+    public ReleaseTrial Trial(IReadOnlyList<string> features, string? on = null)
+        => Cached($"trial:{on}:" + string.Join(',', features), r =>
         {
-            var report = r.TrialRelease(features.Select(f => "/" + f).ToList(), Original(r).Name);
+            var report = r.TrialRelease(features.Select(f => "/" + f).ToList(), on ?? Original(r).Name);
+            var adds = report.Added.Select(a => a.Feature).ToHashSet(StringComparer.Ordinal);
+            var had = on is null ? [] : features.Where(f => !adds.Contains(f)).Select(f => $"/{f} adds nothing: {on} has all of it");
             return new ReleaseTrial(report.Release.Conflicts.Select(c => $"{c.Path}: {c.Name}, changed by {Maker(r, c.ChangeA)} and by {Maker(r, c.ChangeB)}").Distinct().ToList(),
-                report.Warnings?.ToList() ?? [], report.Snapshot.Files.Count);
+                [.. had, .. report.Warnings ?? []], report.Snapshot.Files.Count);
         });
 
     private static string Maker(Repository r, string change) => r.Store.HasChange(change) ? "/" + r.Store.GetChange(change).Origin : change;
 
     /// <summary>
-    /// Makes a release of these features on the original code, and moves main to it: nothing from an earlier release is
-    /// carried over. Its commit follows the one before, so main only goes forward. Commits made on main here by hand stay,
+    /// Makes a release of these features and moves main to it. On the original code, nothing from an earlier release is
+    /// carried over; on another release, everything that one has stays in. Its commit follows the one before, so main only goes forward. Commits made on main here by hand stay,
     /// as a feature of their own. Returns the features it holds and, if that happened, the one that keeps those commits.
     /// </summary>
-    public (List<string> Features, string? Kept) Release(string name, IReadOnlyList<string> features)
+    public (List<string> Features, string? Kept) Release(string name, IReadOnlyList<string> features, string? on = null)
         => Change(r =>
         {
             var back = r.Store.HasHead && r.Head == Trunk;
             if (back && r.DirtyFiles() is { Count: > 0 } edited)
                 throw new CgException($"The folder is on /{Trunk}, which only holds releases, and has edits not recorded yet ({string.Join(", ", edited.Take(5))}). Start a task in a feature to take them there, or discard them.");
             foreach (var f in features) MakeLocal(r, f);
-            var report = r.ReleaseCreate(name, features.Select(f => "/" + f).ToList(), Original(r).Name, latest: true);
+            var report = r.ReleaseCreate(name, features.Select(f => "/" + f).ToList(), on ?? Original(r).Name, latest: true);
             // The folder follows main only while it isn't on it: ChangeGraph takes a branch that moved under it for new work.
             if (back) r.Switch("/" + features[0]);
             var was = r.Git.Branches().GetValueOrDefault(Trunk);
