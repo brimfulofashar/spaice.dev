@@ -44,7 +44,9 @@ If you changed files yourself, those changes are recorded with the task you're w
 
 Press **Sub-task** or type `/task sub Make it gold`. A sub-task has its own chat and records its own changes. A task can't be finished while one of its sub-tasks is open.
 
-**Split it up before the agent starts on the task itself.** The rule above counts for sub-tasks too: while the task has edits that aren't recorded, its sub-tasks can't start, and it can't be finished while they're open. If that happens, delete the sub-tasks and finish the task first, or discard its edits.
+**Split a task up before the agent starts on it.** While a task has edits that aren't recorded yet, you can't add a sub-task to it or reopen one. The bar at the top says so, and **Mark it as done** there records the edits. After that you can add sub-tasks, also to the finished task.
+
+**Finish the sub-tasks before you go back to the main task.** If you prompt the main task while some are open, they have to wait for it, and it can't be finished until each of them is marked as done. You can do that even if nothing has happened in them yet, and reopen them once the main task is done.
 
 ## Rename or delete a task
 

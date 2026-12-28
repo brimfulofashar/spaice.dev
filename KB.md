@@ -99,7 +99,7 @@ Folder names are checked against Windows' rules by spaice itself, because .NET's
 | Feature | What it does | Command |
 |---|---|---|
 | Start a task | A prompt with no task picked starts one; its first line is the title | type it, or `/new` first |
-| Sub-tasks | Nested as deep as you like. A task can't be done while one is open. Each records its own changes | `/task sub <title>` |
+| Sub-tasks | Nested as deep as you like. A task can't be done while one is open. Each records its own changes. One can't be added or reopened while a task above it has unrecorded edits or the agent is working on it; the bar offers to mark that task as done | `/task sub <title>` |
 | Open, rename, delete | By number from `/ls`, or by the start of the title. Deleting keeps what was recorded in the feature | `/task <number or title>`, `rename`, `delete` |
 | Done | Records the edits in the feature, with the title as the reason and the agent's final reply. It sends nothing to GitHub | `/done`, or Space in the tree |
 | Reopen | A done task takes no prompts until it is marked as not done. Finishing it again adds a second recording | `/reopen` |
@@ -254,7 +254,7 @@ All commands: `/help` `/cd` `/ls` `/project` `/feature` `/period` `/task` `/new`
 | 20 | A done task takes no prompts until it is marked as not done | Owner | Commands can still be typed there |
 | 21 | Reopening and finishing again adds a second recording | Owner | Recorded changes aren't edited |
 | 22 | A task can't be done while a sub-task is open | Agreed | |
-| 23 | Only one task may have unrecorded edits. This stays strict, also between a task and its sub-task | Owner | ChangeGraph records everything in the folder. "Keep it strict" |
+| 23 | Only one task may have unrecorded edits. This stays strict, also between a task and its sub-task. So a sub-task can't be added or reopened while a task above it has them | Owner | ChangeGraph records everything in the folder. "Keep it strict". An open sub-task there could take no prompt, and would keep the task above from being finished |
 | 24 | Done only records. Pushing, publishing and releasing are separate steps | Owner | Done used to push, and to publish the feature once all its tasks were done |
 | 25 | Work recorded outside spaice appears as done tasks | Agent | Changes nobody could see were stopping a feature from being deleted |
 | 26 | A new task is planned across the features before anything is made | Owner | A "hero" task had built its own button although a CallToAction feature existed |
@@ -353,7 +353,7 @@ All commands: `/help` `/cd` `/ls` `/project` `/feature` `/period` `/task` `/new`
 | 89 | Files end their lines with LF in every checkout | Agreed | Nine tests failed on a Windows checkout |
 | 90 | The libraries are in this repository as plain copies with our changes | Owner | They existed on one computer only, and a fresh clone didn't build |
 | 91 | `AGENTS.md` holds the rules; `CLAUDE.md`, `GEMINI.md` and Copilot's file lead to it | Owner | One place to keep current |
-| 92 | README, `AGENTS.md` and the website are brought up to date before every commit | Owner | |
+| 92 | README, `AGENTS.md`, the website, the user guide and this file are brought up to date before every commit | Owner | |
 | 93 | `bin`, `obj` and `dist` are ignored | Owner | |
 
 ---
@@ -407,6 +407,9 @@ All commands: `/help` `/cd` `/ls` `/project` `/feature` `/period` `/task` `/new`
 - Bringing back a deleted feature needs `cg op undo`.
 - A release that wasn't published before spaice was closed can't be published by itself afterwards. It goes along with the next one.
 - An SSH key with a passphrase needs `ssh-agent`.
+
+**Tasks**
+- A task can still take a prompt while it has open sub-tasks. They then have to wait for it, and it can't be done until each of them is marked as done, even with nothing in it. They can be reopened afterwards.
 
 **Working together**
 - If someone still on v2.0.0 pushes, task names, replies and descriptions disappear from GitHub until someone on v2.1.0 pushes again.

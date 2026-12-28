@@ -240,6 +240,7 @@ public sealed partial class WorkspaceStore
 
         if (t.Done)
         {
+            if (Task(t.Parent) is { } above && SubTaskRefused(above, "reopening its sub-task")) return;
             // Reopened: so are the tasks above it, which are no longer complete.
             foreach (var x in TaskChain(t).Where(x => x.Done)) x.Done = false;
             Say(t, "note", "Marked as not done. Its next completion records what it changes as a new recording.");
