@@ -228,6 +228,7 @@ function adds(t) {
   }
   for (const a of t.added.filter(a => a.from)) { const ul = el('ul'); ul.append(...a.recordings.map(r => row(r))); out.push(el('p', 'name', a.from + ' adds, of /' + a.feature), ul); }
   for (const x of t.behind.slice(0, 10)) out.push(el('p', 'soft', x.newer ? '/' + x.feature + ' is still at “' + x.intent + '”: ' + count(x.left, 'later recording is', 'later recordings are') + ' not in it.' : count(x.left, 'recording', 'recordings') + ' of /' + x.feature + (x.left > 1 ? ' are' : ' is') + ' not in it.'));
+  for (const x of t.waiting) out.push(el('p', '', '/' + x.feature + ': ' + x.remote + ' has ' + count(x.commits, 'commit that is', 'commits that are') + ' not in here.'));
   for (const r of t.leftOut) {
     const p = el('p', '', r.release + ' was made on ' + r.on + ' and has ' + r.has.join(', ') + ', which this release does not. '), b = el('button', 'small', 'Take that in');
     b.onclick = () => { taken.add(r.release); $('try').onclick(); };

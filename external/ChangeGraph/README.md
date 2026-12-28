@@ -99,7 +99,7 @@ Needs only the .NET 10 SDK, on any OS. There are no NuGet packages and no native
 
 ```sh
 dotnet build
-dotnet run --project tests/ChangeGraph.Tests        # 140 tests, incl. randomized ones (25 of them compare with git, and are skipped without it)
+dotnet run --project tests/ChangeGraph.Tests        # 145 tests, incl. randomized ones (25 of them compare with git, and are skipped without it)
 scripts/demo.sh                                       # walkthrough with the CLI
 ```
 
@@ -871,6 +871,14 @@ cg release trial --on r1 --features /Feature1,/Feature2@g98dk87ir
 - A sub-feature comes with what it sits in: stop `/Pay/Card` at a recording, not `/Pay`, when both are in it.
 - `--changes` is something else: it takes the recordings that you name, and not those before them.
 
+**Work of others.** A release is made from the branches as you have them. After a `cg fetch`, the trial and the release say what is still waiting:
+
+```text
+warning: /Pay: origin has 2 commit(s) that are not in yours, so they are not in this release; 'cg fetch --merge --all' brings them in
+```
+
+It knows what the last fetch brought, so fetch before you release. A feature that stops at a recording is left out of this, and so are single recordings taken with `--changes`.
+
 **Hotfixes.** Fix the bug in the feature it is in. It does not matter what else that has got since, or which releases came after:
 
 ```sh
@@ -924,6 +932,8 @@ plain files in commits that only the name `refs/cg/data` leads to:
   and `cg init` took under 4 seconds together, instead of 12 for `cg init` alone.
 - **What no commit says**: changes marked as revoked or superseded, notices, what was pulled, decisions, and what features use of each other.
 
+- **Why code is as it is**: [tasks, descriptions, what files are for](#why-code-is-as-it-is), and the conversations that somebody has shared.
+
 It is not a branch: a plain `git clone` or `git fetch` does not get it, and it is no part of your history. `cg clone`, `cg init` and
 `cg fetch` read it. Only what is new travels, and when two people push at the same moment, the second one's `cg` puts both together.
 
@@ -964,7 +974,7 @@ NUnit (160,000 lines):
 - **What comes along is checked, not believed.** The changes must have the ids that this commit gives them, every text must match its hash, and
   together they must give exactly the commit's files. If anything is off, the commit is read as if nothing had come. What is not
   checked is the list of what a change uses and depends on: the server trusts whoever may push with that.
-- **What no commit says is shared as well**, by `cg push` and `cg fetch`: changes marked as revoked or superseded, the notices about them, what was pulled,
+- **What no commit says is shared as well**, by `cg push` and `cg fetch`: changes marked as revoked or superseded, the notices about them, what was pulled, [tasks and what was said about them](#why-code-is-as-it-is),
   what was decided about dependencies and breaks,
   and what features use of each other. If two people say something at the same time, both count. `cg op revert` takes a mark
   back for everyone, with the next `cg push`. A release that would hold a revoked change says so.
@@ -978,6 +988,45 @@ NUnit (160,000 lines):
   one changed mentions something whose outside the other one changed (its name, parameters or type; another body does not count).
 - **It listens to its own computer only.** For others, set `CG_SERVER_PASSWORD` and give `--listen 0.0.0.0`; `cg`, git and the
   browser ask for it. There is one password for everybody, and no HTTPS: put it behind something that has both.
+
+## Why code is as it is
+
+A commit says what was changed. `cg` can keep four more things with it:
+
+| | What it is | Command |
+|---|---|---|
+| **Task** | what recordings, and so the files in them, are for: a title, details, and a link to an issue | `cg task new` |
+| **Conversation** | what was said with a language model about a task, word for word | `cg task talk` |
+| **Description** | what one recording does for its task | `cg record --about`, `cg describe` |
+| **Purpose** | what a file is for | `cg purpose` |
+
+```sh
+cg task new "Fee is a hundred times too high" --link https://acme.example/issues/SHOP-12
+... fix ...
+cg record -m "Fix the fee" --about "The rate was a percentage used as a factor." --by claude-opus-5-6
+cg purpose src/Pay.cs -m "Works out what a payment costs." --by claude-opus-5-6
+cg task talk SHOP-12 session.md --by claude-opus-5-6
+```
+
+```text
+cg task show SHOP-12
+task txi5syu3a9k3sjkwi  "Fee is a hundred times too high"
+  2026-12-28 17:52  Ash  https://acme.example/issues/SHOP-12
+  recordings are for it in /Pay
+* gnptwktm2  2026-12-28 17:52  Ash  "Fix the fee"  [/Pay]
+    The rate was a percentage used as a factor. (by claude-opus-5-6)
+    file src/Pay.cs
+  conversation kgt7td2b3  session.md (by claude-opus-5-6)  14 KB  only on this computer
+```
+
+- **`cg` writes none of it.** It calls no model. Whoever writes the code hands the texts over: you, or the agent, which the [guide for agents](#using-cg-from-ai-agents) tells to. `--by` says which model wrote one.
+- **After `cg task new`** the recordings of the current feature are for that task, until `cg task start <other>` or `cg task stop`. `--task` names one for a single recording. Commits
+  made with plain git have none; `cg describe <recording> --task <task>` says it later. A task may have recordings in several features.
+- **Conversations stay on your computer** unless you say `--share` or `cg task share`. Then the next `cg push` gives them to everyone who can read the repository, and that cannot be taken
+  back. Passwords and keys are easily pasted into one, so look through it first. Tasks, descriptions and purposes always go along with a push.
+- **The last word counts.** Nothing is edited: saying it again adds another one, which everyone sees instead.
+- **A purpose stays with its file** when that is renamed, and `cg purpose <file>` says how many recordings have changed the file since it was written.
+- `cg log` and `cg show` have the task and the description of each recording. None of it is in a commit.
 
 ## Using cg from AI agents
 
@@ -1077,7 +1126,7 @@ tests/ChangeGraph.Tests  scenario and randomized tests (plain console runner)
 
 ### How it is stored, and what happens when things go wrong
 
-Your code is in git's commits. `.git/cg` holds the changes read from them, what each commit stands for and what people decided, in a few pack
+Your code is in git's commits. `.git/cg` holds the changes read from them, what each commit stands for, what people decided and what they said about tasks and files, in a few pack
 files that are written once and never changed; the features and releases as small JSON files; and the operation log.
 Nothing in git refers to it: without that folder there is still a whole git repository, and `cg init` starts again.
 

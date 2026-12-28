@@ -161,10 +161,15 @@ internal sealed class EndToEnd
         Expect("a fresh one has nothing else", Cg(ada, "release", "create", "fresh", "--on", "r0", "--features", "/banner"), "without what the latest release has: /checkout");
         Expect("then another feature", Cg(ada, "release", "create", "v3", "--on", "v2", "--features", "/later"), "branch latest");
         Expect("Ada goes on in hers", Cg(ada, "feature", "switch", "/cta"), "cta");
+        Expect("has a task", Cg(ada, "task", "new", "Spaces in the text", "--link", "SHOP-12"), "recordings of '/cta' are for it");
         Write(ada, "Cta.cs", "namespace Shop;\n\npublic class Cta\n{\n    public string Show(string text) => text;\n    public string HalfDone() => null;\n}\n");
         Expect("which is not ready", Cg(ada, "record", "-m", "Half done", "--author", "Ada"), "Recorded");
         Write(ada, "Cta.cs", "namespace Shop;\n\npublic class Cta\n{\n    public string Show(string text) => text.Trim();\n    public string HalfDone() => null;\n}\n");
-        Expect("and fixes a bug", Cg(ada, "record", "-m", "Trim the text", "--author", "Ada"), "Recorded 1 change(s)");
+        Expect("and fixes a bug", Cg(ada, "record", "-m", "Trim the text", "--about", "Takes the spaces off both ends", "--by", "a-model", "--author", "Ada"), "\"Spaces in the text\"");
+        Expect("says what the file is for", Cg(ada, "purpose", "Cta.cs", "-m", "The button that people press"), "noted");
+        Write(ada, "../talk.txt", "Why are there spaces?\n");
+        Expect("keeps what was said", Cg(ada, "task", "talk", "SHOP-12", "../talk.txt", "--share"), "Kept as");
+        Expect("and something for herself", Cg(ada, "task", "talk", "SHOP-12", "../talk.txt", "--name", "mine"), "only on this computer");
         var fix = Cg(ada, "log").Out.Split('\n').FirstOrDefault(l => l.Contains("Trim the text"))?.Split(' ', StringSplitOptions.RemoveEmptyEntries).ElementAtOrDefault(1) ?? "none";
         Expect("the whole feature would bring both", Cg(ada, "release", "trial", "--on", "v2", "--features", "/cta"), "\"Half done\"");
         var ready = Cg(ada, "log").Out.Split('\n').FirstOrDefault(l => l.Contains("Call to action"))?.Split(' ', StringSplitOptions.RemoveEmptyEntries).ElementAtOrDefault(1) ?? "none";
@@ -178,6 +183,11 @@ internal sealed class EndToEnd
         Expect("cg push --all", Cg(ada, true, "push", "--all"), "v2.1");
         Expect("Bob gets all of them", Cg(bob, true, "fetch"), "release v2");
         Expect("and has the same", Cg(bob, "release", "list"), "on v2: part of /cta");
+        Expect("the task", Cg(bob, "task", "show", "SHOP-12"), "Takes the spaces off both ends", not: "mine");
+        Expect("with its conversation", Cg(bob, "task", "show", "SHOP-12"), "talk.txt");
+        Expect("what the file is for", Cg(bob, "feature", "switch", "/cta"), "cta");
+        Expect("as Ada said", Cg(bob, "purpose", "Cta.cs"), "The button that people press");
+        Expect("back", Cg(bob, "feature", "switch", "/banner"), "banner");
         Expect("also where it stopped", Cg(bob, "release", "show", "pinned"), "up to " + ready);
         Expect("he takes the fix into the next one", Cg(bob, "release", "create", "v4", "--on", "v3", "--with", "v2.1"), "v2.1 adds, of /cta");
         Expect("shares it", Cg(bob, true, "push", "--all"), "v4");

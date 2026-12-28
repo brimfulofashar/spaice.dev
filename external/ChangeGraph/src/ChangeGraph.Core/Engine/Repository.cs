@@ -35,6 +35,9 @@ public sealed record ReleaseReport(Release Release, Snapshot Snapshot, IReadOnly
     /// <summary>Features that it has a part of, and that have more by now. Not told of a release on an older one.</summary>
     public IReadOnlyList<BehindWork> Behind { get; init; } = [];
 
+    /// <summary>What others have pushed to its features and is not in them here, as of the last fetch.</summary>
+    public IReadOnlyList<WaitingWork> Waiting { get; init; } = [];
+
     /// <summary>What it has that the release underneath does not, by feature.</summary>
     public IReadOnlyList<AddedWork> Added { get; init; } = [];
 
@@ -49,6 +52,11 @@ public sealed record ReleaseReport(Release Release, Snapshot Snapshot, IReadOnly
 }
 /// <param name="Later">How many recordings the feature has got after that one.</param>
 public sealed record PinnedWork(string Feature, string UpTo, string Intent, int Later);
+
+public sealed record WaitingWork(string Feature, string Remote, int Commits)
+{
+    public override string ToString() => $"/{Feature}: {Remote} has {Commits} commit(s) that are not in yours, so they are not in this release; 'cg fetch {(Remote == "origin" ? "" : Remote + " ")}--merge --all' brings them in";
+}
 
 /// <param name="At">The last recording of it that is in the release.</param>
 /// <param name="Left">How many are not.</param>
@@ -460,11 +468,28 @@ public sealed partial class Repository
 
     /// <summary>Commits everything in the folder to the current feature's branch and reads the commit as changes.</summary>
     /// <param name="needs">What the author says the edits need, e.g. "Checkout.Pay -> orders.sql: reads the table".</param>
-    public RecordResult Record(string intent, string? author = null, IReadOnlyList<string>? needs = null)
+    /// <param name="about">What it does for the task.</param>
+    /// <param name="task">The task it is for; the one of the feature if none is named.</param>
+    /// <param name="by">The language model that wrote 'about'.</param>
+    public RecordResult Record(string intent, string? author = null, IReadOnlyList<string>? needs = null, string? about = null, string? task = null, string? by = null)
     {
         using var _ = Lock("record");
+        if (task != null) task = TaskCalled(task);
+        if (about?.Length > MostText) throw new CgException($"--about is longer than {MostText / 1024} KB");
+        // In the same operation, so that both are undone together.
+        void Say(List<Change> changes, string feature)
+        {
+            var of = task ?? Store.GetFeature(feature).Task;
+            foreach (var group in of == null && about == null ? [] : changes.Select(c => c.Group).Distinct().TakeLast(1)) Describing(group, about, of, by, author);
+        }
         if (Git.WorkDir != null && Git.Unfinished is { } what)
-            return FinishMerge(what, needs is { Count: > 0 } ? intent + "\n\n" + string.Join('\n', needs.Select(n => NeedsLine + n)) : intent, author);
+        {
+            var done = Finishing(what);
+            if (done.Changes.Count > 0) Mutate("describe", intent, () => { Say(done.Changes, Head); return 0; });
+            return done;
+        }
+        RecordResult Finishing(string what)
+            => FinishMerge(what, needs is { Count: > 0 } ? intent + "\n\n" + string.Join('\n', needs.Select(n => NeedsLine + n)) : intent, author);
         OnBranch();
         var head = Head;
         if (Edited().Count == 0) return new RecordResult(new(), new(), new(), new(), null, new());
@@ -487,6 +512,7 @@ public sealed partial class Repository
             f.Tip = commit;
             Store.SaveFeature(f);
             HaveTold(told);
+            if (changes.Count > 0) Say(changes, head);
             (_shown, _edited) = (commit, new List<string>());
 
             var warning = _recorder.Warning;
@@ -976,12 +1002,15 @@ public sealed partial class Repository
         foreach (var d in RulingsOn(report.Snapshot).Missing()) warnings.Add($"{d.FromName} needs {d.ToName}, which is not in it: {d.Author} decided so ({d.Reason})");
         var left = FixesLeftOut(below, report.Release.ChangeSet).ToList();
         warnings.AddRange(left.Select(l => l.ToString()));
+        // Not of what was to stop somewhere, or was picked: more of those was not meant.
+        var waiting = WaitingFor(all.Where(f => f.Value.UpTo == null && f.Value.Changes == null).Select(f => f.Key));
+        warnings.AddRange(waiting.Select(w => w.ToString()));
         if (check.Skipped != null) warnings.Add(check.Skipped);
         var extra = along.Taken.ToHashSet();
         return report with
         {
             Warnings = warnings, Marked = Marked(along.Set.Except(had)).ToList(), Behind = below.Name == LatestRelease() ? BehindIn(report.Release.ChangeSet.ToHashSet(), pins.Keys) : [],
-            Pinned = pins.Values.Select(p => new PinnedWork(p.At.Name, p.Group, p.Intent, p.Later)).ToList(), Along = along.Features, Loose = along.Loose, LeftOut = left,
+            Pinned = pins.Values.Select(p => new PinnedWork(p.At.Name, p.Group, p.Intent, p.Later)).ToList(), Along = along.Features, Loose = along.Loose, LeftOut = left, Waiting = waiting,
             Updated = along.Features.Select(a => a.Name).Where(n => Store.GetFeature(n).Changes.Any(had.Contains)).ToList(),
             Without = below.Name == LatestRelease() ? [] : Lacks(Store.GetRelease(LatestRelease()).ChangeSet, report.Release.ChangeSet),
             Added = report.Release.ChangeSet.Where(c => !had.Contains(c)).Select(Store.GetChange).GroupBy(c => (Feature: OwnerOf(c.Id) ?? c.Origin, From: taken.GetValueOrDefault(c.Id)))

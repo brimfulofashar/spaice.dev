@@ -42,6 +42,17 @@ public static class Exchange
     /// <summary>Lays ready what the server knows about commits that have been fetched and not read here.</summary>
     public static int Bring(GitRepo git, CgServer server) => server.Start == null ? 0 : Repository.Bring(git, server.Get);
 
+    /// <summary>Gives the server the notes it does not have, and gets those that are not known here.</summary>
+    /// <returns>How many were sent, and what is new here.</returns>
+    public static (int Sent, List<string> News) ShareNotes(Repository repo, CgServer server)
+    {
+        if (server.Notes() is not { } there) return (0, []);
+        var mine = repo.NotesToShare().Except(there).ToList();
+        foreach (var id in mine) if (repo.NoteToSend(id) is { } note) server.AddNote(note);
+        var known = repo.KnownNotes();
+        return (mine.Count, repo.LearnNotes(there.Where(id => !known.Contains(id)).Select(id => Repository.ReadNote(server.Note(id))).OfType<NoteParcel>().ToList()));
+    }
+
     /// <summary>Makes the marks here and there the same.</summary>
     /// <returns>What is new here.</returns>
     public static List<string> ShareMarks(Repository repo, CgServer server, string remote) => repo.Together("sync", () =>

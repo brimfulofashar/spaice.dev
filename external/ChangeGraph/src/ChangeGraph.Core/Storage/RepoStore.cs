@@ -259,6 +259,14 @@ public sealed class RepoStore
     public void SaveDecision(Decision d) => Packs.Add(d.Id, PackKind.Decision, Json.Pack(d));
     public Decision? GetDecision(string id) => Packs.Get(id) is { } json ? Json.Unpack<Decision>(json) : null;
 
+    // ---- notes ---------------------------------------------------------------
+
+    private string NotesPath => Path.Combine(RefsDir, "notes.json");
+    public NoteTable GetNotes() => File.Exists(NotesPath) ? Json.Read<NoteTable>(NotesPath) : new NoteTable();
+    public void SaveNotes(NoteTable t) => WriteRef("notes.json", t);
+    public void SaveNote(Note n) => Packs.Add(n.Id, (PackKind)((int)PackKind.Task + (int)n.Kind), Json.Pack(n));
+    public Note? GetNote(string id) => Packs.Get(id) is { } json ? Json.Unpack<Note>(json) : null;
+
     public void DeleteRelease(string name)
     {
         var path = Path.Combine(ReleasesDir, name + ".json");

@@ -15,10 +15,11 @@ namespace ChangeGraph.Share;
 ///   start        the commit that ChangeGraph's history starts at
 ///   marks.json   the marks (SharedMarks)
 ///   packs/       packs of cg (Storage/Pack), each with what the ones before it do not have
+///   notes/       a file for each note (NoteParcel): tasks, descriptions, purposes of files, and conversations that were shared
 /// </summary>
 public sealed class HiddenData
 {
-    private const string PacksIn = "packs/", MarksFile = "marks.json", StartFile = "start", ReadmeFile = "README.md";
+    private const string PacksIn = "packs/", NotesIn = "notes/", MarksFile = "marks.json", StartFile = "start", ReadmeFile = "README.md";
 
     /// <summary>GitHub takes no file of more than 100 MB.</summary>
     private const long Piece = 32 << 20;
@@ -95,8 +96,9 @@ public sealed class HiddenData
     {
         var next = new State { Commit = commit, Files = new(files.ToDictionary(), StringComparer.Ordinal) };
         // The packs are the same ones.
-        if (files.TryGetValue(PacksIn[..^1], out var folder) && folder == _state.Files.GetValueOrDefault(PacksIn[..^1]))
-            foreach (var (name, id) in _state.Files.Where(f => f.Key.StartsWith(PacksIn, StringComparison.Ordinal))) next.Files[name] = id;
+        foreach (var kind in new[] { PacksIn, NotesIn })
+            if (files.TryGetValue(kind[..^1], out var folder) && folder == _state.Files.GetValueOrDefault(kind[..^1]))
+                foreach (var (name, id) in _state.Files.Where(f => f.Key.StartsWith(kind, StringComparison.Ordinal))) next.Files[name] = id;
         byte[]? Read(string name)
         {
             if (!files.TryGetValue(name, out var id)) return null;
@@ -127,7 +129,24 @@ public sealed class HiddenData
             catch (InvalidDataException) { Files.Write(NamesPath(id), ""); } // no pack: nobody can use it
             finally { File.Delete(file); }
         }
+        // They are kept, like those sent from here: after an undo, or when they are lost, they can be learned once more.
+        foreach (var name in next.Files.Keys.Where(f => f.StartsWith(NotesIn, StringComparison.Ordinal) && !File.Exists(NotePath(f))).ToList())
+        {
+            if (!IsNoteName(name)) continue;
+            if (Repository.ReadNote(Read(name)) is { } note && note.Note!.Id == name[NotesIn.Length..^5]) Files.Write(NotePath(name), Json.Pack(note));
+        }
         Save(next);
+    }
+
+    private static bool IsNoteName(string file) => file.EndsWith(".json", StringComparison.Ordinal) && file[NotesIn.Length..^5] is { Length: > 1 and < 32 } id && id.All(char.IsAsciiLetterOrDigit);
+    private string NotePath(string file) => Path.Combine(_folder, "notes", file[NotesIn.Length..]);
+
+    /// <summary>Takes over the notes there that are not known here.</summary>
+    private List<string> TakeNotes(Repository repo)
+    {
+        var known = repo.KnownNotes();
+        return repo.LearnNotes(_state.Files.Keys.Where(f => f.StartsWith(NotesIn, StringComparison.Ordinal) && IsNoteName(f) && !known.Contains(f[NotesIn.Length..^5]) && File.Exists(NotePath(f)))
+            .Select(f => Repository.ReadNote(File.ReadAllBytes(NotePath(f)))).OfType<NoteParcel>());
     }
 
     /// <summary>Takes over the marks there. Nothing is sent: those of this repository go along with the next push.</summary>
@@ -137,6 +156,7 @@ public sealed class HiddenData
         var theirs = Theirs(repo);
         var news = repo.SetMarks(repo.MergeMarks(_remote, theirs), _remote);
         repo.MarksAreShared(_remote, theirs);
+        news.AddRange(TakeNotes(repo));
         return news;
     });
 
@@ -153,8 +173,9 @@ public sealed class HiddenData
 
     /// <param name="Commits">How many were sent.</param>
     /// <param name="Marks">Whether marks were.</param>
+    /// <param name="Notes">How many notes about tasks and files were.</param>
     /// <param name="No">Why nothing could be sent.</param>
-    public sealed record Sent(int Commits, long Bytes, List<string> News, string? No = null, bool Marks = false);
+    public sealed record Sent(int Commits, long Bytes, List<string> News, string? No = null, bool Marks = false, int Notes = 0);
 
     /// <summary>Sends what these commits stand for and the marks, as far as they are not there.</summary>
     /// <param name="there">The commit that holds the data there, as seen a moment ago.</param>
@@ -168,7 +189,8 @@ public sealed class HiddenData
             var theirs = Theirs(repo);
             var both = repo.MergeMarks(_remote, theirs);
             var ids = repo.WhatIsLacking(tips, Lacks);
-            if (ids.Count == 0 && Start != null && Json.Serialize(both) == Json.Serialize(theirs)) return Done(0, 0);
+            var notes = repo.NotesToShare().Where(n => !_state.Files.ContainsKey(NotesIn + n + ".json")).ToList();
+            if (ids.Count == 0 && notes.Count == 0 && Start != null && Json.Serialize(both) == Json.Serialize(theirs)) return Done(0, 0);
 
             var folder = Path.Combine(repo.Store.CacheDir, "send");
             var gone = Small(repo);
@@ -177,6 +199,8 @@ public sealed class HiddenData
             {
                 var files = _state.Files.Where(f => f.Key.StartsWith(PacksIn, StringComparison.Ordinal) && !gone.Contains(f.Key)).Select(f => new HiddenFile(f.Key, f.Value)).ToList();
                 files.AddRange(packs.Select(p => new HiddenFile(PacksIn + Path.GetFileName(p), null, File: p)));
+                files.AddRange(_state.Files.Where(f => f.Key.StartsWith(NotesIn, StringComparison.Ordinal)).Select(f => new HiddenFile(f.Key, f.Value)));
+                files.AddRange(notes.Select(n => new HiddenFile(NotesIn + n + ".json", null, Bytes: repo.NoteToSend(n))));
                 files.Add(new(MarksFile, null, Bytes: Json.Pack(both)));
                 files.Add(new(StartFile, null, Bytes: Encoding.ASCII.GetBytes(repo.Start + "\n")));
                 files.Add(new(ReadmeFile, null, Bytes: Encoding.UTF8.GetBytes(Readme)));
@@ -193,6 +217,7 @@ public sealed class HiddenData
                     continue;
                 }
                 Directory.CreateDirectory(_folder);
+                foreach (var n in notes) if (repo.NoteToSend(n) is { } sent) Files.Write(NotePath(NotesIn + n + ".json"), sent);
                 var next = new State { Commit = commit, Start = repo.Start, Marks = both, Files = new(named, StringComparer.Ordinal), Sizes = _state.Sizes.Where(s => named.ContainsKey(s.Key)).ToDictionary() };
                 foreach (var p in packs)
                 {
@@ -200,15 +225,16 @@ public sealed class HiddenData
                     next.Sizes[PacksIn + Path.GetFileName(p)] = new FileInfo(p).Length;
                 }
                 Save(next);
-                return Done(ids.Count(i => i.Length == 40), packs.Sum(p => new FileInfo(p).Length), Json.Serialize(both) != Json.Serialize(theirs));
+                return Done(ids.Count(i => i.Length == 40), packs.Sum(p => new FileInfo(p).Length), Json.Serialize(both) != Json.Serialize(theirs), notes.Count);
             }
             finally { foreach (var p in packs) File.Delete(p); }
 
-            Sent Done(int commits, long bytes, bool marks = false)
+            Sent Done(int commits, long bytes, bool marks = false, int said = 0)
             {
                 var news = repo.SetMarks(both, _remote);
                 repo.MarksAreShared(_remote, both);
-                return new(commits, bytes, news, Marks: marks);
+                news.AddRange(TakeNotes(repo));
+                return new(commits, bytes, news, Marks: marks, Notes: said);
             }
         }
     });

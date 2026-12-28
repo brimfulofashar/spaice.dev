@@ -93,6 +93,12 @@ public sealed class WorkTask
     [JsonPropertyName("queued")] public string? Queued { get; set; }
     /// <summary>Features (not its own parents) whose recorded work the task takes into its feature before it starts, to build on.</summary>
     [JsonPropertyName("uses")] public List<string> Uses { get; set; } = [];
+    /// <summary>The task's id in ChangeGraph, which keeps it with the repository; null until it does.</summary>
+    [JsonPropertyName("cg")] public string? Cg { get; set; }
+    /// <summary>The title ChangeGraph had last: when the task's is another, it was renamed here.</summary>
+    [JsonPropertyName("cgTitle")] public string? CgTitle { get; set; }
+    /// <summary>What ChangeGraph calls the task's chat, once it keeps that.</summary>
+    [JsonPropertyName("cgChat")] public string? CgChat { get; set; }
     /// <summary>The file changes recorded into the feature each time the task was completed.</summary>
     [JsonPropertyName("recs")] public List<Recording> Recordings { get; set; } = [];
 }

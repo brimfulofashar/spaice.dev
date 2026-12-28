@@ -224,6 +224,10 @@ public sealed class Feature
     /// <summary>The features it cannot do without. None of their code is in Changes.</summary>
     public List<FeatureNeed> Needs { get; set; } = new();
     public List<Notice> Notices { get; set; } = new();
+
+    /// <summary>The task that recordings are for, until somebody says otherwise. Everyone's own business.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? Task { get; set; }
     public DateTimeOffset Created { get; set; }
 }
 
@@ -385,6 +389,77 @@ public sealed class DecisionTable
 
     /// <summary>Those that others can know of: a server has them, or a commit says them.</summary>
     public List<string> Told { get; set; } = new();
+}
+
+public enum NoteKind
+{
+    /// <summary>Something to do, that recordings are for.</summary>
+    Task,
+
+    /// <summary>What was said with a language model about a task.</summary>
+    Conversation,
+
+    /// <summary>Which task a recording is for, and what it does for that.</summary>
+    Description,
+
+    /// <summary>What a file is for.</summary>
+    Purpose,
+}
+
+/// <summary>Why code is as it is. Named by what it says and never edited; the last one about the same thing counts.</summary>
+public sealed class Note
+{
+    public string Id { get; set; } = "";
+    public NoteKind Kind { get; set; }
+    public DateTimeOffset Time { get; set; }
+    public string Author { get; set; } = "";
+
+    /// <summary>The language model that wrote it, or that was talked to; null when a person wrote it, or nobody said.</summary>
+    public string? By { get; set; }
+
+    /// <summary>Of a task or a conversation: what it is called. Of a purpose: what the file was called.</summary>
+    public string Title { get; set; } = "";
+
+    /// <summary>What it says; the text of a conversation is in Body.</summary>
+    public string Text { get; set; } = "";
+
+    /// <summary>Of a task: its address elsewhere, or its key there.</summary>
+    public string? Link { get; set; }
+
+    /// <summary>Of a task: the first note about it, whose id is the task's, if this is not the first.</summary>
+    public string? Edits { get; set; }
+
+    /// <summary>Of a conversation or a description: the task.</summary>
+    public string? Task { get; set; }
+
+    /// <summary>Of a description: the recording.</summary>
+    public string? Group { get; set; }
+
+    /// <summary>Of a purpose: the file.</summary>
+    public string? Unit { get; set; }
+
+    /// <summary>Of a purpose: the commit that the file was in when it was said.</summary>
+    public string? Commit { get; set; }
+
+    /// <summary>Of a conversation: the SHA-256 of its text, and how many bytes that has.</summary>
+    public string? Body { get; set; }
+    public long? Size { get; set; }
+}
+
+/// <summary>The notes that are known here. Lives with the refs so that the operation log covers it.</summary>
+public sealed class NoteTable
+{
+    public List<string> Known { get; set; } = new();
+
+    /// <summary>Conversations that go to others. The other notes always do.</summary>
+    public List<string> Shared { get; set; } = new();
+}
+
+/// <summary>A note on its way to another computer.</summary>
+public sealed class NoteParcel
+{
+    public Note? Note { get; set; }
+    public string? Text { get; set; }
 }
 
 /// <summary>

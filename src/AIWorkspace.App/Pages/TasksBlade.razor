@@ -61,6 +61,12 @@
                             <Button DockPanel.Dock="@AC.Dock.Right" Classes="x" ToolTip.Tip="Fold the chat down, to give the tasks the height" AutomationProperties.Name="Collapse the tasks' chat"
                                     OnClick='() => { S.Echo("/fold task-chat"); S.SetCollapsed(WorkspaceStore.TaskChat, true); }'><Icon Of="Icons.Collapse" Drawn="true" Turn="-90" /></Button>
                         }
+                        @if (T is not null && S.CanShareChat(T))
+                        {
+                            var shared = T.Id;
+                            <Button DockPanel.Dock="@AC.Dock.Right" Classes="x" ToolTip.Tip="Share this chat: lets it go to GitHub with the next push, after asking. Chats stay on this computer otherwise (/share)" AutomationProperties.Name="Share this chat"
+                                    OnClick='() => { S.Echo("/share"); S.AskShareChat(shared); }'><Icon Of="Icons.Send" /></Button>
+                        }
                         <TextBlock Classes="h3" Text="Chat" VerticalAlignment="VerticalAlignment.Center" />
                     </DockPanel>
                 </Border>

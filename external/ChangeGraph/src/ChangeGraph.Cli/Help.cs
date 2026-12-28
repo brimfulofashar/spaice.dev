@@ -30,7 +30,7 @@ internal static class Help
         new("work", "Working", null, new Entry[]
         {
             new("cg status", "the current feature (the branch that is checked out), unrecorded edits per unit, conflicts and unread notices"),
-            new("cg record -m <intent> [--author <name>] [--needs \"<user> -> <thing>: <reason>\"]...", "commit everything in the folder to the current feature's branch, and read it as changes: one per edited unit; 'git commit' does as well. " +
+            new("cg record -m <intent> [--author <name>] [--needs \"<user> -> <thing>: <reason>\"]... [--task <task>] [--about <text>] [--by <model>]", "commit everything in the folder to the current feature's branch, and read it as changes: one per edited unit; 'git commit' does as well. " +
                 "--needs declares what the code cannot show, such as a table or config key (without '<user> ->' it goes for every edit). It also finishes a merge that waited for you"),
             new("cg discard", "throw away unrecorded edits: files go back to the last recording, new files are deleted. Also takes back a merge, rebase or the like that is not finished"),
             new("cg log [--feature <path>]", "a feature's own changes, grouped by recording (default: the current feature)"),
@@ -40,6 +40,24 @@ internal static class Help
             new("cg verify [--repair]", "is everything in .git/cg whole, and does it say what git's commits say? Reads all of it, works out every feature and release from its " +
                 "changes, and changes nothing; --repair: read what is damaged or missing from the commits again. Exit code 2 when problems are left"),
             new("cg symbols [<file>]", "the units (namespaces, classes, methods, ...) of the current snapshot, with their ids"),
+        }),
+        new("task", "Why code is as it is",
+            "cg keeps the task that code was written for, what was said with a language model on the way, what a recording does for the task, and what a file is for. " +
+            "It writes none of that itself: you hand it over, or the model does that writes the code. --by <model> says which one wrote a text. " +
+            "'cg push' shares all of it, but a conversation only when you say so.", new Entry[]
+        {
+            new("cg task new <title> [-m <details>] [--link <address>] [--author <name>]", "something to do; recordings of the current feature are for it from now on. --link: where it is written down, such as an issue or its key"),
+            new("cg task list", "all tasks, with how many recordings each has"),
+            new("cg task show <task>", "a task with its recordings, what they do for it, the files they changed, and its conversations. <task>: its id, link or title"),
+            new("cg task start <task>", "recordings of the current feature are for this one from now on"),
+            new("cg task stop", "and for none"),
+            new("cg task edit <task> [--title <title>] [-m <details>] [--link <address>] [--author <name>]", "say it differently"),
+            new("cg task talk <task> <file> [--name <name>] [--by <model>] [--share] [--author <name>]", "keep a conversation about it; <file>: a text file, or - for what is piped in. The same name again replaces it. It stays on this computer; --share: it goes " +
+                "to everyone who can read the repository, with the next push. Look through it for passwords and the like first"),
+            new("cg task read <conversation>", "print a conversation"),
+            new("cg task share <conversation>", "let it go along with the next push after all. That cannot be taken back"),
+            new("cg describe <recording> [-m <text>] [--task <task>] [--by <model>] [--author <name>]", "what a recording does for its task, or which one it is for. 'cg record' takes the same as --about and --task"),
+            new("cg purpose [<file>] [-m <text>] [--by <model>] [--missing] [--author <name>]", "what a file is for: say it with -m, read it without. No file: all of them; --missing: those of which nobody has said it"),
         }),
         new("map", "Code map",
             "Works in all 23 languages, with nothing to install and no build. A link is 'sure' when the code says what it " +
@@ -134,7 +152,7 @@ internal static class Help
             new Entry[]
         {
             new("cg release trial --on <release> [--features <a,b>] [--changes <id,id>] [--with <release>]",
-                "what that release would have: which recordings each feature adds, which features come along and why, its conflicts, and what breaks between them. " +
+                "what that release would have: which recordings each feature adds, which features come along and why, what others have pushed to them that you have not taken over (as of the last cg fetch), its conflicts, and what breaks between them. " +
                 "Creates nothing. Exit code 2 when there are conflicts"),
             new("cg release create <name> --on <release> [--features <a,b>] [--changes <id,id>] [--with <release>] [--latest] [--allow-conflicts]",
                 "create it: a commit with the combined files that follows the release it is built on, and a tag. The branch latest moves to it when it is built on the latest " +

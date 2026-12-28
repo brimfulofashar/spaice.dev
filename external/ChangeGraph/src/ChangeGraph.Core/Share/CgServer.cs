@@ -133,5 +133,25 @@ public sealed class CgServer : IDisposable
         return Engine.Repository.ReadMarks(Bytes(answer));
     }
 
+    /// <summary>The notes there, by their ids; null when it is a server that knows of none.</summary>
+    public List<string>? Notes()
+    {
+        using var answer = Ask(HttpMethod.Get, "notes", null);
+        if (answer.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed) return null;
+        Good(answer);
+        return Encoding.ASCII.GetString(Bytes(answer)).Split('\n', StringSplitOptions.RemoveEmptyEntries).ToList();
+    }
+
+    public byte[] Note(string id)
+    {
+        using var answer = Good(Ask(HttpMethod.Get, "notes/" + Uri.EscapeDataString(id), null));
+        return Bytes(answer);
+    }
+
+    public void AddNote(byte[] note)
+    {
+        using var answer = Good(Ask(HttpMethod.Post, "notes", new ByteArrayContent(note)));
+    }
+
     private static string Name(HttpResponseMessage answer) => answer.Headers.TryGetValues("ETag", out var v) ? v.First() : throw new CgException("The server does not say which marks these are");
 }

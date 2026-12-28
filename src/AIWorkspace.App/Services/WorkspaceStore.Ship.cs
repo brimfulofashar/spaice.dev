@@ -101,7 +101,8 @@ public sealed partial class WorkspaceStore
         var features = picked.Concat(uses).ToList();
         Ask("Publish features",
             $"Publish {Plural(features.Count, "feature")} to {p.Remote}, each as its own branch with the work recorded in it so far:\n"
-            + string.Join("\n", features.Select(f => $"• /{f}  →  {s.BranchOf(f)}" + (uses.Contains(f) ? "   (the ticked ones build on it)" : ""))),
+            + string.Join("\n", features.Select(f => $"• /{f}  →  {s.BranchOf(f)}" + (uses.Contains(f) ? "   (the ticked ones build on it)" : "")))
+            + "\n\nThe tasks' names, the agent's replies to what was recorded and what the files are for go along. Chats go only when you shared them.",
             () => _ = Publish(p, s, features), "Publish");
     }
 
@@ -113,8 +114,10 @@ public sealed partial class WorkspaceStore
         try
         {
             var sending = Sending(what);
-            var sent = await System.Threading.Tasks.Task.Run(() => s.Push(features, sending));
+            var unkept = await Keep(p, s);
+            var sent = Told(await System.Threading.Tasks.Task.Run(() => s.Push(features, sending)), unkept);
             MarkPushed(p, s, features);
+            Safely(() => Learn(p, s), false);
             Problem = new Problem((sent.News == 0 ? $"{p.Remote} has them already: " : $"Published to {p.Remote}: ")
                                   + string.Join(", ", features.Select(f => $"/{f} → {s.BranchOf(f)}")) + "." + (sent.Note is { } note ? " " + note : ""), Good: true);
         }
@@ -125,6 +128,10 @@ public sealed partial class WorkspaceStore
         Busy = null;
         Commit();
     }
+
+    /// <summary>Adds to what was sent why something about the tasks wasn't, if so.</summary>
+    private static Sent Told(Sent sent, string? unkept)
+        => unkept is null ? sent : sent with { Note = (sent.Note is { } note ? note + " " : "") + "Not everything about the tasks went along: " + unkept };
 
     /// <summary>What can go wrong with the repository or the network, for the user to see.</summary>
     private static bool IsTrouble(Exception e)
@@ -259,8 +266,10 @@ public sealed partial class WorkspaceStore
             else
             {
                 Progress(1, steps, $"Releasing {name}: publishing it to GitHub…");
-                var sent = await System.Threading.Tasks.Task.Run(() => s.PublishRelease(name, replace: false));
+                var unkept = await Keep(p, s);
+                var sent = Told(await System.Threading.Tasks.Task.Run(() => s.PublishRelease(name, replace: false)), unkept);
                 MarkPushed(p, s, created);
+                Safely(() => Learn(p, s), false);
                 Problem = new Problem(what + $" Published to {p.Remote} as {s.Trunk}, tagged {name}." + (sent.Note is { } note ? " " + note : ""), Good: true);
             }
         }
@@ -300,8 +309,10 @@ public sealed partial class WorkspaceStore
         try
         {
             var sending = Sending(what);
-            var sent = await System.Threading.Tasks.Task.Run(() => s.PublishRelease(name, replace, sending));
+            var unkept = await Keep(p, s);
+            var sent = Told(await System.Threading.Tasks.Task.Run(() => s.PublishRelease(name, replace, sending)), unkept);
             MarkPushed(p, s, s.WorkFeatures().Select(f => f.Name));
+            Safely(() => Learn(p, s), false);
             Problem = new Problem($"Published {name} to {p.Remote} as {s.Trunk}, tagged {name}."
                 + (replace ? " It replaced the commits made there outside spaice." : "") + (sent.Note is { } note ? " " + note : ""), Good: true);
         }
@@ -336,8 +347,10 @@ public sealed partial class WorkspaceStore
         {
             var sending = Sending(what);
             List<string> features = [FeatureOf(t), .. Brings(s, [FeatureOf(t)])];
-            var sent = await System.Threading.Tasks.Task.Run(() => s.Push(features, sending));
+            var unkept = await Keep(p, s);
+            var sent = Told(await System.Threading.Tasks.Task.Run(() => s.Push(features, sending)), unkept);
             MarkPushed(p, s, features);
+            Safely(() => Learn(p, s), false);
             Say(t, "note", $"Pushed to {p.Remote}: " + string.Join(", ", features.Select(f => $"/{f} → {s.BranchOf(f)}")) + "." + (sent.Note is { } note ? " " + note : ""));
         }
         catch (Exception ex) when (IsTrouble(ex))

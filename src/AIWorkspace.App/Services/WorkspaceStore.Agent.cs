@@ -150,6 +150,8 @@ public sealed partial class WorkspaceStore
             Commit();
         });
 
+        // The agent doesn't wait for this: a publish under way would hold it up.
+        KeepTask(p, s, task, start: true);
         AgentResult result;
         try
         {
@@ -181,6 +183,7 @@ public sealed partial class WorkspaceStore
         // Show the first file it changed, if nothing was picked.
         if (U.Task == task.Id && U.File is null) U.File = FilesOf(task).FirstOrDefault()?.Path;
         Commit();
+        KeepTask(p, s, task);
         return result.Error is null && !stopped;
     }
 
@@ -264,7 +267,8 @@ public sealed partial class WorkspaceStore
             try
             {
                 var files = s.DirtyFiles().Count;
-                var result = s.Change(r => r.Record(t.Title));
+                var (result, cg) = s.Record(NotesOf(t, start: true)!, t.Reply);
+                if (cg is not null && t.Cg != cg) (t.Cg, t.CgTitle) = (cg, Solution.TitleOf(t.Title));
                 if (result.Changes.Count > 0)
                 {
                     rec = new Recording { Group = result.Changes[0].Group, Time = Now, Reply = t.Reply };
@@ -294,7 +298,11 @@ public sealed partial class WorkspaceStore
             Commit();
         }
         // The agent describes the files the recording created or changed.
-        if (rec is not null) await DescribeRecording(t, p, s, rec);
+        if (rec is not null)
+        {
+            await DescribeRecording(t, p, s, rec);
+            KeepTask(p, s, t);
+        }
         // A part of a plan that waited for this goes on with the next part.
         if (t.PartOf is { } whole && !_building.Contains(whole) && Task(whole) is { } w && CanContinuePlan(w)) await ContinuePlan(whole);
     }
