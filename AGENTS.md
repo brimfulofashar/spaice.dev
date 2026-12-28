@@ -2,6 +2,8 @@
 
 This file tells a coding agent (Claude Code, Codex, Antigravity or another) how to work in this repository. [README.md](README.md) explains what the app does and how it is laid out; read it before changing how something behaves.
 
+`CLAUDE.md`, `GEMINI.md` and `.github/copilot-instructions.md` lead to this file, for the agents that look for those names. Codex, Cursor and others read this one by themselves. Rules go here, not there. When one of the rules that Copilot's file repeats changes, change it there too.
+
 spaice is a desktop app for building software feature by feature with a coding agent. It is C# on .NET 10, with an Avalonia window written in Razor through Blazonia. ChangeGraph, used as a library, records each feature as a git branch. In the code the app is called `AIWorkspace`; its users know it as spaice.
 
 ## Before every commit
@@ -9,7 +11,7 @@ spaice is a desktop app for building software feature by feature with a coding a
 Check these three against the change, and update what is no longer true in the same commit:
 
 1. **`README.md`**: what the app does, how to run, test and publish it, the layout, and what was changed in the libraries under `external`.
-2. **`AGENTS.md`** (this file): commands, layout, rules and traps.
+2. **`AGENTS.md`** (this file) and the files that lead to it: commands, layout, rules and traps.
 3. **The website, `index.html`**: what it says the app does, its commands, its questions and answers, and its screenshots in `images`.
 
 If one of them needs no change, leave it alone, and say in your report that you checked it.
@@ -83,7 +85,7 @@ These are about the app and the projects people make with it, not about this rep
 
 - Commit, push, open a pull request, merge or release only when the user asks.
 - Work on a new branch from an up-to-date `main`, and open pull requests into `main`. Don't push to a branch whose pull request is merged, and don't force-push.
-- **Add files by name, never `git add -A`.** `bin`, `obj` and some of the user's own files are untracked but not ignored.
+- **Add files by name, never `git add -A`.** Some of the user's own files may lie here, untracked but not ignored. `bin`, `obj` and `dist` are ignored.
 - **The repository is public.** Nothing private goes in: no names or addresses, no paths from someone's computer, no keys. Check screenshots too.
 - **The website is live as soon as `main` changes** (GitHub Pages, from the root). Its Download button gives the latest release, so don't leave it describing something no release has: say so when a release should follow.
 - A release is a tag such as `v2.1.0` on `main`, with the published `AIWorkspace.exe` attached as `spaice.exe`: the website links to that name. Open that very file and try it before releasing it. The notes say what is new, and what to know before updating.
