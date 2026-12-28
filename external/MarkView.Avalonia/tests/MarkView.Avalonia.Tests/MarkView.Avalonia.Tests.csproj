@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <UseAppHost>true</UseAppHost>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\MarkView.Avalonia\MarkView.Avalonia.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <AvaloniaResource Include="TestAssets\**" />
+    <!-- The streaming equivalence tests stream real documents: the repository's own, not copies. -->
+    <AvaloniaResource Include="..\..\README.md" Link="TestAssets\Streaming\readme.md" />
+    <AvaloniaResource Include="..\..\docs\guides\themes.md" Link="TestAssets\Streaming\themes.md" />
+    <AvaloniaResource Include="..\..\docs\reference\style-classes.md" Link="TestAssets\Streaming\style-classes.md" />
+  </ItemGroup>
+</Project>

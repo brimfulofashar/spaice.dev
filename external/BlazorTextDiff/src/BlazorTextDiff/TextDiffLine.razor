@@ -1,0 +1,44 @@
+﻿@using DiffPlex.DiffBuilder.Model;
+
+@if (!string.IsNullOrEmpty(Model?.Text))
+{
+    @if (Model.Type == ChangeType.Unchanged)
+    {
+        @Model.Text
+    }
+    else if (Model.SubPieces is not null && Model.SubPieces.Count > 0)
+    {
+        @foreach (var word in LineHighlighter.GetWords(Model))
+        {
+            @if (!word.HasChanges)
+            {
+                @word.Text
+            }
+            else if (word.IsFullyChanged)
+            {
+                @foreach (var run in word.Runs)
+                {
+                    <span class="@run.CssClass">@run.Text</span>
+                }
+            }
+            else
+            {
+                <span class="@word.WordCss">@foreach (var run in word.Runs)
+                    {
+                        @if (run.IsChanged)
+                        {<span class="@run.CssClass">@run.Text</span>}
+                        else
+                        {@run.Text}
+                    }</span>
+            }
+        }
+    }
+    else
+    {
+        @Model.Text
+    }
+}
+
+@code {
+    [Parameter, EditorRequired] public DiffPiece Model { get; set; } = default!;
+}

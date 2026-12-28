@@ -1,0 +1,25 @@
+@* A content property whose single child changes from one element to another. *@
+<ScrollViewer>
+    @if (Stacked)
+    {
+        <StackPanel><TextBlock Text="stacked" /></StackPanel>
+    }
+    else
+    {
+        <Grid><TextBlock Text="grid" /></Grid>
+    }
+</ScrollViewer>
+
+@code {
+    public static SwitchingContent Current { get; private set; }
+
+    public bool Stacked { get; private set; } = true;
+
+    protected override void OnInitialized() => Current = this;
+
+    public Task FlipAsync() => InvokeAsync(() =>
+    {
+        Stacked = !Stacked;
+        StateHasChanged();
+    });
+}

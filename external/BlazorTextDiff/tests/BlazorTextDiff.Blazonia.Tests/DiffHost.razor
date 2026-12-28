@@ -1,0 +1,26 @@
+@* A page with one TextDiff, whose inputs the tests change. *@
+<TextDiff OldText="@Old" NewText="@New" HideUnchangedLines="@Hide" ContextLines="1" WrapLines="@Wrap"
+          Virtualize="@Virtual" View="@View" MaxHeight="200">
+    <Header>
+        <TextBlock Classes="stats" Text="@($"+{context.LineAdditionCount} ~{context.LineModificationCount} -{context.LineDeletionCount}")" />
+    </Header>
+</TextDiff>
+
+@code {
+    public static DiffHost Current { get; private set; } = default!;
+
+    public string Old { get; set; } = string.Join("\n", Enumerable.Range(1, 10).Select(i => $"line {i}"));
+    public string New { get; set; } = string.Join("\n", Enumerable.Range(1, 10).Select(i => i == 5 ? "line five" : $"line {i}")) + "\nline 11";
+    public bool Hide { get; set; }
+    public bool Wrap { get; set; } = true;
+    public bool Virtual { get; set; }
+    public DiffView View { get; set; }
+
+    protected override void OnInitialized() => Current = this;
+
+    public Task UpdateAsync(Action change) => InvokeAsync(() =>
+    {
+        change();
+        StateHasChanged();
+    });
+}

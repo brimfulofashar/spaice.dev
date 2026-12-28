@@ -1,0 +1,67 @@
+@* The text of one line. In a changed line, changed words and the changed characters in them are highlighted. *@
+
+@if (inlines is not null)
+{
+    <TextBlock Classes="line-text" Inlines="@inlines" TextWrapping="@Wrapping" />
+}
+else
+{
+    <TextBlock Classes="line-text" Text="@(Model?.Text ?? string.Empty)" TextWrapping="@Wrapping" />
+}
+
+@code {
+    [Parameter, EditorRequired] public DiffPiece Model { get; set; } = default!;
+
+    /// <summary>Wrap a long line; otherwise it stays on one line and the panes scroll.</summary>
+    [Parameter] public bool WrapLines { get; set; } = true;
+
+    private TextWrapping Wrapping => WrapLines ? TextWrapping.Wrap : TextWrapping.NoWrap;
+
+    private DiffPiece? builtFor;
+    private AC.Documents.InlineCollection? inlines;
+
+    protected override void OnParametersSet()
+    {
+        if (ReferenceEquals(builtFor, Model))
+            return;
+        builtFor = Model;
+        inlines = BuildInlines(Model);
+    }
+
+    /// <summary>Null when the line is drawn as plain text: unchanged, or changed as a whole.</summary>
+    internal static AC.Documents.InlineCollection? BuildInlines(DiffPiece? line)
+    {
+        if (string.IsNullOrEmpty(line?.Text) || line.Type == ChangeType.Unchanged || line.SubPieces is not { Count: > 0 })
+            return null;
+
+        var result = new AC.Documents.InlineCollection();
+        foreach (var word in LineHighlighter.GetWords(line))
+        {
+            if (!word.HasChanges)
+            {
+                result.Add(new AC.Documents.Run(word.Text));
+            }
+            else if (word.IsFullyChanged)
+            {
+                foreach (var run in word.Runs)
+                    result.Add(Run(run));
+            }
+            else
+            {
+                var span = new AC.Documents.Span();
+                span.Classes.Add(word.WordCss);
+                foreach (var run in word.Runs)
+                    span.Inlines.Add(run.IsChanged ? Run(run) : new AC.Documents.Run(run.Text));
+                result.Add(span);
+            }
+        }
+        return result;
+
+        static AC.Documents.Run Run(LineHighlighter.HighlightRun run)
+        {
+            var element = new AC.Documents.Run(run.Text);
+            element.Classes.Add(run.CssClass);
+            return element;
+        }
+    }
+}

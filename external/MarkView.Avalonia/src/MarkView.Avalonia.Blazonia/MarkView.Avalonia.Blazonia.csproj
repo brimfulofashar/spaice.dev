@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>MarkView.Avalonia.Blazonia</RootNamespace>
+    <IsPackable>true</IsPackable>
+    <PackageId>MarkView.Avalonia.Blazonia</PackageId>
+    <Description>Blazonia components for MarkView.Avalonia, so the markdown viewer can be used from Razor (.razor) files in Avalonia UI 12 apps.</Description>
+    <PackageTags>avalonia;avalonia12;markdown;blazonia;blazor;razor</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <!-- Blazonia's generated components follow Blazonia's own conventions (no nullable annotations). -->
+    <Nullable>disable</Nullable>
+    <!-- Blazonia's generator picks the components to build from the [GenerateComponent] attributes in AssemblyInfo.cs and writes them to generated/. -->
+    <NoWarn>$(NoWarn);CA2252</NoWarn>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <!--
+      Blazonia for Avalonia 12 is not on NuGet yet (its latest release, 11.3.0, targets Avalonia 11),
+      so this package builds against a Blazonia source tree. By default that is a clone next to this
+      repository (../Blazonia); point BlazoniaProject elsewhere with -p:BlazoniaProject=<path to Blazonia.csproj>.
+    -->
+    <BlazoniaProject Condition="'$(BlazoniaProject)' == ''">$(MSBuildThisFileDirectory)..\..\..\Blazonia\src\Blazonia\Blazonia.csproj</BlazoniaProject>
+  </PropertyGroup>
+
+  <Target Name="CheckBlazoniaProject" BeforeTargets="CollectPackageReferences;ResolveProjectReferences" Condition="!Exists('$(BlazoniaProject)')">
+    <Error Text="MarkView.Avalonia.Blazonia needs a Blazonia source tree built for Avalonia 12. None was found at '$(BlazoniaProject)'. Clone https://github.com/Blazonia/Blazonia next to this repository, or pass -p:BlazoniaProject=&lt;path to Blazonia.csproj&gt;." />
+  </Target>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\MarkView.Avalonia\MarkView.Avalonia.csproj" />
+    <ProjectReference Include="$(BlazoniaProject)" Condition="Exists('$(BlazoniaProject)')" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+</Project>

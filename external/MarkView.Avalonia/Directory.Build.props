@@ -1,0 +1,26 @@
+<Project>
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <!-- NuGet shared metadata (opt-in packaging per project) -->
+    <IsPackable>false</IsPackable>
+    <Authors>Nicolas Musset</Authors>
+    <PackageProjectUrl>https://kryptos-fr.github.io/MarkView.Avalonia/</PackageProjectUrl>
+    <PackageIcon>markview-logo128.png</PackageIcon>
+    <RepositoryUrl>https://github.com/Kryptos-FR/MarkView.Avalonia</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <!-- Source Link / symbol packages -->
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <EmbedUntrackedSources>true</EmbedUntrackedSources>
+    <ContinuousIntegrationBuild Condition="'$(GITHUB_ACTIONS)' == 'true'">true</ContinuousIntegrationBuild>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="$(MSBuildThisFileDirectory)/docs/img/markview-logo128.png" Pack="true" PackagePath="" Visible="false"/>
+  </ItemGroup>
+</Project>

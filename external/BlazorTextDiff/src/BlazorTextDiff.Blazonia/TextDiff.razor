@@ -1,0 +1,283 @@
+@* BlazorTextDiff's TextDiff, drawn with Avalonia controls: the old text on the left and the new on the right, or both in one column (View="DiffView.Inline"). *@
+@using System.Collections.Immutable
+
+<Border Classes="@ContainerClasses">
+    <DockPanel>
+        @if (Header is not null && diff is not null)
+        {
+            <Border Classes="diff-header" DockPanel.Dock="@AC.Dock.Top">
+                @Header(stats!)
+            </Border>
+        }
+        @if (CollapseContent && !Virtualize)
+        {
+            <Button Classes="diff-expand-notice" DockPanel.Dock="@AC.Dock.Bottom" OnClick="ToggleCollapse">
+                @(isCollapsed ? "Show more" : "Show less")
+            </Button>
+        }
+        @if (diff is not null)
+        {
+            @if (Virtualize)
+            {
+                <ListBox T="DiffRowItem" Classes="diff-rows" Height="@MaxHeight" ItemsSource="@rows"
+                         ScrollViewer.HorizontalScrollBarVisibility="@AC.Primitives.ScrollBarVisibility.Auto">
+                    <ItemTemplate>
+                        <TextDiffRow Item="@context" Diff="@diff" Layout="@rowLayout" OnShowHiddenLines="ShowHiddenLines" />
+                    </ItemTemplate>
+                </ListBox>
+            }
+            else
+            {
+                <ScrollViewer MaxHeight="@(isCollapsed ? MaxHeight : double.PositiveInfinity)"
+                              HorizontalScrollBarVisibility="@AC.Primitives.ScrollBarVisibility.Disabled"
+                              VerticalScrollBarVisibility="@AC.Primitives.ScrollBarVisibility.Auto">
+                    @if (View == DiffView.Inline)
+                    {
+                        @* One column. Without wrapping it scrolls sideways in its own pane. *@
+                        <ScrollViewer Classes="diff-pane-inline"
+                                      HorizontalScrollBarVisibility="@(WrapLines ? AC.Primitives.ScrollBarVisibility.Disabled : AC.Primitives.ScrollBarVisibility.Auto)"
+                                      VerticalScrollBarVisibility="@AC.Primitives.ScrollBarVisibility.Disabled">
+                            <StackPanel>
+                                @foreach (var row in rows)
+                                {
+                                    <TextDiffRow @key="row" Item="@row" Diff="@diff" Layout="@rowLayout" OnShowHiddenLines="ShowHiddenLines" />
+                                }
+                            </StackPanel>
+                        </ScrollViewer>
+                    }
+                    else if (WrapLines)
+                    {
+                        <StackPanel>
+                            @foreach (var row in rows)
+                            {
+                                <TextDiffRow @key="row" Item="@row" Diff="@diff" Layout="@rowLayout" OnShowHiddenLines="ShowHiddenLines" />
+                            }
+                        </StackPanel>
+                    }
+                    else
+                    {
+                        @* Two panes that scroll sideways on their own, kept at the same offset. Rows don't wrap, so they line up. *@
+                        <Grid ColumnDefinitions="@("*,*")">
+                            @foreach (var side in Sides)
+                            {
+                                <ScrollViewer @ref="panes[(int)side - 1]" Grid.Column="@((int)side - 1)" Classes="@(side == DiffRowSide.Left ? "diff-pane-left" : "diff-pane-right")"
+                                              HorizontalScrollBarVisibility="@AC.Primitives.ScrollBarVisibility.Auto"
+                                              VerticalScrollBarVisibility="@AC.Primitives.ScrollBarVisibility.Disabled">
+                                    <StackPanel>
+                                        @foreach (var row in rows)
+                                        {
+                                            <TextDiffRow @key="row" Item="@row" Diff="@diff" Layout="@rowLayout" Side="@side" OnShowHiddenLines="ShowHiddenLines" />
+                                        }
+                                    </StackPanel>
+                                </ScrollViewer>
+                            }
+                        </Grid>
+                    }
+                </ScrollViewer>
+            }
+        }
+    </DockPanel>
+</Border>
+
+@code {
+    /// <summary>
+    /// When true, the diff algorithm will ignore case differences when comparing text.
+    /// This affects the underlying diff calculation, not just display.
+    /// </summary>
+    [Parameter] public bool IgnoreCase { get; set; }
+
+    /// <summary>
+    /// When true, the diff algorithm will ignore whitespace differences when comparing text.
+    /// Lines whose only changes are whitespace are shown as unchanged.
+    /// </summary>
+    [Parameter] public bool IgnoreWhiteSpace { get; set; }
+
+    /// <summary>
+    /// The collapsed maximum height, or the fixed viewport height when Virtualize is enabled.
+    /// Must be positive in virtualized mode.
+    /// </summary>
+    [Parameter] public int MaxHeight { get; set; } = 300;
+
+    /// <summary>Start collapsed to <see cref="MaxHeight"/>, with a button to show the rest.</summary>
+    [Parameter] public bool CollapseContent { get; set; }
+
+    /// <summary>
+    /// Create controls only for the rows in view. Long lines scroll horizontally instead of wrapping.
+    /// CollapseContent is ignored in this mode.
+    /// </summary>
+    [Parameter] public bool Virtualize { get; set; }
+
+    /// <summary>
+    /// Wrap long lines in nonvirtualized mode. Actual line breaks are always preserved.
+    /// Virtualized mode always uses nonwrapping lines.
+    /// </summary>
+    [Parameter] public bool WrapLines { get; set; } = true;
+
+    /// <summary>
+    /// Hide unchanged regions outside the context around changes.
+    /// A hidden region is shown again with its "Show n unchanged lines" button.
+    /// </summary>
+    [Parameter] public bool HideUnchangedLines { get; set; }
+
+    /// <summary>
+    /// The number of unchanged lines to retain before and after each change.
+    /// Must be nonnegative. Only affects display when HideUnchangedLines is true.
+    /// </summary>
+    [Parameter] public int ContextLines { get; set; } = 3;
+
+    /// <summary>
+    /// Side by side (the default), or inline: one column where each change's removed lines come before its added
+    /// ones, with both line numbers. Not in the web component, which is side by side only.
+    /// </summary>
+    [Parameter] public DiffView View { get; set; }
+
+    /// <summary>The text before any changes.</summary>
+    [Parameter] public string? OldText { get; set; }
+
+    /// <summary>The text after any changes.</summary>
+    [Parameter] public string? NewText { get; set; }
+
+    /// <summary>
+    /// When true, keep the last comparison without recomputing while inputs are being loaded.
+    /// Set to false to compare the latest text and options.
+    /// </summary>
+    [Parameter] public bool DeferDiff { get; set; }
+
+    /// <summary>Drawn above the panes with the comparison's counts.</summary>
+    [Parameter] public RenderFragment<DiffStats>? Header { get; set; }
+
+    /// <summary>Additional style classes for the root diff-container border.</summary>
+    [Parameter] public string? Classes { get; set; }
+
+    private string ContainerClasses => string.IsNullOrWhiteSpace(Classes) ? "diff-container" : $"diff-container {Classes}";
+
+    private SideBySideDiffModel? diff;
+    private DiffStats? stats;
+    private bool isCollapsed;
+    private bool? previousCollapseContent;
+    private DiffInputs? previousInputs;
+    private SideBySideDiffModel? visibilityModel;
+    private bool? previousHideUnchangedLines;
+    private int previousContextLines;
+    private bool[]? visibleLines;
+    private List<DiffDisplayRow>? displayRows;
+    private ImmutableList<DiffRowItem> rows = ImmutableList<DiffRowItem>.Empty;
+    private DiffRowLayout rowLayout = DiffRowLayout.Empty;
+
+    private readonly record struct DiffInputs(
+        string OldText, string NewText, bool IgnoreCase, bool IgnoreWhiteSpace);
+
+    protected override void OnParametersSet()
+    {
+        if (Virtualize)
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(MaxHeight);
+        ArgumentOutOfRangeException.ThrowIfNegative(ContextLines);
+
+        if (previousCollapseContent != CollapseContent)
+        {
+            isCollapsed = CollapseContent;
+            previousCollapseContent = CollapseContent;
+        }
+
+        var before = (diff, displayRows);
+        if (!DeferDiff)
+            UpdateDiff();
+        UpdateVisibility();
+
+        var wrap = WrapLines && !Virtualize;
+        if (!ReferenceEquals(before.diff, diff) || !ReferenceEquals(before.displayRows, displayRows)
+            || rowLayout.Wrap != wrap || rowLayout.Inline != (View == DiffView.Inline))
+            UpdateRows(wrap);
+    }
+
+    private void UpdateDiff()
+    {
+        var inputs = new DiffInputs(
+            OldText ?? string.Empty, NewText ?? string.Empty, IgnoreCase, IgnoreWhiteSpace);
+        if (previousInputs == inputs)
+            return;
+
+        diff = DiffComputation.Compare(inputs.OldText, inputs.NewText, inputs.IgnoreCase, inputs.IgnoreWhiteSpace);
+        stats = diff is null ? null : new DiffStats(diff.OldText, diff.NewText);
+        previousInputs = inputs;
+    }
+
+    private void UpdateVisibility()
+    {
+        if (ReferenceEquals(visibilityModel, diff)
+            && previousHideUnchangedLines == HideUnchangedLines
+            && previousContextLines == ContextLines)
+            return;
+
+        if (diff is null || !HideUnchangedLines)
+        {
+            visibleLines = null;
+            displayRows = null;
+        }
+        else
+        {
+            visibleLines = DiffComputation.VisibleLines(diff, ContextLines);
+            displayRows = DiffComputation.BuildDisplayRows(visibleLines);
+        }
+
+        visibilityModel = diff;
+        previousHideUnchangedLines = HideUnchangedLines;
+        previousContextLines = ContextLines;
+    }
+
+    private void UpdateRows(bool wrap)
+    {
+        if (diff is null)
+        {
+            rows = ImmutableList<DiffRowItem>.Empty;
+            rowLayout = DiffRowLayout.Empty;
+            return;
+        }
+
+        var sideBySide = displayRows is null
+            ? Enumerable.Range(0, diff.OldText.Lines.Count).Select(i => new DiffRowItem(i, null))
+            : displayRows.Select(r => new DiffRowItem(r.LineIndex, r.IsHidden ? r : null));
+        var inline = View == DiffView.Inline;
+        rows = (inline ? DiffRowItem.InlineRows(diff, sideBySide) : sideBySide).ToImmutableList();
+        rowLayout = DiffRowLayout.For(diff, wrap, inline);
+    }
+
+    private void ShowHiddenLines(DiffDisplayRow row)
+    {
+        // A queued click may belong to a comparison or context setting that was replaced.
+        if (visibleLines is null || displayRows is null || !row.IsHidden || !displayRows.Contains(row))
+            return;
+
+        Array.Fill(visibleLines, true, row.LineIndex, row.HiddenLineCount);
+        displayRows = DiffComputation.BuildDisplayRows(visibleLines);
+        UpdateRows(rowLayout.Wrap);
+    }
+
+    private void ToggleCollapse() => isCollapsed = !isCollapsed;
+
+    private static readonly DiffRowSide[] Sides = [DiffRowSide.Left, DiffRowSide.Right];
+    private readonly global::Blazonia.Components.ScrollViewer?[] panes = new global::Blazonia.Components.ScrollViewer?[2];
+    private readonly AC.ScrollViewer?[] syncedPanes = new AC.ScrollViewer?[2];
+    private bool syncing;
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        // Scrolling one pane sideways scrolls the other to the same place, as BlazorTextDiff's script does on the web.
+        for (var i = 0; i < 2; i++)
+        {
+            var pane = panes[i]?.NativeControl;
+            if (pane is null || ReferenceEquals(pane, syncedPanes[i]))
+                continue;
+            syncedPanes[i] = pane;
+            var other = 1 - i;
+            pane.ScrollChanged += (_, _) =>
+            {
+                if (syncing || syncedPanes[other] is not { } target || target.Offset.X == pane.Offset.X)
+                    return;
+                syncing = true;
+                try { target.Offset = target.Offset.WithX(pane.Offset.X); }
+                finally { syncing = false; }
+            };
+        }
+    }
+}

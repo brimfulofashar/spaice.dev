@@ -1,0 +1,19 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+	<PropertyGroup>
+		<OutputType>Exe</OutputType>
+		<Description>Dotnet tool which generate Blazonia(Blazonia Avalonia Bindings) components for Avalonia Controls.</Description>
+		<PackAsTool>true</PackAsTool>
+		<ToolCommandName>dotnet-generate-blazonia-components</ToolCommandName>
+		<TargetFramework>net10.0</TargetFramework>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<PackageReference Include="CommandLineParser" />
+		<PackageReference Include="Microsoft.Build.Locator" />
+		<PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" />
+		<PackageReference Include="Microsoft.CodeAnalysis.Workspaces.MSBuild" />
+		<PackageReference Include="System.Drawing.Common" />
+	</ItemGroup>
+
+</Project>

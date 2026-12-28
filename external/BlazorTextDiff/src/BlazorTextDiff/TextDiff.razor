@@ -1,0 +1,206 @@
+﻿@using DiffPlex.DiffBuilder;
+@using DiffPlex.DiffBuilder.Model;
+
+<div class="@CssClass" @attributes="AdditionalAttributes">
+   @if (Header is not null && diff is not null)
+   {
+      <div class="diff-header">
+         @Header(new DiffStats(diff.OldText, diff.NewText))
+      </div>
+   }
+
+   @if ((Virtualize || !WrapLines) && diff is not null)
+   {
+      <ScrollableTextDiff Model="diff" Virtualize="@Virtualize"
+                          CollapseContent="@isCollapsed" MaxHeight="@MaxHeight"
+                          DisplayRows="@displayRows" OnShowHiddenLines="@ShowHiddenLines" />
+   }
+   else
+   {
+      <CascadingValue Value="@CollapseContent" Name="@nameof(CollapseContent)">
+         <div class="diff-panes" style="@(isCollapsed ? $"max-height: {MaxHeight}px; overflow: auto;" : "max-height: auto; overflow: auto;")">
+            @if (diff is not null)
+            {
+               <div class="diff-pane">
+                  <TextDiffPane Model="diff.OldText" PanePosition="@PanePosition.Left"
+                                DisplayRows="@displayRows" OnShowHiddenLines="@ShowHiddenLines" />
+               </div>
+               <div class="diff-pane">
+                  <TextDiffPane Model="diff.NewText" PanePosition="@PanePosition.Right"
+                                DisplayRows="@displayRows" OnShowHiddenLines="@ShowHiddenLines" />
+               </div>
+            }
+         </div>
+      </CascadingValue>
+   }
+   
+   @if (CollapseContent && !Virtualize)
+   {
+      <button type="button" class="diff-expand-notice" @onclick="ToggleCollapse">
+         @(isCollapsed ? "▼ Show more" : "▲ Show less")
+      </button>
+   }
+</div>
+
+@code {
+    /// <summary>
+    /// When true, the diff algorithm will ignore case differences when comparing text.
+    /// This affects the underlying diff calculation, not just display.
+    /// </summary>
+    [Parameter] public bool IgnoreCase { get; set; } = false;
+    
+    /// <summary>
+    /// When true, the diff algorithm will ignore whitespace differences when comparing text.
+    /// This affects the underlying diff calculation. Note: Visual whitespace highlighting
+    /// is still shown for actual changes that are detected.
+    /// </summary>
+    [Parameter] public bool IgnoreWhiteSpace { get; set; } = false;
+    
+    /// <summary>
+    /// The collapsed maximum height, or the fixed viewport height when Virtualize is enabled.
+    /// Must be positive in virtualized mode.
+    /// </summary>
+    [Parameter] public int MaxHeight { get; set; } = 300;
+    [Parameter] public bool CollapseContent { get; set; }
+
+    /// <summary>
+    /// Render only visible, fixed-height rows with synchronized scrolling on both axes.
+    /// Long lines scroll horizontally instead of wrapping. CollapseContent is ignored in this mode.
+    /// </summary>
+    [Parameter] public bool Virtualize { get; set; }
+
+    /// <summary>
+    /// Wrap long lines in nonvirtualized mode. Actual line breaks are always preserved.
+    /// Virtualized mode always uses nonwrapping lines.
+    /// </summary>
+    [Parameter] public bool WrapLines { get; set; } = true;
+
+    /// <summary>
+    /// Hide unchanged regions outside the context around changes.
+    /// Hidden regions can be revealed from either pane.
+    /// </summary>
+    [Parameter] public bool HideUnchangedLines { get; set; }
+
+    /// <summary>
+    /// The number of unchanged lines to retain before and after each change.
+    /// Must be nonnegative. Only affects display when HideUnchangedLines is true.
+    /// </summary>
+    [Parameter] public int ContextLines { get; set; } = 3;
+
+    /// <summary>
+    /// The text before any changes.
+    /// </summary>
+    [Parameter] public string? OldText { get; set; }
+
+    /// <summary>
+    /// The text after any changes.
+    /// </summary>
+    [Parameter] public string? NewText { get; set; }
+
+    /// <summary>
+    /// When true, keep the last comparison without recomputing while inputs are being loaded.
+    /// Set to false to compare the latest text and options.
+    /// </summary>
+    [Parameter] public bool DeferDiff { get; set; }
+    
+    [Parameter] public RenderFragment<DiffStats>? Header { get; set; }
+
+    /// <summary>
+    /// Additional CSS class(es) to apply to the root diff-container element.
+    /// Useful for scoping custom style overrides to a specific instance.
+    /// </summary>
+    [Parameter] public string? Class { get; set; }
+
+    /// <summary>
+    /// Additional HTML attributes (style, id, data-*, etc.) to apply to the root element.
+    /// </summary>
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private string CssClass => string.IsNullOrWhiteSpace(Class) ? "diff-container" : $"diff-container {Class}";
+
+    private SideBySideDiffModel? diff;
+    private bool isCollapsed;
+    private bool? previousCollapseContent;
+    private DiffInputs? previousInputs;
+    private SideBySideDiffModel? visibilityModel;
+    private bool? previousHideUnchangedLines;
+    private int previousContextLines;
+    private bool[]? visibleLines;
+    private List<DiffDisplayRow>? displayRows;
+
+    private readonly record struct DiffInputs(
+        string OldText, string NewText, bool IgnoreCase, bool IgnoreWhiteSpace);
+
+   /// <summary>
+   /// When parameters set update the component.
+   /// </summary>
+   protected override void OnParametersSet()
+   {
+      if (Virtualize)
+         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(MaxHeight);
+      ArgumentOutOfRangeException.ThrowIfNegative(ContextLines);
+
+      if (previousCollapseContent != CollapseContent)
+      {
+         isCollapsed = CollapseContent;
+         previousCollapseContent = CollapseContent;
+      }
+
+      if (!DeferDiff)
+         UpdateDiff();
+
+      UpdateVisibility();
+   }
+
+   private void UpdateDiff()
+   {
+      var inputs = new DiffInputs(
+         OldText ?? string.Empty, NewText ?? string.Empty, IgnoreCase, IgnoreWhiteSpace);
+      if (previousInputs == inputs)
+         return;
+
+      var nextDiff = DiffComputation.Compare(
+         inputs.OldText, inputs.NewText, inputs.IgnoreCase, inputs.IgnoreWhiteSpace);
+
+      diff = nextDiff;
+      previousInputs = inputs;
+   }
+
+   private void UpdateVisibility()
+   {
+      if (ReferenceEquals(visibilityModel, diff)
+          && previousHideUnchangedLines == HideUnchangedLines
+          && previousContextLines == ContextLines)
+         return;
+
+      if (diff is null || !HideUnchangedLines)
+      {
+         visibleLines = null;
+         displayRows = null;
+      }
+      else
+      {
+         visibleLines = DiffComputation.VisibleLines(diff, ContextLines);
+         displayRows = DiffComputation.BuildDisplayRows(visibleLines);
+      }
+
+      visibilityModel = diff;
+      previousHideUnchangedLines = HideUnchangedLines;
+      previousContextLines = ContextLines;
+   }
+
+   private void ShowHiddenLines(DiffDisplayRow row)
+   {
+      // A queued click may belong to a comparison or context setting that was replaced.
+      if (visibleLines is null || displayRows is null || !row.IsHidden || !displayRows.Contains(row))
+         return;
+
+      Array.Fill(visibleLines, true, row.LineIndex, row.HiddenLineCount);
+      displayRows = DiffComputation.BuildDisplayRows(visibleLines);
+   }
+
+   private void ToggleCollapse()
+   {
+      isCollapsed = !isCollapsed;
+   }
+}
