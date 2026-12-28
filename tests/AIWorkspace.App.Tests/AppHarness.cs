@@ -192,6 +192,19 @@ public sealed class AppHarness : IDisposable
         Pump();
     }
 
+    /// <summary>Waits until no agent is working, after a prompt sent with a click or a key.</summary>
+    public void WaitForAgent()
+    {
+        var until = DateTime.UtcNow.AddSeconds(60);
+        while (Store.Running.Count > 0)
+        {
+            if (DateTime.UtcNow > until) throw new TimeoutException("The agent did not finish in a minute.");
+            Dispatcher.UIThread.RunJobs();
+            Thread.Sleep(5);
+        }
+        Pump();
+    }
+
     /// <summary>
     /// Waits for the store's work, running the UI thread's jobs meanwhile: a push runs in the background and then
     /// carries on on the UI thread.

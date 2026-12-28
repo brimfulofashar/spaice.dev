@@ -26,9 +26,15 @@ public sealed partial class Solution
     private readonly object _cacheGate = new();
     private readonly Dictionary<string, object> _cache = new(StringComparer.Ordinal);
 
+    /// <summary>Goes up whenever what was read is forgotten: a read that began before that isn't kept.</summary>
+    private long _forgotten;
+
     /// <summary>What the blades read from while a change is in progress: ChangeGraph's own caches aren't made for two at once.</summary>
     private readonly object _readerGate = new();
     private Repository? _reader;
+
+    /// <summary>What was read that way, kept until the change ends or <see cref="Touch"/>.</summary>
+    private readonly Dictionary<string, object> _readerCache = new(StringComparer.Ordinal);
 
     private readonly Repository _repo;
 
@@ -133,8 +139,16 @@ public sealed partial class Solution
 
     private void Forget()
     {
-        lock (_cacheGate) _cache.Clear();
-        lock (_readerGate) _reader = null;
+        lock (_cacheGate)
+        {
+            _forgotten++;
+            _cache.Clear();
+        }
+        lock (_readerGate)
+        {
+            _reader = null;
+            _readerCache.Clear();
+        }
     }
 
     /// <summary>Runs <paramref name="action"/> on the repository, then forgets what was read.</summary>
@@ -152,19 +166,32 @@ public sealed partial class Solution
     /// <summary>
     /// A value read from the repository, kept until it changes. While a change is in progress (a publish can take a while)
     /// the screen doesn't wait for it: what was read before is still there, and anything else is read as the repository is
-    /// now, through one of its own, without keeping it, since the change clears what was kept when it ends. ChangeGraph
-    /// writes each file whole and in one move, so such a read sees a file before the change or after it.
+    /// now, through one of its own. That is kept apart, and forgotten when the change ends: one value is often put together
+    /// from others (a file's changes from every change there is), and reading those again each time takes minutes in a
+    /// large project. ChangeGraph writes each file whole and in one move, so such a read sees a file before the change or
+    /// after it.
     /// </summary>
     private T Cached<T>(string key, Func<Repository, T> read) where T : notnull
     {
+        long began;
         lock (_cacheGate)
+        {
             if (_cache.TryGetValue(key, out var hit)) return (T)hit;
+            began = _forgotten;
+        }
         if (!Monitor.TryEnter(_gate))
-            lock (_readerGate) return read(_reader ??= Repository.Open(Folder, asItIs: true));
+            lock (_readerGate)
+            {
+                if (_readerCache.TryGetValue(key, out var had)) return (T)had;
+                var now = read(_reader ??= Repository.Open(Folder, asItIs: true));
+                _readerCache[key] = now;
+                return now;
+            }
         try
         {
             var value = read(_repo);
-            lock (_cacheGate) _cache[key] = value;
+            lock (_cacheGate)
+                if (began == _forgotten) _cache[key] = value;
             return value;
         }
         finally { Monitor.Exit(_gate); }
@@ -340,14 +367,28 @@ public sealed partial class Solution
             return DirtyFiles().All(p => here.IdOf(p) == there.IdOf(p));
         });
 
+    /// <summary>
+    /// The folder's files and which of them are edited, from one look: checking every file for edits takes most of a
+    /// second in a large project. Like the rest, it is kept until <see cref="Touch"/> or the end of a change.
+    /// </summary>
+    private (GitFiles Files, List<string> Edited) Look()
+        => Cached("folder", r => (r.Git.FilesOnDisk(out var edited), edited));
+
+    /// <summary>Forgets what was read, like <see cref="Touch"/>, and looks at the folder again, so that the window needn't.</summary>
+    public void LookAgain()
+    {
+        Touch();
+        PendingActs();
+    }
+
     /// <summary>Files whose content differs from the current feature's: the edits not recorded yet.</summary>
-    public List<string> DirtyFiles() => Cached("dirty", r => r.DirtyFiles());
+    public List<string> DirtyFiles() => Look().Edited;
 
     public bool IsDirty => DirtyFiles().Count > 0;
 
     /// <summary>A file as it is in the folder, in the form ChangeGraph keeps it, or null when it isn't there.</summary>
     public string? DiskText(string path)
-        => Cached("disk", r => r.ReadDisk()) is var disk && disk.ContainsKey(path) ? disk[path] : null;
+        => Look().Files is var disk && disk.ContainsKey(path) ? disk[path] : null;
 
     /// <summary>What the unrecorded edits do to each file: A (new), M (edited) or D (deleted).</summary>
     public Dictionary<string, string> PendingActs()
@@ -399,18 +440,18 @@ public sealed partial class Solution
         });
 
     /// <summary>The files a change touches.</summary>
-    public List<string> PathsOf(Change c)
-    {
-        var units = UnitPaths();
-        return c.Ops.Select(o => o.Path ?? units.GetValueOrDefault(o.Unit)).OfType<string>().Distinct(StringComparer.Ordinal).ToList();
-    }
+    public List<string> PathsOf(Change c) => PathsOf(c, UnitPaths());
+
+    private static List<string> PathsOf(Change c, Dictionary<string, string> units)
+        => c.Ops.Select(o => o.Path ?? units.GetValueOrDefault(o.Unit)).OfType<string>().Distinct(StringComparer.Ordinal).ToList();
 
     /// <summary>What a set of changes does to each file it touches: A (created), D (deleted) or M (edited).</summary>
     public Dictionary<string, string> ActsOf(IEnumerable<Change> changes)
     {
         var acts = new Dictionary<string, string>(StringComparer.Ordinal);
+        var units = UnitPaths();
         foreach (var c in changes.OrderBy(c => c.Time))
-            foreach (var path in PathsOf(c))
+            foreach (var path in PathsOf(c, units))
             {
                 var act = c.Ops.Any(o => o.Kind == OpKind.FileAdd && o.Path == path) ? "A"
                     : c.Ops.Any(o => o.Kind == OpKind.FileRemove && o.Path == path) ? "D" : "M";
@@ -428,8 +469,20 @@ public sealed partial class Solution
     }
 
     /// <summary>Every change that touched a file, oldest first.</summary>
-    public List<Change> ChangesOfFile(string path)
-        => Cached("file:" + path, _ => AllChanges().Values.Where(c => PathsOf(c).Contains(path)).OrderBy(c => c.Time).ToList());
+    public IReadOnlyList<Change> ChangesOfFile(string path) => ChangesByFile().GetValueOrDefault(path) ?? [];
+
+    /// <summary>The changes of every file, gathered in one pass: looking through all changes for each file takes seconds in a large project.</summary>
+    private Dictionary<string, List<Change>> ChangesByFile()
+        => Cached("changesByFile", _ =>
+        {
+            var units = UnitPaths();
+            var files = new Dictionary<string, List<Change>>(StringComparer.Ordinal);
+            foreach (var c in AllChanges().Values.OrderBy(c => c.Time))
+                foreach (var path in PathsOf(c, units))
+                    if (files.TryGetValue(path, out var list)) list.Add(c);
+                    else files[path] = [c];
+            return files;
+        });
 
     // ---------- file versions ----------
 

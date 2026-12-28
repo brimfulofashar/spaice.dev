@@ -417,6 +417,7 @@ All commands: `/help` `/cd` `/ls` `/project` `/feature` `/period` `/task` `/new`
 - Projects from v1.4.0 or earlier start afresh.
 
 **The program**
+- In a project with thousands of files the window still stops for a moment: about 5 seconds when a task is marked as done, 2 to 3 when the project opens or a new task starts (measured with 1,600 files).
 - Releases are for 64-bit Windows only, and the program isn't signed, so Windows may warn about it.
 - Changes in binary files can't be shown.
 
@@ -449,6 +450,7 @@ All commands: `/help` `/cd` `/ls` `/project` `/feature` `/period` `/task` `/new`
 | A feature that had shipped stayed in every later release | Releases were built on the release before | Decision 45 |
 | Released pages had no images | ChangeGraph skipped binary files | Decision 48 |
 | Black windows flashed during a push | Git, and later the sign-in helper, opened a console each time | Both start without a window. The fix is part of spaice's copy of ChangeGraph and has to be applied again when that is replaced |
+| In a project of 1,600 files, each prompt froze the window for 16 seconds, and a new task's first one hadn't started after four minutes | The brief searched all recorded changes again for every file. While something was being saved, nothing read was remembered either, and every prompt starts a save | The changes of all files are gathered in one pass, what is read during a save is kept until it ends, and the brief is put together away from the window |
 | Nine tests failed after switching branches | Git had changed the line endings | Decision 89 |
 | A plan seemed to be waiting although its part was finished | It waited for notes to be saved | Decision 55 |
 | Three libraries were missing from the repository for a while | `external` was on the ignore list, so git skipped them without a word | Decision 90 |

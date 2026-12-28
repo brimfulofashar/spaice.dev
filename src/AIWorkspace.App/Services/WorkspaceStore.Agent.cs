@@ -156,8 +156,9 @@ public sealed partial class WorkspaceStore
         try
         {
             var copy = await CopyWithUses(task, p, s);
-            var request = new AgentRequest(p.Folder, text, task.Session, p.Commands, AgentMode.Edit, System: Brief(task, copy), Read: copy);
-            result = await Ask(agent, p, request, OnEvent, cancel.Token);
+            var brief = await System.Threading.Tasks.Task.Run(PrepareBrief(task, copy));
+            var request = new AgentRequest(p.Folder, text, task.Session, p.Commands, AgentMode.Edit, System: brief, Read: copy);
+            result = cancel.IsCancellationRequested ? new AgentResult(task.Session, null, "Stopped.") : await Ask(agent, p, request, OnEvent, cancel.Token);
         }
         catch (Exception ex)
         {
@@ -165,6 +166,9 @@ public sealed partial class WorkspaceStore
         }
 
         var stopped = cancel.IsCancellationRequested;
+        // What the agent changed is looked up before the window shows it, and not on its thread.
+        try { await System.Threading.Tasks.Task.Run(s.LookAgain); }
+        catch (Exception) { /* what reads it next says so; the task has to end either way */ }
         _running.Remove(task.Id);
         cancel.Dispose();
         // A first prompt that failed before it did anything (it isn't signed in, say) doesn't tie the task to the agent.
@@ -178,7 +182,6 @@ public sealed partial class WorkspaceStore
             else Say(task, "claude", reply);
         }
         if (result.Error is { } error) Say(task, "error", error);
-        s.Touch();
         if (!s.IsDirty && p.Editing == task.Id) p.Editing = null;
         // Show the first file it changed, if nothing was picked.
         if (U.Task == task.Id && U.File is null) U.File = FilesOf(task).FirstOrDefault()?.Path;
@@ -326,8 +329,9 @@ public sealed partial class WorkspaceStore
         {
             var changes = s.Group(rec.Group);
             var before = s.SetAt(changes[0], including: false);
+            var said = SaidHere();
             files = s.ActsOf(changes).Where(a => a.Value != "D").OrderBy(a => a.Key, StringComparer.Ordinal)
-                .Select(a => (a.Key, a.Value, AboutIn(s, before, a.Key))).ToList();
+                .Select(a => (a.Key, a.Value, AboutIn(s, before, a.Key, said))).ToList();
         }
         catch (Exception e) when (e is CgException or IOException) { return; }
         if (files.Count == 0) return;
@@ -391,79 +395,96 @@ public sealed partial class WorkspaceStore
     /// it builds on, what the feature's files are for, and how to reply.
     /// </summary>
     /// <param name="copy">Where the feature is together with everything it uses, for the agent to read.</param>
-    public string Brief(WorkTask t, string? copy = null)
+    public string Brief(WorkTask t, string? copy = null) => PrepareBrief(t, copy)();
+
+    /// <summary>
+    /// The <see cref="Brief"/> in two steps. What the app itself knows is taken now, on the window's thread, which changes
+    /// it. What is returned reads the rest from the repository and may run on another: that takes a while in a large project.
+    /// </summary>
+    private Func<string> PrepareBrief(WorkTask t, string? copy)
     {
         var feature = FeatureOf(t);
-        var sb = new StringBuilder();
-        sb.AppendLine($"You are working on the task “{t.Title}” in the feature /{feature} of this solution. The folder holds that feature's own files, on the solution's original code.");
-        if (t.Parent is not null && Task(t.Parent) is { } parent) sb.AppendLine($"It is a sub-task of “{parent.Title}”.");
+        var s = Sol(ProjectOf(t));
+        var project = D.Tasks.Where(x => x.Recordings.Count > 0 && ProjectOf(x) == ProjectOf(t)).ToList();
+        var top = new StringBuilder();
+        top.AppendLine($"You are working on the task “{t.Title}” in the feature /{feature} of this solution. The folder holds that feature's own files, on the solution's original code.");
+        if (t.Parent is not null && Task(t.Parent) is { } parent) top.AppendLine($"It is a sub-task of “{parent.Title}”.");
         if (t.PartOf is not null && Task(t.PartOf) is { } whole)
         {
             var asked = whole.Messages.FirstOrDefault(m => m.Who == "you")?.Text ?? whole.Title;
-            sb.AppendLine($"It is one part of the task “{whole.Title}” (in /{FeatureOf(whole)}), whose work was split between the features it belongs in. " +
-                          "Build only this part, so the other parts can use it.")
-              .AppendLine($"The whole task: {OneLine(asked, 600)}");
+            top.AppendLine($"It is one part of the task “{whole.Title}” (in /{FeatureOf(whole)}), whose work was split between the features it belongs in. " +
+                           "Build only this part, so the other parts can use it.")
+               .AppendLine($"The whole task: {OneLine(asked, 600)}");
             var others = (whole.Parts ?? []).Where(x => x.Task != t.Id && x.Work.Length > 0).ToList();
-            if (others.Count > 0) sb.AppendLine("The other parts: " + string.Join(" ", others.Select(x => $"/{x.Feature}: {OneLine(x.Work, 200)}")));
+            if (others.Count > 0) top.AppendLine("The other parts: " + string.Join(" ", others.Select(x => $"/{x.Feature}: {OneLine(x.Work, 200)}")));
         }
-        if (t.Uses.Count > 0)
-        {
-            sb.AppendLine().AppendLine("This feature uses the features below: build on their work rather than writing your own.");
-            foreach (var used in t.Uses)
-            {
-                var built = D.Tasks.Where(x => x.Recordings.Count > 0 && ProjectOf(x) == ProjectOf(t) && FeatureOf(x) == used).ToList();
-                var files = Sol(ProjectOf(t)) is { } sol
-                    ? Safely(() => sol.ActsOf(built.SelectMany(x => x.Recordings).SelectMany(r => sol.Group(r.Group))).Keys.ToList(), [])
-                    : [];
-                sb.AppendLine($"- /{used}" + (built.Count > 0 ? ": " + string.Join(" ", built.Select(x => $"“{x.Title}”. {OneLine(x.Recordings[^1].Reply ?? "", 300)}")) : "")
-                              + (files.Count > 0 ? " Files: " + string.Join(", ", files) + "." : ""));
-            }
-        }
-        if (copy is not null && Sol(ProjectOf(t)) is { } from)
-            sb.AppendLine().AppendLine($"The code of the features this one uses ({string.Join(", ", Safely(() => AllUses(from, feature), []).Select(f => "/" + f))}) is not in the folder you work in. " +
-                                       $"A copy of the solution with all of it is in {copy}: read it there for the names, paths and types to use, as they are there. " +
-                                       "Don't change anything in that copy, and don't copy its files or stand-ins for them into this folder: they are put together when the solution is released. " +
-                                       "So this folder may not build on its own, and that is expected.");
+        var used = t.Uses.Select(u => (Feature: u, Built: project.Where(x => FeatureOf(x) == u).Select(Finished).ToList())).ToList();
         var purposes = Chain(t.Node).Select(n => (n.Feature, Purpose: PurposeOf(n))).Where(x => x.Purpose is not null).ToList();
-        if (purposes.Count > 0)
+        var segments = feature.Split('/');
+        var chain = Enumerable.Range(1, segments.Length).Select(n => string.Join('/', segments[..n])).ToHashSet();
+        var done = project.Where(x => x.Id != t.Id && chain.Contains(FeatureOf(x))).OrderBy(x => x.Recordings[^1].Time).Select(Finished).ToList();
+        var said = SaidHere();
+
+        return () =>
         {
-            sb.AppendLine().AppendLine("What the feature and the features it builds on are for:");
-            foreach (var (f, purpose) in purposes) sb.AppendLine($"- /{f}: {OneLine(purpose!, 600)}");
-        }
-        if (Sol(ProjectOf(t)) is { } s)
-        {
-            var segments = feature.Split('/');
-            var chain = Enumerable.Range(1, segments.Length).Select(n => string.Join('/', segments[..n])).ToHashSet();
-            var done = D.Tasks.Where(x => x.Id != t.Id && x.Recordings.Count > 0 && ProjectOf(x) == ProjectOf(t) && chain.Contains(FeatureOf(x)))
-                .OrderBy(x => x.Recordings[^1].Time).ToList();
-            if (done.Count > 0)
+            var sb = new StringBuilder().Append(top);
+            if (used.Count > 0)
             {
-                sb.AppendLine().AppendLine("Work already recorded in this feature and the features it builds on, oldest first:");
-                foreach (var x in done)
+                sb.AppendLine().AppendLine("This feature uses the features below: build on their work rather than writing your own.");
+                foreach (var (name, built) in used)
                 {
-                    var acts = Safely(() => s.ActsOf(x.Recordings.SelectMany(r => s.Group(r.Group))), []);
-                    var files = string.Join(", ", acts.Select(a => $"{a.Key} ({(a.Value == "A" ? "created" : a.Value == "D" ? "deleted" : "changed")})"));
-                    sb.AppendLine($"- /{FeatureOf(x)}: “{x.Title}”. {OneLine(x.Recordings[^1].Reply ?? "", 300)}" + (files.Length > 0 ? $" Files: {files}." : ""));
+                    var files = s is null ? [] : Safely(() => s.ActsOf(built.SelectMany(x => x.Groups).SelectMany(s.Group)).Keys.ToList(), []);
+                    sb.AppendLine($"- /{name}" + (built.Count > 0 ? ": " + string.Join(" ", built.Select(x => $"“{x.Title}”. {OneLine(x.Reply, 300)}")) : "")
+                                  + (files.Count > 0 ? " Files: " + string.Join(", ", files) + "." : ""));
                 }
             }
-            var about = Safely(() =>
+            if (copy is not null && s is not null)
+                sb.AppendLine().AppendLine($"The code of the features this one uses ({string.Join(", ", Safely(() => AllUses(s, feature), []).Select(f => "/" + f))}) is not in the folder you work in. " +
+                                           $"A copy of the solution with all of it is in {copy}: read it there for the names, paths and types to use, as they are there. " +
+                                           "Don't change anything in that copy, and don't copy its files or stand-ins for them into this folder: they are put together when the solution is released. " +
+                                           "So this folder may not build on its own, and that is expected.");
+            if (purposes.Count > 0)
             {
-                var set = s.SetOf(feature);
-                return s.FilesOf(feature).Select(path => (path, AboutIn(s, set, path))).Where(x => x.Item2 is not null).ToList();
-            }, []);
-            if (about.Count > 0)
-            {
-                sb.AppendLine().AppendLine("What the feature's files are for:");
-                foreach (var (path, text) in about) sb.AppendLine($"- {path}: {OneLine(text!, 300)}");
+                sb.AppendLine().AppendLine("What the feature and the features it builds on are for:");
+                foreach (var (f, purpose) in purposes) sb.AppendLine($"- /{f}: {OneLine(purpose!, 600)}");
             }
-            if (done.Count > 0 || about.Count > 0)
-                sb.AppendLine().AppendLine("Start from this instead of exploring the solution again; open a file only when you need its details.");
-        }
-        sb.AppendLine().AppendLine(LayoutRule);
-        sb.AppendLine().Append("Keep replies short: a sentence or two on what you changed, or one short question if you need an answer. " +
-                               "Don't narrate what you are about to do or what you read, and don't repeat the request.");
-        var brief = sb.ToString();
-        return brief.Length <= 16_000 ? brief : brief[..16_000];
+            if (s is not null)
+            {
+                if (done.Count > 0)
+                {
+                    sb.AppendLine().AppendLine("Work already recorded in this feature and the features it builds on, oldest first:");
+                    foreach (var x in done)
+                    {
+                        var acts = Safely(() => s.ActsOf(x.Groups.SelectMany(s.Group)), []);
+                        var files = string.Join(", ", acts.Select(a => $"{a.Key} ({(a.Value == "A" ? "created" : a.Value == "D" ? "deleted" : "changed")})"));
+                        sb.AppendLine($"- /{x.Feature}: “{x.Title}”. {OneLine(x.Reply, 300)}" + (files.Length > 0 ? $" Files: {files}." : ""));
+                    }
+                }
+                var about = Safely(() =>
+                {
+                    // Only the files something was said about: a large project has thousands of others.
+                    var described = s.DescribedFiles().Concat(said.Values.SelectMany(x => x.About.Keys)).ToHashSet(StringComparer.Ordinal);
+                    if (described.Count == 0) return [];
+                    var set = s.SetOf(feature);
+                    return s.FilesOf(feature).Where(described.Contains).Select(path => (path, AboutIn(s, set, path, said))).Where(x => x.Item2 is not null).ToList();
+                }, []);
+                if (about.Count > 0)
+                {
+                    sb.AppendLine().AppendLine("What the feature's files are for:");
+                    foreach (var (path, text) in about) sb.AppendLine($"- {path}: {OneLine(text!, 300)}");
+                }
+                if (done.Count > 0 || about.Count > 0)
+                    sb.AppendLine().AppendLine("Start from this instead of exploring the solution again; open a file only when you need its details.");
+            }
+            sb.AppendLine().AppendLine(LayoutRule);
+            sb.AppendLine().Append("Keep replies short: a sentence or two on what you changed, or one short question if you need an answer. " +
+                                   "Don't narrate what you are about to do or what you read, and don't repeat the request.");
+            var brief = sb.ToString();
+            return brief.Length <= 16_000 ? brief : brief[..16_000];
+        };
+
+        (string Feature, string Title, string Reply, List<string> Groups) Finished(WorkTask x)
+            => (FeatureOf(x), x.Title, x.Recordings[^1].Reply ?? "", x.Recordings.Select(r => r.Group).ToList());
     }
 
     /// <summary>Text on one line, cut to a length.</summary>

@@ -145,6 +145,9 @@ public sealed partial class Solution
     public (string Text, DateTimeOffset Time)? PurposeOf(string path, HashSet<string> set)
         => Purposes().GetValueOrDefault(path)?.Where(x => x.Needs.IsSubsetOf(set)).Select(x => ((string, DateTimeOffset)?)(x.Text, x.Time)).LastOrDefault();
 
+    /// <summary>The files something was said about, at any time.</summary>
+    public IReadOnlyCollection<string> DescribedFiles() => Purposes().Keys;
+
     private sealed record Purpose(string Text, DateTimeOffset Time, HashSet<string> Needs);
 
     /// <summary>Everything said about what files are for, by path, oldest first, each with the changes the file had then.</summary>

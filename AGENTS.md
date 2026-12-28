@@ -68,7 +68,7 @@ These are about the app and the projects people make with it, not about this rep
 - **Nothing goes to GitHub on its own**, and nothing there is replaced without asking.
 - **Task names, final replies and file descriptions go along with every push. Chats don't**, unless the user shares one. Never send a prompt or a chat along without that.
 - **Everything the user can click has a slash command.**
-- **The window never waits for slow work.** Git, ChangeGraph and the agent run in the background, and an agent's run doesn't wait for bookkeeping.
+- **The window never waits for slow work.** Git, ChangeGraph and the agent run in the background, and an agent's run doesn't wait for bookkeeping. A project can have thousands of files, so gather what is needed about them in one pass and never search the history file by file.
 - **Work with any of the agents.** What only one of them can do belongs in its adapter.
 
 ## Conventions
