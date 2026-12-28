@@ -8,11 +8,12 @@ spaice is a desktop app for building software feature by feature with a coding a
 
 ## Before every commit
 
-Check these three against the change, and update what is no longer true in the same commit:
+Check these four against the change, and update what is no longer true in the same commit:
 
 1. **`README.md`**: what the app does, how to run, test and publish it, the layout, and what was changed in the libraries under `external`.
 2. **`AGENTS.md`** (this file) and the files that lead to it: commands, layout, rules and traps.
 3. **The website, `index.html`**: what it says the app does, its commands, its questions and answers, and its screenshots in `images`.
+4. **The user guide, `wiki`**: the steps, the names of buttons, the commands and the messages it quotes.
 
 If one of them needs no change, leave it alone, and say in your report that you checked it.
 
@@ -52,6 +53,7 @@ dotnet publish src/AIWorkspace.App -c Release -o <a new folder>
 | `tests/AIWorkspace.App.Tests` | Headless tests that drive the real window. `AppHarness.cs` sets one up, with a stand-in for the agent |
 | `external` | The libraries the app is built with, as source |
 | `KB.md` | Every feature and every decision with its reason, and what was turned down |
+| `wiki` | The user guide, starting at `wiki/README.md`. It uses the website's screenshots too |
 | `index.html`, `images` | The website |
 
 ## Rules of the product

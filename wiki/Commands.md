@@ -1,0 +1,132 @@
+# Commands
+
+[Guide](README.md) › Commands
+
+Everything you can click, you can also type in the chat box. When you click something, the chat shows the command for it, so you pick them up as you go.
+
+## What you can type
+
+| Start with | What happens |
+|---|---|
+| nothing | Plain text goes to the agent, as the next prompt of the picked task or the first one of a new task |
+| `/` | Runs a command, such as `/done` |
+| `!` | Runs one of the project's allowed commands, such as `!npm test`, and shows the result in the chat |
+
+`/help` lists all commands, and `/help release` explains one.
+
+## Type less
+
+- **`Tab`** completes commands, features, tasks and files. `↑` and `↓` choose from the list, and `Enter` or `Tab` takes the choice.
+- **`↑`** in an empty box brings back what you typed before. **`Ctrl+R`** searches it.
+- **`;`** puts commands in a row: `/cd /Banner; /tick; /release v1.2`. They run in order. If one fails, the rest don't run.
+- **`/yes`** and **`/no`** answer a question. You can answer in the same line: `/feature delete; /yes`.
+
+![The chat box with three commands in a row](../images/chat-chain.png)
+
+In the lists below, `< >` is something you fill in, `[ ]` is optional, and `|` means one or the other.
+
+## Go places
+
+| Command | What it does |
+|---|---|
+| `/cd <feature>` | Goes to a feature: `/cd Close` for one under this one, `/cd /Banner/Close` from the top, `/cd ..` one up |
+| `/cd <project>:` | Goes to a project. `/cd shop:/Banner` goes to a feature in it |
+| `/ls` | Lists the features and tasks here, with numbers for the tasks |
+| `/period [all \| today \| yesterday \| 7d \| <day>..<day>]` | Shows only the work of some days, for example `/period 18 Dec..20 Dec` |
+
+## Projects
+
+| Command | What it does |
+|---|---|
+| `/project` | Shows the project's folder, repository, agent and allowed commands |
+| `/project new <name> [in <folder>]` | Starts a new project |
+| `/project open <folder>` | Adds a folder you already have |
+| `/project clone <address> <folder>` | Gets a project from GitHub |
+| `/project describe <text>` | Asks for features for the project you're adding |
+| `/project suggest` | Asks for another proposal |
+| `/project keep <feature>`, `/project drop <feature>` | Ticks or unticks a proposed feature |
+| `/project create [bare]` | Makes the project, or makes it without features |
+| `/project back`, `/project cancel` | Goes one step back, or closes the dialog |
+| `/project settings` | Opens the settings |
+| `/project rename <name>` | Changes its name in spaice |
+| `/project remote <address \| none>` | Sets or removes the GitHub repository |
+| `/project agent <claude \| codex \| antigravity>` | Chooses the agent |
+| `/project model <name \| default>` | Chooses the model |
+| `/project effort <level \| default>` | Chooses the effort |
+| `/project allow <command>`, `/project deny <command>` | Adds or removes a command the agent may run |
+| `/project remove` | Takes the project off the list. The folder stays |
+
+## Features
+
+| Command | What it does |
+|---|---|
+| `/feature` | Shows what the feature is for |
+| `/feature new <name>` | Adds a feature under this one |
+| `/feature rename <name>` | Renames it |
+| `/feature delete` | Deletes it, after asking |
+
+## Tasks
+
+| Command | What it does |
+|---|---|
+| `/new` | Your next prompt starts a new task |
+| `/task <number \| title>` | Opens a task. The numbers come from the last `/ls` |
+| `/task sub <title>` | Adds a sub-task |
+| `/task rename <title>`, `/task delete` | Renames or deletes the open task |
+| `/done`, `/reopen` | Marks the task as done or not done |
+| `/stop` | Stops the agent, or a `!` command |
+| `/discard` | Throws away the edits not recorded yet, after asking |
+| `/share` | Lets the task's chat go to GitHub, after asking |
+
+## Plans
+
+| Command | What it does |
+|---|---|
+| `/plan` | Shows the plan, or how far it is |
+| `/plan go` | Carries it out |
+| `/plan here` | Does everything in the feature you're in |
+| `/plan move <number> <feature>` | Moves a part to another feature |
+| `/plan cancel` | Drops the task |
+| `/plan open` | Opens the part that is holding things up |
+| `/plan next` | Carries on with the plan |
+
+## Changes
+
+| Command | What it does |
+|---|---|
+| `/log` | Lists the files the task changed. `/log <file>` lists a file's versions |
+| `/files <list \| tree>` | Shows the changed files, or the whole project |
+| `/diff <file \| number>` | Opens a file |
+| `/version [<number> [open]]` | Lists the versions, picks one, or opens the task that made it. 1 is the newest |
+| `/compare <number \| before>` | Compares with another version, or with the one before |
+| `/diffview <side \| inline \| changes \| whole>` | Changes how the diff looks |
+| `/why [file]` | Says why the picked version of the file changed |
+
+## Shipping
+
+| Command | What it does |
+|---|---|
+| `/push` | Sends the task's feature to GitHub |
+| `/tick [feature]`, `/untick [feature \| all]` | Ticks or unticks a feature, with those under it |
+| `/publish` | Sends the ticked features, after asking |
+| `/release <name>` | Releases the ticked features |
+| `/release <name> on <release>` | The same, on top of an earlier release |
+
+If nothing is ticked, `/publish` and `/release` tick the feature you're in and use that.
+
+## The window
+
+| Command | What it does |
+|---|---|
+| `/peek <blade>` | Goes to a blade, and opens it if it's folded |
+| `/fold <blade>`, `/unfold <blade>` | Folds a blade to a strip, or opens it. `files` is the list of files, and `task-chat` the chat under the tasks |
+| `/chat <full \| partial \| strip>` | The chat across the window, beside the other blades, or folded |
+| `/close <features \| tasks \| changes \| file>` | Closes a blade, or the open file |
+| `/problem [fix \| dismiss]` | Shows the message at the top, does what it offers, or hides it |
+| `/clear` | Removes the commands from the chat. The conversation stays |
+
+A blade is `chat`, `projects`, `features`, `tasks` or `changes`.
+
+## The agent's own commands
+
+With a task open, commands of the agent itself also work. See [Choosing an agent](Choosing-an-agent.md#use-the-agents-own-commands).

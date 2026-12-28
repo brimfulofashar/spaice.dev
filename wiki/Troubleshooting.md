@@ -1,0 +1,93 @@
+# Troubleshooting
+
+[Guide](README.md) › Troubleshooting
+
+When something goes wrong, a red bar at the top says what. Some messages have a button that helps, such as **Try again** or **Open that task**.
+
+## The agent
+
+### The agent was not found
+
+Install it, run it once in a terminal to sign in, then close spaice and open it again: programs you install while spaice is running may not be seen. [Getting started](Getting-started.md#sign-in-your-agent) lists what to run.
+
+### The agent isn't signed in
+
+Run it in a terminal and sign in, then send your prompt again. Being signed in to the Claude desktop app isn't enough for Claude Code: the message shows the exact program to run. Type `/login` there.
+
+### The agent couldn't run a command
+
+The command isn't on the project's list. If you want to allow it, add it in the project's **Settings** or with `/project allow <command>`, then ask again.
+
+### Codex can't download packages
+
+Its sandbox has no network. Download them yourself in a terminal or, if the command is on the project's list, with `!`, for example `!npm install`.
+
+## Tasks
+
+### "… has edits not recorded yet"
+
+Another task isn't finished. Open it, then mark it as done or throw its edits away. [More on this](Tasks.md#one-task-at-a-time).
+
+### "The agent is already working in this solution"
+
+One agent works in a project at a time. Wait until it's finished, or type `/stop`.
+
+### "… only holds the releases"
+
+You're in `main`. Click a feature and send your prompt there.
+
+### I can't type in a task
+
+It's done. Type `/reopen` to carry on with it, or `/new` to start another one. If it waits for an answer to a plan, [answer that first](Plans.md#answer-it).
+
+### Tasks are grey, or changes are missing
+
+The Period slider is set to a few days. Press **All time**, or type `/period all`.
+
+## Projects
+
+### "… is inside the git repository …"
+
+A project has to be the top folder of its own repository. Open that folder, or choose a place outside it for a new project.
+
+### A project can't be opened
+
+Point at it in the Projects blade to see why. If the folder was moved, press **Remove**, then **Open** it in its new place. Its recorded tasks come back. Chats that were only in spaice may not.
+
+### A project from an older version
+
+Projects made with v1.4.0 or earlier have to be started afresh, because features are kept in a new way. Press **Remove**, then **Open** the folder again. Your files stay as they are, but the old tasks, chats and recorded history don't come along. Use a new GitHub repository too, since the old one has branches of the earlier kind.
+
+## GitHub
+
+### Pushing says you aren't let in
+
+spaice uses the sign-in that git has on your computer. Push something once in a terminal, so that git asks you to sign in, then try again.
+
+If the repository's address starts with `git@` or `ssh://`, your key must work without asking for a passphrase, or be loaded in `ssh-agent`. An address that starts with `https://` avoids this.
+
+### "… was refused: GitHub has commits in it that aren't here"
+
+Someone else sent commits to that feature. Nothing was overwritten. spaice can't bring those commits in yet, and the `cg` command in the message isn't part of the download. Agree with your teammate who works in which feature.
+
+### A release wasn't published
+
+It's still in your project's folder. Press **Try again** in the bar. If you've closed spaice since, it goes along with the next release you publish.
+
+## Releases
+
+### "Two features changed the same thing"
+
+[What to do about it](Publishing-and-releasing.md#if-two-features-dont-fit-together).
+
+### Something is missing from a release
+
+A release holds only what you ticked and what that needs. Tick the missing feature too and release again under a new name. If the feature was needed by one you ticked, spaice couldn't see the link in the code: keep ticking both.
+
+## Start clean, or keep a copy
+
+spaice keeps its list of projects, your open tasks and the layout of the window in `%LOCALAPPDATA%\AIWorkspace\workspace.json`. Your code and everything recorded is in the projects' own folders. To make a copy, close spaice first.
+
+## Still stuck?
+
+[Open an issue](https://github.com/brimfulofashar/spaice.dev/issues) and say what you did, what you expected and what the message says. Issues are public, so leave out private code, names and keys.
