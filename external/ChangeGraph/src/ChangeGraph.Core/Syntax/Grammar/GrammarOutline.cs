@@ -56,17 +56,7 @@ public static class GrammarOutline
                 foreach (var c in group) c.Ordinal = i++;
             }
 
-        var identifiers = new List<IdentifierToken>();
-        if (grammar.IdentifierKinds != 0)
-            foreach (var t in lex.Tokens)
-            {
-                if (t.Virtual || (t.Kinds & grammar.IdentifierKinds) == 0) continue;
-                var line = lex.LineOf(t.Start);
-                var lineStart = lex.LineStarts[line];
-                var col = Encoding.UTF8.GetByteCount(text.AsSpan(lineStart, t.Start - lineStart));
-                var word = text[t.Start..t.End];
-                identifiers.Add(new IdentifierToken(line, col, Encoding.UTF8.GetByteCount(word), word));
-            }
+        var identifiers = IdentifiersOf(lex, text, grammar);
 
         return new ParsedFile
         {
@@ -77,6 +67,26 @@ public static class GrammarOutline
             Identifiers = identifiers,
             HasSyntaxErrors = !complete || unbalanced,
         };
+    }
+
+    private static List<IdentifierToken> IdentifiersOf(LexResult lex, string text, OutlineGrammar grammar)
+    {
+        var identifiers = new List<IdentifierToken>();
+        if (grammar.IdentifierKinds == 0) return identifiers;
+        foreach (var t in lex.Tokens)
+            if (!t.Virtual && (t.Kinds & grammar.IdentifierKinds) != 0) identifiers.Add(IdentifierAt(text, lex.LineStarts, t.Start, t.End - t.Start));
+        return identifiers;
+    }
+
+    /// <summary>The identifiers in the code of a page, where <paramref name="code"/> is the page with spaces for all that is not code.</summary>
+    internal static List<IdentifierToken> IdentifiersOf(string code, string text, OutlineGrammar grammar) => IdentifiersOf(grammar.Lexer.Lex(code), text, grammar);
+
+    internal static IdentifierToken IdentifierAt(string text, int[] lineStarts, int start, int length)
+    {
+        var line = Array.BinarySearch(lineStarts, start);
+        if (line < 0) line = ~line - 1;
+        var word = text.Substring(start, length);
+        return new IdentifierToken(line, Encoding.UTF8.GetByteCount(text.AsSpan(lineStarts[line], start - lineStarts[line])), Encoding.UTF8.GetByteCount(word), word);
     }
 
     /// <summary>The tokens of a file, one per line (cg outline --tokens).</summary>

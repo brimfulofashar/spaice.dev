@@ -40,7 +40,7 @@ public class TreeSliderDiffTests
         app.Store.SetFold(id, true);
         app.Pump();
         Assert.True(Node(app, tree, "Banner").IsExpanded);
-        Assert.Equal("main/Banner/Close", app.Store.Node(((TreeItem)Node(app, tree, "Close").DataContext!).Key)!.Feature);
+        Assert.Equal("Banner/Close", app.Store.Node(((TreeItem)Node(app, tree, "Close").DataContext!).Key)!.Feature);
     }
 
     [AvaloniaFact]

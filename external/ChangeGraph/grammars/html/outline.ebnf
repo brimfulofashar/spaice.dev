@@ -1,0 +1,68 @@
+<?template html?>
+<?embed script javascript?>
+<?embed typed typescript?>
+<?embed style css?>
+<?resolve markup?>
+<?resolve with css javascript typescript?>
+
+/**
+ * HTML outline grammar: the HTML Living Standard (2026), as far as an outline needs it.
+ *
+ * The words of a page are not divided into units; what is in <script> and <style> is, by the grammars named in
+ * <?embed?>. Because one file holds several languages, and what ends a piece depends on the one around it,
+ * <?template?> hands the file to a built-in reader (Syntax/Markup) that follows these productions. A template of
+ * Angular has code in its attributes, texts and blocks as well (@if, @for), which is read as TypeScript.
+ *
+ * Paste this file into https://www.bottlecaps.de/rr/ui to see the railroad diagrams.
+ */
+document ::= ( script | style | element_start | element_end | Comment | Declaration | Text )* EOF
+
+/** Functions, classes and variables in it are units.
+    @unit script @name ScriptStart */
+script   ::= ScriptStart Text* ScriptEnd
+
+/** Rules in it are units.
+    @unit style @name StyleStart */
+style    ::= StyleStart Text* StyleEnd
+
+element_start
+         ::= StartTag
+
+element_end
+         ::= EndTag
+
+<?TOKENS?>
+
+ScriptStart
+         ::= '<script' Attributes '>'
+
+ScriptEnd
+         ::= '</script' S? '>'
+
+StyleStart
+         ::= '<style' Attributes '>'
+
+StyleEnd ::= '</style' S? '>'
+
+StartTag ::= '<' [A-Za-z] [^#x20#x9#xA#xD/>]* Attributes '>'
+
+EndTag   ::= '</' [A-Za-z] [^>]* '>'
+
+/** name, name=value, name="value", name='value' */
+Attributes
+         ::= ( [^"'>] | '"' [^"]* '"' | "'" [^']* "'" )*
+
+Comment  ::= '<!--' ( [^#x2D] | '-' [^#x2D] | '--' [^>] )* '-->'
+
+Declaration
+         ::= '<' [!?] [A-Za-z] [^>]* '>'
+
+Text     ::= [^<#x20#x9#xA#xD]+ | '<'
+
+Whitespace
+         ::= S
+          /* ws: definition */
+
+S        ::= [#x20#x9#xD#xA#xC]+
+
+EOF      ::= $

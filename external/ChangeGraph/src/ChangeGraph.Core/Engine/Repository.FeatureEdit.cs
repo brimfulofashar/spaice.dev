@@ -12,11 +12,11 @@ public sealed partial class Repository
     /// <summary>
     /// Renames a feature (only its last segment: /main/Feature1 → /main/F1; moving it under another
     /// parent would change what it builds on). Its sub-features move with it, and so does everything
-    /// that names it: the current feature, pulls from it, owners of changes it made, and the branches
-    /// it is published as (renamed on the remote at the next publish or push).
+    /// that names it: the current feature, pulls from it, owners of changes it made,and its branch.
     /// </summary>
     public FeatureRenameResult FeatureRename(string input, string newName)
     {
+        using var _ = Lock("feature rename");
         var from = Existing(input);
         newName = newName.Trim();
         if (newName.Contains('/'))
@@ -25,8 +25,11 @@ public sealed partial class Repository
         if (newName.Length == 0 || newName is "." or ".." || newName.Any(ch => !char.IsLetterOrDigit(ch) && ch is not ('-' or '_' or '.')))
             throw new CgException("Feature names are letters, digits, '-', '_' and '.'");
         var parent = Store.GetFeature(from).Parent;
-        var to = parent != null ? parent + "/" + newName : newName;
+        // Of a branch like "fix/login", too, only what comes after the last '/'.
+        var stem = parent ?? (from.Contains('/') ? from[..from.LastIndexOf('/')] : null);
+        var to = stem != null ? stem + "/" + newName : newName;
         if (to == from) throw new CgException($"/{from} already has that name");
+        if (Store.GetFeature(from).Remote) throw new CgException($"/{from} is only in {Store.GetFeature(from).Branch} so far; go to it first (cg feature switch /{from})");
         if (Store.HasFeature(to)) throw new CgException($"Feature '/{to}' already exists");
 
         string Map(string name) => name == from ? to
@@ -51,8 +54,17 @@ public sealed partial class Repository
                     p.From = Map(p.From);
                     changed = true;
                 }
+                foreach (var n in f.Needs.Where(n => Moves(n.On)))
+                {
+                    n.On = Map(n.On);
+                    changed = true;
+                }
                 if (!changed) continue;
+                var old = f.Branch;
                 f.Name = Map(f.Name);
+                if (f.Parent != null) f.Parent = Map(f.Parent);
+                if (Moves(old.Replace('+', '/')) && !f.Remote) f.Branch = f.Parent == null ? f.Name : all.First(p => p.Name == f.Parent).Branch + "+" + f.Name[(f.Parent.Length + 1)..];
+                if (f.Branch != old && Git.RemoteBranches().Keys.Any(b => NameOfRemote(b) == old)) notes.Add($"the branch {old} is now {f.Branch}; other repositories still have it under its old name until you push it ('cg push') and remove that one ('cg push --remove {old}')");
                 Store.SaveFeature(f);
             }
 
@@ -72,28 +84,6 @@ public sealed partial class Repository
             Store.SaveStatus(status);
 
             if (Moves(Head)) Store.SetHead(Map(Head));
-            var w = Store.GetWorkdir();
-            if (Moves(w.Feature)) { w.Feature = Map(w.Feature); Store.SaveWorkdir(w); }
-
-            // Published branches: publish under the new names, and replace the old branches then.
-            foreach (var r in Store.AllRemotes())
-            {
-                var touched = false;
-                foreach (var name in r.Published.Where(Moves).ToList())
-                {
-                    var oldBranch = BranchFor(r, name);
-                    r.Published[r.Published.IndexOf(name)] = Map(name);
-                    if (r.Branches.Remove(name, out var custom)) r.Branches[Map(name)] = custom;
-                    else
-                    {
-                        if (!r.Previous.TryGetValue(Map(name), out var list)) r.Previous[Map(name)] = list = new List<string>();
-                        if (!list.Contains(oldBranch)) list.Add(oldBranch);
-                        notes.Add($"{oldBranch} on {r.Name} becomes {BranchFor(Map(name))} at the next 'cg remote push' or publish");
-                    }
-                    touched = true;
-                }
-                if (touched) Store.SaveRemote(r);
-            }
             return 0;
         });
         return new FeatureRenameResult(from, to, renamed.Select(Map).ToList(), notes);
@@ -103,15 +93,18 @@ public sealed partial class Repository
     /// Deletes a feature (with -r, its sub-features too). Not the current feature or one it sits in.
     /// Refuses, unless forced, when that would leave recorded work in no release and no other
     /// feature; the changes stay stored either way, and 'cg op undo' brings the feature back. Its
-    /// published branches are removed from the remote at the next 'cg remote push'.
+    /// branch goes with it.
     /// </summary>
     public FeatureDeleteResult FeatureDelete(string input, bool recursive = false, bool force = false)
     {
+        using var _ = Lock("feature delete");
         var name = Existing(input);
         if (AffectsHead(name))
             throw new CgException(Head == name
                 ? $"/{name} is the current feature; switch to another one first"
                 : $"/{name} contains the current feature /{Head}; switch out of it first");
+        var remote = Store.GetFeature(name) is { Remote: true } there ? there.Branch : null;
+        if (remote != null) throw new CgException($"/{name} is only in {remote}; delete it there ('cg push {remote.Split('/')[0]} --remove {NameOfRemote(remote)}')");
         var children = Descendants(name);
         if (children.Count > 0 && !recursive)
             throw new CgException($"/{name} has sub-features ({string.Join(", ", children.Select(c => "/" + c.Name))}); " +
@@ -130,25 +123,11 @@ public sealed partial class Repository
                                   $"({string.Join("; ", groups)}). Delete anyway with --force; 'cg op undo' brings it back.");
         }
 
-        var notes = new List<string>();
+        var notes = Store.AllFeatures().Where(f => !doomed.Contains(f.Name))
+            .SelectMany(f => f.Needs.Where(n => doomed.Contains(n.On)).Select(n => $"/{f.Name} needs /{n.On}: a release of it will lack that")).ToList();
         Mutate("feature delete", $"delete feature {name}" + (children.Count > 0 ? $" and {children.Count} sub-feature(s)" : ""), () =>
         {
             foreach (var f in doomed) Store.DeleteFeatureFile(f);
-            foreach (var r in Store.AllRemotes())
-            {
-                var gone = r.Published.Where(doomed.Contains).ToList();
-                if (gone.Count == 0) continue;
-                foreach (var f in gone)
-                {
-                    var branch = BranchFor(r, f);
-                    if (!r.Retired.Contains(branch)) r.Retired.Add(branch);
-                    r.Published.Remove(f);
-                    r.Branches.Remove(f);
-                    r.Previous.Remove(f);
-                    notes.Add($"{branch} on {r.Name} will be removed at the next 'cg remote push'");
-                }
-                Store.SaveRemote(r);
-            }
             return 0;
         });
         if (orphaned.Count > 0) notes.Add($"{orphaned.Count} change(s) are now in no feature; they stay stored ('cg op undo' brings the feature back)");

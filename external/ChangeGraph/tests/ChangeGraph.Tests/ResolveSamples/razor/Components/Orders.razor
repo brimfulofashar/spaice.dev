@@ -1,0 +1,25 @@
+@page "/orders/{Id:int}"
+@inject IStore Store
+@inject IJSRuntime Js
+<NavLink href="orders/3">Next</NavLink> @* => none *@
+@foreach (var order in _orders) @* => Orders._orders *@
+{
+    <OrderCard Order="order" Count="_count" Title="Id" OnRemove="Remove" /> @* => OrderCard.Count, OrderCard.OnRemove, OrderCard.Order, OrderCard.Title, Orders.Remove, Orders._count *@
+}
+<input @bind="_count" @bind:event="oninput" /> @* => Orders._count *@
+<MudButton Color="Id" OnClick="() => Remove(_orders[0])">x</MudButton> @* => Orders.Id, Orders.Remove, Orders._orders *@
+
+@code {
+    private List<Order> _orders = new();
+    private int _count;
+
+    [Parameter] public int Id { get; set; }
+
+    protected override void OnInitialized() => _orders = Store.All(); // => Orders._orders, Orders.Store, IStore.All
+
+    private async Task Remove(Order order)
+    {
+        if (await Js.InvokeAsync<bool>("shop.ask", order.Name)) Store.Save(order); // => Orders.Js, shop, Order.Name, Orders.Store, IStore.Save
+        Nav.NavigateTo($"/orders/{order.Id}"); // => Order.Id
+    }
+}

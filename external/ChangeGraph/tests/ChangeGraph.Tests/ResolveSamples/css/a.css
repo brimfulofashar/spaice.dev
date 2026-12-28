@@ -1,0 +1,8 @@
+@import url(b.css) screen; /* => b.css */
+
+@media (width > 40em) {
+  .x:not(.y) { color: var(--one); } /* => --one */
+  .z { color: var(--two); } /* => none */
+}
+
+nav { animation-name: spin, ease; } /* => @keyframes spin */

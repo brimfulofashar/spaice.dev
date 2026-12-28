@@ -217,7 +217,7 @@ footer a{color:#e8f1f8}
         <img src="images/hero.png" width="1700" height="1000" alt="The spaice window: the chat pinned on the left, where /cd and /ls have listed the Banner feature's tasks and typing /task offers their titles and sub, rename and delete. Beside it, the tree of features, the Banner tasks with the same chat under them, and the Changes blade with the files the task changed, index.html's versions, its diff and the reason it changed.">
       </div>
       <div class="chips">
-        <div class="chip c1"><span class="dot">1</span><div><b>Filed under Banner</b>Both banner tasks are kept in /main/Banner, marked done.</div></div>
+        <div class="chip c1"><span class="dot">1</span><div><b>Filed under Banner</b>Both banner tasks are kept in /Banner, marked done.</div></div>
         <div class="chip c2"><span class="dot">2</span><div><b>Click it or key it</b>The chat stays on the left and every button has a command. Type <code>/task</code> and Tab offers the rest.</div></div>
         <div class="chip c3"><span class="dot">3</span><div><b>The reason, in the agent's words</b>“Added a gold banner above the heading, styled in banner.css.”</div></div>
       </div>
@@ -245,7 +245,7 @@ footer a{color:#e8f1f8}
         <p class="lede">Anything you can click, you can also type in the chat box, without your hands leaving the keyboard. The chat stays pinned on the left while the blades scroll beside it, so it's always there to drive them. Commands start with <code>/</code>, plain text goes to the agent, and whichever you use, the blades update alongside. Click a button and the chat shows the command it stands for, so you pick them up as you go. Once you know a few, put several on one line.</p>
         <ul>
           <li><span>Move around with <code>/cd</code> and <code>/ls</code>, then work on the open task with <code>/task sub</code>, <code>/task rename</code> or <code>/task delete</code>.</span></li>
-          <li><span>Chain commands with <code>;</code> and they run in order: <code>/cd /main/Banner; /tick; /release v1.2</code> goes to the feature, ticks it and releases it in one go.</span></li>
+          <li><span>Chain commands with <code>;</code> and they run in order: <code>/cd /Banner; /tick; /release v1.2</code> goes to the feature, ticks it and releases it in one go.</span></li>
           <li><span>If one command in a chain fails, the rest don't run, so a mistyped <code>/cd</code> never lets <code>/release</code> act on the wrong feature. A question can be answered in the same line: <code>/feature delete; /yes</code>.</span></li>
           <li><span>Narrow everything to some days with <code>/period 7d</code> or <code>/period 18 Dec..20 Dec</code>, and set up a project with <code>/project new</code>.</span></li>
           <li><span>The agent's own slash commands go to it if it takes them, and <code>!npm test</code> runs one of the project's allowed commands.</span></li>
@@ -253,7 +253,7 @@ footer a{color:#e8f1f8}
           <li><span>Make the room you need: fold any blade to a strip with <code>/fold</code>, or send the chat across the whole window with <code>/chat full</code>. The same chat also sits under your tasks, and folds down when you want the space.</span></li>
         </ul>
       </div>
-      <div class="frame"><button class="zoom" type="button" aria-label="Enlarge"><img src="images/chat-chain.png" width="680" height="855" alt="The chat, pinned at the left of the window: one line ran /task 1, /task sub Make it gold and /files tree in order; another stopped at /cd /main/Nowhere, saying /untick all didn't run; and /cd /main/Banner; /tick; /release v1.2 is typed in the box."></button></div>
+      <div class="frame"><button class="zoom" type="button" aria-label="Enlarge"><img src="images/chat-chain.png" width="680" height="855" alt="The chat, pinned at the left of the window: one line ran /task 1, /task sub Make it gold and /files tree in order; another stopped at /cd /Nowhere, saying /untick all didn't run; and /cd /Banner; /tick; /release v1.2 is typed in the box."></button></div>
     </article>
 
     <article class="benefit flip">
@@ -313,7 +313,7 @@ footer a{color:#e8f1f8}
           <li><span>Or type it: <code>/project new Bakery</code>, then <code>/project describe</code> and a few sentences.</span></li>
         </ul>
       </div>
-      <div class="frame"><button class="zoom" type="button" aria-label="Enlarge"><img src="images/proposed-features.png" width="640" height="306" alt="Proposed features: Catalog, Checkout with Payment under it, and Admin, each with a one-line purpose."></button></div>
+      <div class="frame"><button class="zoom" type="button" aria-label="Enlarge"><img src="images/proposed-features.png" width="640" height="288" alt="Proposed features: Catalog, Checkout with Payment under it, and Admin, each with a one-line purpose."></button></div>
     </article>
 
     <article class="benefit flip">
@@ -372,13 +372,13 @@ footer a{color:#e8f1f8}
           <li>A release is only the features you tick plus what they use: nothing is carried over from the last one</li>
           <li>Anything unfinished simply stays out, and a feature found buggy after it shipped is left out of the next release by unticking it: no flags, no reverts</li>
           <li>Keep working on a feature after it ships; the next release picks up the new work</li>
-          <li>Each release is one tagged commit on main that lists its features and why they were made</li>
+          <li>Each release is one tagged commit on main that lists the features in it, and main holds nothing else</li>
         </ul>
       </div>
     </div>
     <div class="relnotes">
-      <p><b>Review one feature at a time.</b> Publish any feature to GitHub as its own branch, holding only that feature's work, and review it there before it goes into a release. The features it uses go up too, each on a branch of its own.</p>
-      <p><b>Problems show up before anything ships.</b> If two features you've picked change the same code in different ways, nothing is released, and spaice tells you where. Nothing is forced.</p>
+      <p><b>Review one feature at a time.</b> Publish any feature to GitHub as its own branch, holding only that feature's work, and review it there before it goes into a release. The features it uses go up too, each on a branch of its own. A sub-feature's branch starts from its parent's.</p>
+      <p><b>Problems show up before anything ships.</b> spaice puts the features you've picked together before you release them. If two of them change the same code in different ways, it tells you where, and nothing is released until that's settled.</p>
       <p><b>Your team keeps using git.</b> Branches, tags and commits on main are ordinary git, so anyone can check out a feature or a release.</p>
     </div>
   </div>
@@ -421,7 +421,7 @@ footer a{color:#e8f1f8}
       <div class="win"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3v12"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="6" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></svg><b>A branch per feature</b><p>Any feature can go to GitHub as its own branch, holding just its own work. The features it uses get branches of their own.</p></div>
       <div class="win"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12l-8 8-9-9V3h8z"/><circle cx="7.5" cy="7.5" r="1.5"/></svg><b>Tagged releases</b><p>Give a release a name and it's committed to <code>main</code> and tagged.</p></div>
       <div class="win"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg><b>Deleting can be undone</b><p>Removing a feature doesn't throw its history away, so you can bring it back.</p></div>
-      <div class="win"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 9l-4 3 4 3M16 9l4 3-4 3M14 5l-4 14"/></svg><b>Reads 20 languages</b><p>C#, TypeScript, Python, Go, Rust, Java, Swift and more, to tell which changes depend on each other.</p></div>
+      <div class="win"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 9l-4 3 4 3M16 9l4 3-4 3M14 5l-4 14"/></svg><b>Reads 23 languages</b><p>C#, TypeScript, Python, Go, Rust, Java, Swift and more, to tell which changes depend on each other.</p></div>
       <div class="win"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M5 21h14"/></svg><b>Outside changes show up</b><p>Work recorded from the command line or on another machine appears as tasks too.</p></div>
       <div class="win"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 10h2M11 10h2M15 10h2M7 14h10"/></svg><b>Keyboard shortcuts</b><p>F2 renames, Space marks a task done, Alt+1 jumps to the chat and Alt+2–5 to a blade, and Esc stops the agent.</p></div>
       <div class="win"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/></svg><b>Just one file</b><p>There's no installer, and no runtime to set up first.</p></div>

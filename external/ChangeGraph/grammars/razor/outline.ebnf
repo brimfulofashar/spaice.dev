@@ -1,0 +1,70 @@
+<?template razor?>
+<?embed script javascript?>
+<?embed style css?>
+<?embed code csharp?>
+<?resolve markup?>
+<?resolve with html css javascript typescript csharp?>
+
+/**
+ * Razor outline grammar: .cshtml (MVC views and Razor Pages) and .razor (Blazor components), ASP.NET Core 10.
+ *
+ * A Razor file is HTML with C# in it. Members in @code and @functions, functions in <script> and rules in
+ * <style> are units, by the grammars named in <?embed?>; the markup itself is not divided. Because one file
+ * holds several languages, and what ends a piece depends on the one around it, <?template?> hands the file to a
+ * built-in reader (Syntax/Markup) that follows these productions.
+ *
+ * Paste this file into https://www.bottlecaps.de/rr/ui to see the railroad diagrams.
+ */
+document ::= ( directive | members | section | code_block | statement | expression | escaped_at | element | Comment | Text )* EOF
+
+/** @model Order, @inject IStore Store, @using Shop, @page "/orders", @layout MainLayout */
+directive
+         ::= '@' ( 'model' | 'inject' | 'using' | 'inherits' | 'implements' | 'namespace' | 'page' | 'layout' | 'attribute' | 'typeparam' | 'rendermode' | 'addTagHelper' | 'removeTagHelper' | 'tagHelperPrefix' ) Text*
+
+/** Its methods, properties and fields are units.
+    @unit members @name MembersKeyword */
+members  ::= '@' MembersKeyword '{' Text* '}'
+
+/** @section Scripts { markup } */
+section  ::= '@section' Text '{' ( element | expression | statement | Text )* '}'
+
+/** @{ statements, with markup where a statement can start } */
+code_block
+         ::= '@{' ( element | Text )* '}'
+
+/** @if (…) { … } else { … }, @foreach (…) { … }, @switch, @while, @using (…), @try, @lock */
+statement
+         ::= '@' ( 'if' | 'for' | 'foreach' | 'while' | 'do' | 'switch' | 'using' | 'try' | 'lock' ) Text* '{' ( element | Text )* '}'
+
+/** @Model.Total, @(a + b), @await Html.PartialAsync("_Card") */
+expression
+         ::= '@' ( '(' Text* ')' | 'await'? Text )
+
+/** @@ is an @ */
+escaped_at
+         ::= '@@'
+
+element  ::= StartTag | EndTag
+
+<?TOKENS?>
+
+MembersKeyword
+         ::= 'code' | 'functions'
+
+/** Attribute values may hold expressions: class="@Kind", @onclick="Pay", Total="@(a + b)" */
+StartTag ::= '<' [A-Za-z] ( [^"'>] | '"' [^"]* '"' | "'" [^']* "'" )* '>'
+
+EndTag   ::= '</' [A-Za-z] [^>]* '>'
+
+Comment  ::= '@*' ( [^*] | '*' [^@] )* '*@'
+           | '<!--' ( [^#x2D] | '-' [^#x2D] | '--' [^>] )* '-->'
+
+Text     ::= [^<@{}()#x20#x9#xA#xD]+ | '<'
+
+Whitespace
+         ::= S
+          /* ws: definition */
+
+S        ::= [#x20#x9#xD#xA#xC]+
+
+EOF      ::= $

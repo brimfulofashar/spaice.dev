@@ -1,0 +1,4 @@
+{
+  // the alias most projects have
+  "compilerOptions": { "baseUrl": ".", "paths": { "@/*": ["./*"] } },
+}

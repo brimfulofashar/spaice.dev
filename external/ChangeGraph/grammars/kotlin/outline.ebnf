@@ -1,4 +1,65 @@
 <?brackets ( ) [ ] { }?>
+<?resolve types class interface object enum?>
+<?resolve open-blocks?>
+<?resolve values property?>
+<?resolve enums enum?>
+<?resolve aliases typealias?>
+<?resolve typed after :?>
+<?resolve returns :?>
+<?resolve member . ?. ::?>
+<?resolve self this?>
+<?resolve super super?>
+<?resolve implicit-self?>
+<?resolve declare val var?>
+<?resolve assign =?>
+<?resolve construct call?>
+<?resolve inherit :?>
+<?resolve import import?>
+<?resolve package package?>
+<?resolve modules names?>
+<?resolve platform jvm?>
+<?resolve functions fun?>
+<?resolve lambda braces ->?>
+<?resolve it it?>
+<?resolve trailing-block?>
+<?resolve infix?>
+<?resolve for for?>
+<?resolve in in?>
+<?resolve cast as?>
+<?resolve test is?>
+<?resolve receiver dot?>
+<?resolve hoist Companion?>
+<?resolve lines?>
+<?resolve hole ${ }?>
+<?resolve hole-name $?>
+<?resolve built-in minOf maxOf?>
+<?resolve built-in java javax kotlin Any Annotation Array Boolean BooleanArray Byte ByteArray Char CharArray CharSequence Collection Comparable Comparator Double?>
+<?resolve built-in DoubleArray Enum Error Exception Float FloatArray Function IllegalArgumentException IllegalStateException IndexOutOfBoundsException Int IntArray?>
+<?resolve built-in IntRange Iterable Iterator Lazy List Long LongArray Map MutableCollection MutableIterable MutableIterator MutableList MutableMap MutableSet?>
+<?resolve built-in NoSuchElementException Nothing NullPointerException Number NumberFormatException Pair Regex Result RuntimeException Sequence Set Short ShortArray?>
+<?resolve built-in String StringBuilder Suppress Throwable Triple UInt ULong Unit UnsupportedOperationException Deprecated JvmField JvmName JvmOverloads JvmStatic OptIn?>
+<?resolve built-in PublishedApi ReplaceWith arrayListOf arrayOf buildList buildMap buildSet buildString check checkNotNull emptyArray emptyList emptyMap emptySequence?>
+<?resolve built-in emptySet enumValueOf enumValues error hashMapOf hashSetOf intArrayOf lazy lazyOf linkedMapOf linkedSetOf listOf listOfNotNull mapOf maxOf minOf?>
+<?resolve built-in mutableListOf mutableMapOf mutableSetOf print println repeat require requireNotNull runCatching sequence sequenceOf setOf TODO?>
+<?resolve library java javax kotlin?>
+<?resolve gives .toString=string .hashCode=number .javaClass=Class buildString=string?>
+<?resolve gives string.lowercase,uppercase,trim,trimIndent,trimMargin,substring,substringAfter,substringBefore,substringAfterLast,substringBeforeLast,replace,removePrefix,removeSuffix,padStart,padEnd,repeat,reversed,toString,format,capitalize,plus=string?>
+<?resolve gives string.split,lines=string[] string.length,indexOf,lastIndexOf,toInt,toLong,toDouble=number?>
+<?resolve gives string.contains,startsWith,endsWith,isEmpty,isBlank,isNotEmpty,isNotBlank=bool StringBuilder.append,insert=StringBuilder StringBuilder.toString=string?>
+<?resolve gives KClass.simpleName,qualifiedName=string Throwable.message,Exception.message=string?>
+<?resolve words val var constructor init companion by get set open override private public internal protected abstract final data sealed inline suspend operator infix lateinit vararg enum inner tailrec external annotation crossinline noinline reified expect actual const?>
+<?resolve joins?>
+<?resolve seals-basics?>
+<?resolve numbers Byte Short Int Long Float Double UByte UShort UInt ULong?>
+<?resolve reals Float Double?>
+<?resolve texts String?>
+<?resolve chars Char?>
+<?resolve bools Boolean?>
+<?resolve any-type Any?>
+<?resolve narrows?>
+<?resolve fits Byte=Number,Comparable Short=Number,Comparable Int=Number,Comparable Long=Number,Comparable Float=Number,Comparable Double=Number,Comparable Char=Comparable Boolean=Comparable?>
+<?resolve fits String=CharSequence,Comparable List=Collection,Iterable MutableList=List,Collection,Iterable,MutableCollection,MutableIterable Set=Collection,Iterable MutableSet=Set,Collection,Iterable,MutableCollection,MutableIterable Map=Any MutableMap=Map ArrayList=MutableList,List,Collection,Iterable HashMap=MutableMap,Map HashSet=MutableSet,Set,Collection,Iterable?>
+<?resolve fits ByteArray=Any IntArray=Any CharArray=Any Array=Any?>
 
 /**
  * Kotlin outline grammar: Kotlin 2.4 (Kotlin language specification, "Syntax and grammar", with the
@@ -52,8 +113,13 @@ class_header
 primary_constructor
          ::= ( modifiers 'constructor' )? '(' Group* ')'
 
+/** Supertypes: on one line, or going on over a line break after a comma or 'by'. */
 delegation_specifiers
-         ::= ( angle_list | Group - ( class_body | 'where' | angle_bracket ) )+
+         ::= delegation_part ( <?sameline?> delegation_part | <?sameline?> ( ',' | 'by' ) <?eol?> delegation_part )*
+
+delegation_part
+         ::= angle_list
+           | Group - ( class_body | 'where' | angle_bracket )
 
 class_body
          ::= '{' ( class_member | ';' | other )* '}'

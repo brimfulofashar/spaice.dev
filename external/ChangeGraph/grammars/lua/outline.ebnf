@@ -1,4 +1,30 @@
 <?brackets ( ) [ ] { }?>
+<?resolve extra-arguments?>
+<?resolve values variable?>
+<?resolve receiver dot?>
+<?resolve typed none?>
+<?resolve member . :?>
+<?resolve self self?>
+<?resolve assigned-fields?>
+<?resolve declare local?>
+<?resolve assign =?>
+<?resolve construct .new?>
+<?resolve require require dofile?>
+<?resolve modules file?>
+<?resolve functions function?>
+<?resolve for for?>
+<?resolve in in?>
+<?resolve wraps setmetatable?>
+<?resolve exports return?>
+<?resolve lines?>
+<?resolve built-in _G _ENV _VERSION arg assert bit bit32 collectgarbage coroutine debug dofile error getfenv getmetatable io ipairs jit load loadfile loadstring math?>
+<?resolve built-in module newproxy next os package pairs pcall print rawequal rawget rawlen rawset require select setfenv setmetatable string table tonumber tostring?>
+<?resolve built-in type unpack utf8 warn xpcall?>
+<?resolve gives tostring,type=string tonumber,rawlen=number string.format,gsub,sub,lower,upper,rep,reverse,char,match=string string.len,byte,find=number?>
+<?resolve gives string.gmatch=string[] table.concat=string io.open,stdout,stderr,stdin,popen,input,output=file file.read=string file.write=file?>
+<?resolve gives os.date,getenv,tmpname=string os.time,clock,difftime=number debug.traceback=string debug.getinfo=debuginfo?>
+<?resolve gives math.floor,ceil,max,min,abs,random,huge,pi,sqrt,fmod=number package.path,cpath,config=string?>
+<?resolve words?>
 
 /**
  * Lua outline grammar: Lua 5.5 (Lua 5.5 Reference Manual, §9 "The Complete Syntax of Lua"), including

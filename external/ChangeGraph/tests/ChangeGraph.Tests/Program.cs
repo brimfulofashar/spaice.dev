@@ -1,5 +1,7 @@
 using ChangeGraph.Engine;
+using ChangeGraph.Git;
 using ChangeGraph.Model;
+using ChangeGraph.Resolve;
 using ChangeGraph.Storage;
 using ChangeGraph.Syntax;
 using ChangeGraph.Syntax.Grammar;
@@ -12,6 +14,22 @@ public static class Program
 {
     public static int Main(string[] args)
     {
+        if (args is ["end-to-end", .. var rest]) return EndToEnd.Run(rest);
+        // Tests never see the settings that somebody has for git: they could name a helper that knows real logins, or asks for
+        // them. CG_TEST_GIT_CONFIG names a file to try other settings with.
+        if (Environment.GetEnvironmentVariable("CG_TEST_GIT_CONFIG") is { Length: > 0 } other)
+        {
+            Environment.SetEnvironmentVariable("GIT_CONFIG_GLOBAL", other);
+            Environment.SetEnvironmentVariable("GIT_CONFIG_NOSYSTEM", "1");
+        }
+        else
+        {
+            var settings = Path.Combine(Path.GetTempPath(), "cgtest-" + Environment.ProcessId + ".gitconfig");
+            File.WriteAllText(settings, "[user]\n\tname = Test\n\temail = test@example.com\n[init]\n\tdefaultBranch = main\n[core]\n\tautocrlf = false\n");
+            Environment.SetEnvironmentVariable("GIT_CONFIG_GLOBAL", settings);
+            Environment.SetEnvironmentVariable("GIT_CONFIG_NOSYSTEM", "1");
+            AppDomain.CurrentDomain.ProcessExit += (_, _) => File.Delete(settings);
+        }
         var tests = typeof(Tests).GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)
             .Where(m => m.ReturnType == typeof(void) && m.GetParameters().Length == 0)
             .Where(m => args.Length == 0 || args.Any(a => m.Name.Contains(a, StringComparison.OrdinalIgnoreCase)))
@@ -47,11 +65,14 @@ internal sealed class TempRepo : IDisposable
         Repo = repo;
     }
 
-    /// <summary>A teammate's repository: a clone of <paramref name="url"/>.</summary>
-    public static TempRepo CloneOf(string url)
+    /// <summary>ChangeGraph in a folder that is a git repository already.</summary>
+    public static TempRepo In(string dir, string? from = null) => new(dir, Repository.Init(dir, from: from));
+
+    /// <summary>Reads what was done with git since.</summary>
+    public Repository Again()
     {
-        var dir = Path.Combine(Path.GetTempPath(), "cgtest-" + Guid.NewGuid().ToString("N")[..8]);
-        return new TempRepo(dir, Repository.Clone(url, dir));
+        Repo.Store.Close();
+        return Repo = Repository.Open(Dir);
     }
 
     public TempRepo(params (string Path, string Text)[] files)
@@ -102,6 +123,7 @@ internal sealed class TempRepo : IDisposable
     {
         try
         {
+            Repo.Store.Close();
             // git keeps its pack files read-only, which Windows will not delete.
             foreach (var f in Directory.EnumerateFiles(Dir, "*", SearchOption.AllDirectories)) File.SetAttributes(f, FileAttributes.Normal);
             Directory.Delete(Dir, true);
@@ -157,7 +179,7 @@ internal static class Check
     }
 }
 
-public static class Tests
+public static partial class Tests
 {
     private const string Invoice = """
         using System;
@@ -684,7 +706,8 @@ public static class Tests
         Check.Equal("main", r.Repo.Head, "switch main works from anywhere");
 
         Check.Throws<CgException>(() => r.Repo.Switch(".."), "the root is not a feature");
-        Check.Throws<CgException>(() => r.Repo.FeatureNew("Missing/Child"), "parent must exist");
+        Check.Equal(null, r.Repo.FeatureNew("/fix/login").Parent, "a slash is just part of the name when there is no such feature");
+        Check.Throws<CgException>(() => r.Repo.FeatureNew("/fix"), "git cannot have both branches");
         Check.Throws<CgException>(() => r.Repo.FeatureNew("/FeatureA/X", "r0"), "nested features take no --base");
     }
 
@@ -1103,7 +1126,7 @@ public static class Tests
     {
         var rr = LanguageRegistry.Load(Path.Combine(AppContext.BaseDirectory, "RrNotation"));
         var languages = LanguageRegistry.Default.All.Where(l => l.HasGrammar).ToList();
-        Check.True(languages.Count >= 20, $"grammars found: {languages.Count}");
+        Check.True(languages.Count >= 19, $"grammars found: {languages.Count}");
         foreach (var lang in languages)
         {
             var parsed = UnitExtractor.Parse(lang.Name + ".ebnf", lang.GrammarText!, rr);
@@ -1199,334 +1222,441 @@ public static class Tests
         return output;
     }
 
+    private static readonly bool GitIsThere = Works(() => Git(null, "--version"));
+    private static bool Works(Action action) { try { action(); return true; } catch (Exception) { return false; } }
+
     private static bool NoGit()
     {
-        if (ChangeGraph.Remote.GitRepo.Available) return false;
+        if (GitIsThere) return false;
         Console.WriteLine("      (skipped: git is not installed)");
         return true;
     }
 
-    /// <summary>
-    /// Two teammates record into the same feature at the same time; push and fetch combine their
-    /// work. Editing the same method on both sides is an ordinary ChangeGraph conflict.
-    /// </summary>
-    public static void Teammates_share_work_through_a_git_remote()
+    /// <summary>The check that only looks at features that have to do with each other, compared with one of all against all.</summary>
+    private static FeatureCheckReport Checked(Repository repo)
+    {
+        var quick = repo.FeatureCheck();
+        repo.InGroups = false;
+        var whole = repo.FeatureCheck();
+        repo.InGroups = true;
+        Check.Equal(string.Join("\n", whole.Breaks), string.Join("\n", quick.Breaks), "what the quick check finds");
+        return quick;
+    }
+
+    // ---- git -------------------------------------------------------------------------------------------
+
+    private static string Ids_(Repository repo, string feature) => string.Join(" ", repo.Store.GetFeature(feature).Changes.Order(StringComparer.Ordinal));
+
+    public static void CommitsMadeWithGitAreChanges()
     {
         if (NoGit()) return;
-        using var remoteFolder = BareRemote();
-        var remote = remoteFolder.Path;
-        using var alice = new TempRepo(("Calc.cs", CalcCs));
-        alice.Repo.RemoteAdd("origin", remote);
-        var first = alice.Repo.Push();
-        Check.True(first.Lines.Any(l => l.Contains("release r0 went to main first")), "an empty remote gets main first: " + string.Join(" | ", first.Lines));
-        Check.Contains(Git(null, "--git-dir=" + remote, "log", "-1", "--format=%B", "r0"), "ChangeGraph-Release: r0", "r0 is on main, tagged");
-        Check.Contains(Git(null, "--git-dir=" + remote, "for-each-ref", "--format=%(refname)"), "refs/heads/cg-data", "the data is on the cg-data branch");
-        var mainRoots = Git(null, "--git-dir=" + remote, "rev-list", "--max-parents=0", "main").Split('\n', StringSplitOptions.RemoveEmptyEntries);
-        var dataRoots = Git(null, "--git-dir=" + remote, "rev-list", "--max-parents=0", "cg-data").Split('\n', StringSplitOptions.RemoveEmptyEntries);
-        Check.True(!mainRoots.Intersect(dataRoots).Any(), "cg-data and main share no history (no pull request between them)");
-        Git(null, "--git-dir=" + remote, "symbolic-ref", "HEAD", "refs/heads/cg-data");
-        Check.True(alice.Repo.Push().Lines.Any(l => l.StartsWith("warning: origin's default branch is cg-data")), "a cg-data default branch is pointed out");
-        Git(null, "--git-dir=" + remote, "symbolic-ref", "HEAD", "refs/heads/main");
-        using var bob = TempRepo.CloneOf(remote);
-        Check.Equal("main", bob.Repo.Head, "a clone starts on main");
-        Check.Equal(alice.Read("Calc.cs"), bob.Read("Calc.cs"), "a clone has the same files");
-        Check.Equal(alice.Repo.Store.GetRelease("r0").SnapshotHash, bob.Repo.Store.GetRelease("r0").SnapshotHash, "and the same r0");
+        using var r = new TempRepo(("Calc.cs", CalcCs), ("notes.txt", "one\n"));
+        Git(r.Dir, "checkout", "-q", "-b", "fix/add");
+        r.Edit("Calc.cs", "a + b;", "checked(a + b);");
+        Git(r.Dir, "commit", "-qam", "Checked add\n\nIt could overflow.");
+        r.Write("notes.txt", "two\n");
+        Git(r.Dir, "commit", "-qam", "Notes");
+        var repo = r.Again();
+        Check.Equal("fix/add", repo.Head, "the branch that is checked out is the current feature");
+        var changes = repo.Store.GetFeature("fix/add").Changes.Select(repo.Store.GetChange).ToList();
+        Check.Equal("Checked add: edit method Add | Notes: edit file notes.txt", string.Join(" | ", changes.Select(c => $"{c.Intent}: {c.Summary}")), "each commit's changes, unit by unit");
+        Check.Equal("Plain Git", changes[0].Author, "by their author");
 
+        // And the other way round.
+        r.Edit("Calc.cs", "a - b;", "checked(a - b);");
+        r.Record("Checked sub");
+        Check.Equal("", Git(r.Dir, "status", "--porcelain"), "git has nothing left to commit");
+        Check.Equal("Checked sub|test", Git(r.Dir, "log", "-1", "--format=%s|%an").Trim(), "a recording is a commit");
+        Check.Contains(Git(r.Dir, "show", "HEAD:Calc.cs"), "checked(a - b)", "with the files");
+
+        // Amended, and thrown away.
+        r.Edit("Calc.cs", "checked(a - b)", "unchecked(a - b)");
+        Git(r.Dir, "commit", "-qa", "--amend", "-m", "Unchecked sub");
+        repo = r.Again();
+        Check.Equal("Checked add | Notes | Unchecked sub", string.Join(" | ", repo.Store.GetFeature("fix/add").Changes.Select(c => repo.Store.GetChange(c).Intent)), "an amended commit replaces the one it was");
+        Git(r.Dir, "reset", "-q", "--hard", "HEAD~2");
+        Check.Equal(1, r.Again().Store.GetFeature("fix/add").Changes.Count, "commits that were reset are gone");
+        Git(r.Dir, "checkout", "-q", "main");
+        Git(r.Dir, "branch", "-qD", "fix/add");
+        Check.True(!r.Again().Store.HasFeature("fix/add"), "a deleted branch is a deleted feature");
+        Check.Equal("", Git(r.Dir, "fsck", "--strict", "--no-dangling").Trim(), "git finds nothing wrong");
+        InOrder(r, "after work with git");
+    }
+
+    public static void RewrittenCommitsKeepTheirChanges()
+    {
+        if (NoGit()) return;
+        using var r = new TempRepo(("Calc.cs", CalcCs), ("a.txt", "a\n"));
+        Git(r.Dir, "checkout", "-q", "-b", "x");
+        r.Edit("Calc.cs", "a + b;", "checked(a + b);");
+        Git(r.Dir, "commit", "-qam", "Checked add");
+        r.Write("new.cs", TwoUnits(7));
+        Git(r.Dir, "add", ".");
+        Git(r.Dir, "commit", "-qm", "New file");
+        var before = Ids_(r.Again(), "x");
+        Git(r.Dir, "checkout", "-q", "main");
+        r.Write("a.txt", "b\n");
+        Git(r.Dir, "commit", "-qam", "Other work");
+        Git(r.Dir, "checkout", "-q", "-b", "picked");
+        Git(r.Dir, "cherry-pick", "x~1", "x");
+        Git(r.Dir, "checkout", "-q", "x");
+        Git(r.Dir, "rebase", "-q", "main");
+        var repo = r.Again();
+        var other = Ids_(repo, "main");
+        Check.Equal(string.Join(" ", (before + " " + other).Split(' ').Order(StringComparer.Ordinal)), Ids_(repo, "x"), "rebased commits are the same changes");
+        Check.Equal(Ids_(repo, "x"), Ids_(repo, "picked"), "and so are cherry-picked ones");
+        InOrder(r, "after a rebase");
+    }
+
+    public static void EveryoneReadsTheSameChanges()
+    {
+        if (NoGit()) return;
+        using var server = BareRemote();
+        using var alice = new TempRepo(("Calc.cs", CalcCs), ("b.txt", "b\n"));
+        alice.Feature("a");
         alice.Edit("Calc.cs", "a + b;", "checked(a + b);");
-        alice.Record("checked add");
-        alice.Repo.Push();
+        alice.Record("Checked add");
+        alice.Feature("b");
+        alice.Write("b.txt", "bb\n");
+        alice.Repo.Record("Longer", "test", new[] { "b.txt -> Calc.Add: is about it" });
+        alice.Repo.ReleaseCreate("v1", new[] { "/a", "/b" });
+        Git(alice.Dir, "remote", "add", "origin", server.Path);
+        Git(alice.Dir, "push", "-q", "--all", "origin");
+        Git(alice.Dir, "push", "-q", "--tags", "origin");
+
+        using var folder = new TempFolder("cgclone-");
+        Git(null, "clone", "-q", "-b", "main", server.Path, folder.Path);
+        using var bob = TempRepo.In(folder.Path);
+        Check.Equal("a b main", string.Join(" ", bob.Repo.Store.AllFeatures().Select(f => f.Name)), "branches of the other repository are features");
+        foreach (var f in new[] { "a", "b" }) Check.Equal(Ids_(alice.Repo, f), Ids_(bob.Repo, f), $"/{f} has the same changes with the same ids");
+        Check.True(bob.Repo.Store.GetRelease("r0").ChangeSet.SequenceEqual(alice.Repo.Store.GetRelease("r0").ChangeSet), "from the first on");
+        Check.Equal("method Demo.Calc.Add", bob.Repo.Store.GetChange(bob.Repo.Store.GetFeature("b").Changes[0]).Declared![0].Name, "what the author said travels in the commit");
+        var (his, hers) = (bob.Repo.Store.GetRelease("v1"), alice.Repo.Store.GetRelease("v1"));
+        Check.True(his.ChangeSet.SequenceEqual(hers.ChangeSet) && his.Commit == hers.Commit, "a release is read from its tag");
+
+        // He goes on with her feature.
+        bob.Repo.Switch("/a");
+        Check.Equal("a", Git(bob.Dir, "branch", "--show-current").Trim(), "it is a branch here now");
         bob.Edit("Calc.cs", "a - b;", "checked(a - b);");
-        bob.Record("checked sub");
-        bob.Repo.Push(); // merges alice's change first
-        Check.Contains(bob.Read("Calc.cs"), "checked(a + b)", "bob got alice's change while pushing");
-        Check.Contains(bob.Read("Calc.cs"), "checked(a - b)", "bob kept his own");
-        var fetched = alice.Repo.Fetch();
-        Check.True(fetched.Changed, "alice fetches something");
-        Check.Contains(alice.Read("Calc.cs"), "checked(a - b)", "alice got bob's change");
-        Check.Equal(2, alice.Repo.Store.GetFeature("main").Changes.Count, "main has both recordings");
-        Check.Clean(alice);
-        Check.Equal("Already up to date.", alice.Repo.Fetch().Lines.Single(), "nothing more to fetch");
-
-        // Same method, both sides: a conflict in the feature, resolved like any other.
-        alice.Edit("Calc.cs", "checked(a + b)", "a + b + 0");
-        alice.Record("alice's add");
-        alice.Repo.Push();
-        bob.Edit("Calc.cs", "checked(a + b)", "b + a");
-        bob.Record("bob's add");
-        bob.Repo.Push();
-        Check.True(bob.Repo.Status().Conflicts.Count == 1, "concurrent edits of Add conflict");
-        alice.Repo.Fetch();
-        Check.True(alice.Repo.Status().Conflicts.Count == 1, "alice sees the same conflict");
-
-        // Alice resolves it; the resolution reaches bob too.
-        alice.Write("Calc.cs", CalcCs.Replace("a + b;", "a + b + 0;").Replace("a - b;", "checked(a - b);"));
-        alice.Record("resolve Add");
-        Check.True(alice.Repo.Status().Conflicts.Count == 0, "resolved for alice");
-        alice.Repo.Push();
-
-        // Unrecorded edits are never overwritten by a fetch.
-        bob.Repo.Discard();
-        bob.Edit("Calc.cs", "public class Calc", "public sealed class Calc");
-        Check.Throws<CgException>(() => bob.Repo.Fetch(), "fetch refuses to overwrite unrecorded edits");
-        Check.Contains(bob.Read("Calc.cs"), "sealed", "bob's edit is untouched");
-        bob.Repo.Discard();
-        bob.Repo.Fetch();
-        Check.True(bob.Repo.Status().Conflicts.Count == 0, "the resolution reached bob");
-        Check.Contains(bob.Read("Calc.cs"), "a + b + 0", "with alice's resolved code");
+        bob.Record("Checked sub");
+        Git(bob.Dir, "push", "-q", "origin", "a");
+        Git(alice.Dir, "fetch", "-q", "origin", "a:a");
+        Check.Equal(Ids_(bob.Repo, "a"), Ids_(alice.Again(), "a"), "she gets it with git");
+        InOrder(alice, "after a fetch");
+        InOrder(bob, "in a clone");
     }
 
-    /// <summary>
-    /// For a short while the data was kept at the hidden ref refs/cg/data: it is still read, and the
-    /// next push moves it back to the cg-data branch.
-    /// </summary>
-    public static void Data_at_the_hidden_ref_moves_back_to_the_cg_data_branch()
+    public static void ChangesThatWereMovedStayTheSameForEveryone()
     {
         if (NoGit()) return;
-        using var remoteFolder = BareRemote();
-        var remote = remoteFolder.Path;
-        using var alice = new TempRepo(("Calc.cs", CalcCs));
-        alice.Repo.RemoteAdd("origin", remote);
-        alice.Repo.Push();
-        Git(null, "--git-dir=" + remote, "symbolic-ref", "HEAD", "refs/heads/main");
-        Git(null, "--git-dir=" + remote, "update-ref", "refs/cg/data", "refs/heads/cg-data");
-        Git(null, "--git-dir=" + remote, "update-ref", "-d", "refs/heads/cg-data");
-
-        using var bob = TempRepo.CloneOf(remote);
-        Check.Equal(alice.Read("Calc.cs"), bob.Read("Calc.cs"), "a clone reads the hidden ref");
-        var pushed = bob.Repo.Push();
-        Check.True(pushed.Lines.Any(l => l.StartsWith("Moved ChangeGraph's data")), "the push says it moved the data: " + string.Join(" | ", pushed.Lines));
-        var refs = Git(null, "--git-dir=" + remote, "for-each-ref", "--format=%(refname)");
-        Check.Contains(refs, "refs/heads/cg-data", "the data is on the branch again");
-        Check.NotContains(refs, "refs/cg/data", "the hidden ref is gone");
-
+        using var server = BareRemote();
+        using var alice = new TempRepo(("Calc.cs", CalcCs), ("b.txt", "b\n"));
+        alice.Feature("z/source");
         alice.Edit("Calc.cs", "a + b;", "checked(a + b);");
-        alice.Record("checked add");
-        alice.Repo.Push();
-        bob.Repo.Fetch();
-        Check.Contains(bob.Read("Calc.cs"), "checked(a + b)", "and sharing goes on through it");
+        alice.Record("Checked add");
+        alice.Edit("Calc.cs", "a - b;", "checked(a - b);");
+        alice.Record("Checked sub");
+        alice.Feature("a");
+        alice.Repo.Pull("/z/source", "Add", null);
+        alice.Write("b.txt", "bb\n");
+        alice.Record("Longer");
+        alice.Repo.Withdraw(alice.ChangeFor("a", "b.txt").Id, reason: "not yet");
+        alice.Feature("a/part");
+        alice.Write("b.txt", "part\n");
+        alice.Record("Part");
+        alice.Repo.Switch("/a");
+        alice.Edit("Calc.cs", "namespace Demo;", "namespace Demo; // all of it");
+        alice.Record("Remark");
+        Git(alice.Dir, "push", "-q", "--all", server.Path);
+        Git(alice.Dir, "push", "-q", "--tags", server.Path);
+        using var folder = new TempFolder("cgclone-");
+        Git(null, "clone", "-q", "-b", "a", server.Path, folder.Path);
+        using var bob = TempRepo.In(folder.Path);
+        foreach (var f in new[] { "z/source", "a", "a/part" }) Check.Equal(Ids_(alice.Repo, f), Ids_(bob.Repo, f), $"/{f} has the same changes with the same ids");
+        InOrder(bob, "in a clone of it");
+
+        // Both have the parent and the sub-feature, and both let the sub-feature follow: with the same commit.
+        bob.Repo.Switch("/a/part");
+        bob.Repo.Switch("/a");
+        alice.Edit("Calc.cs", "// all of it", "// some of it");
+        alice.Record("Another remark");
+        Git(bob.Dir, "pull", "-q", alice.Dir, "a");
+        bob.Again();
+        Check.Equal(Git(alice.Dir, "rev-parse", "a+part"), Git(bob.Dir, "rev-parse", "a+part"), "following gives everyone the same commit");
     }
 
-    /// <summary>
-    /// Operations that change features, releases or status are shared through cg-data, so the team
-    /// sees them and they survive a lost computer; switching features, fetch and push are left out.
-    /// </summary>
-    public static void Operations_that_change_shared_state_are_shared()
+    public static void ARepositoryThatIsPushedToMakesReleases()
     {
         if (NoGit()) return;
-        using var remoteFolder = BareRemote();
-        var remote = remoteFolder.Path;
-        using var alice = new TempRepo(("Calc.cs", CalcCs));
-        alice.Repo.RemoteAdd("origin", remote);
-        alice.Feature("Mul");
-        alice.Edit("Calc.cs", "    public int Sub", "    public int Mul(int a, int b) => a * b;\n\n    public int Sub");
-        alice.Record("add Mul");
-        alice.Repo.Switch("/main");
-        alice.Repo.Switch("/Mul");
-        alice.Repo.Push();
-
-        var message = Git(null, "--git-dir=" + remote, "log", "-1", "--format=%B", "cg-data");
-        Check.Contains(message, "record", "the push commit lists the recording");
-        Check.Contains(message, "feature new", "and the new feature");
-        Check.NotContains(message, " switch ", "but not the switches");
-        var me = Repository.DefaultAuthor;
-        Check.True(Git(null, "--git-dir=" + remote, "ls-tree", "-r", "--name-only", "cg-data").Contains("oplog/"), "kept per person under oplog/");
-
-        using var bob = TempRepo.CloneOf(remote);
-        var log = bob.Repo.TeamLog();
-        Check.True(log.Any(o => o.Command == "record" && o.Description.Contains("add Mul") && o.Author == Repository.DefaultAuthor), "bob sees alice's recording: " +
-                   string.Join(" | ", log.Select(o => $"{o.Author} {o.Command} {o.Description}")));
-        Check.True(log.Any(o => o.Command == "init"), "and the init");
-        Check.True(log.All(o => o.Command is not ("switch" or "fetch" or "push" or "remote add")), "no switches, fetches, pushes or remote setup: " +
-                                                                                                 string.Join(", ", log.Select(o => o.Command)));
-        Check.True(log.Single(o => o.Command == "record").Changed.Contains("feature Mul"), "each says what it changed");
-
-        // A teammate's operations come back with a fetch; your own come back on a new computer.
-        bob.Repo.FeatureNew("/Div");
-        bob.Repo.Push();
-        alice.Repo.Fetch();
-        Check.True(alice.Repo.TeamLog().Any(o => o.Command == "feature new" && o.Description.Contains("Div")), "alice sees bob's feature");
-        using var aliceAgain = TempRepo.CloneOf(remote);
-        Check.True(aliceAgain.Repo.TeamLog().Count(o => o.Author == me && o.Command == "record") == 1, "alice's history survives on a new computer");
-        var every = aliceAgain.Repo.EveryOperation();
-        Check.True(every.Count(o => o.Command == "switch") >= 2, "the full log is there too, switches included");
-
-        // ... and can be used there: revert one operation, or restore to a point.
-        var record = every.Single(o => o.Command == "record");
-        var recorded = alice.Repo.Store.GetFeature("Mul").Changes.ToList();
-        Check.True(recorded.Count > 0, "Mul has alice's recording");
-        aliceAgain.Repo.OpRevert(record.Id);
-        Check.True(!aliceAgain.Repo.Store.GetFeature("Mul").Changes.Any(recorded.Contains), "reverting it on the new computer takes the recording out");
-        aliceAgain.Repo.Undo();
-        Check.True(recorded.All(aliceAgain.Repo.Store.GetFeature("Mul").Changes.Contains), "undo puts it back");
-        var created = every.Single(o => o.Command == "feature new" && o.Description.Contains("Mul"));
-        aliceAgain.Repo.OpRestore(created.Id);
-        Check.True(aliceAgain.Repo.Store.HasFeature("Mul") && aliceAgain.Repo.Store.GetFeature("Mul").Changes.Count == 0,
-                   "restoring to just after Mul was created");
-        Check.True(aliceAgain.Repo.Remotes().Single().Synced != null, "and the remote's sync state is kept");
-        aliceAgain.Repo.Push();
-        alice.Repo.Fetch();
-        Check.True(alice.Repo.Store.GetFeature("Mul").Changes.Count == 0, "a push shares the result like any edit");
-    }
-
-    /// <summary>A change withdrawn on one side stays withdrawn; a concurrent recording on the other is kept.</summary>
-    public static void Withdrawn_changes_stay_withdrawn_after_a_sync()
-    {
-        if (NoGit()) return;
-        using var remoteFolder = BareRemote();
-        var remote = remoteFolder.Path;
-        using var alice = new TempRepo(("Calc.cs", CalcCs));
-        alice.Repo.RemoteAdd("origin", remote);
-        alice.Edit("Calc.cs", "a + b;", "checked(a + b);");
-        var x = alice.Record("checked add").Changes.Single();
-        alice.Repo.Push();
-        using var bob = TempRepo.CloneOf(remote);
-        alice.Repo.Withdraw(x.Id);
-        alice.Repo.Push();
-        bob.Edit("Calc.cs", "a - b;", "checked(a - b);");
-        var y = bob.Record("checked sub").Changes.Single();
-        bob.Repo.Fetch();
-        var main = bob.Repo.Store.GetFeature("main").Changes;
-        Check.True(!main.Contains(x.Id), "the withdrawn change is gone");
-        Check.True(main.Contains(y.Id), "the concurrent recording is kept");
-        Check.NotContains(bob.Read("Calc.cs"), "checked(a + b)", "and its code with it");
-        bob.Repo.Push();
-        alice.Repo.Fetch();
-        Check.True(!alice.Repo.Store.GetFeature("main").Changes.Contains(x.Id), "a later sync does not bring it back");
-        Check.True(alice.Repo.Store.GetFeature("main").Changes.Contains(y.Id), "alice has bob's change");
-
-        // Undo of a fetch puts the previous state back, and the next fetch brings it again.
-        bob.Edit("Calc.cs", "public class", "public sealed class");
-        bob.Record("seal");
-        bob.Repo.Push();
-        alice.Repo.Fetch();
-        Check.Contains(alice.Read("Calc.cs"), "sealed", "fetched");
-        alice.Repo.Undo();
-        Check.NotContains(alice.Read("Calc.cs"), "sealed", "undone");
-        alice.Repo.Fetch();
-        Check.Contains(alice.Read("Calc.cs"), "sealed", "fetched again after the undo");
-    }
-
-    /// <summary>
-    /// Releases go to main as one commit each, tagged; a commit made on main with plain git blocks
-    /// the next publish until it is imported; files ChangeGraph does not manage are kept.
-    /// </summary>
-    public static void Releases_publish_to_main_and_git_commits_import()
-    {
-        if (NoGit()) return;
-        using var remoteFolder = BareRemote();
-        var remote = remoteFolder.Path;
-        using var alice = new TempRepo(("Calc.cs", CalcCs), ("README.md", "# Demo\n"));
-        alice.Repo.RemoteAdd("origin", remote);
-        var p0 = alice.Repo.ReleasePublish("r0");
-        Check.True(p0.Pushed, "r0 published");
-        Check.Equal(CalcCs, Git(null, "--git-dir=" + remote, "show", "r0:Calc.cs"), "the tag has the release's files");
-        Check.Contains(Git(null, "--git-dir=" + remote, "log", "-1", "--format=%B", "main"), "ChangeGraph-Release: r0", "the commit says which release");
-        Check.True(!alice.Repo.ReleasePublish("r0").Pushed, "publishing again changes nothing");
-
-        // Someone fixes something on main with plain git, and adds a binary file.
-        using var workFolder = new TempFolder("cgwork-");
-        var work = workFolder.Path;
-        Git(null, "clone", "--quiet", "--branch", "main", remote, work);
-        File.WriteAllText(Path.Combine(work, "Calc.cs"), CalcCs.Replace("a - b;", "checked(a - b);"));
-        File.WriteAllBytes(Path.Combine(work, "logo.png"), new byte[] { 0x89, 0x50, 0x4E, 0x47, 0, 0, 0, 1, 2, 3 });
-        Git(work, "add", "-A");
-        Git(work, "commit", "--quiet", "-m", "hotfix: checked Sub");
-        Git(work, "push", "--quiet", "origin", "main");
-
-        alice.Feature("Mul");
-        alice.Edit("Calc.cs", "    public int Sub", "    public int Mul(int a, int b) => a * b;\n\n    public int Sub");
-        alice.Record("add Mul");
-        alice.Repo.ReleaseCreate("r1", new[] { "/Mul" });
-        Check.Throws<CgException>(() => alice.Repo.ReleasePublish("r1"), "a commit not from ChangeGraph blocks publishing");
-
-        var imported = alice.Repo.Import("origin/main", "/hotfix");
-        Check.Equal(2, imported.Changes.Count, "the hotfix becomes two changes: the edit, and the binary file, recorded whole");
-        Check.True(imported.Changes.Any(c => c.Ops.Any(o => o.Path == "logo.png")), "the binary file is one of them");
-        Check.Contains(imported.Changes[0].Intent, "hotfix: checked Sub", "with the commit's message as intent");
-        Check.Equal("Plain Git", imported.Changes[0].Author, "and its author");
-        Check.Equal(0, alice.Repo.Import("origin/main", "/hotfix").Changes.Count, "importing again finds nothing new");
-        Check.Throws<CgException>(() => alice.Repo.ReleasePublish("r1"), "a release without the imported change would undo it");
-
-        alice.Repo.ReleaseCreate("r2", new[] { "/Mul", "/hotfix" });
-        var p2 = alice.Repo.ReleasePublish("r2");
-        Check.True(p2.Pushed, "r2 published");
-        var calc = Git(null, "--git-dir=" + remote, "show", "r2:Calc.cs");
-        Check.Contains(calc, "checked(a - b)", "r2 has the hotfix");
-        Check.Contains(calc, "Mul(", "and Mul");
-        Check.True(Git(null, "--git-dir=" + remote, "ls-tree", "--name-only", "r2").Contains("logo.png"), "the binary file is released with the hotfix");
-        Check.Equal(3, Git(null, "--git-dir=" + remote, "rev-list", "--count", "main").Trim() switch { var c => int.Parse(c) }, "r0, the hotfix, r2");
-
-        // Feature branches: on the base release's commit, for pull requests.
-        var fp = alice.Repo.FeaturePublish("/Mul");
-        Check.Equal("cg/Mul/_", fp.Branch, "branch name");
-        Check.Equal(Git(null, "--git-dir=" + remote, "rev-parse", "r0").Trim(),
-            Git(null, "--git-dir=" + remote, "merge-base", "cg/Mul/_", "main").Trim(), "the branch starts at its base release");
-        Check.Contains(Git(null, "--git-dir=" + remote, "show", "cg/Mul/_:Calc.cs"), "Mul(", "with the feature's files");
-        Check.True(!alice.Repo.FeaturePublish("/Mul").Pushed, "nothing new: no commit");
-        Check.Equal("cg/A/Sub1/_", Repository.BranchFor("A/Sub1"), "nested features");
-
-        // push keeps published feature branches up to date.
-        alice.Edit("Calc.cs", "a * b;", "checked(a * b);");
-        alice.Record("checked Mul");
-        var pushed = alice.Repo.Push();
-        Check.True(pushed.Lines.Any(l => l == "Updated cg/Mul/_."), "push updated cg/Mul/_: " + string.Join(" | ", pushed.Lines));
-        Check.Contains(Git(null, "--git-dir=" + remote, "show", "cg/Mul/_:Calc.cs"), "checked(a * b)", "with the new recording");
-    }
-
-    /// <summary>
-    /// Features publish as cg/&lt;path&gt;/_, so a feature and its sub-features can all be published;
-    /// branches named the ways earlier versions did (cg/A--Sub, cg/A/Sub) are renamed, keeping history.
-    /// </summary>
-    public static void Nested_features_publish_as_branch_paths()
-    {
-        if (NoGit()) return;
-        using var remoteFolder = BareRemote();
-        var remote = remoteFolder.Path;
-        using var alice = new TempRepo(("Calc.cs", CalcCs));
-        alice.Repo.RemoteAdd("origin", remote);
-        alice.Repo.ReleasePublish("r0");
-        alice.Repo.Switch("/main");
-        alice.Repo.FeatureNew("Feature1");
-        alice.Repo.Switch("Feature1");
-        alice.Edit("Calc.cs", "a + b;", "checked(a + b);");
-        alice.Record("checked add");
-
-        var p = alice.Repo.FeaturePublish("/main/Feature1");
-        Check.Equal("cg/main/Feature1/_", p.Branch, "the branch is the feature's path plus /_");
-        Check.Contains(Git(null, "--git-dir=" + remote, "show", "cg/main/Feature1/_:Calc.cs"), "checked(a + b)", "with its files");
-        var parent = alice.Repo.FeaturePublish("/main");
-        Check.Equal("cg/main/_", parent.Branch, "the parent can be published too");
-
-        // Branches published the old ways are renamed, keeping their history.
-        foreach (var oldName in new[] { "cg/main--Feature1", "cg/main/Feature1" })
+        using var server = BareRemote();
+        using var work = new TempFolder("cgplain-");
+        Git(null, "clone", "-q", server.Path, work.Path);
+        Git(work.Path, "checkout", "-q", "-B", "main");
+        void Push(string branch, string from, params (string Path, string Text)[] files)
         {
-            var tip = Git(null, "--git-dir=" + remote, "rev-parse", "cg/main/Feature1/_").Trim();
-            Git(null, "--git-dir=" + remote, "update-ref", "-d", "refs/heads/cg/main/Feature1/_");
-            Git(null, "--git-dir=" + remote, "update-ref", "refs/heads/" + oldName, tip);
-            alice.Edit("Calc.cs", oldName.Contains("--") ? "a - b;" : "public class", oldName.Contains("--") ? "checked(a - b);" : "public sealed class");
-            alice.Record("another edit");
-            var pushed = alice.Repo.Push();
-            Check.True(pushed.Lines.Any(l => l.Contains("Updated cg/main/Feature1/_")), $"push republishes it ({oldName}): " + string.Join(" | ", pushed.Lines));
-            var heads = Git(null, "--git-dir=" + remote, "for-each-ref", "--format=%(refname)", "refs/heads/cg");
-            Check.NotContains(heads, "refs/heads/" + oldName + "\n", $"the old branch {oldName} is gone");
-            Git(null, "--git-dir=" + remote, "merge-base", "--is-ancestor", tip, "cg/main/Feature1/_"); // throws unless history continues
+            Git(work.Path, "checkout", "-q", "-B", branch, from);
+            foreach (var (p, t) in files) File.WriteAllText(Path.Combine(work.Path, p), t);
+            Git(work.Path, "add", ".");
+            Git(work.Path, "commit", "-qm", "Work on " + branch);
+            Git(work.Path, "push", "-q", "origin", branch);
         }
-        Check.True(alice.Repo.Import("origin/main", "/hotfix").Changes.Count == 0, "importing still works with the renamed branches about");
+        File.WriteAllText(Path.Combine(work.Path, "Calc.cs"), CalcCs);
+        Git(work.Path, "add", ".");
+        Git(work.Path, "commit", "-qm", "Start");
+        Git(work.Path, "push", "-q", "origin", "main");
+        Repository.Init(server.Path).Store.Close();
+        Push("a", "main", ("Calc.cs", CalcCs.Replace("a + b;", "checked(a + b);")));
+        Push("a+part", "a", ("part.txt", "part\n"));
+        Push("a", "a", ("a.txt", "a\n"));
+        Push("b", "main", ("Calc.cs", CalcCs.Replace("a - b;", "checked(a - b);")));
+
+        var repo = Repository.Open(server.Path);
+        Check.Equal("a a/part b main", string.Join(" ", repo.Store.AllFeatures().Select(f => f.Name)), "what was pushed are features");
+        Check.Equal(Git(work.Path, "rev-parse", "a+part"), Git(server.Path, "rev-parse", "a+part"), "nobody's branch is moved");
+        Check.Equal(0, repo.FeatureCheck().Conflicts.Count, "they fit together");
+        repo.ReleaseCreate("v1", new[] { "/a/part", "/b" });
+        repo.Store.Close();
+        Git(work.Path, "fetch", "-q", "--tags");
+        var calc = Git(work.Path, "show", "v1:Calc.cs");
+        Check.True(calc.Contains("checked(a + b)") && calc.Contains("checked(a - b)"), "a release has both");
+        Check.Equal("Calc.cs a.txt part.txt", Git(work.Path, "ls-tree", "--name-only", "v1").Trim().Replace("\n", " "), "and what a sub-feature's parent has got since");
+        using var bob = TempRepo.In(work.Path);
+        Check.Equal(0, bob.Repo.Store.GetRelease("v1").Conflicts.Count, "it is read from its tag");
+        InOrder(bob, "in a clone of it");
+    }
+
+    public static void NestedFeaturesFollowCommitsMadeWithGit()
+    {
+        if (NoGit()) return;
+        using var r = new TempRepo(("Calc.cs", CalcCs), ("a.txt", "a\n"));
+        r.Feature("main/part");
+        r.Edit("Calc.cs", "a + b;", "checked(a + b);");
+        r.Record("Checked add");
+        Git(r.Dir, "checkout", "-q", "main");
+        r.Write("a.txt", "b\n");
+        Git(r.Dir, "commit", "-qam", "On main");
+        var repo = r.Again();
+        Check.Equal(1, repo.Store.GetFeature("main/part").Changes.Count, "its own work is its own");
+        Check.Equal("b", Git(r.Dir, "show", "main+part:a.txt").Trim(), "its branch has what its parent got");
+        Check.Equal("Update from /main", Git(r.Dir, "log", "-1", "--format=%s", "main+part").Trim(), "by a merge");
+        Check.Equal("main", Git(r.Dir, "branch", "--merged", "main+part", "--format=%(refname:short)").Split('\n')[0], "that git knows of as well");
+
+        // While its files are being edited it waits.
+        repo.Switch("/main/part");
+        r.Edit("Calc.cs", "a - b;", "checked(a - b);");
+        var blob = Path.Combine(r.Dir, "a.txt");
+        File.WriteAllText(blob, "c\n");
+        var id = Git(r.Dir, "hash-object", "-w", "a.txt").Trim();
+        File.WriteAllText(blob, "b\n");
+        var on = Git(r.Dir, "ls-tree", "main").Replace(Git(r.Dir, "rev-parse", "main:a.txt").Trim(), id);
+        var next = Git(r.Dir, "commit-tree", "-p", "main", "-m", "More", GitIn(r.Dir, on, "mktree").Trim()).Trim();
+        Git(r.Dir, "update-ref", "refs/heads/main", next);
+        repo = r.Again();
+        Check.Equal("b\n", r.Read("a.txt"), "files are not changed under the author's hands");
+        Check.Equal("Calc.cs", string.Join(" ", repo.DirtyFiles()), "the edit is as it was");
+        r.Record("Checked sub");
+        Check.Equal("c\n", r.Read("a.txt"), "it follows with the recording");
+        Check.Contains(r.Read("Calc.cs"), "checked(a - b)", "which is in it");
+        Check.Clean(r);
+        InOrder(r, "after following");
+    }
+
+    public static void MergesMadeWithGitAreUnderstood()
+    {
+        if (NoGit()) return;
+        using var r = new TempRepo(("Calc.cs", CalcCs), ("a.txt", "1\n2\n3\n"));
+        Git(r.Dir, "checkout", "-q", "-b", "a");
+        r.Edit("Calc.cs", "a + b;", "checked(a + b);");
+        Git(r.Dir, "commit", "-qam", "Add");
+        Git(r.Dir, "checkout", "-q", "-b", "b", "main");
+        r.Write("a.txt", "1\n2\n3\n4\n");
+        Git(r.Dir, "commit", "-qam", "Four");
+        Git(r.Dir, "merge", "-q", "--no-ff", "--no-commit", "a");
+        r.Write("a.txt", "1\n2\n3\n4\n5\n");
+        Git(r.Dir, "commit", "-qam", "Merge a, and five");
+        var repo = r.Again();
+        Check.Equal("Add | Four | Merge a, and five", string.Join(" | ", repo.Store.GetFeature("b").Changes.Select(repo.Store.GetChange).OrderBy(c => c.Intent, StringComparer.Ordinal).Select(c => c.Intent)), "both sides, and what the merge added itself");
+        Check.True(repo.Store.GetFeature("b").Changes.Contains(repo.Store.GetFeature("a").Changes[0]), "the change that was merged is the same one");
+        InOrder(r, "after a merge");
+    }
+
+    public static void TwoWaysToResolveTheSameConflictStayApart()
+    {
+        if (NoGit()) return;
+        using var r = new TempRepo(("a.txt", "one\n"));
+        foreach (var (branch, text) in new[] { ("a", "two\n"), ("b", "three\n") })
+        {
+            Git(r.Dir, "checkout", "-q", "-b", branch, "main");
+            r.Write("a.txt", text);
+            Git(r.Dir, "commit", "-qam", branch);
+        }
+        foreach (var (branch, text) in new[] { ("c", "two and three\n"), ("d", "five\n") })
+        {
+            Git(r.Dir, "checkout", "-q", "-b", branch, "a");
+            Check.Throws<Exception>(() => Git(r.Dir, "merge", "-q", "b"), "they conflict");
+            Check.Contains(Check.Catch<CgException>(() => Repository.Open(r.Dir).Record("x")).Message, "merge is not finished", "cg waits for git");
+            r.Write("a.txt", text);
+            Git(r.Dir, "commit", "-qam", "Resolved in " + branch);
+            r.Again();
+        }
+        Check.Equal("two and three|five", (r.Repo.SnapshotOf("c").Render("a.txt") + "|" + r.Repo.SnapshotOf("d").Render("a.txt")).Replace("\n", ""), "each as it was committed");
+        InOrder(r, "with two resolutions of one conflict");
+        var both = r.Repo.TrialRelease(new[] { "/a", "/b" });
+        Check.Equal(0, both.Release.Conflicts.Count(c => c.ChangeA == "" || c.ChangeB == ""), "putting them together uses what is known");
+    }
+
+    public static void ReleasesCanLeaveOutWhatOneBeforeHad()
+    {
+        if (NoGit()) return;
+        using var r = new TempRepo(("Calc.cs", CalcCs), ("a.txt", "a\n"), ("b.txt", "b\n"));
+        r.Feature("a");
+        r.Write("a.txt", "aa\n");
+        r.Record("A");
+        r.Feature("b");
+        r.Write("b.txt", "bb\n");
+        r.Record("B");
+        r.Repo.ReleaseCreate("v1", new[] { "/a", "/b" });
+        r.Repo.Switch("/a");
+        r.Write("a.txt", "aaa\n");
+        r.Record("A again");
+        r.Repo.ReleaseCreate("v2", new[] { "/b" }, "r0", latest: true);
+        Check.Equal("a|bb", (Git(r.Dir, "show", "v2:a.txt") + "|" + Git(r.Dir, "show", "v2:b.txt")).Replace("\n", ""), "without /a");
+        r.Repo.ReleaseCreate("v3", new[] { "/a", "/b" }, "r0", latest: true);
+        Check.Equal("aaa|bb", (Git(r.Dir, "show", "v3:a.txt") + "|" + Git(r.Dir, "show", "v3:b.txt")).Replace("\n", ""), "and with it again");
+        Check.Equal("Release v3,Release v2,Release v1,Start", Git(r.Dir, "log", "--format=%s", "latest").Trim().Replace("\n", ","), "one line of releases");
+        Check.Equal("a b", string.Join(" ", Git(r.Dir, "branch", "--no-merged", "latest", "--format=%(refname:short)").Split('\n', StringSplitOptions.RemoveEmptyEntries)), "no feature counts as merged");
+
+        // A feature takes up a release with git: it builds on that release from then on.
+        Git(r.Dir, "merge", "-q", "--no-edit", "v3");
+        var f = r.Again().Store.GetFeature("a");
+        Check.Equal("v3", f.BaseRelease, "/a builds on v3");
+        Check.Equal(0, f.Changes.Count, "which has all of it");
+        InOrder(r, "after merging a release");
+        // What builds on a later release brings what it needs of it.
+        r.Feature("c");
+        r.Write("a.txt", "aaa\nc\n");
+        r.Record("On top of A");
+        var on = r.Repo.TrialRelease(new[] { "/c" }, "r0");
+        Check.Equal("aaa\nc\n|b\n", on.Snapshot.Render("a.txt") + "|" + on.Snapshot.Render("b.txt"), "with /a, on which it builds, and without /b");
+        Check.Contains(string.Join(" ", on.Warnings!), "of '/a' come along", "and says so");
+        r.Repo.ReleaseCreate("v4", new[] { "/b" });
+        r.Repo.Undo();
+        Check.True(!r.Repo.Store.HasRelease("v4") && Git(r.Dir, "tag").Trim().EndsWith("v3", StringComparison.Ordinal), "undoing a release takes its tag away");
+        Check.Equal("Release v3", Git(r.Dir, "log", "-1", "--format=%s", "latest").Trim(), "and the branch goes back");
+    }
+
+    public static void FilesThatAreNotCodeAreVersioned()
+    {
+        if (NoGit()) return;
+        using var r = new TempRepo(("a.txt", "a\n"), (".gitignore", "*.log\n/out/\n!keep.log\n"), ("x.log", "no\n"), ("keep.log", "yes\n"), ("out/o.txt", "no\n"), ("sub/out/o.txt", "yes\n"));
+        Check.Equal(".gitignore a.txt keep.log sub/out/o.txt", string.Join(" ", r.Repo.ReadDisk().Keys), "git's own rules say what is ignored");
+        byte[] Image(int seed) { var b = new byte[5000]; new Random(seed).NextBytes(b); b[3] = 0; return b; }
+        r.WriteBytes("img.png", Image(1));
+        r.Write("run.sh", "#!/bin/sh\n");
+        if (!OperatingSystem.IsWindows())
+        {
+            File.SetUnixFileMode(Path.Combine(r.Dir, "run.sh"), (UnixFileMode)0x1ED);
+            File.CreateSymbolicLink(Path.Combine(r.Dir, "link"), "a.txt");
+        }
+        r.Record("An image");
+        r.Repo.ReleaseCreate("v0", new[] { "/main" });
+        r.Feature("x");
+        r.WriteBytes("img.png", Image(2));
+        r.Record("Another image");
+        r.Feature("y");
+        r.Write("a.txt", "b\n");
+        r.Record("Text");
+        Check.True(File.ReadAllBytes(Path.Combine(r.Dir, "img.png")).SequenceEqual(Image(1)), "each feature has its own files");
+        var release = r.Repo.ReleaseCreate("v1", new[] { "/x", "/y" });
+        Check.Equal(0, release.Release.Conflicts.Count, "no conflict");
+        Git(r.Dir, "checkout", "-q", "v1");
+        Check.True(File.ReadAllBytes(Path.Combine(r.Dir, "img.png")).SequenceEqual(Image(2)), "the image is whole in the release");
+        if (!OperatingSystem.IsWindows())
+        {
+            Check.True(File.GetUnixFileMode(Path.Combine(r.Dir, "run.sh")).HasFlag(UnixFileMode.UserExecute), "what could be run still can");
+            Check.Equal("a.txt", new FileInfo(Path.Combine(r.Dir, "link")).LinkTarget!, "a link is a link");
+        }
+        Git(r.Dir, "checkout", "-q", "x");
+
+        // Two that changed the same image cannot be put together.
+        r.Again().FeatureNew("/z", "v0");
+        r.Repo.Switch("/z");
+        r.WriteBytes("img.png", Image(3));
+        r.Record("A third image");
+        Check.Equal("img.png", r.Repo.TrialRelease(new[] { "/x", "/z" }, "v0").Release.Conflicts.Single().Path, "that is a conflict");
+        InOrder(r, "with files that are not code");
+    }
+
+    public static void LineEndingsAreGitsBusiness()
+    {
+        if (NoGit()) return;
+        using var folder = new TempFolder("cgcrlf-");
+        Git(null, "init", "-q", "-b", "main", folder.Path);
+        Git(folder.Path, "config", "core.autocrlf", "true");
+        File.WriteAllText(Path.Combine(folder.Path, "Calc.cs"), CalcCs.Replace("\n", "\r\n"));
+        Git(folder.Path, "add", ".");
+        Git(folder.Path, "commit", "-qm", "Start");
+        using var r = TempRepo.In(folder.Path);
+        Check.Equal(0, r.Repo.DirtyFiles().Count, "not an edit");
+        r.Feature("x");
+        r.Edit("Calc.cs", "a + b;", "checked(a + b);");
+        Check.Equal(1, r.Record("Checked").Changes.Count, "one method, not every line");
+        r.Repo.Switch("/main");
+        r.Repo.Switch("/x");
+        Check.Contains(r.Read("Calc.cs"), "checked(a + b);\r\n", "in the folder as the user has them");
+        Check.NotContains(Git(folder.Path, "show", "x:Calc.cs"), "\r", "in the repository without");
+        Check.Equal("", Git(folder.Path, "status", "--porcelain"), "and git agrees");
+    }
+
+    public static void HistoryIsSearchedNoFurtherThanNeeded()
+    {
+        if (NoGit()) return;
+        using var folder = new TempFolder("cghistory-");
+        Git(null, "init", "-q", "-b", "main", folder.Path);
+        var random = new Random(3);
+        var all = new List<string>();
+        var (tree, time) = (Git(folder.Path, "write-tree").Trim(), 1700000000);
+        var git = GitRepo.Open(folder.Path);
+        for (var i = 0; i < 400; i++)
+        {
+            var parents = i == 0 ? new List<string>() : Enumerable.Range(0, random.Next(6) == 0 ? 3 : random.Next(3) == 0 ? 2 : 1).Select(_ => all[Math.Max(0, i - 1 - random.Next(12))]).Distinct().ToList();
+            all.Add(git.WriteCommit(tree, parents, "c" + i, "t", DateTimeOffset.FromUnixTimeSeconds(time += random.Next(3) == 0 ? -50 : 100)));
+        }
+        git.Move(all.TakeLast(12).Select((c, i) => ("t" + i, (string?)null, (string?)c)), "test");
+        for (var indexed = 0; indexed < 2; indexed++)
+        {
+            if (indexed == 1) { git.IndexHistory(); Git(folder.Path, "commit-graph", "verify"); }
+            for (var n = 0; n < 60; n++)
+            {
+                var (a, b) = (all[random.Next(all.Count)], all[random.Next(all.Count)]);
+                var expected = Git(folder.Path, "merge-base", "--all", a, b).Split('\n', StringSplitOptions.RemoveEmptyEntries);
+                Check.True(expected.Contains(git.Split(a, b)), $"where {a[..7]} and {b[..7]} split{(indexed == 1 ? ", with git's index" : "")}");
+                Check.Equal(expected.Contains(a), git.IsAncestor(a, b), "which comes first");
+            }
+        }
+    }
+
+    private static string GitIn(string cwd, string input, params string[] args)
+    {
+        var psi = new System.Diagnostics.ProcessStartInfo("git") { RedirectStandardOutput = true, RedirectStandardInput = true, UseShellExecute = false, WorkingDirectory = cwd };
+        foreach (var a in args) psi.ArgumentList.Add(a);
+        using var p = System.Diagnostics.Process.Start(psi)!;
+        p.StandardInput.Write(input);
+        p.StandardInput.Close();
+        var output = p.StandardOutput.ReadToEnd();
+        p.WaitForExit();
+        return output;
     }
 
     /// <summary>
-    /// Renaming a feature moves its sub-features, the current feature, pulls from it and its published
+    /// Renaming a feature moves its sub-features, the current feature, pulls from it and its
     /// branch; deleting one is refused while it holds the current feature, has sub-features (without
-    /// -r) or the only copy of recorded work (without --force), and its branch goes at the next push.
+    /// -r) or the only copy of recorded work (without --force), and its branch goes with it.
     /// </summary>
     public static void Features_can_be_renamed_and_deleted()
     {
-        if (NoGit()) return;
-        using var remoteFolder = BareRemote();
-        var remote = remoteFolder.Path;
         using var alice = new TempRepo(("Calc.cs", CalcCs));
-        alice.Repo.RemoteAdd("origin", remote);
-        alice.Repo.ReleasePublish("r0");
+        string Branches() => string.Join(" ", alice.Repo.Git.Branches().Keys.Order(StringComparer.Ordinal));
         alice.Feature("main/F1");
         alice.Edit("Calc.cs", "a + b;", "checked(a + b);");
         alice.Record("checked add");
@@ -1535,9 +1665,7 @@ public static class Tests
         alice.Record("checked sub");
         alice.Feature("Other", switchTo: false);
         alice.Repo.Pull("/main/F1", "Add", null, "/Other", false);
-        alice.Repo.FeaturePublish("/main/F1");
-        alice.Repo.Push();
-        using var bob = TempRepo.CloneOf(remote);
+        Check.Equal("Other main main+F1 main+F1+Sub", Branches(), "each is a branch");
 
         // Rename.
         Check.Throws<CgException>(() => alice.Repo.FeatureRename("/main/F1", "x/y"), "only the last part can change");
@@ -1547,12 +1675,8 @@ public static class Tests
         Check.Equal("main/Fast/Sub", alice.Repo.Head, "and the current feature");
         Check.Clean(alice);
         Check.True(alice.Repo.Store.GetFeature("Other").Pulls.All(p => p.From == "main/Fast"), "pulls name the new feature");
-        alice.Repo.Push();
-        var heads = Git(null, "--git-dir=" + remote, "for-each-ref", "--format=%(refname)", "refs/heads/cg");
-        Check.Contains(heads, "refs/heads/cg/main/Fast/_", "the published branch has the new name");
-        Check.NotContains(heads, "refs/heads/cg/main/F1/", "and the old one is gone");
-        bob.Repo.Fetch();
-        Check.True(bob.Repo.Store.HasFeature("main/Fast/Sub") && !bob.Repo.Store.HasFeature("main/F1"), "bob sees the rename");
+        Check.Equal("Other main main+Fast main+Fast+Sub", Branches(), "the branches have the new name");
+        Check.Equal("main+Fast+Sub", alice.Repo.Git.HeadBranch!, "and git is on it");
 
         // Delete.
         Check.Throws<CgException>(() => alice.Repo.FeatureDelete("/main/Fast"), "not while it holds the current feature");
@@ -1566,58 +1690,25 @@ public static class Tests
         alice.Repo.Undo();
         Check.True(alice.Repo.Store.HasFeature("main/Fast/Sub"), "undo brings it back");
         alice.Repo.FeatureDelete("/main/Fast", recursive: true, force: true);
-        alice.Repo.Push();
-        Check.NotContains(Git(null, "--git-dir=" + remote, "for-each-ref", "--format=%(refname)", "refs/heads/cg"), "cg/main/Fast", "its branch is removed at the push");
-        bob.Repo.Fetch();
-        Check.True(!bob.Repo.Store.HasFeature("main/Fast") && !bob.Repo.Store.HasFeature("main/Fast/Sub"), "bob sees the deletion");
-    }
-
-    /// <summary>Repositories started separately cannot be mixed; a clashing release name is renamed locally.</summary>
-    public static void Unrelated_repositories_and_release_name_clashes()
-    {
-        if (NoGit()) return;
-        using var remoteFolder = BareRemote();
-        var remote = remoteFolder.Path;
-        using var alice = new TempRepo(("Calc.cs", CalcCs));
-        alice.Repo.RemoteAdd("origin", remote);
-        alice.Repo.Push();
-        using var carol = new TempRepo(("Calc.cs", CalcCs));
-        carol.Repo.RemoteAdd("origin", remote);
-        Check.Throws<CgException>(() => carol.Repo.Push(), "a separately started repository is refused");
-
-        using var bob = TempRepo.CloneOf(remote);
-        alice.Edit("Calc.cs", "a + b;", "checked(a + b);");
-        alice.Record("checked add");
-        alice.Repo.ReleaseCreate("r1", new[] { "/main" });
-        alice.Repo.Push();
-        bob.Edit("Calc.cs", "a - b;", "checked(a - b);");
-        bob.Record("checked sub");
-        bob.Repo.ReleaseCreate("r1", new[] { "/main" });
-        var fetched = bob.Repo.Fetch();
-        Check.True(fetched.Lines.Any(l => l.Contains("yours is now 'r1-local'")), "told about the rename: " + string.Join(" | ", fetched.Lines));
-        Check.True(bob.Repo.Store.HasRelease("r1-local"), "bob's release is renamed");
-        Check.Equal(alice.Repo.Store.GetRelease("r1").SnapshotHash, bob.Repo.Store.GetRelease("r1").SnapshotHash, "r1 is alice's");
-        bob.Repo.Push();
-        alice.Repo.Fetch();
-        Check.True(alice.Repo.Store.HasRelease("r1-local"), "the renamed release is shared too");
+        Check.Equal("Other main", Branches(), "their branches are gone");
     }
 
     /// <summary>
-    /// Re-opened classes, repeated extensions and reassigned variables share a name but are separate
+    /// Partial classes, repeated extensions and reassigned variables share a name but are separate
     /// units: removing or re-adding one must not shift identities onto its namesakes or link them.
     /// </summary>
     public static void Same_named_siblings_stay_separate()
     {
-        const string text = "class A\n  def one\n  end\nend\n\nclass A\n  def two\n  end\nend\n\nclass A\n  def three\n  end\nend\n";
-        using var r = new TempRepo(("a.rb", text));
+        const string text = "partial class A\n{\n    void One() { }\n}\n\npartial class A\n{\n    void Two() { }\n}\n\npartial class A\n{\n    void Three() { }\n}\n";
+        using var r = new TempRepo(("A.cs", text));
         Check.Equal(3, r.Repo.SnapshotOf(r.Repo.Head).Units.Values.Count(u => u.Kind == "class"), "three classes on import");
         var lines = text.Split('\n');
         foreach (var (from, to) in new[] { (0, 4), (5, 9), (10, 14) })
         {
-            r.Write("a.rb", string.Join("\n", lines.Where((_, i) => i < from || i > to)));
+            r.Write("A.cs", string.Join("\n", lines.Where((_, i) => i < from || i > to)));
             r.Record("remove");
             Check.True(r.Repo.DirtyFiles().Count == 0, $"drift after removing lines {from + 1}-{to + 1}");
-            r.Write("a.rb", text);
+            r.Write("A.cs", text);
             r.Record("restore");
             Check.True(r.Repo.DirtyFiles().Count == 0, $"drift after restoring lines {from + 1}-{to + 1}");
         }
@@ -1645,129 +1736,1357 @@ public static class Tests
         r.Repo.Export("r1", outDir);
         Check.Equal(rel.Snapshot.Render("Invoice.cs"), File.ReadAllText(Path.Combine(outDir, "Invoice.cs")), "exported file");
         var again = r.Repo.TrialRelease(new[] { "A" }, "r0");
-        Check.Equal(rel.Release.SnapshotHash, again.Release.SnapshotHash, "same composition, same hash");
+        Check.True(rel.Snapshot.Hashes().SequenceEqual(again.Snapshot.Hashes()), "same composition, same files");
         Directory.Delete(outDir, true);
     }
 
-    // ---- binary files ----------------------------------------------------------------------------
+    // ---- resolver --------------------------------------------------------------------------------------------
 
-    private static readonly byte[] Png1 = { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0x0D, 1, 2, 3 };
-    private static readonly byte[] Png2 = { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0x0D, 9, 9 };
-    private static readonly byte[] Png3 = { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0x0D, 7, 7, 7, 7 };
-
-    private static string BinaryDir()
+    /// <summary>
+    /// Each folder in ResolveSamples is a small project in one language. A line ending in a comment
+    /// "=> Order.refund, settle?" must link to exactly those functions and values ('?': as a guess);
+    /// "=> none" to none. Links to types and constructors on the line are not compared.
+    /// </summary>
+    private static List<string> CheckSample(string dir)
     {
-        var dir = Path.Combine(Path.GetTempPath(), "cgtest-" + Guid.NewGuid().ToString("N")[..8]);
-        Directory.CreateDirectory(dir);
-        File.WriteAllText(Path.Combine(dir, "index.html"), "<h1>Shop</h1>\n");
-        return dir;
+        var language = Path.GetFileName(dir);
+        var files = Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories).OrderBy(f => f, StringComparer.Ordinal)
+            .Select(f => CodeMap.Read(Path.GetRelativePath(dir, f).Replace('\\', '/'), File.ReadAllText(f), LanguageRegistry.Default)).ToList();
+        var map = CodeMap.Build(files);
+        var problems = files.Where(f => f.HasSyntaxErrors).Select(f => $"{language}/{f.Path}: did not parse").ToList();
+        var lines = 0;
+        foreach (var f in files)
+            for (var l = 0; l < f.Lines.Count; l++)
+            {
+                var at = f.Lines[l].LastIndexOf(" => ", StringComparison.Ordinal);
+                if (at < 0 || !(f.Lines[l][..at].EndsWith("//") || f.Lines[l][..at].EndsWith('#') || f.Lines[l][..at].EndsWith("--") || f.Lines[l][..at].EndsWith("/*") || f.Lines[l][..at].EndsWith("@*"))) continue;
+                lines++;
+                var want = f.Lines[l][(at + 4)..].Replace("-->", "").Replace("*/}", "").Replace("*/", "").Replace("*@", "").Trim().Split(',', StringSplitOptions.TrimEntries).Where(x => x != "none").OrderBy(x => x, StringComparer.Ordinal).ToList();
+                var got = map.Uses.Where(u => u.FromFile == f.Path && u.Line == l && u.Why != "overrides or implements it" && (u.To.Role != Role.Type || u.To.IsFile || language == "sql") && u.To.Kind is not ("constructor" or "init") && u.To.Name is not ("__init__" or "initialize" or "constructor" or "__construct"))
+                    .GroupBy(u => language == "sql" && u.To.Namespace.Length > 0 ? u.To.Namespace + "." + u.To.Name : u.To.Label).Select(g => g.Key + (g.Any(u => u.Sure) ? "" : "?")).OrderBy(x => x, StringComparer.Ordinal).ToList();
+                if (!want.SequenceEqual(got)) problems.Add($"{language}/{f.Path}:{l + 1}: want [{string.Join(", ", want)}], got [{string.Join(", ", got)}]   {f.Lines[l][..at].Trim()}");
+            }
+        if (lines == 0) problems.Add($"{language}: no lines to check");
+        return problems;
     }
 
-    private static void Bytes(string dir, string path, byte[] expected, string what)
-        => Check.True(File.ReadAllBytes(Path.Combine(dir, path)).AsSpan().SequenceEqual(expected), what);
-
-    public static void Binary_files_are_recorded_whole_and_written_back_byte_for_byte()
+    public static void ResolverFollowsCodeInEveryLanguage()
     {
-        var dir = BinaryDir();
-        File.WriteAllBytes(Path.Combine(dir, "logo.png"), Png1);
+        var root = Path.Combine(AppContext.BaseDirectory, "ResolveSamples");
+        var only = Environment.GetEnvironmentVariable("CG_LANG");
+        var dirs = Directory.GetDirectories(root).ToDictionary(d => Path.GetFileName(d));
+        var problems = new List<string>();
+        foreach (var lang in LanguageRegistry.Default.All)
+        {
+            if (!string.IsNullOrEmpty(only) && lang.Name != only) continue;
+            if (dirs.TryGetValue(lang.Name, out var dir)) problems.AddRange(CheckSample(dir));
+            else problems.Add($"{lang.Name}: no sample");
+        }
+        Check.True(problems.Count == 0, $"{problems.Count} lines differ\n      " + string.Join("\n      ", problems));
+    }
+
+    private static CodeMap MapOf(params (string Path, string Text)[] files)
+        => CodeMap.Of(files.Select(f => KeyValuePair.Create(f.Path, f.Text)), LanguageRegistry.Default);
+
+    private static string Uses(CodeMap map, string file, int line)
+        => string.Join(", ", map.Uses.Where(u => u.FromFile == file && u.Line == line - 1 && !u.Why.StartsWith("overrides", StringComparison.Ordinal))
+            .Select(u => u.To.Label + (u.Sure ? "" : "?")).Distinct().OrderBy(x => x, StringComparer.Ordinal));
+
+    /// <summary>Go test files that import their own package with a dot once made every lookup visit the folder again and again.</summary>
+    public static void ResolverDoesNotRevisitModules()
+    {
+        var files = new List<(string, string)> { ("shop/order.go", "package shop\n\ntype Order struct{}\n\nfunc (o *Order) Refund() {}\n") };
+        for (var i = 0; i < 40; i++)
+            files.Add(($"shop/order{i}_test.go", $"package shop_test\n\nimport . \"example.com/shop\"\n\nfunc Test{i}(o *Order, m missing{i}) {{\n\to.Refund()\n}}\n"));
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var map = MapOf(files.ToArray());
+        Check.True(clock.Elapsed < TimeSpan.FromSeconds(20), $"took {clock.Elapsed}");
+        Check.Equal("Order.Refund", Uses(map, "shop/order7_test.go", 6), "use through a dot import");
+
+        // Modules that pass each other's names on in a circle.
+        map = MapOf(("a.js", "export * from './b'\nexport class Order { refund() {} }\n"), ("b.js", "export * from './a'\n"),
+            ("use.js", "import { Order, Missing } from './b'\nfunction run() {\n  new Order().refund()\n  new Missing().refund2()\n}\n"));
+        Check.Equal("Order, Order.refund", Uses(map, "use.js", 3), "use through a circle of modules");
+    }
+
+    /// <summary>Names the language or its library provides are not taken for the project's, and nothing real goes with them.</summary>
+    public static void LibraryNamesAreNotTheProjects()
+    {
+        string Open(CodeMap map, string file) => string.Join(" ", map.Loose.Where(l => l.FromFile == file).Select(l => l.Name).Distinct().OrderBy(x => x, StringComparer.Ordinal));
+
+        var map = MapOf(("order.py", "class Order:\n    def open(self): pass\n    def stdout(self): pass\n    def lines(self): pass\n    def split(self): pass\n    def refund(self): pass\n"),
+            ("use.py", "import sys\nimport shoptools\n\n\ndef run(path, value):\n    f = open(path)\n    f.lines()\n    sys.stdout.lines()\n    shoptools.refund(path)\n    ' a '.strip().split()\n    if path: return\n\n\ndef pay(value):\n    value.refund()\n"));
+        Check.Equal("refund", Open(map, "use.py"), "Python: only the value nothing is known of");
+        map = MapOf(("order.py", "class Order(Exception):\n    def refund(self): pass\n"),
+            ("use.py", "import sys\nfrom order import Order\n\n\ndef run():\n    if isinstance(sys.last_value, (Order, ValueError)):\n        sys.last_value.refund()\n    sys.refund()\n\n\ndef stop():\n    sys.refund()\n"));
+        Check.Equal("run", string.Join(" ", map.Loose.Where(l => l.Name == "refund").Select(l => l.From.Name)), "Python: open only where the code tests for the project's type");
+
+        map = MapOf(("orders/pay.js", "exports.config = { require: 1, resolve: 2 }\nclass Till { stringify() {} parse() {} }\nexports.Till = Till\n"),
+            ("use.js", "const path = require('path')\nconst pay = require('@app/orders/pay2')\n\nfunction run(x) {\n  path.resolve(x)\n  JSON.stringify(x)\n  const { parse } = pay\n  return pay.parse(x)\n}\n"));
+        Check.Equal("parse", Open(map, "use.js"), "JavaScript: an import that can be a short form for a folder of the project stays open");
+
+        map = MapOf(("shop/order.go", "package shop\n\ntype Order struct{}\n\nfunc (o *Order) String() string { return \"\" }\n\nfunc (o *Order) Len() int { return 0 }\n\ntype Bag struct{ n int }\n\nfunc (b *Bag) Size(o *Order) int {\n\tif b := o.Len(); b > 0 {\n\t\treturn b\n\t}\n\treturn b.n\n}\n"),
+            ("use/use.go", "package use\n\nimport \"strings\"\n\nfunc run(v any) string {\n\tvar b strings.Builder\n\t_ = b.Len()\n\treturn b.String()\n}\n"));
+        Check.Equal("", Open(map, "use/use.go"), "Go: a type of the library");
+        Check.Equal("Bag.n", Uses(map, "shop/order.go", 15), "Go: a variable of an if ends with its block");
+
+        map = MapOf(("Shop/Order.java", "package shop;\n\nclass Order {\n    String getName() { return \"\"; }\n    int length() { return 0; }\n    void add(Order o) { }\n}\n"),
+            ("Shop/Use.java", "package shop;\n\nimport java.util.List;\n\nclass Use {\n    void run(List<Order> orders, Object any) {\n        any.getClass().getName().length();\n        orders.add(null);\n        java.io.File.separator.length();\n    }\n}\n"));
+        Check.Equal("", Open(map, "Shop/Use.java"), "Java: what any object's class gives, and a list of orders");
+
+        map = MapOf(("src/Order.php", "<?php\nnamespace Shop;\n\nclass Order extends \\Exception implements Payable\n{\n    public function __construct(public int $total, public string $note = '') {}\n\n    public function getLimit(): int { return 1; }\n}\n"),
+            ("src/Use.php", "<?php\nnamespace Shop;\n\nuse Throwable;\n\nclass Use_\n{\n    private Throwable $last;\n\n    public function run(): int\n    {\n        $o = new Order(total: 3, note: 'x');\n        if ($this->last instanceof Order) return $this->last->getLimit();\n        return 0;\n    }\n}\n"));
+        Check.Equal("Order, Order.__construct, Order.note, Order.total", Uses(map, "src/Use.php", 12), "PHP: named arguments that are properties");
+        Check.True(map.Links.Any(l => l.To.Name == "getLimit") || Open(map, "src/Use.php").Contains("getLimit"), "PHP: a value the code tests for one of the project's types");
+
+        map = MapOf(("Order.cs", "using System.Collections.Generic;\n\nclass Order { public int Total; public string Name; }\n\nclass Use\n{\n    int Run(Dictionary<int, Order> all)\n    {\n        if (all.TryGetValue(1, out var found)) return found.Total;\n        return 0;\n    }\n}\n"));
+        Check.Equal("Order.Total", Uses(map, "Order.cs", 9), "C#: what a dictionary gives out");
+
+        map = MapOf(("Order.cs", "record Order { public bool Paid; public string Name; }\nclass Shop { public Order Last; }\nclass Use\n{\n    void Last(int a) { }\n    bool Paid(int a) => false;\n    Order Run(Shop s, Order o)\n    {\n        var r = s;\n        if (o.Name is var word && r.Last == null) return o;\n        return o with { Paid = true };\n    }\n}\n"));
+        Check.Equal("Order.Name, Shop.Last", Uses(map, "Order.cs", 10), "C#: after 'is var word' the condition goes on");
+        Check.Equal("Order.Paid", Uses(map, "Order.cs", 11), "C#: what 'with' sets belongs to the value");
+
+        map = MapOf(("base.js", "exports.colors = { red: 1 }\nfunction paint(x) {\n  return exports.colors[x]\n}\n"));
+        Check.Equal("colors", Uses(map, "base.js", 3), "JavaScript: what the file itself gives out");
+    }
+
+    /// <summary>A .h file is read as C++ when it holds C++; a C struct is found through a typedef in another header.</summary>
+    public static void ResolverReadsHeaders()
+    {
+        var map = MapOf(("order.h", "class SHOP_API Order {\npublic:\n    void refund();\n};\n"), ("use.cpp", "#include \"order.h\"\n\nvoid run(Order& order) {\n    order.refund();\n}\n"));
+        Check.Equal("Order.refund", Uses(map, "use.cpp", 4), "C++ in a .h file, with an export macro");
+        map = MapOf(("api.h", "typedef struct order order;\n"), ("order.h", "#include \"api.h\"\nstruct order {\n    union {\n        int cents;\n    } u;\n    int total;\n};\n"),
+            ("use.c", "#include \"order.h\"\n\nint run(order *o)\n{\n    return o->total + o->u.cents;\n}\n"));
+        Check.Equal("order.total, order.u, order.u.cents", Uses(map, "use.c", 5), "fields through a typedef");
+    }
+
+    /// <summary>Kotlin: a class without a body does not take in the class after it.</summary>
+    public static void KotlinClassWithoutBody()
+    {
+        var parsed = UnitExtractor.Parse("a.kt", "class Rush : Order(1)\n\nclass Ticket : Paper(),\n    Printable {\n    fun cancel() {}\n}\n", LanguageRegistry.Default);
+        Check.Equal("Rush 1-1, Ticket 3-6", string.Join(", ", parsed.Root.Children.Select(c => $"{c.Name} {c.StartLine + 1}-{c.EndLine + 1}")), "units");
+    }
+
+    public static void Byte_order_mark_is_not_code()
+    {
+        foreach (var (path, text, want) in new[]
+        {
+            ("a.cs", "// Copyright\n\nnamespace Shop\n{\n    class Order\n    {\n        void Pay() { }\n    }\n}\n", "Shop 3-9"),
+            ("a.py", "class Order:\n    def pay(self):\n        pass\n\ndef total():\n    pass\n", "Order 1-3, total 5-6"),
+            ("a.js", "function pay() {\n}\n", "pay 1-2"),
+        })
+        {
+            var parsed = UnitExtractor.Parse(path, "\uFEFF" + text, LanguageRegistry.Default);
+            Check.Equal(want, string.Join(", ", parsed.Root.Children.Select(c => $"{c.Name} {c.StartLine + 1}-{c.EndLine + 1}")), path);
+            Check.True(!parsed.HasSyntaxErrors, path + " is balanced");
+        }
+    }
+
+    public static void ResolverSeparatesTypesByArity()
+    {
+        var map = MapOf(("a.cs", "class Option\n{\n    public int Name;\n}\n"), ("b.cs", "class Option<T>\n{\n    public T Value2;\n}\n"),
+            ("use.cs", "class Use\n{\n    void Run(Option plain, Option<Order> generic)\n    {\n        generic.Value2.Total2 = 1;\n    }\n}\nclass Order\n{\n    public int Total2;\n}\n"));
+        Check.Equal("Option.Value2, Order.Total2", Uses(map, "use.cs", 5), "through a type argument");
+        Check.Equal(2, map.Find("Option").Count, "two types");
+        Check.Equal("b.cs", map.Find("Option.Value2")[0].File, "file of the generic one");
+    }
+
+    // ---- what a recording depends on --------------------------------------------------------------------------
+
+    /// <summary>The reasons a change of the last recording gives, by the summary of what it depends on.</summary>
+    private static string Needs(TempRepo r, Repository.RecordResult recorded, string summary)
+    {
+        var c = recorded.Changes.Single(x => x.Summary == summary);
+        return string.Join("; ", c.Deps.Where(d => d.IsSymbolic).Select(d => $"{r.Repo.Store.GetChange(d.On).Summary} <- {d.Reason}").OrderBy(x => x, StringComparer.Ordinal));
+    }
+
+    private static string Class(string head, params string[] members)
+        => head + "namespace Site;\n\npublic class Cta\n{\n" + string.Join("\n\n", members.Select(m => "    " + m)) + "\n}\n";
+
+    /// <summary>B then C on CTA; Carousel takes only C. What does it get?</summary>
+    private static string TakeOnlyC(string? start, string b, string c)
+    {
+        using var r = start != null ? new TempRepo(("Cta.cs", start)) : new TempRepo(("Site.txt", "site\n"));
+        r.Repo.FeatureNew("/main/CTA");
+        r.Repo.FeatureNew("/main/Carousel");
+        r.Repo.Switch("/main/CTA");
+        r.Write("Cta.cs", b);
+        r.Record("B");
+        r.Write("Cta.cs", c);
+        var forC = r.Record("C");
+        r.Repo.Switch("/main/Carousel");
+        r.Repo.Pull("/main/CTA", null, forC.Changes.Select(x => x.Id).ToList());
+        return r.Read("Cta.cs");
+    }
+
+    public static void Publishing_takes_from_an_earlier_commit_only_what_is_needed()
+    {
+        const string text = "public string BannerText { get; set; } = \"b\";", banner = "public string ForBanner() => BannerText;", only = "public int BannerOnly() => 1;";
+        var independent = TakeOnlyC(null, Class("", text, banner), Class("", text, banner, "public string ForCarousel() => \"c\";"));
+        Check.Contains(independent, "class Cta", "the class itself");
+        Check.Contains(independent, "ForCarousel", "C's method");
+        Check.NotContains(independent, "Banner", "B's members");
+
+        var calls = TakeOnlyC(null, Class("", text, banner, only), Class("", text, banner, only, "public string ForCarousel() => ForBanner() + 1;"));
+        Check.Contains(calls, "string ForBanner()", "the method C calls");
+        Check.Contains(calls, "BannerText {", "and what that uses");
+        Check.NotContains(calls, "BannerOnly", "what nothing needs");
+
+        var edits = TakeOnlyC(null, Class("", only, "public string ForCarousel() => \"b\";"), Class("", only, "public string ForCarousel() => \"b\" + \"c\";"));
+        Check.Contains(edits, "\"b\" + \"c\"", "C's edit of a method B added");
+        Check.NotContains(edits, "BannerOnly", "B's other method");
+
+        const string render = "public string Render(string t) => t;", styled = "public string Render(string t, string style) => t + style;", upper = "public string Render(string t) => t.ToUpper();";
+        var signature = TakeOnlyC(Class("", render), Class("", styled, only), Class("", styled, only, "public string ForCarousel() => Render(\"x\", \"wide\");"));
+        Check.Contains(signature, "Render(string t, string style)", "the signature C was written against");
+        Check.NotContains(signature, "BannerOnly", "B's other method");
+
+        var body = TakeOnlyC(Class("", render), Class("", upper), Class("", upper, "public string ForCarousel() => Render(\"x\");"));
+        Check.Contains(body, "ToUpper", "the body C was written against");
+
+        const string builder = "public string ForBanner() => new StringBuilder(\"b\").ToString();";
+        var import = TakeOnlyC(Class("", render), Class("using System.Text;\n\n", render, builder), Class("using System.Text;\n\n", render, builder, "public string ForCarousel() => new StringBuilder(\"c\").ToString();"));
+        Check.Contains(import, "using System.Text;", "the using C needs");
+        Check.NotContains(import, "ForBanner", "B's method");
+    }
+
+    public static void A_pulled_class_is_whole()
+    {
+        using var r = new TempRepo(("a.txt", "x\n"));
+        r.Feature("All", false);
+        r.Feature("Part", false);
+        r.Repo.Switch("/All");
+        r.Write("Text/Lines.cs", "namespace Shop.Text;\n\npublic static class Lines\n{\n    public static int Count2(string s) => s.Length;\n}\n");
+        r.Write("Shape.cs", "using Shop.Text;\n\nnamespace Shop;\n\npublic abstract class Shape\n{\n    public abstract int Area();\n}\n\n" +
+            "public class Square : Shape, IDisposable\n{\n    private readonly int _side;\n\n    public Square(int side) { _side = side; }\n\n    public override int Area() => _side * _side;\n\n    public void Dispose() { }\n}\n");
+        r.Write("Use.cs", "namespace Shop;\n\npublic class Use\n{\n    public Shape Make() => new Square(2);\n\n    public int Other() => 1;\n}\n");
+        r.Record("all of it");
+        r.Repo.Switch("/Part");
+        r.Repo.Pull("/All", "Make", null);
+        var shape = r.Read("Shape.cs");
+        Check.Contains(shape, "Square(int side)", "its constructor");
+        Check.Contains(shape, "override int Area()", "what its base class asks for");
+        Check.Contains(shape, "void Dispose()", "what an outside interface asks for");
+        Check.Contains(r.Read("Text/Lines.cs"), "namespace Shop.Text;", "the namespace a using line opens");
+        Check.NotContains(r.Read("Text/Lines.cs"), "Count2", "but nothing in it");
+        Check.NotContains(r.Read("Use.cs"), "Other", "nor what nobody asked for");
+    }
+
+    public static void Imports_come_along_only_when_used()
+    {
+        using var r = new TempRepo(("pay.py", "def total():\n    return 1\n"), ("cart.js", "function total() {\n  return 1\n}\n"));
+        r.Write("pay.py", "import json\nfrom decimal import Decimal\n\ndef total():\n    return 1\n");
+        r.Write("cart.js", "const fs = require('fs')\n\nfunction total() {\n  return 1\n}\n");
+        r.Record("imports");
+        r.Write("pay.py", "import json\nfrom decimal import Decimal\n\ndef total():\n    return 1\n\ndef save():\n    return json.dumps(1)\n\ndef plain():\n    return 2\n");
+        r.Write("cart.js", "const fs = require('fs')\n\nfunction total() {\n  return 1\n}\n\nfunction save() {\n  return fs.sync()\n}\n\nfunction plain() {\n  return 2\n}\n");
+        var done = r.Record("use them");
+        var saves = done.Changes.Where(c => c.Summary == "add function save").SelectMany(c => c.Deps).Where(d => d.IsSymbolic).Select(d => d.Reason).OrderBy(x => x, StringComparer.Ordinal);
+        Check.Contains(string.Join("; ", saves), "uses 'import json'", "python");
+        Check.NotContains(string.Join("; ", saves), "Decimal", "an import it does not use");
+        Check.Contains(string.Join("; ", saves), "uses 'fs'", "javascript");
+        Check.Equal(0, done.Changes.Where(c => c.Summary == "add function plain").SelectMany(c => c.Deps).Count(d => d.IsSymbolic), "a function that uses no import");
+    }
+
+    public static void Recording_depends_on_the_method_really_called()
+    {
+        using var r = new TempRepo(("a.cs", "class Order\n{\n    public void Save() { }\n}\n"), ("b.cs", "class Report\n{\n    public void Save() { }\n}\n"), ("c.cs", "enum Kind\n{\n    Small,\n    Large,\n}\n"));
+        r.Write("a.cs", "class Order\n{\n    public void Save() { int order; }\n}\n");
+        r.Record("edit Order.Save");
+        r.Write("b.cs", "class Report\n{\n    public void Save() { int report; }\n}\n");
+        r.Record("edit Report.Save");
+        r.Write("c.cs", "enum Kind\n{\n    Small,\n    Large,\n    Huge,\n}\n");
+        var huge = r.Record("add Huge").Changes.Single().Id;
+        r.Write("use.cs", "class Use\n{\n    void Known(Order o) { o.Save(); }\n\n    void Unknown(dynamic x) { x.Save(); }\n\n    Kind Old() => Kind.Small;\n\n    Kind New() => Kind.Huge;\n}\n");
+        var done = r.Record("use both");
+        var orderSave = r.Repo.Store.AllChanges().Single(c => c.Intent == "edit Order.Save").Id;
+        var reportSave = r.Repo.Store.AllChanges().Single(c => c.Intent == "edit Report.Save").Id;
+        Change By(string name) => done.Changes.Single(c => c.Summary == "add method " + name);
+        Check.True(By("Known").DependencyIds.Contains(orderSave), "the edit of the Save it calls");
+        Check.True(!By("Known").DependencyIds.Contains(reportSave), "not the other Save");
+        Check.True(By("Known").Deps.Where(d => d.IsSymbolic).All(d => d.Basis == DependencyBasis.Resolved), "all certain");
+        Check.Equal(2, By("Unknown").Deps.Count(d => d.Basis == DependencyBasis.Name && d.Reason == "uses 'Save' (by name)"), "both when the type is not known");
+        Check.True(!By("Old").DependencyIds.Contains(huge), "an old constant does not need the new one");
+        Check.True(By("New").DependencyIds.Contains(huge), "the new constant");
+    }
+
+    public static void Notices_name_the_feature_that_uses_that_very_method()
+    {
+        using var r = new TempRepo(("a.cs", "class Order\n{\n    public void Save() { }\n}\n"), ("b.cs", "class Report\n{\n    public void Save() { }\n}\n"));
+        r.Repo.FeatureNew("/Orders");
+        r.Repo.FeatureNew("/Edit");
+        r.Repo.Switch("/Orders");
+        r.Write("use.cs", "class Use\n{\n    void Pay(Order o) { o.Save(); }\n}\n");
+        r.Record("uses Order.Save");
+        r.Repo.Switch("/Edit");
+        r.Write("b.cs", "class Report\n{\n    public void Save() { int x; }\n}\n");
+        Check.Equal("", string.Join(",", r.Record("edit Report.Save").Notified), "no notice for another class's Save");
+        r.Write("a.cs", "class Order\n{\n    public void Save() { int x; }\n}\n");
+        Check.Contains(string.Join(",", r.Record("edit Order.Save").Notified), "Orders: method Save", "a notice for the one it uses");
+    }
+
+    public static void Declared_needs_travel_and_are_checked()
+    {
+        using var r = new TempRepo(("app.cs", "class Checkout\n{\n    public void Pay() { }\n}\n"));
+        r.Repo.FeatureNew("/Shop", null);
+        r.Repo.FeatureNew("/Live", null);
+        r.Repo.Switch("/Shop");
+        r.Write("db/orders.sql", "CREATE TABLE Orders (\n  Id int\n);\n");
+        r.Record("table");
+        r.Write("db/audit.sql", "CREATE TABLE Audit (\n  Id int\n);\n");
+        r.Record("audit");
+
+        r.Write("app.cs", "class Checkout\n{\n    public void Pay() { Run(\"select * from Orders\"); }\n\n    public void Close() { }\n}\n");
+        Check.Contains(Check.Catch<CgException>(() => r.Repo.Record("x", "test", new[] { "Nothing: at all" })).Message, "nothing is called 'Nothing'", "a target that is not there");
+        Check.Contains(Check.Catch<CgException>(() => r.Repo.Record("x", "test", new[] { "Orders -> Audit" })).Message, "not edited in this recording", "a user that is not edited");
+        Check.True(r.Repo.Status().Pending.Count > 0, "nothing was recorded by the failures");
+
+        var done = r.Repo.Record("pay reads orders", "test", new[] { "Checkout.Pay -> Orders: reads it" });
+        Check.Equal("add table Orders <- declared: table Orders, reads it", Needs(r, done, "edit method Pay"), "the declared need");
+        Check.Equal("", Needs(r, done, "add method Close"), "only for the method named");
+
+        r.Repo.Switch("/Live");
+        r.Repo.Pull("/Shop", "Pay", null);
+        Check.True(File.Exists(Path.Combine(r.Dir, "db/orders.sql")), "the table came along");
+        Check.True(!File.Exists(Path.Combine(r.Dir, "db/audit.sql")), "the other did not");
+
+        r.Repo.Switch("/Shop");
+        r.Write("db/orders.sql", "CREATE TABLE Purchases (\n  Id int\n);\n");
+        Check.Contains(string.Join(";", r.Record("rename").Stale), "needs table Orders, which is now called 'Purchases'", "a renamed target");
+        File.Delete(Path.Combine(r.Dir, "db/orders.sql"));
+        Check.Contains(string.Join(";", r.Record("drop").Stale), "needs table Orders, which was removed", "a removed target");
+    }
+
+    // ---- safety -----------------------------------------------------------------------------------------------
+
+    public static void Init_refuses_places_that_are_a_mistake()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "cgtest-" + Guid.NewGuid().ToString("N")[..8]);
         try
         {
-            var repo = Repository.Init(dir, author: "test");
-            Check.True(repo.Store.GetRelease("r0").Files.ContainsKey("logo.png"), "the original code has the image");
-            repo.FeatureNew("/main/A");
-            repo.Switch("/main/A");
-            File.WriteAllBytes(Path.Combine(dir, "icon.png"), Png2);
-            File.WriteAllBytes(Path.Combine(dir, "logo.png"), Png3);
-            repo.Record("New icon, new logo", "test");
-            Check.Equal(0, repo.DirtyFiles().Count, "nothing left to record");
-
-            repo.Switch("/main");
-            Check.True(!File.Exists(Path.Combine(dir, "icon.png")), "main has no icon");
-            Bytes(dir, "logo.png", Png1, "main has the original logo");
-            repo.Switch("/main/A");
-            Bytes(dir, "icon.png", Png2, "A's icon is back");
-            Bytes(dir, "logo.png", Png3, "A's logo is back");
-
-            repo.ReleaseCreate("r1", new[] { "/main/A" });
-            var outDir = dir + "-out";
-            repo.Export("r1", outDir);
-            Bytes(outDir, "icon.png", Png2, "exported icon");
-            Directory.Delete(outDir, true);
+            string At(params string[] parts) { var p = Path.Combine(parts.Prepend(root).ToArray()); Directory.CreateDirectory(p); return p; }
+            GitRepo.Init(At("projects", "a"));
+            GitRepo.Init(At("projects", "b"));
+            Check.Contains(Check.Catch<CgException>(() => Repository.Init(At("projects"), author: "t")).Message, "holds other repositories", "a folder of projects");
+            Check.Contains(Check.Catch<CgException>(() => Repository.Init(At("projects", "a", "src"), author: "t")).Message, "part of the git repository", "inside a git repository");
+            Check.True(!Directory.Exists(Path.Combine(root, "projects", "a", "src", ".git")), "nothing was made");
+            Repository.Init(At("projects", "a"), author: "t");
+            Check.Contains(Check.Catch<CgException>(() => Repository.Init(At("projects", "a", "lib"), author: "t")).Message, "is a ChangeGraph repository already", "inside a cg repository");
+            Repository.Init(At("projects", "b", "part"), author: "t", force: true);
+            Check.Contains(Check.Catch<CgException>(() => Repository.Init(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), author: "t")).Message, "home folder", "the home folder");
         }
-        finally { Delete(dir); }
+        finally { try { Directory.Delete(root, true); } catch (IOException) { } }
     }
 
-    public static void Binary_files_from_before_they_were_recorded_are_adopted_once_as_original_files()
+    private const string LinkCs = "namespace S;\npublic interface IStore\n{\n    void Save(string name);\n}\npublic class Link\n{\n    public string Html() => \"a\";\n    public string Old() => \"o\";\n    public static int Count = 0;\n}\npublic class Memory : IStore\n{\n    public void Save(string name) { }\n}\n";
+    private const string UseCs = "namespace S;\npublic class Banner\n{\n    public string Render(Link l)\n    {\n        return l.Html() + l.Old() + Link.Count;\n    }\n}\npublic class Disk : IStore\n{\n    public void Save(string name) { }\n}\n";
+
+    /// <summary>One feature changes a file, another adds one. What the check says, and what the second recording said.</summary>
+    private static (string Check, string Record, FeatureCheckReport Report) Together(string path, string before, string after, string usePath, string use, bool useFirst = false)
     {
-        var dir = BinaryDir();
+        using var r = new TempRepo((path, before));
+        r.Repo.FeatureNew("/main/Lib");
+        r.Repo.FeatureNew("/main/Use");
+        List<string> Do(string feature, string file, string text)
+        {
+            r.Repo.Switch(feature);
+            r.Write(file, text);
+            return r.Repo.Record(feature).Clashes;
+        }
+        List<string> last;
+        if (useFirst) { Do("/main/Use", usePath, use); last = Do("/main/Lib", path, after); }
+        else { Do("/main/Lib", path, after); last = Do("/main/Use", usePath, use); }
+        var report = Checked(r.Repo);
+        Check.True(report.Skipped == null, report.Skipped ?? "");
+        var trial = r.Repo.TrialRelease(new[] { "/main/Lib", "/main/Use" });
+        Check.Equal(string.Join("\n", report.Breaks.Select(b => $"{b}  [{b.Id}]")), string.Join("\n", trial.Warnings!), "a trial release warns of the same");
+        string Short(IEnumerable<string> lines) => string.Join("; ", lines.Select(l => l.Split(" (from ")[0].Split(' ')[^1] + " " + l.Split("') ")[1].Split(": c")[0]).OrderBy(x => x, StringComparer.Ordinal));
+        return (Short(report.Breaks.Select(b => b.ToString())), Short(last), report);
+    }
+
+    /// <summary>Features that fit line by line may still break each other.</summary>
+    public static void FeaturesAreCheckedAgainstEachOther()
+    {
+        (string Check, string Record, FeatureCheckReport Report) Cs(string from, string to, bool useFirst = false, string use = UseCs)
+        {
+            Check.Contains(LinkCs, from, "the test's own text");
+            return Together("Link.cs", LinkCs, LinkCs.Replace(from, to), "Use.cs", use, useFirst);
+        }
+
+        foreach (var useFirst in new[] { false, true })
+        {
+            var (check, record, report) = Cs("Html()", "Html(string campaign)", useFirst);
+            Check.Equal("S.Banner.Render calls Link.Html with no arguments, but it is Html(campaign) now", check, "a new parameter");
+            Check.Equal(check, record, "said when recording as well, whichever came first");
+            Check.Equal("main/Use", report.Breaks[0].User, "whose code");
+            Check.Equal("main/Lib", report.Breaks[0].By?.Origin, "whose change");
+            Check.True(report.Breaks[0].At.StartsWith("Use.cs:6 ", StringComparison.Ordinal), "where: " + report.Breaks[0].At);
+
+            (check, record, _) = Cs("    public string Old() => \"o\";\n    public static int Count = 0;\n", "", useFirst);
+            Check.Equal("S.Banner.Render uses Link.Count, which is no longer there; S.Banner.Render uses Link.Old, which is no longer there", check, "removed");
+            Check.Equal(check, record, "removed, when recording");
+        }
+        Check.Equal("S.Disk must have Save(name, n) for IStore, and has Save(name)", Cs("Save(string name)", "Save(string name, int n)").Check, "an interface with another parameter");
+        var asks = Cs("    void Save(string name);\n", "    void Save(string name);\n    void Load();\n");
+        Check.Equal("S.Disk must have Load() for IStore", asks.Check, "an interface that asks for more");
+        Check.Equal(asks.Check, asks.Record, "an interface that asks for more, when recording");
+        Check.Contains(Cs("    public string Html() => \"a\";\n", "    public string Html(int size) => \"a\";\n", use: "namespace S;\npublic class Banner\n{\n    public System.Func<string> Render(Link l) => l.Html;\n}\n").Check, "hands over Link.Html as a function", "not called, handed over");
+
+        Check.Equal("", Cs("Html()", "Html(string campaign = \"\")").Check, "an optional parameter");
+        Check.Equal("", Cs("Html() => \"a\";", "Html() => \"a\";\n    public string Html(int size) => \"b\";").Check, "an overload");
+        Check.Equal("", Cs("Html() => \"a\"", "Html() => \"changed\"").Check, "only what it does");
+        Check.Equal("", Cs("Html()", "ToHtml()").Check, "a rename, which is carried into the other feature's calls");
+    }
+
+    /// <summary>The same clash in other languages.</summary>
+    public static void FeaturesAreCheckedInOtherLanguages()
+    {
+        void Both(string language, string path, string text, string usePath, string use, params (string From, string To)[] edits)
+        {
+            var after = text;
+            foreach (var (from, to) in edits) { Check.Contains(after, from, language); after = after.Replace(from, to); }
+            var (check, record, _) = Together(path, text, after, usePath, use);
+            Check.Equal(2, check.Split(" calls ").Length - 1, language + ": " + check);
+            Check.Equal(check, record, language + " when recording");
+        }
+        Both("Python", "lib.py", "class Link:\n    def html(self):\n        return 1\n\ndef load(a):\n    return a\n", "use.py", "from lib import Link, load\n\ndef show():\n    x = Link()\n    return x.html() + load(1)\n", ("html(self)", "html(self, c)"), ("load(a)", "load(a, b)"));
+        Both("TypeScript", "lib.ts", "export class Link {\n  html(): number { return 1; }\n}\nexport function load(a: number): number { return a; }\n", "use.ts", "import { Link, load } from './lib';\nexport function show(x: Link): number {\n  return x.html() + load(1);\n}\n", ("html()", "html(c: string)"), ("load(a: number)", "load(a: number, b: number)"));
+        Both("Java", "Link.java", "public class Link {\n    public int html() { return 1; }\n    public static int load(int a) { return a; }\n}\n", "Use.java", "public class Use {\n    int show(Link x) {\n        return x.html() + Link.load(1);\n    }\n}\n", ("html()", "html(String c)"), ("load(int a)", "load(int a, int b)"));
+        Both("Go", "link.go", "package shop\n\ntype Link struct{}\n\nfunc (l *Link) Html() int { return 1 }\n\nfunc load(a int) int { return a }\n", "use.go", "package shop\n\nfunc show(x *Link) int {\n\treturn x.Html() + load(1)\n}\n", ("Html()", "Html(c string)"), ("load(a int)", "load(a int, b int)"));
+        Both("Rust", "src/lib.rs", "mod show;\n\npub struct Link;\n\nimpl Link {\n    pub fn html(&self) -> i32 { 1 }\n}\n\npub fn load(a: i32) -> i32 { a }\n", "src/show.rs", "use crate::{Link, load};\n\npub fn show(x: &Link) -> i32 {\n    x.html() + load(1)\n}\n", ("html(&self)", "html(&self, c: i32)"), ("load(a: i32)", "load(a: i32, b: i32)"));
+        Both("Swift", "Link.swift", "class Link {\n    func html() -> Int { return 1 }\n}\nfunc load(a: Int) -> Int { return a }\n", "Use.swift", "func show(x: Link) -> Int {\n    return x.html() + load(a: 1)\n}\n", ("html()", "html(c: String)"), ("load(a: Int)", "load(a: Int, b: Int)"));
+        Both("Kotlin", "Link.kt", "class Link {\n    fun html(): Int { return 1 }\n}\nfun load(a: Int): Int { return a }\n", "Use.kt", "fun show(x: Link): Int {\n    return x.html() + load(1)\n}\n", ("html()", "html(c: String)"), ("load(a: Int)", "load(a: Int, b: Int)"));
+    }
+
+    /// <summary>What a feature has or lives with by itself is not a break between features.</summary>
+    public static void OnlyBreaksBetweenFeaturesAreTold()
+    {
+        // The code is wrong already, or is right in a way the resolver does not see.
+        var calls = "namespace S;\npublic class Banner\n{\n    public string Render(Link l) => l.Html(1, 2);\n}\n";
+        Check.Equal("", Together("Link.cs", LinkCs, LinkCs.Replace("Old()", "Older()"), "Use.cs", calls).Check, "wrong by itself");
+
+        // Lib removes its own Html and goes on calling it: a library has it now.
+        var text = LinkCs + "public class Page\n{\n    public string All(Link l) => l.Old();\n}\n";
+        using (var r = new TempRepo(("Link.cs", text)))
+        {
+            r.Repo.FeatureNew("/main/Lib");
+            r.Repo.FeatureNew("/main/Use");
+            r.Repo.Switch("/main/Lib");
+            r.Write("Link.cs", text.Replace("    public string Old() => \"o\";\n", ""));
+            r.Repo.Record("lib");
+            r.Repo.Switch("/main/Use");
+            r.Write("Other.cs", "class Other\n{\n}\n");
+            r.Repo.Record("use");
+            Check.Equal(0, Checked(r.Repo).Breaks.Count, "a feature that lives with it");
+            Check.Throws<CgException>(() => r.Repo.FeatureCheck(new[] { "/main/Nothing" }), "an unknown feature");
+        }
+
+        // Both edit one method, in different places: no conflict, but worth a look.
+        using (var r = new TempRepo(("a.cs", "class A\n{\n    int Run()\n    {\n        var a = 1;\n        var b = 2;\n        var c = 3;\n        var d = 4;\n        return a + b + c + d;\n    }\n}\n")))
+        {
+            foreach (var (name, from, to) in new[] { ("One", "a = 1", "a = 10"), ("Two", "d = 4", "d = 40") })
+            {
+                r.Repo.Switch("/main");
+                r.Repo.FeatureNew("/main/" + name);
+                r.Repo.Switch("/main/" + name);
+                r.Write("a.cs", r.Read("a.cs").Replace(from, to));
+                r.Repo.Record(name);
+            }
+            var report = Checked(r.Repo);
+            Check.Equal("a.cs method Run: main/One main/Two", string.Join("; ", report.Shared.Select(s => s.At + ": " + string.Join(" ", s.Features))), "a method both edit");
+            Check.Equal(0, report.Breaks.Count + report.Conflicts.Count, "and nothing broken");
+        }
+    }
+
+    /// <summary>Whoever renames something sees the rest of the code: the same word left elsewhere means something else.</summary>
+    public static void RenameLeavesWhatItsAuthorLeft()
+    {
+        using var r = new TempRepo(("a.cs", "using Splunk.Client;\n\nclass A\n{\n    int Splunk() => 1;\n    int Two() => Splunk();\n}\n"));
+        r.Feature("F");
+        r.Write("a.cs", "using Splunk.Client;\n\nclass A\n{\n    int SplunkHttp() => 1;\n    int Two() => SplunkHttp();\n}\n");
+        var recorded = r.Repo.Record("rename the method, not the library");
+        Check.Equal(0, recorded.Drift.Count, "what was recorded is what is on disk");
+        Check.Contains(r.Repo.SnapshotOf("F").Render("a.cs"), "using Splunk.Client;", "the library keeps its name");
+    }
+
+    /// <summary>
+    /// Whether a parameter takes a value, by each language's own rules: lines that end in "no" are the ones the language
+    /// refuses. The C#, Java, Go, TypeScript, Rust, Scala, C++ and Python samples were checked with their compilers (or Pyright).
+    /// </summary>
+    public static void ParametersTakeWhatTheLanguageSays()
+    {
+        foreach (var (path, raw) in TypeSamples)
+        {
+            var text = raw.ReplaceLineEndings("\n");
+            var map = MapOf((path, text));
+            var lines = text.Split('\n');
+            var expected = Enumerable.Range(0, lines.Length).Where(n => lines[n].EndsWith(" no", StringComparison.Ordinal)).ToList();
+            var got = map.Misfits.Select(m => m.Line).Distinct().OrderBy(n => n).ToList();
+            Check.Equal("", string.Join(" | ", got.Except(expected).Select(n => lines[n].Trim())), path + ": refused, and should not be");
+            Check.Equal("", string.Join(" | ", expected.Except(got).Select(n => lines[n].Trim())), path + ": should be refused");
+        }
+    }
+
+    private static readonly (string Path, string Text)[] TypeSamples =
+    {
+        ("a.cs", """
+            using System;
+            using System.Collections.Generic;
+            namespace S;
+            interface IPay { int Total(); }
+            class Order : IPay { public int Total() => 1; public string Note = ""; public long Big; }
+            class Gift : Order { }
+            class Ticket
+            {
+                public static implicit operator Money(Ticket t) => new Money();
+            }
+            class Money { }
+            class Orders : List<Order> { }
+            enum Kind { A, B }
+            class Shop
+            {
+                void Pay(Order o) { }
+                void Any(object o) { }
+                void Face(IPay p) { }
+                void Many(IEnumerable<Order> o) { }
+                void Cash(Money m) { }
+                void Int(int n) { }
+                void Long(long n) { }
+                void Text(string s) { }
+                void Of(Kind k) { }
+                void Is(bool b) { }
+                void Char(char c) { }
+                void Two(int n) { }
+                void Two(string s) { }
+                void Opt(Order o, int n = 1, string s = "") { }
+                void Gen<T>(T one, List<T> all) { }
+                void Run(Order o, Gift g, Ticket t, IPay p, object x, List<Gift> gifts, int[] ns, int i, Orders all, dynamic d, Kind k)
+                {
+                    Pay(o); Pay(g); Any(t); Face(o); Face(g); Many(gifts); Cash(t); Long(i); Long(1); Int('a'); Text(o.Note + 1); Two("a"); Two(1); Many(all); Pay(d); Pay(null); Gen(1, new List<int>());
+                    Is(i == 1); Is(!true); Char('x'); Any(1); Opt(g, s: "a"); Of(Kind.A); Of(0); Int(-1); Int(ns[0]); Int(ns.Length);
+                    Pay(t); // no
+                    Pay(p); // no
+                    Pay(x); // no
+                    Pay("a"); // no
+                    Pay(1); // no
+                    Face(t); // no
+                    Many(ns); // no
+                    Int("a"); // no
+                    Int(1.5); // no
+                    Int(o.Big); // no
+                    Int(o); // no
+                    Text(1); // no
+                    Text(o); // no
+                    Text('a'); // no
+                    Is(1); // no
+                    Two(o); // no
+                    Int(ns); // no
+                    Opt(o, s: 1); // no
+                    Opt(o, "a"); // no
+
+                    Of(o); // no
+                    Pay(new Ticket()); // no
+                    Text(o.Total()); // no
+                    Many(gifts[0]); // no
+                }
+            }
+            """),
+        ("A.java", """
+            import java.util.*;
+            interface IPay { int total(); }
+            class Order implements IPay { public int total() { return 1; } String note = ""; long big; }
+            class Gift extends Order { }
+            class Ticket { }
+            class A {
+                void pay(Order o) { }
+                void any(Object o) { }
+                void face(IPay p) { }
+                void many(Collection<? extends Order> o) { }
+                void in(int n) { }
+                void lon(long n) { }
+                void text(String s) { }
+                void is(boolean b) { }
+                void two(int n) { }
+                void two(String s) { }
+                <T> void gen(T a, List<T> b) { }
+                void date(Date d) { }
+                void run(Order o, Gift g, Ticket t, IPay p, Object x, List<Gift> gifts, int[] ns, Integer box, Date day) {
+                    pay(o); pay(g); any(t); face(o); many(gifts); lon(1); lon(box); in(box); in('a'); text(o.note + 1); two("a"); two(1); pay(null); any(1); gen(1, new ArrayList<Integer>()); date(day); is(o == g); in(ns[0]); in(ns.length);
+                    pay(t); // no
+                    pay(p); // no
+                    pay(x); // no
+                    pay("a"); // no
+                    face(t); // no
+                    in("a"); // no
+                    in(1.5); // no
+                    in(o.big); // no
+                    text(1); // no
+                    text(o); // no
+                    is(1); // no
+                    two(o); // no
+                    many(ns); // no
+                    date(o); // no
+                    pay(day); // no
+                    text(day); // no
+                    in(ns); // no
+                    text(o.total()); // no
+                }
+            }
+            """),
+        ("a.go", """
+            package main
+
+            import "time"
+
+            type Payer interface{ Total() int }
+            type Named interface {
+            	Payer
+            	Name() string
+            }
+            type Order struct{ note string }
+
+            func (o *Order) Total() int { return 1 }
+
+            type Gift struct {
+            	*Order
+            	big int64
+            }
+
+            func (g *Gift) Name() string { return "" }
+
+            type Ticket struct{}
+            type Id string
+
+            func pay(o *Order)     {}
+            func face(p Payer)     {}
+            func name(n Named)     {}
+            func in(n int)         {}
+            func fl(n float64)     {}
+            func text(s string)    {}
+            func id(i Id)          {}
+            func anyOf(x any)      {}
+            func many(o []*Order)  {}
+            func wait(d time.Duration) {}
+            func main() {
+            	o, g, t := &Order{}, &Gift{}, &Ticket{}
+            	var i int
+            	var p Payer = o
+            	var all []*Order
+            	pay(o); face(o); face(g); name(g); in(1); fl(1); in('a'); text("a"); id("a"); anyOf(t); many(all); many(all[1:]); wait(1); face(p); pay(all[0]); text(o.note + "a"); in(i + 1)
+            	pay(t) // no
+            	pay(g) // no
+            	face(t) // no
+            	name(o) // no
+            	in("a") // no
+            	fl(i) // no
+            	text(i) // no
+            	text(o) // no
+            	in(g.big) // no
+            	pay(p) // no
+            	many(o) // no
+            	text(o.Total()) // no
+            	pay(all) // no
+            }
+            """),
+        ("a.ts", """
+            interface Payer { total(): number; note?: string }
+            class Order implements Payer { total(): number { return 1 } id: string = '' }
+            class Gift extends Order { to: string = '' }
+            class Ticket { seat: number = 1 }
+            class Money { total(): number { return 1 } id: string = '' }
+            type Id = string | number
+            function pay(o: Order): void {}
+            function face(p: Payer): void {}
+            function num(n: number): void {}
+            function text(s: string): void {}
+            function id(i: Id): void {}
+            function many(o: Order[]): void {}
+            function each(o: ReadonlyArray<Order>): void {}
+            function any1(x: unknown): void {}
+            function opt(o: Order | null, n?: number): void {}
+            function gen<T>(a: T, b: T[]): void {}
+            export function run(o: Order, g: Gift, t: Ticket, m: Money, all: Gift[], x: any, u: string | undefined): void {
+              pay(o); pay(g); pay(m); face(o); face(m); face(t as any); num(1); text(o.id + 1); id(1); id('a'); many(all); each(all); any1(t); opt(null); opt(o, 2); pay(x); gen(1, [2])
+              if (typeof u === 'string') text(u)
+              pay(t) // no
+              face(t) // no
+              num('a') // no
+              text(1) // no
+              text(o) // no
+              num(o.id) // no
+              pay('a') // no
+              many(o) // no
+              num(all) // no
+              text(o.total()) // no
+            }
+            """),
+        ("a.rs", """
+            trait Payer { fn total(&self) -> i32; }
+            struct Order { note: String, big: i64 }
+            impl Payer for Order { fn total(&self) -> i32 { 1 } }
+            impl Payer for i32 { fn total(&self) -> i32 { 1 } }
+            struct Ticket { seat: i32 }
+            fn pay(_o: &Order) {}
+            fn face(_p: &dyn Payer) {}
+            fn int(_n: i32) {}
+            fn text(_s: &str) {}
+            fn own(_s: String) {}
+            fn is(_b: bool) {}
+            fn real(_f: f64) {}
+            fn main() {
+                let o = Order { note: String::new(), big: 1 };
+                let t = Ticket { seat: 1 };
+                let s = "a";
+                pay(&o); face(&o); face(&1); int(1); text("a"); text(&o.note); own(o.note.clone()); is(o.big == 1); real(1.5); text(s);
+                pay(&t); // no
+                face(&t); // no
+                int("a"); // no
+                int(o.big); // no
+                text(1); // no
+                own(s); // no
+                is(1); // no
+                int(1.5); // no
+                text(&t); // no
+                text(o.total()); // no
+            }
+            """),
+        ("a.scala", """
+            trait Payer { def total: Int }
+            class Order extends Payer { def total: Int = 1; val note: String = "" }
+            class Gift extends Order
+            class Ticket
+            object Main {
+              def pay(o: Order): Unit = {}
+              def face(p: Payer): Unit = {}
+              def int(n: Int): Unit = {}
+              def long(n: Long): Unit = {}
+              def text(s: String): Unit = {}
+              def any(x: Any): Unit = {}
+              def run(o: Order, g: Gift, t: Ticket, p: Payer, i: Int): Unit = {
+                pay(o); pay(g); face(o); int(1); long(1); long(i); text("a"); any(t); any(1); text(o.note)
+                int("a") // no
+                text(1) // no
+                text(i) // no
+              }
+            }
+            """),
+        ("a.py", """
+            from __future__ import annotations
+            import typing as t
+
+
+            class Payer:
+                def total(self) -> int:
+                    return 1
+
+
+            class Order(Payer):
+                note: str = ""
+
+
+            class Gift(Order):
+                pass
+
+
+            class Ticket:
+                pass
+
+
+            def pay(o: Order) -> None: ...
+            def face(p: Payer) -> None: ...
+            def num(n: int) -> None: ...
+            def real(f: float) -> None: ...
+            def text(s: str) -> None: ...
+            def many(o: t.Sequence[Order]) -> None: ...
+            def anyone(x: object) -> None: ...
+            def maybe(o: Order | None, n: t.Optional[int] = None) -> None: ...
+            def run(o: Order, g: Gift, k: Ticket, all: list[Order], p: Payer) -> None:
+                pay(o); pay(g); face(o); num(1); num(True); real(1); text("a"); many(all); anyone(k); maybe(None); maybe(o, 2); text(o.note)
+                pay(k)  # no
+                face(k)  # no
+                num("a")  # no
+                text(1)  # no
+                pay("a")  # no
+                num(o)  # no
+                text(o.total())  # no
+                text(all)  # no
+                maybe(k)  # no
+            """),
+        ("a.kt", """
+            interface Payer { fun total(): Int }
+            open class Order : Payer { override fun total(): Int { return 1 }
+                val note: String = "" }
+            class Gift : Order()
+            class Ticket
+            fun pay(o: Order) {}
+            fun face(p: Payer) {}
+            fun int(n: Int) {}
+            fun long(n: Long) {}
+            fun text(s: String) {}
+            fun any(x: Any?) {}
+            fun many(o: List<Order>) {}
+            fun run(o: Order, g: Gift, t: Ticket, p: Payer, i: Int, all: MutableList<Gift>) {
+                pay(o); pay(g); face(o); int(1); long(1); text("a" + i); any(t); many(all); text(o.note)
+                if (p is Order) pay(p)
+                pay(t) // no
+                face(t) // no
+                int("a") // no
+                long(i) // no
+                text(1) // no
+                text(o) // no
+                many(o) // no
+                text(o.total()) // no
+            }
+            """),
+        ("a.swift", """
+            protocol Payer { func total() -> Int }
+            class Order: Payer { func total() -> Int { return 1 }
+                var note: String = "" }
+            class Gift: Order {}
+            class Ticket {}
+            extension Int: Payer { func total() -> Int { return 1 } }
+            func pay(_ o: Order) {}
+            func face(_ p: Payer) {}
+            func int(n: Int) {}
+            func real(_ f: Double) {}
+            func text(_ s: String) {}
+            func any(_ x: Any) {}
+            func run(o: Order, g: Gift, t: Ticket, i: Int) {
+                pay(o); pay(g); face(o); face(1); int(n: 1); real(1); text("a"); any(t); text(o.note)
+                pay(t) // no
+                int(n: "a") // no
+                real(i) // no
+                text(1) // no
+                text(o) // no
+                text(o.total()) // no
+            }
+            """),
+        ("a.dart", """
+            abstract class Payer { int total(); }
+            class Order implements Payer { int total() { return 1; } String note = ''; }
+            class Gift extends Order {}
+            class Ticket {}
+            void pay(Order o) {}
+            void face(Payer p) {}
+            void whole(int n) {}
+            void real(double d) {}
+            void text(String s) {}
+            void any(Object? x) {}
+            void many(Iterable<Order> o) {}
+            void run(Order o, Gift g, Ticket t, int i, List<Gift> all, dynamic d) {
+              pay(o); pay(g); face(o); whole(1); real(1); text('a'); any(t); many(all); pay(d); text(o.note);
+              pay(t); // no
+              face(t); // no
+              whole('a'); // no
+              real(i); // no
+              text(1); // no
+              text(o); // no
+              whole(all); // no
+              text(o.total()); // no
+            }
+            """),
+        ("a.php", """
+            <?php
+            interface Payer { public function total(): int; }
+            class Order implements Payer { public function total(): int { return 1; } }
+            class Gift extends Order {}
+            class Ticket {}
+            class Shop {
+                public function pay(Order $o): void {}
+                public function face(Payer $p): void {}
+                public function whole(int $n): void {}
+                public function many(array $a): void {}
+                public function maybe(?Order $o, int|string $x = 1): void {}
+                public function run(Order $o, Gift $g, Ticket $t): void {
+                    $this->pay($o); $this->pay($g); $this->face($o); $this->whole(1); $this->many([1]); $this->maybe(null); $this->maybe($o, 'a');
+                    $this->pay($t); // no
+                    $this->face($t); // no
+                    $this->pay('a'); // no
+                    $this->whole($o); // no
+                    $this->many($o); // no
+                    $this->many(1); // no
+                    $this->maybe($t); // no
+                }
+            }
+            """),
+        ("a.cpp", """
+            struct Order { int total; };
+            struct Gift : Order { };
+            struct Ticket { int seat; };
+            struct Money { Money(int n) : cents(n) {} int cents; };
+            void pay(Order& o) {}
+            void cash(Money m) {}
+            void ptr(Order* o) {}
+            void run(Order& o, Gift& g, Ticket& t, Gift* gp) {
+                pay(o); pay(g); cash(1); cash(o.total); ptr(gp); ptr(&g);
+                pay(t); // no
+                ptr(&t); // no
+            }
+            """),
+    };
+
+    /// <summary>Between features: the parameter changed, the argument did, or one is no longer a base of the other.</summary>
+    public static void FeaturesAreCheckedByType()
+    {
+        const string lib = "namespace S;\npublic interface IShape\n{\n    double Area();\n}\npublic class Shape : IShape\n{\n    public double Area() => 1;\n}\npublic class Square : Shape\n{\n}\npublic class Page\n{\n    public int Id;\n}\n"
+            + "public class Store\n{\n    public void Draw(Shape s) { }\n    public void Any(object o) { }\n    public void Look(IShape s) { }\n    public void Count(int n) { }\n    public Shape Make() => new Shape();\n}\npublic interface ISave\n{\n    void Save(string name);\n}\n";
+        const string use = "namespace S;\npublic class U : ISave\n{\n    public void Save(string name) { }\n    public void R(Store st, Square sq, Page p)\n    {\n        st.Draw(sq);\n        st.Any(p);\n        st.Look(sq);\n        st.Count(3);\n        st.Count(p.Id);\n        st.Draw(st.Make());\n    }\n}\n";
+        string After(string from, string to)
+        {
+            Check.Contains(lib, from, "the test's own text");
+            var (check, record, _) = Together("Lib.cs", lib, lib.Replace(from, to), "Use.cs", use);
+            Check.Equal(check, record, "the same when recording");
+            return check.Replace("S.U.R ", "");
+        }
+
+        Check.Equal("", After("Draw(Shape s)", "Draw(IShape s)"), "an interface it carries out");
+        Check.Equal("", After("Draw(Shape s)", "Draw(object s)"), "object takes anything");
+        Check.Equal("", After("Count(int n)", "Count(long n)"), "an int is a long as well");
+        Check.Equal("", After("public void Count(int n) { }", "public void Count(string n) { }\n    public void Count(int n) { }"), "another overload");
+        Check.Equal("passes Page for o of Store.Any, which takes Shape now", After("Any(object o)", "Any(Shape o)"), "not object any more");
+        Check.Equal("passes Shape for s of Store.Draw, which takes Square now", After("Draw(Shape s)", "Draw(Square s)"), "a base is not enough");
+        Check.Equal("passes a number for n of Store.Count, which takes string now; passes int for n of Store.Count, which takes string now", After("Count(int n)", "Count(string n)"), "a string");
+        Check.Equal("passes Page now for s of Store.Draw, which takes Shape", After("public Shape Make() => new Shape()", "public Page Make() => new Page()"), "the argument changed");
+        Check.Equal("passes string now for n of Store.Count, which takes int", After("public int Id", "public string Id"), "a field changed");
+        Check.Equal("passes Square for s of Store.Draw, which takes Shape: Square no longer is one; passes Square for s of Store.Look, which takes IShape: Square no longer is one", After("class Square : Shape", "class Square"), "it lost its base");
+        Check.Equal("S.U must have Save(int name) for ISave, and has Save(string name)", After("Save(string name)", "Save(int name)"), "an interface with another type");
+    }
+
+    // ---- one command at a time, and none that leaves half its work ---------------------------------
+
+    private static string TwoUnits(int n) => $"public class C{n}\n{{\n    public int M() => {n};\n}}\n";
+
+    /// <summary>Enough files for a snapshot to be kept on the disk.</summary>
+    private static IEnumerable<(string Path, string Text)> Many() => Enumerable.Range(100, 80).Select(n => ($"many/M{n}.cs", TwoUnits(n)));
+
+    /// <summary>What is in order has no problems, and a cache that agrees with what the changes give.</summary>
+    private static VerifyReport InOrder(TempRepo r, string when)
+    {
+        var v = Repository.Verify(r.Dir);
+        Check.Equal("", string.Join(" | ", v.Problems), "problems " + when);
+        return v;
+    }
+
+    public static void CommandsAtTheSameMomentDoNotOverwriteEachOther()
+    {
+        using var r = new TempRepo(Enumerable.Range(0, 6).Select(n => ($"C{n}.cs", TwoUnits(n))).ToArray());
+        Parallel.For(0, 6, new ParallelOptions { MaxDegreeOfParallelism = 6 }, n =>
+        {
+            Repository.Open(r.Dir).FeatureNew($"/f{n}");
+            File.AppendAllText(Path.Combine(r.Dir, $"C{n}.cs"), $"public class Added{n} {{ }}\n");
+            Repository.Open(r.Dir).Record($"add {n}");
+        });
+        Repository.Open(r.Dir).Record("the rest");
+        var repo = Repository.Open(r.Dir);
+        Check.Equal(7, repo.Store.AllFeatures().Count(), "every feature is there");
+        Check.Equal(0, repo.Status().Pending.Count, "every edit was recorded");
+        var symbols = repo.SnapshotOf("main").Units.Values.Select(u => u.Name).ToHashSet();
+        Check.True(Enumerable.Range(0, 6).All(n => symbols.Contains($"Added{n}")), "and is in the feature");
+        var v = InOrder(r, "after commands at the same moment");
+        Check.Equal("", string.Join(" | ", v.Remarks), "nothing dropped out");
+    }
+
+    public static void ACommandWaitsForTheOneThatRuns()
+    {
+        using var r = new TempRepo(("C1.cs", TwoUnits(1)));
+        var before = Environment.GetEnvironmentVariable("CG_LOCK_WAIT");
         try
         {
-            var repo = Repository.Init(dir, author: "test");
-            repo.FeatureNew("/main/A");
-            repo.Switch("/main/A");
-            // As a repository made before binary files were recorded: an image no change holds.
-            File.WriteAllBytes(Path.Combine(dir, "logo.png"), Png1);
-            File.Delete(Path.Combine(dir, RepoStore.DirName, "binaries"));
-
-            var opened = Repository.Open(dir);
-            var main = opened.Store.GetFeature("main");
-            Check.True(main.Changes.Select(opened.Store.GetChange).Any(c => c.Origin == "(import)" && c.Ops.Any(o => o.Path == "logo.png")),
-                "main holds the image as an original file");
-            Check.Equal(0, opened.DirtyFiles().Count, "and the folder matches");
-            var count = opened.Store.AllChanges().Count();
-            Check.Equal(count, Repository.Open(dir).Store.AllChanges().Count(), "adopted once");
-
-            opened.Switch("/main");
-            Bytes(dir, "logo.png", Png1, "main keeps the image");
+            Environment.SetEnvironmentVariable("CG_LOCK_WAIT", "0.2");
+            using (r.Repo.Store.Lock("record"))
+            {
+                var e = Check.Catch<CgException>(() => Repository.Open(r.Dir).FeatureNew("/x"));
+                Check.Contains(e.Message, "'record' (process", "says who has it");
+                Check.Equal(0, Repository.Open(r.Dir).Status().Pending.Count, "looking needs no lock");
+            }
+            Repository.Open(r.Dir).FeatureNew("/x");
         }
-        finally { Delete(dir); }
+        finally { Environment.SetEnvironmentVariable("CG_LOCK_WAIT", before); }
     }
 
-    public static void A_features_own_files_leave_out_what_it_only_pulled_in()
+    public static void ACommandThatIsCutOffIsTakenBack()
     {
-        using var r = new TempRepo(("Invoice.cs", Invoice));
-        r.Feature("A");
-        r.Write("a.txt", "from A\n");
-        r.Record("A's file");
-        r.Feature("B");
-        r.Repo.Pull("/A", null, r.Repo.Store.GetFeature("A").Changes, "/B");
-        r.Write("b.txt", "from B\n");
-        r.Record("B's file");
+        using var r = new TempRepo(("C1.cs", TwoUnits(1)));
+        var store = r.Repo.Store;
+        // As a command would leave it that dies between two of its writes.
+        store.Begin("feature land", store.CaptureRefs());
+        store.SaveFeature(new Feature { Name = "half", BaseRelease = "r0" });
+        store.SetHead("half");
+        r.Edit("C1.cs", "=> 1", "=> 10");
 
-        var b = r.Repo.Store.GetFeature("B");
-        var own = r.Repo.OwnFiles(b, r.Repo.SnapshotOf("B"), "r0");
-        Check.Equal("Invoice.cs, b.txt", string.Join(", ", own.Keys), "the base release's files and B's own");
+        var next = Repository.Open(r.Dir);
+        Check.Equal("main", next.Head, "the current feature is what it was");
+        Check.True(!next.Store.HasFeature("half"), "the half-made feature is gone");
+        Check.Contains(string.Join(" ", next.Notes), "'feature land'", "it says so");
+        Check.Equal(1, next.Status().Pending.Count, "edits are not touched");
 
-        r.Write("a.txt", "from A\nand B\n");
-        r.Record("B edits A's file");
-        own = r.Repo.OwnFiles(r.Repo.Store.GetFeature("B"), r.Repo.SnapshotOf("B"), "r0");
-        Check.Equal("from A\nand B\n", own["a.txt"], "a file B edits is B's work too, as B has it");
+        // One that fails takes back what it did as well.
+        Check.Throws<CgException>(() => next.Rebase("main", "r9"), "no such release");
+        Check.Equal("r0", next.Store.GetFeature("main").BaseRelease!, "still on r0");
+        InOrder(r, "after a command that was cut off");
     }
 
-    public static void Work_is_never_pulled_into_a_feature_above_it()
+    public static void FilesThatWereBeingWrittenAreFinished()
     {
-        using var r = new TempRepo(("Invoice.cs", Invoice));
-        r.Feature("A");
-        r.Feature("A/Sub");
-        r.Edit("Invoice.cs", "return Total(amount);", "return Total(amount) + 1;");
-        r.Record("sub's edit");
-        var ids = r.Repo.Store.GetFeature("A/Sub").Changes;
-        try
+        using var r = new TempRepo(("A.cs", TwoUnits(1)), ("B.cs", TwoUnits(2)), ("C.cs", TwoUnits(3)));
+        r.Feature("x");
+        foreach (var f in new[] { "A.cs", "B.cs", "C.cs" }) r.Write(f, r.Read(f) + "public class More { }\n");
+        r.Record("more");
+        var x = new[] { "A.cs", "B.cs", "C.cs" }.ToDictionary(f => f, r.Read);
+        r.Repo.Switch("/main");
+        var main = x.Keys.ToDictionary(f => f, r.Read);
+        r.Repo.Switch("/x");
+        // On the way back to /main: one file is written, one is not, and one was saved by its author meanwhile.
+        r.Repo.Store.UnfinishedWorkdir = new WorkdirState { Feature = "main", Commit = r.Repo.Store.GetFeature("x").Tip };
+        r.Repo.Store.SetHead("main");
+        r.Write("A.cs", main["A.cs"]);
+        r.Write("C.cs", "// mine\n");
+
+        var next = Repository.Open(r.Dir);
+        Check.Equal(main["B.cs"], r.Read("B.cs"), "the rest was written");
+        Check.Equal("// mine\n", r.Read("C.cs"), "what someone saved stays");
+        Check.Contains(string.Join(" ", next.Notes), "C.cs was edited", "it says so");
+        Check.Equal("C.cs", string.Join(" ", next.DirtyFiles()), "and it is an edit like any other");
+    }
+
+    public static void ChangesCannotWriteOutsideTheProject()
+    {
+        foreach (var path in new[] { "../evil.txt", ".git/hooks/pre-commit", "a/.git/config", "a/../../evil.txt", ".GIT/config" })
         {
-            r.Repo.Pull("/A/Sub", null, ids, "/A");
-            throw new Exception("pulling up into the parent: expected CgException");
+            using var r = new TempRepo(("C1.cs", TwoUnits(1)));
+            var c = new Change { Id = "cevil", Group = "g", Origin = "main", Time = DateTimeOffset.UtcNow, Ops = { new Op { Kind = OpKind.FileAdd, Unit = "uevil", Path = path }, new Op { Kind = OpKind.Edit, Unit = "uevil", After = r.Repo.Store.Objects.Put("x\n") } } };
+            r.Repo.Store.SaveChange(c);
+            var f = r.Repo.Store.GetFeature("main");
+            f.Changes.Add(c.Id);
+            r.Repo.Store.SaveFeature(f);
+            Check.Contains(Check.Catch<CgException>(() => r.Repo.Discard()).Message, "not a place", path);
+            Check.True(!File.Exists(Path.Combine(r.Dir, "..", "evil.txt")), "nothing was written");
         }
-        catch (CgException e) { Check.Contains(e.Message, "every feature under /A would get its work", "says why"); }
-        Check.Equal(0, r.Repo.Store.GetFeature("A").Changes.Count, "the parent took nothing in");
     }
 
-    private static void Delete(string dir)
+    // ---- verify ---------------------------------------------------------------------------------------
+
+    public static void VerifyFindsAndRepairsDamage()
     {
-        try
+        using var r = new TempRepo(Many().Append(("C1.cs", TwoUnits(1))).Append(("notes.txt", "hello\n")).ToArray());
+        r.Edit("C1.cs", "=> 1", "=> 10");
+        r.Record("ten");
+        r.Feature("main/x");
+        r.Edit("C1.cs", "=> 10", "=> 100");
+        r.Record("hundred");
+        InOrder(r, "at first");
+        r.Repo.Store.Close();
+        var cg = Path.Combine(r.Dir, ".git", "cg");
+
+        void Damaged(string what, Action damage)
         {
-            foreach (var f in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories)) File.SetAttributes(f, FileAttributes.Normal);
-            Directory.Delete(dir, true);
+            damage();
+            Check.True(Repository.Verify(r.Dir).Problems.Count > 0, what + " is noticed");
+            var v = Repository.Verify(r.Dir, repair: true);
+            Check.Equal("", string.Join(" | ", v.Problems), what + ": problems left");
+            Check.True(v.Repaired.Count > 0, what + ": says what it did");
+            var repo = Repository.Open(r.Dir);
+            Check.Equal("main/x", repo.Head, what + ": the current feature");
+            Check.Equal(0, repo.DirtyFiles().Count, what + ": the files are as recorded");
+            repo.Store.Close();
         }
-        catch { /* best effort */ }
+        Damaged("a feature that is not JSON", () => File.WriteAllText(Path.Combine(cg, "refs", "features", "main.json"), "{ \"name\": "));
+        Damaged("a missing feature", () => File.Delete(Path.Combine(cg, "refs", "features", "main.json")));
+        Damaged("a missing current feature", () => File.Delete(Path.Combine(cg, "refs", "head")));
+        Damaged("a log without an end", () => File.Delete(Path.Combine(cg, "oplog", "HEAD")));
+        Damaged("a damaged pack", () =>
+        {
+            var pack = Directory.GetFiles(Path.Combine(cg, "packs")).MaxBy(f => new FileInfo(f).Length)!;
+            var bytes = File.ReadAllBytes(pack);
+            for (var i = 20; i < bytes.Length / 3; i += 40) bytes[i] ^= 0x55;
+            File.WriteAllBytes(pack, bytes);
+        });
+        Damaged("a pack that is cut off", () =>
+        {
+            var pack = Directory.GetFiles(Path.Combine(cg, "packs")).MaxBy(f => new FileInfo(f).Length)!;
+            File.WriteAllBytes(pack, File.ReadAllBytes(pack)[..^30]);
+        });
+        Damaged("no packs at all", () => { foreach (var f in Directory.GetFiles(Path.Combine(cg, "packs"))) File.Delete(f); });
+
+        // A wrong cache is no reason to give wrong files: it is not used.
+        foreach (var f in Directory.GetFiles(Path.Combine(cg, "cache"), "*", SearchOption.AllDirectories))
+        {
+            var bytes = File.ReadAllBytes(f);
+            bytes[bytes.Length / 2] ^= 0x55;
+            File.WriteAllBytes(f, bytes);
+        }
+        InOrder(r, "with a damaged cache");
+    }
+
+    public static void VerifySaysWhatIsLost()
+    {
+        using var r = new TempRepo(("C1.cs", TwoUnits(1)));
+        r.Edit("C1.cs", "=> 1", "=> 10");
+        r.Record("ten");
+        r.Repo.Store.Close();
+        // Without git's commits there is nothing to read the changes from again.
+        foreach (var f in Directory.GetFiles(Path.Combine(r.Dir, ".git", "cg", "packs"))) File.Delete(f);
+        var v = Repository.Verify(r.Dir);
+        Check.True(v.Problems.Any(p => p.Contains("needed by") && p.Contains("/main")), "says what it affects: " + string.Join(" | ", v.Problems));
+        Check.Contains(r.Read("C1.cs"), "=> 10", "the files at hand are not touched");
+        r.Edit("C1.cs", "=> 10", "=> 11");
+        Check.Contains(Check.Catch<CgException>(() => Repository.Open(r.Dir).Status()).Message, "cg verify", "other commands point there");
+        var again = Repository.Verify(r.Dir, repair: true);
+        Check.True(!again.Problems.Any(p => p.Contains("change ")), "every change is read again: " + string.Join(" | ", again.Problems));
+        Check.Equal(1, Repository.Open(r.Dir).Status().Pending.Count, "and work goes on");
+    }
+
+    // ---- what is kept to save time --------------------------------------------------------------------
+
+    public static void KeptSnapshotsAreWhatTheChangesGive()
+    {
+        using var r = new TempRepo(Many().Append(("Calc.cs", CalcCs)).Append(("Use.cs", "public class Use\n{\n    public int Two(Calculator c) => c.Add(1, 1);\n}\n")).ToArray());
+        Check.True(Directory.GetFiles(Path.Combine(r.Dir, ".git", "cg", "cache"), "*", SearchOption.AllDirectories).Any(f => f.Contains("snapshots")), "one is kept on the disk");
+        var random = new Random(7);
+        r.Feature("a", false);
+        r.Feature("b", false);
+        r.Feature("a/s", false);
+        var features = new[] { "main", "a", "b", "a/s" };
+        for (var i = 0; i < 24; i++)
+        {
+            r.Repo.Switch("/" + features[random.Next(4)]);
+            var use = r.Read("Use.cs");
+            if (i % 4 == 0) foreach (var f in new[] { "Calc.cs", "Use.cs" }) r.Write(f, System.Text.RegularExpressions.Regex.Replace(r.Read(f), @"\b(Add|Plus\d+)\b", "Plus" + i));
+            else r.Write("Use.cs", use.TrimEnd()[..^1] + $"    public int U{i}(Calculator c) => c.{System.Text.RegularExpressions.Regex.Match(use, @"c\.(\w+)").Groups[1].Value}({i}, 1);\n}}\n");
+            Check.Equal("", string.Join(" ", r.Record("step " + i).Drift), $"step {i} is recorded as it is on disk");
+        }
+        InOrder(r, "after renames and calls in four features");
+    }
+
+    public static void FilesAreReadAgainWhenTheyMayHaveChanged()
+    {
+        using var r = new TempRepo(("a.txt", "one\n"), ("b.txt", "two\n"));
+        var old = DateTime.UtcNow.AddHours(-1);
+        foreach (var f in new[] { "a.txt", "b.txt" }) File.SetLastWriteTimeUtc(Path.Combine(r.Dir, f), old);
+        Check.Equal(0, r.Repo.DirtyFiles().Count, "clean");
+        r.Write("a.txt", "eno\n"); // as long as before
+        Check.Equal("a.txt", string.Join(" ", r.Repo.DirtyFiles()), "a new time is enough");
+        r.Write("a.txt", "neo\n");
+        r.Repo.Record("neo", "test");
+        r.Write("a.txt", "oen\n");
+        Check.Equal("a.txt", string.Join(" ", r.Repo.DirtyFiles()), "also right after a recording");
+
+        // Not UTF-8, or no text at all: versioned as a whole.
+        r.WriteBytes("latin.txt", new byte[] { 0x63, 0x61, 0x66, 0xE9, 0x0A });
+        r.Repo.Record("again", "test");
+        r.Feature("x");
+        r.WriteBytes("latin.txt", new byte[] { 0x63, 0xE9, 0x0A });
+        r.Repo.Record("shorter", "test");
+        r.Repo.Switch("/main");
+        Check.Equal(0xE9, (int)File.ReadAllBytes(Path.Combine(r.Dir, "latin.txt"))[3], "it stays as it is");
+    }
+
+    private static readonly (string Path, string Text)[] Site =
+    {
+        ("index.html", "<html>\n<head>\n<link rel=\"stylesheet\" href=\"site.css\">\n<script src=\"app.js\"></script>\n</head>\n<body>\n<p id=\"menu\">x</p>\n</body>\n</html>\n"),
+        ("site.css", "body {\n  margin: 0;\n}\n\n.card {\n  color: red;\n}\n\n.card:hover {\n  color: blue;\n}\n\n.wide {\n  width: 9em;\n}\n"),
+        ("app.js", "function save(x) {\n  return x;\n}\n"),
+        ("Views/Orders/Index.cshtml", "@model Shop.Order\n<b>@Model.Total</b>\n"),
+        ("Views/Shared/_Line.cshtml", "<i>line</i>\n"),
+        ("Order.cs", "namespace Shop;\npublic class Order\n{\n    public int Total { get; set; }\n    public string Name { get; set; } = \"\";\n}\npublic class Other\n{\n    public string Name { get; set; } = \"\";\n}\n"),
+        ("OrdersController.cs", "namespace Shop;\npublic class OrdersController : Controller\n{\n    public object Index()\n    {\n        return View(new Order());\n    }\n    public object Pay()\n    {\n        return View(\"Index\");\n    }\n}\n"),
+        ("Card.razor", "<b class=\"card\">@Amount</b>\n\n@code {\n    [Parameter] public int Amount { get; set; }\n\n    [Parameter] public string Name { get; set; } = \"\";\n}\n"),
+    };
+
+    /// <summary>What checking all features at once says when one feature changes the library and another one uses it.</summary>
+    private static string BreaksBetween((string Path, string Text)[] start, (string Path, string? Text)[] lib, params (string Path, string Text)[] use)
+    {
+        using var r = new TempRepo(start);
+        r.Repo.FeatureNew("/main/Lib");
+        r.Repo.FeatureNew("/main/Use");
+        r.Repo.Switch("/main/Lib");
+        foreach (var (path, text) in lib) if (text == null) File.Delete(Path.Combine(r.Dir, path)); else r.Write(path, text);
+        r.Repo.Record("lib");
+        r.Repo.Switch("/main/Use");
+        foreach (var (path, text) in use) r.Write(path, text);
+        r.Repo.Record("use");
+        var report = Checked(r.Repo);
+        Check.True(report.Skipped == null, report.Skipped ?? "");
+        return string.Join("; ", report.Breaks.Select(b => b.At.Split(' ')[0] + " " + b.Problem));
+    }
+
+    private static readonly (string Path, string Text)[] NextShop =
+    {
+        ("package.json", "{ \"name\": \"shop\", \"dependencies\": { \"next\": \"16.0.0\" } }\n"),
+        ("tsconfig.json", "{ \"compilerOptions\": { \"paths\": { \"@/*\": [\"./*\"] } } }\n"),
+        ("components/card.tsx", "type CardProps = { total: number; note?: string }\n\nexport function Card({ total, note }: CardProps) {\n  return <b title={note}>{total}</b>\n}\n"),
+        ("components/other.tsx", "export function Other({ total }: { total: number }) {\n  return <i>{total}</i>\n}\n"),
+        ("app/layout.tsx", "export default function Layout({ children }) {\n  return <main>{children}</main>\n}\n"),
+        ("app/page.tsx", "export default function Home() {\n  return <h1>Shop</h1>\n}\n"),
+        ("app/orders/page.tsx", "export default function Orders() {\n  return <h1>Orders</h1>\n}\n"),
+    };
+
+    /// <summary>React components and their props, Next.js pages and their addresses, in different features.</summary>
+    public static void ComponentsAreCheckedAgainstWhatTheyAreGiven()
+    {
+        (string, string?)[] Edit(string path, string from, string to)
+        {
+            var was = NextShop.First(s => s.Path == path).Text;
+            Check.Contains(was, from, "the test's own text");
+            return new[] { (path, (string?)was.Replace(from, to)) };
+        }
+        (string, string)[] New(string body) => new[] { ("app/new/page.tsx", "import { Card } from '@/components/card'\n\nexport default function New(props) {\n  return <p>" + body + "</p>\n}\n") };
+        const string card = "components/card.tsx", at = "app/new/page.tsx:4 ";
+
+        Check.Equal(at + "does not give Card its sign, which it asks for now", BreaksBetween(NextShop, Edit(card, "note?: string", "note?: string; sign: string"), New("<Card total={1} />")), "a prop that is needed now");
+        Check.Equal("", BreaksBetween(NextShop, Edit(card, "note?: string", "note?: string; sign?: string"), New("<Card total={1} />")), "a prop that may be left out");
+        Check.Equal("", BreaksBetween(NextShop, Edit(card, "note?: string", "note?: string; sign: string"), New("<Card {...props} />")), "props passed on whole");
+        Check.Equal(at + "uses CardProps.note, which is no longer there", BreaksBetween(NextShop, Edit(card, "note?: string", "wide?: boolean; big?: boolean").Select(x => (x.Item1, x.Item2!.Replace("total, note", "total").Replace(" title={note}", ""))).ToArray()!, New("<Card total={1} note=\"x\" />")), "a prop that is gone");
+        Check.Equal(at + "uses page.tsx, which is no longer there", BreaksBetween(NextShop, new[] { ("app/orders/page.tsx", (string?)null) }, New("<a href=\"/orders\">Orders</a>")), "a link to a page that is gone");
+        Check.Equal("", BreaksBetween(NextShop, new[] { ("app/orders/page.tsx", (string?)null) }, New("<a href=\"/about\">About</a>")), "a link to a page that never was");
+        Check.Equal("", BreaksBetween(NextShop, Edit("components/other.tsx", "total: number", "total: number; sign: string"), New("<Card total={1} />")), "another component");
+        // What an alias in tsconfig.json leads to is a file like any other.
+        Check.Contains(BreaksBetween(NextShop, new[] { (card, (string?)null) }, New("<Card total={1} />")), "uses Card, which is no longer there", "a component that is gone");
+    }
+
+    private static readonly (string Path, string Text)[] VueShop =
+    {
+        ("src/OrderCard.vue", "<script setup lang=\"ts\">\ndefineProps<{ total: number; note?: string }>()\ndefineEmits<{ pay: [] }>()\n</script>\n\n<template>\n  <b class=\"card\" @click=\"$emit('pay')\">{{ total }} {{ note }}</b>\n</template>\n"),
+        ("src/OldCard.vue", "<template>\n  <b>{{ total }}</b>\n</template>\n\n<script>\nexport default {\n  props: { total: { type: Number, required: true }, note: String },\n  emits: ['pay'],\n}\n</script>\n"),
+        ("src/useCart.ts", "import { ref } from 'vue'\n\nexport function useCart() {\n  const items = ref([])\n  const clear = () => { items.value = [] }\n  return { items, clear }\n}\n"),
+        ("src/App.vue", "<template>\n  <p>Shop</p>\n</template>\n"),
+    };
+
+    /// <summary>Components of Vue, what they take and give, and the code their templates use, in different features.</summary>
+    public static void VueComponentsAreCheckedAgainstEachOther()
+    {
+        (string, string?)[] Edit(string path, string from, string to)
+        {
+            var was = VueShop.First(s => s.Path == path).Text;
+            Check.Contains(was, from, "the test's own text");
+            return new[] { (path, (string?)was.Replace(from, to)) };
+        }
+        (string, string) New(string body) => ("src/New.vue", "<script setup lang=\"ts\">\nimport OrderCard from './OrderCard.vue'\nimport OldCard from './OldCard.vue'\nimport { useCart } from './useCart'\nconst cart = useCart()\nconst { clear } = useCart()\n</script>\n\n<template>\n  <main>" + body + "</main>\n</template>\n");
+        const string card = "src/OrderCard.vue", old = "src/OldCard.vue", at = "src/New.vue:10 ";
+
+        Check.Equal(at + "does not give OrderCard its sign, which it asks for now", BreaksBetween(VueShop, Edit(card, "note?: string", "note?: string; sign: string"), New("<order-card :total=\"1\" />")), "a prop that is needed now");
+        Check.Equal(at + "does not give OldCard its note, which it asks for now", BreaksBetween(VueShop, Edit(old, "note: String", "note: { type: String, required: true }"), New("<OldCard :total=\"1\" />")), "a prop that is needed now, declared at run time");
+        Check.Equal("", BreaksBetween(VueShop, Edit(card, "note?: string", "note?: string; sign?: string"), New("<OrderCard :total=\"1\" />")), "a prop that may be left out");
+        Check.Contains(BreaksBetween(VueShop, new[] { (card, (string?)VueShop[0].Text.Replace("; note?: string", "; wide?: boolean; big?: boolean").Replace(" {{ note }}", "")) }, New("<OrderCard :total=\"1\" note=\"x\" />")), "note, which is no longer there", "a prop that is gone");
+        Check.Contains(BreaksBetween(VueShop, Edit(card, "pay: []", "close: []; open: []"), New("<OrderCard :total=\"1\" @pay=\"clear\" />")), "pay, which is no longer there", "an event that is gone");
+        Check.Contains(BreaksBetween(VueShop, new[] { (card, (string?)null) }, New("<OrderCard :total=\"1\" />")), "uses OrderCard, which is no longer there", "a component that is gone");
+        Check.Contains(BreaksBetween(VueShop, Edit("src/useCart.ts", "return { items, clear }", "return { items }"), New("<b @click=\"cart.clear()\">x</b>")), "clear, which is no longer there", "what a function gives back");
+        Check.Equal("", BreaksBetween(VueShop, Edit("src/App.vue", "Shop", "Store"), New("<OrderCard :total=\"1\" @pay=\"clear\" />")), "nothing that matters");
+    }
+
+    private static readonly (string Path, string Text)[] AngularShop =
+    {
+        ("src/order.ts", "export interface Order {\n  total: number\n  note: string\n}\n"),
+        ("src/card.component.ts", "import { Component, EventEmitter, Input, Output } from '@angular/core'\nimport { Order } from './order'\n\n@Component({ selector: 'app-card', templateUrl: './card.component.html' })\nexport class CardComponent {\n  @Input({ required: true }) order!: Order\n\n  @Input() size = 1\n\n  @Output() picked = new EventEmitter<Order>()\n\n  pick() {\n    this.picked.emit(this.order)\n  }\n}\n"),
+        ("src/card.component.html", "<b (click)=\"pick()\">{{ order.total }}</b>\n"),
+        ("src/list.component.ts", "import { Component } from '@angular/core'\n\n@Component({ selector: 'app-list', templateUrl: './list.component.html' })\nexport class ListComponent {\n  orders = []\n\n  title = 'Orders'\n\n  add(order) {\n    this.orders.push(order)\n  }\n}\n"),
+        ("src/list.component.html", "<h1>List</h1>\n"),
+    };
+
+    /// <summary>Angular: templates and the classes they belong to, in different features.</summary>
+    public static void AngularTemplatesAreCheckedAgainstTheirClasses()
+    {
+        (string, string?)[] Edit(string path, params (string From, string To)[] edits)
+        {
+            var text = AngularShop.First(s => s.Path == path).Text;
+            foreach (var (from, to) in edits) { Check.Contains(text, from, "the test's own text"); text = text.Replace(from, to); }
+            return new[] { (path, (string?)text) };
+        }
+        (string, string) List(string body) => ("src/list.component.html", "<h1>List</h1>\n" + body + "\n");
+        const string card = "src/card.component.ts", list = "src/list.component.ts", at = "src/list.component.html:2 ";
+
+        Check.Equal(at + "uses ListComponent.add, which is no longer there", BreaksBetween(AngularShop, Edit(list, ("\n  add(order) {\n    this.orders.push(order)\n  }\n", "")), List("<b (click)=\"add(1)\">x</b>")), "a method that is gone");
+        Check.Equal(at + "does not give CardComponent its size, which it asks for now", BreaksBetween(AngularShop, Edit(card, ("@Input() size", "@Input({ required: true }) size")), List("<app-card [order]=\"orders[0]\"></app-card>")), "an input that is needed now");
+        Check.Equal("", BreaksBetween(AngularShop, Edit(card, ("@Input() size", "@Input({ required: true }) size")), List("<app-card [order]=\"orders[0]\" size=\"2\"></app-card>")), "an input that is given");
+        Check.Contains(BreaksBetween(AngularShop, Edit(card, ("  @Output() picked = new EventEmitter<Order>()\n\n", ""), ("this.picked.emit(this.order)", "")), List("<app-card [order]=\"orders[0]\" (picked)=\"add($event)\"></app-card>")), "picked, which is no longer there", "an output that is gone");
+        Check.Contains(BreaksBetween(AngularShop, Edit("src/order.ts", ("  note: string\n", "")), ("src/card.component.html", "<b (click)=\"pick()\">{{ order.total }}</b>\n<i>{{ order.note }}</i>\n")), "src/card.component.html:2 uses Order.note, which is no longer there", "a member of what is shown");
+        // The class is found through the template, so a rename reaches into it.
+        Check.Equal("", BreaksBetween(AngularShop, Edit(list, ("title = 'Orders'", "heading = 'Orders'")), List("<p *ngIf=\"title\">{{ title }}</p>")), "a property that is renamed");
+        Check.Equal("", BreaksBetween(AngularShop, Edit(card, ("size = 1", "size = 2")), List("<app-card [order]=\"orders[0]\" [size]=\"3\"></app-card>")), "nothing that matters");
+    }
+
+    /// <summary>A page, and what it loads and names, in different features.</summary>
+    public static void PagesAreCheckedAgainstWhatTheyUse()
+    {
+        string Check2((string Path, string? Text)[] lib, params (string Path, string Text)[] use) => BreaksBetween(Site, lib, use);
+        string Was(string path) => Site.First(s => s.Path == path).Text;
+        (string, string?)[] Edit(string path, string from, string to)
+        {
+            Check.Contains(Was(path), from, "the test's own text");
+            return new[] { (path, (string?)Was(path).Replace(from, to)) };
+        }
+        (string, string) Page(string body) => ("new.html", Was("index.html").Replace("<p id=\"menu\">x</p>", body));
+        var noScript = Edit("index.html", "<script src=\"app.js\"></script>\n", "").Append(("app.js", null)).ToArray();
+
+        Check.Equal("new.html:4 uses app.js, which is no longer there", Check2(noScript, Page("<p>new</p>")), "a script that is gone");
+        Check.Equal("new.html:7 has class card, which no style sheet names any more", Check2(Edit("site.css", ".card", ".panel"), Page("<p class=\"card\">new</p>")), "a class that is gone");
+        Check.Equal("", Check2(Edit("site.css", ".card:hover", ".panel"), Page("<p class=\"card\">new</p>")), "another rule has the class");
+        Check.Equal("", Check2(Edit("site.css", ".card", ".panel"), Page("<p class=\"tile\">new</p>")), "a class that never had a style");
+        Check.Equal("new.html:7 uses save, which is no longer there", Check2(new[] { ("app.js", (string?)"function store(x, y, z) {\n  for (const a of y) z(a);\n}\n") }, Page("<p onclick=\"save(1)\">new</p>")), "a function that is gone");
+        Check.Equal("app.js:5 looks for id menu, which no page that loads it has any more", Check2(Edit("index.html", " id=\"menu\"", ""), ("app.js", Was("app.js") + "function hide() {\n  document.getElementById(\"menu\").remove();\n}\n")), "an element that is gone");
+        Check.Equal("Views/Orders/Pay.cshtml:2 uses Order.Name, which is called Title now", Check2(Edit("Order.cs", "Name { get; set; } = \"\";\n}\npublic class Other", "Title { get; set; } = \"\";\n}\npublic class Other"), ("Views/Orders/Pay.cshtml", "@model Shop.Order\n<input asp-for=\"Name\" />\n")), "a property of the model");
+        Check.Equal("Views/Orders/Pay.cshtml:1 uses action OrdersController.Pay, which is no longer there", Check2(Edit("OrdersController.cs", "Pay()", "Charge()"), ("Views/Orders/Pay.cshtml", "<form asp-action=\"Pay\"></form>\n")), "an action");
+        Check.Equal("Views/Orders/Pay.cshtml:1 uses _Line.cshtml, which is no longer there", Check2(new[] { ("Views/Shared/_Line.cshtml", (string?)null) }, ("Views/Orders/Pay.cshtml", "<partial name=\"_Line\" />\n")), "a partial view");
+        Check.Equal("Use.razor:1 uses Card, which is no longer there", Check2(new[] { ("Card.razor", (string?)null) }, ("Use.razor", "<Card />\n")), "a component");
+        Check.Equal("Use.razor:1 uses Card.Name, which is called Title now", Check2(Edit("Card.razor", "Name", "Title"), ("Use.razor", "<Card Name=\"x\" />\n")), "a parameter of a component");
+        // Where nothing else has the name, a rename is carried over.
+        Check.Equal("", Check2(Edit("Card.razor", "Amount", "Sum"), ("Use.razor", "<Card Amount=\"5\" />\n")), "a parameter that is renamed for good");
+    }
+
+    /// <summary>What a page needs comes with it, and nothing it does not need.</summary>
+    public static void PagesBringWhatTheyLoad()
+    {
+        using var r = new TempRepo(("Readme.txt", "x\n"));
+        r.Repo.FeatureNew("/main/Site");
+        r.Repo.FeatureNew("/main/Other");
+        r.Repo.Switch("/main/Site");
+        foreach (var (path, text) in Site) r.Write(path, path == "index.html" ? text.Replace("<p id=\"menu\">", "<p id=\"menu\" class=\"card\" onclick=\"save(1)\">") : text);
+        var first = r.Repo.Record("site");
+        var page = first.Changes.Single(c => c.Ops.Any(o => o.Kind == OpKind.FileAdd && o.Path == "index.html"));
+        r.Write("app.js", r.Read("app.js") + "function later() {\n  return 2;\n}\n");
+        r.Write("site.css", r.Read("site.css") + "h1 {\n  margin: 0;\n}\n");
+        r.Repo.Record("later");
+
+        r.Repo.Switch("/main/Other");
+        r.Repo.Pull("/main/Site", null, new[] { page.Id });
+        Check.Contains(r.Read("app.js"), "function save", "the script the page loads, with what it calls");
+        Check.NotContains(r.Read("app.js"), "later", "not what was added since");
+        Check.Contains(r.Read("site.css"), "body {", "rules for every page");
+        Check.Contains(r.Read("site.css"), ".card:hover", "the rules for its classes");
+        Check.NotContains(r.Read("site.css"), ".wide", "no other rules");
+        Check.NotContains(r.Read("site.css"), "h1", "nor later ones");
+        Check.True(!File.Exists(Path.Combine(r.Dir, "Order.cs")), "nothing of the rest");
+
+        // Renames reach the code in a page, each in its own language.
+        r.Repo.Switch("/main/Site");
+        r.Repo.FeatureNew("/main/Site/Use");
+        r.Repo.Switch("/main/Site/Use");
+        r.Write("Views/Orders/Index.cshtml", "@model Shop.Order\n<b onclick=\"Total(1)\">@Model.Total</b>\n");
+        r.Repo.Record("use");
+        r.Repo.Switch("/main/Site");
+        r.Write("Order.cs", r.Read("Order.cs").Replace("Total", "Sum"));
+        r.Repo.Record("rename");
+        r.Repo.Switch("/main/Site/Use");
+        Check.Contains(r.Read("Views/Orders/Index.cshtml"), "onclick=\"Total(1)\">@Model.Sum<", "only in the C# of the view");
+    }
+
+    /// <summary>The tables of supported languages say what the grammars do.</summary>
+    public static void DocumentationNamesEveryLanguage()
+    {
+        foreach (var doc in new[] { "README.md", "AGENTS.md" })
+        {
+            var text = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Docs", doc)).ReplaceLineEndings("\n");
+            var from = text.IndexOf("# Supported languages\n", StringComparison.Ordinal);
+            Check.True(from >= 0, doc + " has the table");
+            var rows = text[from..].Split('\n').SkipWhile(l => !l.StartsWith("|---", StringComparison.Ordinal)).Skip(1).TakeWhile(l => l.StartsWith('|')).Select(l => l.Split('|').Select(c => c.Trim()).ToArray()).ToList();
+            var all = LanguageRegistry.Default.All.ToList();
+            Check.Equal(all.Count, rows.Count, doc + ": languages");
+            foreach (var l in all)
+            {
+                var row = rows.SingleOrDefault(r => r[2].Split(' ').ToHashSet().SetEquals(l.Spec.Extensions));
+                Check.True(row != null, $"{doc} has a row for {l.Name} with {string.Join(" ", l.Spec.Extensions)}");
+                Check.Equal(new ChangeGraph.Resolve.ResolveRules(l.Name, l.Grammar).ChecksTypes, row![^2].StartsWith("types", StringComparison.Ordinal), $"{doc}, {l.Name}: checks types");
+            }
+        }
     }
 }

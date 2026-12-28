@@ -1,4 +1,25 @@
 <?brackets ( ) [ ] { }?>
+<?resolve partial-names?>
+<?resolve types class?>
+<?resolve values variable?>
+<?resolve typed none?>
+<?resolve member $ @ :: :::?>
+<?resolve dispatch .?>
+<?resolve self self?>
+<?resolve super super?>
+<?resolve assigned-fields?>
+<?resolve assign <- <<- = local?>
+<?resolve construct .new?>
+<?resolve inherit inherit contains?>
+<?resolve import library source?>
+<?resolve modules global?>
+<?resolve functions function \?>
+<?resolve lambda fn?>
+<?resolve for for?>
+<?resolve in in?>
+<?resolve lines?>
+<?resolve implicit-return?>
+<?resolve words TRUE FALSE NULL NA Inf NaN if else repeat while function for next break in?>
 
 /**
  * R outline grammar: R 4.6 (The R Language Definition, and the grammar of the reference implementation,

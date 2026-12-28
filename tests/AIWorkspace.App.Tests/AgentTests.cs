@@ -85,8 +85,18 @@ public class AgentTests
     public void A_plan_with_nulls_for_what_was_optional_is_read()
     {
         Assert.Contains("\"purpose\":{\"type\":[\"string\",\"null\"]}", CodexAgent.Strict(WorkspaceStore.TaskPlanSchema));
-        var plan = WorkspaceStore.ParseTaskPlan("""{"parts":[{"feature":"main/Banner","new":null,"purpose":null,"work":"All of it","uses":null}]}""", "main/Banner", new HashSet<string> { "main", "main/Banner" });
+        var plan = WorkspaceStore.ParseTaskPlan("""{"parts":[{"feature":"Banner","new":null,"purpose":null,"work":"All of it","uses":null}]}""", "Banner", new HashSet<string> { "main", "Banner" });
         Assert.Equal("All of it", Assert.Single(plan!).Work);
+    }
+
+    [Fact]
+    public void The_copy_with_the_used_features_is_opened_to_the_agents_that_ask_for_it()
+    {
+        var with = Edit() with { Read = "D:\\reading\\p1", System = "Brief" };
+        List<string>[] lines = [ClaudeCodeAgent.Arguments(with), AntigravityAgent.Arguments(with, "s.json", null)];
+        Assert.All(lines, a => Assert.Equal("D:\\reading\\p1", a[a.IndexOf("--add-dir") + 1]));
+        Assert.All([ClaudeCodeAgent.Arguments(Edit()), AntigravityAgent.Arguments(Edit(), "s.json", null)], a => Assert.DoesNotContain("--add-dir", a));
+        Assert.DoesNotContain("--add-dir", CodexAgent.Arguments(with, null));   // its sandbox lets it read the whole disk
     }
 
     // ---------- Antigravity ----------

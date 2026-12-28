@@ -10,7 +10,7 @@ internal abstract class Scanner
     public static IReadOnlyList<string> Names { get; } = new[]
     {
         "virtual", "nested-comment", "raw-string", "cpp-raw-string", "long-bracket", "swift-raw-string", "dollar-quote",
-        "csharp-string", "interpolated", "line-delimited", "heredoc", "regex", "python-string", "percent-literal", "pattern",
+        "csharp-string", "interpolated", "line-delimited", "heredoc", "regex", "python-string", "pattern",
     };
 
     /// <summary>Offset after the token that starts at pos, or -1.</summary>
@@ -53,7 +53,6 @@ internal abstract class Scanner
             "heredoc" => new Heredoc(args.Get("style", "shell")),
             "regex" => new RegexLiteral(args.List("after", "")),
             "python-string" => new PythonString(),
-            "percent-literal" => new PercentLiteral(),
             "pattern" => new Pattern(args.List("after", ""), args.Get("close", ")")),
             _ => throw new EbnfException($"unknown scanner '{parts[0]}' (known: {string.Join(", ", Names)})"),
         };
@@ -340,7 +339,7 @@ internal abstract class Scanner
     /// <summary>
     /// Heredocs. The operator and tag are the token; the body (from the next line to the closing tag)
     /// is skipped as soon as the lexer reaches the next line. Styles: shell (&lt;&lt;TAG, &lt;&lt;-TAG,
-    /// &lt;&lt;'TAG'), ruby (&lt;&lt;~TAG, &lt;&lt;-TAG, &lt;&lt;TAG with quotes), php (&lt;&lt;&lt;TAG, &lt;&lt;&lt;'TAG', &lt;&lt;&lt;"TAG").
+    /// &lt;&lt;'TAG'), php (&lt;&lt;&lt;TAG, &lt;&lt;&lt;'TAG', &lt;&lt;&lt;"TAG").
     /// </summary>
     private sealed class Heredoc(string style) : Scanner
     {
@@ -359,8 +358,8 @@ internal abstract class Scanner
             {
                 if (!At(text, i, "<<") || At(text, i, "<<<") || (i > 0 && text[i - 1] == '<')) return -1;
                 i += 2;
-                if (i < text.Length && (text[i] == '-' || (style == "ruby" && text[i] == '~'))) { indented = true; i++; }
-                if (style == "shell") { while (i < text.Length && text[i] is ' ' or '\t') i++; }
+                if (i < text.Length && text[i] == '-') { indented = true; i++; }
+                while (i < text.Length && text[i] is ' ' or '\t') i++;
             }
             if (i >= text.Length) return -1;
             var quote = text[i] is '\'' or '"' or '`' ? text[i] : '\0';
@@ -369,13 +368,6 @@ internal abstract class Scanner
             while (i < text.Length && (char.IsLetterOrDigit(text[i]) || text[i] == '_')) i++;
             if (i == tagStart || !(char.IsLetter(text[tagStart]) || text[tagStart] == '_')) return -1;
             var tag = text[tagStart..i];
-            if (style == "ruby" && quote == '\0' && !indented && !char.IsUpper(tag[0]) && tag != tag.ToUpperInvariant())
-            {
-                // `a <<b` is a shift; Ruby's bare heredoc tags are conventionally upper case.
-                if (AfterValue(state, Array.Empty<string>())) return -1;
-            }
-            if (style == "ruby" && AfterValue(state, Array.Empty<string>()) && (pos == 0 || text[pos - 1] != ' ' || (pos + 2 < text.Length && text[pos + 2] == ' ')))
-                return -1;
             if (quote != '\0')
             {
                 if (i >= text.Length || text[i] != quote) return -1;
@@ -415,7 +407,7 @@ internal abstract class Scanner
         }
     }
 
-    /// <summary>Regular-expression literals /…/flags where an expression may start (JavaScript, Ruby).</summary>
+    /// <summary>Regular-expression literals /…/flags where an expression may start (JavaScript).</summary>
     private sealed class RegexLiteral(string[] keywords) : Scanner
     {
         private readonly HashSet<string> _keywords = new(keywords, StringComparer.Ordinal);
@@ -424,6 +416,8 @@ internal abstract class Scanner
         {
             if (pos >= text.Length || text[pos] != '/' || At(text, pos, "//") || At(text, pos, "/*")) return -1;
             if (AfterValue(state, _keywords)) return -1;
+            // JSX: </b>, and <Card total={5} />
+            if (pos > 0 && text[pos - 1] == '<' || pos + 1 < text.Length && text[pos + 1] == '>' && state?.Previous is { } last && text[last.End - 1] == '}') return -1;
             var i = pos + 1;
             var inClass = false;
             while (i < text.Length)
@@ -519,34 +513,6 @@ internal abstract class Scanner
                 i++;
             }
             _ = raw;
-            return text.Length;
-        }
-    }
-
-    /// <summary>Ruby percent literals: %w[…], %Q{…}, %(…), %r!…! (bracket delimiters nest).</summary>
-    private sealed class PercentLiteral : Scanner
-    {
-        public override int Scan(string text, int pos, Lexer.LexState? state)
-        {
-            if (pos >= text.Length || text[pos] != '%') return -1;
-            var i = pos + 1;
-            var letter = i < text.Length && "qQwWiIrsx".Contains(text[i]);
-            if (letter) i++;
-            if (i >= text.Length) return -1;
-            var open = text[i];
-            if (char.IsLetterOrDigit(open) || char.IsWhiteSpace(open) || open == '=') return -1;
-            if (!letter && AfterValue(state, Array.Empty<string>())) return -1;
-            var close = open switch { '(' => ')', '[' => ']', '{' => '}', '<' => '>', _ => open };
-            var level = 1;
-            i++;
-            while (i < text.Length)
-            {
-                var c = text[i];
-                if (c == '\\') { i += 2; continue; }
-                if (c == close && --level == 0) return i + 1;
-                if (c == open && open != close) level++;
-                i++;
-            }
             return text.Length;
         }
     }
@@ -668,7 +634,7 @@ internal abstract class Layout
         {
             var line = r.LineOf(offset);
             var col = 0;
-            for (var i = r.LineStarts[line]; i < offset; i++)
+            for (var i = r.LineStarts[line] + (line == 0 && r.Text[0] == '\uFEFF' ? 1 : 0); i < offset; i++)
                 col = r.Text[i] == '\t' ? (col / 8 + 1) * 8 : col + 1;
             return col;
         }

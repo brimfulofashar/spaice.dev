@@ -41,7 +41,7 @@ public static class SpaiceCommands
         // shipping
         new("tick", "[feature]", "Tick a feature (and those under it) to publish or release", (s, a) => s.CmdTick(a, true)),
         new("untick", "[feature | all]", "Untick a feature, or all of them", (s, a) => s.CmdTick(a, false)),
-        new("push", "", "Push the task's recordings to the project's GitHub repository", (s, a) => s.CmdPush(a)),
+        new("push", "", "Push the task's feature, and those it builds on, to GitHub", (s, a) => s.CmdPush(a)),
         new("publish", "", "Publish the ticked features (or this one), each as its own branch", (s, a) => s.CmdPublish(a)),
         new("release", "<name>", "Release the ticked features (or this one) as <name>", (s, a) => s.CmdRelease(a)),
         // answers and the window
@@ -58,7 +58,7 @@ public static class SpaiceCommands
 
     public static SpaiceCommand? Find(string name) => All.FirstOrDefault(c => c.Name == name);
 
-    /// <summary>"/cd main/Banner" → ("cd", "main/Banner"). The name is lower case; the rest is trimmed.</summary>
+    /// <summary>"/cd Pages/Banner" → ("cd", "Pages/Banner"). The name is lower case; the rest is trimmed.</summary>
     public static (string Name, string Args) Split(string line)
     {
         var text = line.TrimStart('/');

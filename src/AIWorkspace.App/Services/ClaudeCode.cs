@@ -67,6 +67,7 @@ public sealed class ClaudeCodeAgent : CliAgent
             // Reading only: every tool that is not listed is refused without asking, and nothing of the run is kept.
             args.AddRange(["--permission-mode", "dontAsk", "--allowedTools", "Read Glob Grep", "--no-session-persistence"]);
         }
+        if (request.Read is { Length: > 0 } read) args.AddRange(["--add-dir", read]);
         if (request.Model is { Length: > 0 } model) args.AddRange(["--model", model]);
         if (request.Effort is { Length: > 0 } effort) args.AddRange(["--effort", effort]);
         if (request.System is { Length: > 0 } system) args.AddRange(["--append-system-prompt", system]);

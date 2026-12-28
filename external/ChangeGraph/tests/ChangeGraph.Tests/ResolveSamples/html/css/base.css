@@ -1,0 +1,7 @@
+:root {
+  --accent: #369;
+}
+
+@keyframes turn {
+  to { transform: rotate(1turn); }
+}

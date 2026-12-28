@@ -58,7 +58,7 @@ public sealed partial class WorkspaceStore
                 if (rest.Length == 0) { Out("Choose the folder in the dialog, or: /project open <folder>"); return; }
                 PickedFolder(Unquote(rest));
                 SaveProjectForm();
-                if (PForm is { Step: "describe" }) Out("It has no ChangeGraph repository yet. Describe it: /project describe <what it is and does>, or /project create bare.");
+                if (PForm is { Step: "describe" }) Out("ChangeGraph hasn't started in it yet. Describe it: /project describe <what it is and does>, or /project create bare.");
                 return;
 
             case "clone":
@@ -241,7 +241,7 @@ public sealed partial class WorkspaceStore
     };
 
     private static string PlanList(ProjectForm f)
-        => "Proposed features under main ([x] kept):\n"
+        => "Proposed features ([x] kept):\n"
            + string.Join("\n", f.Plan.Select(x => $"  [{(x.Keep ? "x" : " ")}] {x.Path}  {x.Purpose}"))
            + "\n/project keep|drop <feature>, /project suggest, then /project create (or /project create bare).";
 
@@ -266,13 +266,13 @@ public sealed partial class WorkspaceStore
                 NewFeature((n ?? RootOf(pid))?.Id, rest);
                 return Done;
             case "rename":
-                if (n is not { Parent: not null }) { Err(n is null ? "Pick a feature first: /cd <feature>" : "The root feature can't be renamed."); return Done; }
+                if (n is not { Parent: not null }) { Err(n is null ? "Pick a feature first: /cd <feature>" : $"/{n.Feature} holds the releases: it can't be renamed."); return Done; }
                 if (rest.Length == 0) { Err("/feature rename <name>"); return Done; }
                 if (FeatureNameProblem(rest) is { } bad2) { Err(bad2); return Done; }
                 RenameFeature(n.Id, rest);
                 return Done;
             case "delete":
-                if (n is not { Parent: not null }) { Err(n is null ? "Pick a feature first: /cd <feature>" : "The root feature can't be deleted."); return Done; }
+                if (n is not { Parent: not null }) { Err(n is null ? "Pick a feature first: /cd <feature>" : $"/{n.Feature} holds the releases: it can't be deleted."); return Done; }
                 AskDeleteNode();
                 SayAnswer();
                 return Done;
@@ -293,14 +293,14 @@ public sealed partial class WorkspaceStore
             FeatureNode? n;
             if (a.Length == 0) n = Node(U.Node);
             else n = ResolveFeature(pid, Node(U.Node), a, out var error) ?? Fail2(error);
-            if (n is null) { if (a.Length == 0) Err("Pick a feature first, or name one: /tick /main/Banner"); return Done; }
+            if (n is null) { if (a.Length == 0) Err("Pick a feature first, or name one: /tick /Banner"); return Done; }
             var all = Subtree(n.Id).All(U.Checked.Contains);
             if (all == tick) { Out($"/{n.Feature} is {(tick ? "ticked" : "not ticked")} already."); return Done; }
             ToggleCheck(n.Id);
         }
         var (picked, uses) = Selection(pid);
         Out(picked.Count == 0 ? "Nothing is ticked." : "Ticked: " + string.Join(", ", picked.Select(f => "/" + f))
-            + (uses.Count > 0 ? "\nThey use (published and released with them): " + string.Join(", ", uses.Select(f => "/" + f)) : ""));
+            + (uses.Count > 0 ? "\nThey build on (published and released with them): " + string.Join(", ", uses.Select(f => "/" + f)) : ""));
         return Done;
     }
 

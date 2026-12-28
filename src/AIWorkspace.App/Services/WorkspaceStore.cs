@@ -156,8 +156,10 @@ public sealed partial class WorkspaceStore
         try
         {
             if (!Directory.Exists(p.Folder)) _openErrors[p.Id] = $"The folder {p.Folder} is not there.";
-            else if (!Solution.IsRepository(p.Folder)) _openErrors[p.Id] = $"{p.Folder} has no ChangeGraph repository (no .cg folder).";
-            else s = Solution.Open(p.Folder);
+            else if (Solution.IsRepository(p.Folder)) s = Solution.Open(p.Folder);
+            else _openErrors[p.Id] = Solution.HasEarlierData(p.Folder)
+                ? $"{p.Folder} was made with an earlier ChangeGraph (its .cg folder), which spaice no longer reads. To start it afresh, remove the project here and open the folder again: the .cg folder is left as it is."
+                : $"ChangeGraph hasn't been started in {p.Folder}. Remove the project here and open the folder again to start it.";
         }
         catch (Exception e)
         {
@@ -193,9 +195,11 @@ public sealed partial class WorkspaceStore
                 {
                     Id = NodeId(p.Id, f.Name),
                     Project = p.Id,
-                    Parent = f.Parent is null ? null : NodeId(p.Id, f.Parent),
+                    // Top-level features branch off main at the original code, so that's where they are shown.
+                    Parent = s.IsTrunk(f.Name) ? null : NodeId(p.Id, f.Parent ?? s.Trunk),
                     Name = f.ShortName,
                     Feature = f.Name,
+                    IsTrunk = s.IsTrunk(f.Name),
                 };
         }
         return _nodes = nodes;
@@ -210,9 +214,8 @@ public sealed partial class WorkspaceStore
     public List<FeatureNode> TopNodes(string? project)
         => Nodes().Values.Where(n => n.Project == project && n.Parent is null).OrderBy(n => n.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
 
-    /// <summary>The project's root feature: ChangeGraph's "main", else its first top-level feature.</summary>
-    public FeatureNode? RootOf(string? project)
-        => Node(NodeId(project ?? "", "main")) is { Parent: null } main ? main : TopNodes(project).FirstOrDefault();
+    /// <summary>The root of the project's tree: "main", which holds its releases.</summary>
+    public FeatureNode? RootOf(string? project) => TopNodes(project).OrderByDescending(n => n.IsTrunk).FirstOrDefault();
 
     public List<string> Subtree(string id)
     {
@@ -282,44 +285,19 @@ public sealed partial class WorkspaceStore
         return TaskSubtree(t.Id).Select(Task).OfType<WorkTask>().SelectMany(x => x.Recordings).SelectMany(r => s.Group(r.Group)).ToList();
     }
 
-    // ---------- feature dependencies, from the changes' dependencies and from pulls ----------
+    // ---------- what uses what (see Solution.UsesOf) ----------
 
     /// <summary>
-    /// The features each feature took recorded work in from (ChangeGraph pulls, as a task's plan does for the features it
-    /// uses): it uses them, whether or not ChangeGraph sees its code refer to theirs (a web component used by its tag
-    /// name, say, isn't a symbol it can follow).
-    /// </summary>
-    /// <summary>
-    /// The features each feature took work in from: those it pulled from and still holds some of that work of (a pull
-    /// whose changes were all withdrawn again no longer counts).
-    /// </summary>
-    private static Dictionary<string, HashSet<string>> PulledFrom(Solution s)
-        => s.Features().ToDictionary(f => f.Name,
-            f => f.Pulls.Where(x => x.Changes.Any(f.Changes.Contains)).Select(x => x.From.Trim('/'))
-                .Where(x => x != f.Name && s.HasFeature(x)).ToHashSet(StringComparer.Ordinal),
-            StringComparer.Ordinal);
-
-    /// <summary>
-    /// Outside the picked feature's subtree: the features its changes depend on (<c>Uses</c>) and the features whose
-    /// changes depend on its changes (<c>UsedBy</c>), as node ids.
+    /// Outside the picked feature's subtree: the features it uses (<c>Uses</c>) and those that use it (<c>UsedBy</c>),
+    /// as node ids.
     /// </summary>
     public (HashSet<string> Uses, HashSet<string> UsedBy) LinksOf(string nodeId)
     {
         if (Node(nodeId) is not { } n || Sol(n.Project) is not { } s) return ([], []);
         var inside = Subtree(nodeId).Select(id => Node(id)!.Feature).ToHashSet(StringComparer.Ordinal);
-        var all = s.AllChanges();
         var uses = new HashSet<string>();
         var by = new HashSet<string>();
-        foreach (var c in all.Values)
-            foreach (var dep in c.Deps)
-            {
-                if (!all.TryGetValue(dep.On, out var on) || c.Origin == on.Origin) continue;
-                var from = inside.Contains(c.Origin);
-                var to = inside.Contains(on.Origin);
-                if (from && !to && s.HasFeature(on.Origin)) uses.Add(NodeId(n.Project, on.Origin));
-                if (to && !from && s.HasFeature(c.Origin)) by.Add(NodeId(n.Project, c.Origin));
-            }
-        foreach (var (f, froms) in PulledFrom(s))
+        foreach (var (f, froms) in s.UsesOf())
             foreach (var from in froms)
             {
                 if (inside.Contains(f) && !inside.Contains(from)) uses.Add(NodeId(n.Project, from));
@@ -328,14 +306,8 @@ public sealed partial class WorkspaceStore
         return (uses, by);
     }
 
-    /// <summary>Whether any feature's changes depend on another feature's.</summary>
-    public bool HasDependencies(string? project)
-    {
-        if (Sol(project) is not { } s) return false;
-        var all = s.AllChanges();
-        return PulledFrom(s).Values.Any(x => x.Count > 0)
-               || all.Values.Any(c => s.HasFeature(c.Origin) && c.Deps.Any(d => all.TryGetValue(d.On, out var on) && on.Origin != c.Origin && s.HasFeature(on.Origin)));
-    }
+    /// <summary>Whether any feature uses another.</summary>
+    public bool HasDependencies(string? project) => Sol(project) is { } s && s.UsesOf().Values.Any(x => x.Count > 0);
 
     // ---------- period filter ----------
 
@@ -423,16 +395,18 @@ public sealed partial class WorkspaceStore
     private static int LineCount(string? text) => string.IsNullOrEmpty(text) ? 0 : text.TrimEnd('\n').Split('\n').Length;
 
     /// <summary>Whether a file's text, as ChangeGraph keeps it, stands for a binary file (an image, a font).</summary>
-    public static bool IsBinary(string? text) => text is not null && ChangeGraph.Text.BinaryText.IsEncoded(text);
+    public static bool IsBinary(string? text) => Solution.IsBinary(text);
 
     /// <summary>
     /// What a change did to a binary file, in place of a line diff: "binary, 12 KB" when it was added, "binary, 12 KB →
     /// 14 KB" when it was replaced, "binary, was 12 KB" when it was deleted. Null for a text file.
     /// </summary>
-    public static string? BinaryNote(string? before, string? after)
+    /// <param name="path">The file, whose size is read from the folder when it isn't recorded yet.</param>
+    public string? BinaryNote(string? before, string? after, string path)
     {
         if (!IsBinary(before) && !IsBinary(after)) return null;
-        string Size(string t) => SizeText(ChangeGraph.Text.BinaryText.Size(t));
+        var s = Sol(U.Project);
+        string Size(string t) => !IsBinary(t) ? SizeText(System.Text.Encoding.UTF8.GetByteCount(t)) : Safely(() => s?.BinarySize(t, path), null) is { } n ? SizeText(n) : "size unknown";
         if (string.IsNullOrEmpty(before)) return $"binary, {Size(after!)}";
         if (string.IsNullOrEmpty(after)) return $"binary, was {Size(before)}";
         return before == after ? $"binary, {Size(after)}, the same" : $"binary, {Size(before)} → {Size(after)}";

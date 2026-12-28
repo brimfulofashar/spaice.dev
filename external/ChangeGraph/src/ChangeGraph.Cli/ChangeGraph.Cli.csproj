@@ -4,6 +4,9 @@
     <OutputType>Exe</OutputType>
     <AssemblyName>cg</AssemblyName>
     <RootNamespace>ChangeGraph.Cli</RootNamespace>
+    <!-- A command runs for a second or a few: measuring code to optimise it further costs more than it brings. -->
+    <TieredPGO>false</TieredPGO>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
   </PropertyGroup>
 
   <!-- Publishing for a platform makes one self-contained file, cg.exe (or cg), with the .NET

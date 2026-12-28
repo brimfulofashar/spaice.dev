@@ -1,0 +1,10 @@
+<html>
+<head>
+    <link rel="stylesheet" href="~/css/site.css" /> @* => site.css *@
+    <script src="@Url.Content("~/js/site.js")"></script> @* => site.js *@
+</head>
+<body>
+    <a asp-controller="Orders" asp-action="Index">Orders</a> @* => OrdersController.Index *@
+    @RenderBody()
+</body>
+</html>

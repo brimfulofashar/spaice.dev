@@ -1,4 +1,48 @@
 <?brackets ( ) [ ] { }?>
+<?resolve types class struct enum protocol actor?>
+<?resolve opens extension?>
+<?resolve values property variable case?>
+<?resolve enums enum?>
+<?resolve aliases typealias associatedtype?>
+<?resolve typed after :?>
+<?resolve returns ->?>
+<?resolve member . ?.?>
+<?resolve self self Self?>
+<?resolve super super?>
+<?resolve implicit-self?>
+<?resolve declare let var?>
+<?resolve assign =?>
+<?resolve construct call .init?>
+<?resolve inherit :?>
+<?resolve import import?>
+<?resolve modules global?>
+<?resolve functions func?>
+<?resolve lambda braces?>
+<?resolve it $0?>
+<?resolve trailing-block?>
+<?resolve leading-dot?>
+<?resolve labels?>
+<?resolve wraps Array Set ArraySlice AnySequence?>
+<?resolve for for?>
+<?resolve in in?>
+<?resolve cast as?>
+<?resolve test is?>
+<?resolve lines?>
+<?resolve implicit-return?>
+<?resolve hole \( )?>
+<?resolve library Swift Foundation Darwin Glibc Dispatch?>
+<?resolve gives string.lowercased,uppercased,replacingOccurrences,trimmingCharacters,appending,description,debugDescription=string string.count,hash=number?>
+<?resolve gives string.isEmpty,hasPrefix,hasSuffix=bool string.split,components=string[] string.startIndex,endIndex,firstIndex,lastIndex,index=StringIndex?>
+<?resolve gives string.utf8=UTF8View string.unicodeScalars=UnicodeScalarView [].joined=string [].count,startIndex,endIndex=number [].isEmpty=bool?>
+<?resolve gives number.description=string?>
+<?resolve words some any lazy weak unowned mutating nonmutating override final open convenience required indirect async await dynamic optional get set willSet didSet?>
+<?resolve numbers Int Int8 Int16 Int32 Int64 UInt UInt8 UInt16 UInt32 UInt64 Float Double?>
+<?resolve reals Float Double?>
+<?resolve texts String Substring Character?>
+<?resolve bools Bool?>
+<?resolve any-type Any?>
+<?resolve open-types protocol?>
+<?resolve fits Int=Any?>
 
 /**
  * Swift outline grammar: Swift 6.4 (The Swift Programming Language, "Summary of the Grammar",

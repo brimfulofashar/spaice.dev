@@ -7,13 +7,19 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <Compile Remove="Samples/**" />
+    <Compile Remove="Samples/**;ResolveSamples/**" />
     <None Include="Samples/**/*" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="ResolveSamples/**/*" CopyToOutputDirectory="PreserveNewest" />
     <None Include="RrNotation/**/*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="../../src/ChangeGraph.Core/ChangeGraph.Core.csproj" />
+  </ItemGroup>
+
+  <!-- The documentation has to name every language. -->
+  <ItemGroup>
+    <None Include="$(RepoRoot)README.md;$(RepoRoot)docs/ai/AGENTS.md" CopyToOutputDirectory="PreserveNewest" Link="Docs/%(Filename)%(Extension)" />
   </ItemGroup>
 
 </Project>

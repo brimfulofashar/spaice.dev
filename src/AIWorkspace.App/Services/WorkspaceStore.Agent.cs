@@ -73,7 +73,11 @@ public sealed partial class WorkspaceStore
         text = text?.Trim();
         if (string.IsNullOrEmpty(text)) return null;
         if (Node(U.Node) is not { } n) return null;
-        if (n.Feature.Length == 0) { Fail("Pick a feature: a task works in one feature."); return null; }
+        if (n.IsTrunk && Task(U.Task) is null)
+        {
+            Fail($"/{n.Feature} only holds the releases: work goes in a feature. Pick one, or add one.", "Add a feature", () => BeginEdit(new InlineEdit('n', true, Parent: n.Id)));
+            return null;
+        }
         if (Proj(n.Project) is not { } p || Sol(p.Id) is not { } s) { Fail(ProjectProblem(n.Project) ?? "The project can't be opened."); return null; }
         if (Task(U.Task) is { Done: true }) return null;
         if (Task(U.Task) is { Plan: not null }) { Fail("Review this task's plan first: go ahead, do it all here, or cancel it."); return null; }
@@ -93,13 +97,13 @@ public sealed partial class WorkspaceStore
         var feature = task is null ? n.Feature : FeatureOf(task);
         if (s.Head != feature)
         {
-            if (s.IsDirty)
+            if (s.IsDirty && !s.CanCarryTo(feature))
             {
                 Fail($"The folder has edits not recorded yet in /{s.Head}. Discard them, or record them by finishing their task, before working in /{feature}.",
                     "Discard edits…", () => AskDiscardEdits(p.Id));
                 return null;
             }
-            try { s.Change(r => r.Switch("/" + feature)); }
+            try { s.Switch(feature); }
             catch (CgException ex) { Fail(ex.Message); return null; }
         }
 
@@ -149,7 +153,8 @@ public sealed partial class WorkspaceStore
         AgentResult result;
         try
         {
-            var request = new AgentRequest(p.Folder, text, task.Session, p.Commands, AgentMode.Edit, System: Brief(task));
+            var copy = await CopyWithUses(task, p, s);
+            var request = new AgentRequest(p.Folder, text, task.Session, p.Commands, AgentMode.Edit, System: Brief(task, copy), Read: copy);
             result = await Ask(agent, p, request, OnEvent, cancel.Token);
         }
         catch (Exception ex)
@@ -178,6 +183,33 @@ public sealed partial class WorkspaceStore
         Commit();
         return result.Error is null && !stopped;
     }
+
+    /// <summary>Where the copies for agents to read go: beside the app's own data, outside every project.</summary>
+    private string CopyFolder(string projectId) => Path.Combine(Path.GetDirectoryName(Path.GetFullPath(_file))!, "reading", projectId.Replace(':', '-'));
+
+    /// <summary>
+    /// The folder holds only the task's feature and those it is in, not the code of the features it uses. When it uses
+    /// any, this writes a copy with them all in it, for the agent to read, and returns where; null when it uses none.
+    /// </summary>
+    private async Task<string?> CopyWithUses(WorkTask t, Project p, Solution s)
+    {
+        if (Safely(() => AllUses(s, FeatureOf(t)).Count, 0) == 0) return null;
+        var folder = CopyFolder(p.Id);
+        try
+        {
+            await System.Threading.Tasks.Task.Run(() => s.Export(folder, FeatureOf(t)));
+            return folder;
+        }
+        catch (Exception ex) when (ex is CgException or IOException or UnauthorizedAccessException)
+        {
+            Say(t, "note", $"{AgentOf(t).Name} works without seeing the code of the features this one uses: {ex.Message}");
+            return null;
+        }
+    }
+
+    /// <summary>What a feature uses, itself and through the features it is in and those it uses, all the way down.</summary>
+    private static List<string> AllUses(Solution s, string feature)
+        => Brings(s, [feature]).Where(f => !feature.StartsWith(f + "/", StringComparison.Ordinal)).ToList();
 
     /// <summary>Stops the agent working on a task (or on a file description).</summary>
     public void Stop(string key)
@@ -238,7 +270,8 @@ public sealed partial class WorkspaceStore
                     rec = new Recording { Group = result.Changes[0].Group, Time = Now, Reply = t.Reply };
                     t.Recordings.Add(rec);
                     Say(t, "note", $"Recorded {Plural(result.Changes.Count, "change")} to {Plural(files, "file")} in /{FeatureOf(t)}."
-                                   + (result.Notified.Count > 0 ? $" Features that pulled from it were told: {string.Join(", ", result.Notified.Select(f => "/" + f))}." : "")
+                                   + (result.Linked.Count > 0 ? $" It uses other features' work: {string.Join("; ", result.Linked)}." : "")
+                                   + (result.Clashes.Count > 0 ? $" Check these, they no longer fit together: {string.Join("; ", result.Clashes)}." : "")
                                    + (result.Drift.Count > 0 ? " " + string.Join(" ", result.Drift) : "")
                                    + (p.Remote is not null ? " Push the task to send it to GitHub." : ""));
                 }
@@ -348,11 +381,12 @@ public sealed partial class WorkspaceStore
     /// instead of exploring the solution again: the task's feature, the work already recorded in it and in the features
     /// it builds on, what the feature's files are for, and how to reply.
     /// </summary>
-    public string Brief(WorkTask t)
+    /// <param name="copy">Where the feature is together with everything it uses, for the agent to read.</param>
+    public string Brief(WorkTask t, string? copy = null)
     {
         var feature = FeatureOf(t);
         var sb = new StringBuilder();
-        sb.AppendLine($"You are working on the task “{t.Title}” in the feature /{feature} of this solution. The folder holds that feature's files.");
+        sb.AppendLine($"You are working on the task “{t.Title}” in the feature /{feature} of this solution. The folder holds that feature's own files, on the solution's original code.");
         if (t.Parent is not null && Task(t.Parent) is { } parent) sb.AppendLine($"It is a sub-task of “{parent.Title}”.");
         if (t.PartOf is not null && Task(t.PartOf) is { } whole)
         {
@@ -365,7 +399,7 @@ public sealed partial class WorkspaceStore
         }
         if (t.Uses.Count > 0)
         {
-            sb.AppendLine().AppendLine("This feature uses the features below. Their recorded work is in the folder: build on it rather than writing your own.");
+            sb.AppendLine().AppendLine("This feature uses the features below: build on their work rather than writing your own.");
             foreach (var used in t.Uses)
             {
                 var built = D.Tasks.Where(x => x.Recordings.Count > 0 && ProjectOf(x) == ProjectOf(t) && FeatureOf(x) == used).ToList();
@@ -376,6 +410,11 @@ public sealed partial class WorkspaceStore
                               + (files.Count > 0 ? " Files: " + string.Join(", ", files) + "." : ""));
             }
         }
+        if (copy is not null && Sol(ProjectOf(t)) is { } from)
+            sb.AppendLine().AppendLine($"The code of the features this one uses ({string.Join(", ", Safely(() => AllUses(from, feature), []).Select(f => "/" + f))}) is not in the folder you work in. " +
+                                       $"A copy of the solution with all of it is in {copy}: read it there for the names, paths and types to use, as they are there. " +
+                                       "Don't change anything in that copy, and don't copy its files or stand-ins for them into this folder: they are put together when the solution is released. " +
+                                       "So this folder may not build on its own, and that is expected.");
         var purposes = Chain(t.Node).Select(n => (n.Feature, Purpose: PurposeOf(n))).Where(x => x.Purpose is not null).ToList();
         if (purposes.Count > 0)
         {

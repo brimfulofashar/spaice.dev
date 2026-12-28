@@ -1,3 +1,4 @@
+using ChangeGraph.Git;
 using ChangeGraph.Model;
 using ChangeGraph.Storage;
 using ChangeGraph.Syntax;
@@ -6,8 +7,70 @@ using ChangeGraph.Text;
 namespace ChangeGraph.Engine;
 
 /// <param name="Linked">Changes that only create units the target already has (linked, adding nothing), with what they link to.</param>
-public sealed record PullPreview(List<Change> Changes, List<string> Seeds, string From, string Into, Dictionary<string, string> Linked);
-public sealed record ReleaseReport(Release Release, Snapshot Snapshot);
+public sealed record PullPreview(List<Change> Changes, List<string> Seeds, string From, string Into, Dictionary<string, string> Linked)
+{
+    /// <summary>What it seems to need and goes without: the change that would, the one left out, and who decided so.</summary>
+    public IReadOnlyList<(Change User, Change Other, Decision By)> LeftOut { get; init; } = [];
+
+    /// <summary>What comes along only because somebody decided that it is needed.</summary>
+    public IReadOnlyDictionary<string, Decision> Decided { get; init; } = new Dictionary<string, Decision>();
+
+    /// <summary>Two people do not agree about it, so that it comes along.</summary>
+    public IReadOnlyList<(Decision No, Decision Needs)> Disputed { get; init; } = [];
+}
+
+/// <param name="Warnings">What does not fit together, or may be missing.</param>
+/// <param name="Marked">Changes in it that somebody has marked as wrong or replaced.</param>
+public sealed record ReleaseReport(Release Release, Snapshot Snapshot, IReadOnlyList<string>? Warnings = null, IReadOnlyList<string>? Marked = null)
+{
+    /// <summary>Features that nobody chose and that come along, with those that need them.</summary>
+    public IReadOnlyList<AlongFeature> Along { get; init; } = [];
+
+    /// <summary>Those among them of which the release underneath has an older state.</summary>
+    public IReadOnlyList<string> Updated { get; init; } = [];
+
+    /// <summary>Features that stop at a recording.</summary>
+    public IReadOnlyList<PinnedWork> Pinned { get; init; } = [];
+
+    /// <summary>Features that it has a part of, and that have more by now. Not told of a release on an older one.</summary>
+    public IReadOnlyList<BehindWork> Behind { get; init; } = [];
+
+    /// <summary>What it has that the release underneath does not, by feature.</summary>
+    public IReadOnlyList<AddedWork> Added { get; init; } = [];
+
+    /// <summary>Releases beside the line, such as a hotfix for an older one, that have something this one does not.</summary>
+    public IReadOnlyList<MissingFix> LeftOut { get; init; } = [];
+
+    /// <summary>What the latest release has and this one does not.</summary>
+    public IReadOnlyList<string> Without { get; init; } = [];
+
+    /// <summary>Changes that something builds on and that no feature has any more.</summary>
+    internal IReadOnlyList<string> Loose { get; init; } = [];
+}
+/// <param name="Later">How many recordings the feature has got after that one.</param>
+public sealed record PinnedWork(string Feature, string UpTo, string Intent, int Later);
+
+/// <param name="At">The last recording of it that is in the release.</param>
+/// <param name="Left">How many are not.</param>
+/// <param name="Newer">All of those came after it.</param>
+public sealed record BehindWork(string Feature, string At, string Intent, int Left, bool Newer)
+{
+    public override string ToString() => Newer ? $"/{Feature} is still at {Ids.Short(At)} \"{Intent}\": {Left} later recording(s) are not in it" : $"{Left} recording(s) of /{Feature} are not in it";
+}
+
+/// <summary>What a feature adds to a release.</summary>
+/// <param name="From">The release it is taken over from, if it is.</param>
+public sealed record AddedWork(string Feature, string? From, IReadOnlyList<AddedRecording> Recordings);
+
+/// <param name="Needed">Nobody chose it: what was chosen builds on it.</param>
+public sealed record AddedRecording(string Id, string Intent, string Author, DateTimeOffset Time, int Changes, bool Needed);
+
+/// <summary>A release beside the line that has something another one does not.</summary>
+public sealed record MissingFix(string Release, string On, IReadOnlyList<string> Has)
+{
+    public override string ToString() => $"{Release} was made on {On} and has {string.Join(", ", Has)}, which this release does not: --with {Release} adds it";
+}
+
 public sealed record StatusReport(string Feature, string Base, List<Change> Pending, List<ConflictInfo> Conflicts, int UnreadNotices);
 
 /// <summary>The public API of a ChangeGraph repository. Every command the CLI exposes lives here.</summary>
@@ -18,8 +81,12 @@ public sealed partial class Repository
     private readonly Materializer _materializer;
     private readonly Recorder _recorder;
 
-    public static string DefaultAuthor =>
-        Environment.GetEnvironmentVariable("CG_AUTHOR") is { Length: > 0 } a ? a : Environment.UserName;
+    /// <summary>Who does this, when that is said for cg alone: CG_AUTHOR.</summary>
+    private static string? AuthorSet => Environment.GetEnvironmentVariable("CG_AUTHOR") is { Length: > 0 } a ? a : null;
+    private static string? CommitAuthor => AuthorSet;
+
+    /// <summary>Who does this: CG_AUTHOR, or git's user.name.</summary>
+    public string DefaultAuthor => AuthorSet ?? Git.UserName ?? Environment.UserName;
 
     private Repository(RepoStore store, LanguageRegistry languages)
     {
@@ -29,81 +96,145 @@ public sealed partial class Repository
         _recorder = new Recorder(store, languages);
     }
 
-    public static Repository Open(string path, LanguageRegistry? languages = null)
+    /// <summary>The project folder that <paramref name="path"/> is in, or null when there is no ChangeGraph repository.</summary>
+    public static string? FindRoot(string path) => GitRepo.Find(path) is { } git && Directory.Exists(git.DataDir) ? git.WorkDir ?? git.Dir : null;
+
+    /// <param name="asItIs">Leaves a command that was cut off alone: for 'cg verify', which has to work when that cannot be put right.</param>
+    public static Repository Open(string path, LanguageRegistry? languages = null, bool asItIs = false)
     {
-        var root = RepoStore.Find(path) ?? throw new CgException("Not inside a ChangeGraph repository (run 'cg init')");
-        var repo = new Repository(new RepoStore(root), languages ?? LanguageRegistry.Default);
-        if (!File.Exists(repo.BinariesMarker)) repo.AdoptBinaries();
+        var git = GitRepo.Find(path) ?? throw new CgException("Not inside a git repository (run 'cg init')");
+        if (!Directory.Exists(git.DataDir)) throw new CgException("ChangeGraph has not been started in this git repository (run 'cg init')");
+        var repo = new Repository(new RepoStore(git), languages ?? LanguageRegistry.Default);
+        if (asItIs) return repo;
+        // A command that was cut off is put right by the next one, whatever that is, unless it is running after all.
+        if (repo.Store.WasCutOff && RepoLock.Try(repo.Store.Dir, "recover") is { } free)
+        {
+            free.Dispose();
+            using (repo.Lock("recover")) { }
+        }
+        // Commands that only look should see what was done with git, too.
+        else if (!repo.Store.WasCutOff && repo.HasNews()) using (repo.Lock("git")) { }
         return repo;
     }
 
-    /// <summary>Present once the repository records binary files: made so, or its earlier ones adopted.</summary>
-    private string BinariesMarker => Path.Combine(Store.Dir, "binaries");
+    // ---- one command at a time ----------------------------------------------------
 
-    private void MarkBinariesRecorded() =>
-        File.WriteAllText(BinariesMarker, "Binary files are recorded, as text that starts with a zero byte.\n");
+    private RepoLock? _lock;
+
+    /// <summary>There is nothing in it yet.</summary>
+    private bool _new;
+    private int _lockDepth;
+
+    /// <summary>What a command has to say besides its result.</summary>
+    public List<string> Notes => Store.Notes;
 
     /// <summary>
-    /// Before ChangeGraph recorded binary files, it left them out of everything, so a repository made then has images
-    /// and the like in its folder that no change holds. They are recorded once, as original files of the top feature
-    /// the current one is under, so every feature and release keeps them as before, instead of the next recording
-    /// claiming them for its feature.
+    /// Keeps other commands from changing the repository until it is disposed; it waits for one that does. Everything
+    /// that changes something runs in one, from its first look to its last write.
     /// </summary>
-    private void AdoptBinaries()
+    private Locked Lock(string command)
     {
-        var head = Head;
-        var top = Store.GetFeature(Ancestry(Store.GetFeature(head))[0].Name);
-        var known = SnapshotOf(head).Files.Keys.ToHashSet(StringComparer.Ordinal);
-        var topSnap = _materializer.Build(FullSet(top));
-        var target = topSnap.RenderAll();
-        var added = new List<string>();
-        foreach (var (path, text) in ReadDisk())
-            if (BinaryText.IsEncoded(text) && !known.Contains(path) && target.TryAdd(path, text)) added.Add(path);
-        if (added.Count > 0)
-            Mutate("adopt binaries", $"record {added.Count} binary file(s) kept before they were recorded, as original files of {top.Name}", () =>
+        if (_lockDepth++ == 0)
+        {
+            try
             {
-                var changes = _recorder.Plan(topSnap, target, "(import)", "Binary files kept before they were recorded", DefaultAuthor, DateTimeOffset.UtcNow);
-                foreach (var c in changes) Store.SaveChange(c);
-                top.Changes.AddRange(changes.Select(c => c.Id));
-                Store.SaveFeature(top);
-                // The folder already holds them as they are.
-                var w = Store.GetWorkdir();
-                var now = SnapshotOf(head).RenderAll();
-                foreach (var p in added)
-                    if (now.TryGetValue(p, out var t)) w.Files[p] = Hashing.Sha256(t);
-                Store.SaveWorkdir(w);
-                return 0;
-            });
-        MarkBinariesRecorded();
+                _lock = Store.Lock(command);
+                if (_new) return new Locked(this);
+                Store.TakeBackUnfinished();
+                (_shown, _edited) = (Git.HeadCommit, null);
+                FinishWorkdir();
+                TakeIn();
+            }
+            catch
+            {
+                Unlock();
+                throw;
+            }
+        }
+        return new Locked(this);
     }
 
-    /// <summary>Creates .cg/, imports the existing files as release r0, and starts feature 'main' on it.</summary>
-    public static Repository Init(string path, LanguageRegistry? languages = null, string? author = null)
+    private void Unlock()
     {
-        var root = Path.GetFullPath(path);
-        if (Directory.Exists(Path.Combine(root, RepoStore.DirName))) throw new CgException("Already a ChangeGraph repository");
-        var store = new RepoStore(root);
-        store.Initialise();
-        var repo = new Repository(store, languages ?? LanguageRegistry.Default);
-        var before = store.CaptureRefs();
+        if (--_lockDepth > 0) return;
+        _edited = null;
+        _lock?.Dispose();
+        _lock = null;
+    }
 
-        var empty = new Snapshot();
-        var changes = repo._recorder.Plan(empty, repo.ReadDisk(), "(import)", "initial import", author ?? DefaultAuthor, DateTimeOffset.UtcNow);
-        foreach (var c in changes) store.SaveChange(c);
-        var release = repo.BuildRelease("r0", null, new Dictionary<string, List<string>> { ["(import)"] = changes.Select(c => c.Id).ToList() },
-            changes.Select(c => c.Id)).Release;
-        store.SaveRelease(release);
-        store.SaveFeature(new Feature { Name = "main", BaseRelease = "r0", Created = DateTimeOffset.UtcNow });
-        store.SetHead("main");
-        repo.WriteWorkdir(repo.SnapshotOf("main"), "main");
-        store.AppendOperation("init", $"import {changes.Count} changes as release r0", before, store.CaptureRefs(), author ?? DefaultAuthor);
-        repo.MarkBinariesRecorded();
-        return repo;
+    private readonly struct Locked(Repository repo) : IDisposable
+    {
+        public void Dispose()
+        {
+            if (repo._lockDepth == 1)
+                try { repo.Store.Tidy(); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* the next command does it */ }
+            repo.Unlock();
+        }
+    }
+
+    /// <summary>Makes a repository in a folder of another name and renames that when it is whole, so that there is all of it or none.</summary>
+    private static Repository Make(GitRepo git, LanguageRegistry languages, Action<Repository> fill)
+    {
+        var part = Path.Combine(git.Dir, NotYet);
+        if (Directory.Exists(part))
+        {
+            // Left by one that was cut off, unless that is still running.
+            (RepoLock.Try(part, "init") ?? throw new CgException("Another cg is making this folder a repository just now")).Dispose();
+            Directory.Delete(part, recursive: true);
+        }
+        try
+        {
+            var store = new RepoStore(git, NotYet);
+            store.Initialise();
+            var repo = new Repository(store, languages) { _new = true };
+            using (repo.Lock("init")) fill(repo);
+            store.Close();
+            Files.MoveFolder(part, git.DataDir);
+            return repo;
+        }
+        catch
+        {
+            try { Directory.Delete(part, recursive: true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* the next init does it */ }
+            throw;
+        }
+    }
+
+    private const int ManyFiles = 20000;
+
+    /// <summary>Why a folder is probably not the one to start a repository in, or null. Init records everything in it.</summary>
+    private static bool Same(string a, string b) => b.Length > 0 && string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(a)), Path.TrimEndingDirectorySeparator(Path.GetFullPath(b)),
+        OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+
+    private static string? WrongPlace(string root)
+    {
+        if (Path.GetPathRoot(root) is { } drive && Same(root, drive)) return $"{root} is a whole drive, not a project folder.";
+        if (Same(root, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile))) return $"{root} is your home folder, not a project folder.";
+        foreach (var known in new[] { Environment.SpecialFolder.Desktop, Environment.SpecialFolder.MyDocuments, Environment.SpecialFolder.Windows, Environment.SpecialFolder.ProgramFiles })
+            if (Same(root, Environment.GetFolderPath(known))) return $"{root} is a system folder, not a project folder.";
+        if (Environment.ProcessPath is { } exe && Path.GetFileNameWithoutExtension(exe).Equals("cg", StringComparison.OrdinalIgnoreCase) && Same(Path.GetDirectoryName(exe)!, root))
+            return $"{root} holds cg itself; run it from your project's folder.";
+
+        // Several projects side by side: D:\Projects rather than D:\Projects\App.
+        var inside = new EnumerationOptions { IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint };
+        var repos = Directory.EnumerateDirectories(root, "*", inside).Where(d => Directory.Exists(Path.Combine(d, ".git"))).Select(d => Path.GetFileName(d)!).Take(6).ToList();
+        if (repos.Count > 1)
+            return $"This folder holds other repositories ({string.Join(", ", repos.Take(5))}{(repos.Count > 5 ? ", …" : "")}); start in the one you mean.";
+        var files = 0;
+        var folders = new Stack<string>(new[] { root });
+        while (folders.Count > 0 && files <= ManyFiles)
+        {
+            var folder = folders.Pop();
+            files += Directory.EnumerateFiles(folder, "*", inside).Take(ManyFiles + 1).Count();
+            foreach (var d in Directory.EnumerateDirectories(folder, "*", inside)) if (!FirstIgnores.Contains(Path.GetFileName(d) + "/\n")) folders.Push(d);
+        }
+        return files > ManyFiles ? $"This folder holds more than {ManyFiles:N0} files. Leave out what is not source code in a .gitignore file first ('dir/', '*.ext')." : null;
     }
 
     // ---- sets and snapshots --------------------------------------------------
 
-    public string Head => Store.Head;
+    /// <summary>The current feature; "" in a repository without a working folder.</summary>
+    public string Head => Store.HasHead ? Store.Head : "";
 
     /// <summary>
     /// Everything a feature sees: its base release (top level) or its parent's full set (nested),
@@ -176,7 +307,7 @@ public sealed partial class Repository
 
     /// <summary>Direct children of a feature path; "" lists the top-level features.</summary>
     public List<Feature> Children(string path)
-        => Store.AllFeatures().Where(f => path.Length == 0 ? f.Parent == null : f.Parent == path)
+        => Store.AllFeatures().Where(f => path.Length == 0 ? f.Parent == null : f.Parent == path || f.Parent == null && !Store.HasFeature(path) && f.Name.StartsWith(path + "/", StringComparison.Ordinal))
             .OrderBy(f => f.Name, StringComparer.Ordinal).ToList();
 
     private string Existing(string input)
@@ -195,23 +326,25 @@ public sealed partial class Repository
     public Snapshot Build(IEnumerable<string> changeIds) => _materializer.Build(changeIds);
 
     /// <summary>All dependencies of <paramref name="seeds"/>, stopping at changes already in <paramref name="have"/>.</summary>
-    public HashSet<string> Closure(IEnumerable<string> seeds, ISet<string> have)
+    public HashSet<string> Closure(IEnumerable<string> seeds, ISet<string> have, Func<Change, IEnumerable<string>>? needs = null)
     {
+        needs ??= c => c.DependencyIds;
         var result = new HashSet<string>();
         var stack = new Stack<string>(seeds.Where(s => !have.Contains(s)));
         while (stack.Count > 0)
         {
             var id = stack.Pop();
             if (!result.Add(id)) continue;
-            foreach (var d in Store.GetChange(id).DependencyIds)
+            foreach (var d in needs(Store.GetChange(id)))
                 if (!have.Contains(d) && !result.Contains(d)) stack.Push(d);
         }
         return result;
     }
 
     /// <summary>Changes in <paramref name="pool"/> that depend (transitively) on any of <paramref name="ids"/>.</summary>
-    public HashSet<string> Dependents(IEnumerable<string> ids, IEnumerable<string> pool)
+    public HashSet<string> Dependents(IEnumerable<string> ids, IEnumerable<string> pool, Func<Change, IEnumerable<string>>? needs = null)
     {
+        needs ??= c => c.DependencyIds;
         var poolList = pool.ToList();
         var hit = ids.ToHashSet();
         var result = new HashSet<string>();
@@ -222,7 +355,7 @@ public sealed partial class Repository
             foreach (var p in poolList)
             {
                 if (hit.Contains(p)) continue;
-                if (Store.GetChange(p).DependencyIds.Any(hit.Contains))
+                if (needs(Store.GetChange(p)).Any(hit.Contains))
                 {
                     hit.Add(p);
                     result.Add(p);
@@ -233,102 +366,60 @@ public sealed partial class Repository
         return result;
     }
 
-    // ---- working directory -----------------------------------------------------
-
-    private static readonly string[] DefaultIgnores = { ".cg/", ".git/", "bin/", "obj/", "node_modules/", ".vs/", ".idea/" };
-
-    private List<string> IgnorePatterns()
-    {
-        var patterns = DefaultIgnores.ToList();
-        var file = Path.Combine(Store.Root, ".cgignore");
-        if (File.Exists(file))
-            patterns.AddRange(File.ReadAllLines(file).Select(l => l.Trim()).Where(l => l.Length > 0 && !l.StartsWith('#')));
-        return patterns;
-    }
-
-    private static bool Ignored(string rel, List<string> patterns)
-    {
-        var segments = rel.Split('/');
-        foreach (var p in patterns)
-        {
-            if (p.EndsWith('/'))
-            {
-                var dir = p.TrimEnd('/');
-                if (segments.Take(segments.Length - 1).Contains(dir) || rel.StartsWith(dir + "/", StringComparison.Ordinal)) return true;
-            }
-            else if (p.StartsWith("*.", StringComparison.Ordinal))
-            {
-                if (rel.EndsWith(p[1..], StringComparison.OrdinalIgnoreCase)) return true;
-            }
-            else if (rel == p || segments[^1] == p) return true;
-        }
-        return false;
-    }
-
-    public SortedDictionary<string, string> ReadDisk()
-    {
-        var result = new SortedDictionary<string, string>(StringComparer.Ordinal);
-        var patterns = IgnorePatterns();
-        foreach (var file in Directory.EnumerateFiles(Store.Root, "*", SearchOption.AllDirectories))
-        {
-            var rel = Path.GetRelativePath(Store.Root, file).Replace('\\', '/');
-            if (Ignored(rel, patterns)) continue;
-            result[rel] = BinaryText.FromBytes(File.ReadAllBytes(file));
-        }
-        return result;
-    }
-
-    /// <summary>Files whose content differs from the current feature's snapshot.</summary>
-    public List<string> DirtyFiles(Snapshot? snap = null)
-    {
-        snap ??= SnapshotOf(Head);
-        var rendered = snap.RenderAll();
-        var disk = ReadDisk();
-        return rendered.Keys.Union(disk.Keys)
-            .Where(p => rendered.GetValueOrDefault(p) != disk.GetValueOrDefault(p))
-            .OrderBy(p => p, StringComparer.Ordinal).ToList();
-    }
-
-    public void EnsureClean()
-    {
-        var dirty = DirtyFiles();
-        if (dirty.Count > 0)
-            throw new CgException("The working directory has unrecorded edits in: " + string.Join(", ", dirty.Take(10)) +
-                                  ". Record them (cg record) or discard them (cg discard) first.");
-    }
-
-    public void WriteWorkdir(Snapshot snap, string feature)
-    {
-        var state = Store.GetWorkdir();
-        var files = snap.RenderAll();
-        foreach (var old in state.Files.Keys)
-            if (!files.ContainsKey(old))
-            {
-                var p = Path.Combine(Store.Root, old);
-                if (File.Exists(p)) File.Delete(p);
-            }
-        var hashes = new Dictionary<string, string>();
-        foreach (var (rel, text) in files)
-        {
-            var p = Path.Combine(Store.Root, rel);
-            Directory.CreateDirectory(Path.GetDirectoryName(p)!);
-            BinaryText.WriteIfChanged(p, text);
-            hashes[rel] = Hashing.Sha256(text);
-        }
-        Store.SaveWorkdir(new WorkdirState { Feature = feature, Files = hashes, Conflicts = snap.Conflicts });
-    }
-
-    public void Discard() => WriteWorkdir(SnapshotOf(Head), Head);
-
     // ---- operation wrapper -------------------------------------------------------
 
-    private T Mutate<T>(string command, string description, Func<T> action)
+    private bool _changing;
+
+    private T Mutate<T>(string command, string description, Func<T> action) => Mutate(command, () => description, action);
+
+    /// <summary>The branches and tags that are cg's to move.</summary>
+    private (List<string> Branches, List<string> Tags) OwnNames()
+        => (Store.AllFeatures().Where(f => !f.Remote && f.Branch.Length > 0).Select(f => f.Branch).ToList(), Store.AllReleases().Where(r => r.Tag.Length > 0).Select(r => r.Name).ToList());
+
+    /// <summary>
+    /// Changes features and releases, gives git what follows from that, and logs it as one operation. When it fails, or
+    /// is cut off, everything is as it was before.
+    /// </summary>
+    private T Mutate<T>(string command, Func<string> description, Func<T> action)
     {
+        using var _ = Lock(command);
+        if (_changing) return action();
         var before = Store.CaptureRefs();
-        var result = action();
-        var after = Store.CaptureRefs();
-        if (!before.OrderBy(k => k.Key).SequenceEqual(after.OrderBy(k => k.Key)))
-            Store.AppendOperation(command, description, before, after, DefaultAuthor);
+        var names = OwnNames();
+        Store.Begin(command, before);
+        _changing = true;
+        var moved = false;
+        T result;
+        try
+        {
+            result = action();
+            var what = description();
+            HandOut(what.Length > 0 ? char.ToUpperInvariant(what[0]) + what[1..] : command);
+            var after = Store.CaptureRefs();
+            if (before.Count != after.Count || before.Any(b => after.GetValueOrDefault(b.Key) != b.Value))
+            {
+                var now = OwnNames();
+                names = (names.Branches.Union(now.Branches).ToList(), names.Tags.Union(now.Tags).ToList());
+                Store.UnfinishedWorkdir = new WorkdirState { Feature = Head, Commit = _shown, Branches = names.Branches, Tags = names.Tags };
+                moved = true;
+                MoveNames(names.Branches, names.Tags, command);
+                Store.AppendOperation(command, what, before, after, DefaultAuthor);
+            }
+            Store.End();
+        }
+        catch
+        {
+            Store.RestoreRefs(before);
+            if (moved)
+            {
+                try { MoveNames(names.Branches, names.Tags, "take back " + command); } catch (CgException) { /* what went wrong is told below */ }
+                Store.UnfinishedWorkdir = null;
+            }
+            Store.End();
+            throw;
+        }
+        finally { _changing = false; }
+        ShowHead();
         return result;
     }
 
@@ -344,41 +435,83 @@ public sealed partial class Repository
 
     public StatusReport Status()
     {
+        OnBranch();
         var f = Store.GetFeature(Head);
-        var snap = SnapshotOf(Head);
-        var pending = _recorder.Plan(snap, ReadDisk(), Head, "(pending)", DefaultAuthor, DateTimeOffset.UtcNow);
+        var snap = SnapshotAt(f.Tip!);
+        var disk = Git.FilesOnDisk(out var edited);
+        var pending = edited.Count == 0 ? new List<Change>() : _recorder.Plan(snap, disk, Head, "(pending)", DefaultAuthor, DateTimeOffset.UtcNow, look: true);
         return new StatusReport(Head, BaseLabel(f), pending, snap.Conflicts, f.Notices.Count(n => !n.Read));
     }
 
-    public sealed record RecordResult(List<Change> Changes, List<string> Notified, List<string> Drift);
-
-    public RecordResult Record(string intent, string? author = null)
+    /// <param name="Stale">Things to look at: declared needs whose target this recording removed or renamed.</param>
+    /// <param name="Clashes">What no longer works together with another feature.</param>
+    /// <param name="Warning">Why dependencies are less exact than usual, if they are.</param>
+    public sealed record RecordResult(List<Change> Changes, List<string> Notified, List<string> Drift, List<string> Stale, string? Warning, List<string> Clashes)
     {
+        /// <summary>The merge or the like that this ended.</summary>
+        public string? Finished { get; init; }
+
+        /// <summary>What it newly uses of other features, whose code it does not have.</summary>
+        public List<string> Linked { get; init; } = [];
+
+        /// <summary>What may be such a use and is not certain.</summary>
+        public List<string> Doubts { get; init; } = [];
+    }
+
+    /// <summary>Commits everything in the folder to the current feature's branch and reads the commit as changes.</summary>
+    /// <param name="needs">What the author says the edits need, e.g. "Checkout.Pay -> orders.sql: reads the table".</param>
+    public RecordResult Record(string intent, string? author = null, IReadOnlyList<string>? needs = null)
+    {
+        using var _ = Lock("record");
+        if (Git.WorkDir != null && Git.Unfinished is { } what)
+            return FinishMerge(what, needs is { Count: > 0 } ? intent + "\n\n" + string.Join('\n', needs.Select(n => NeedsLine + n)) : intent, author);
+        OnBranch();
         var head = Head;
+        if (Edited().Count == 0) return new RecordResult(new(), new(), new(), new(), null, new());
+        var tip = Store.GetFeature(head).Tip!;
+        // They are part of the commit, so that whoever reads it knows them.
+        var said = needs is { Count: > 0 } ? intent + "\n\n" + string.Join('\n', needs.Select(n => NeedsLine + n)) : intent;
+        // What this person has decided goes along, for those who get the commit through a server that knows nothing of it.
+        var (decisions, told) = ToTell(author ?? DefaultAuthor);
+        if (decisions.Length > 0) said += (needs is { Count: > 0 } ? "" : "\n") + decisions;
+        var commit = Git.WriteCommit(Git.StageAll(), new[] { tip }, said, author ?? CommitAuthor, NextTime());
         return Mutate("record", intent, () =>
         {
             var f = Store.GetFeature(head);
-            var snap = _materializer.Build(FullSet(f));
-            var disk = ReadDisk();
-            var changes = _recorder.Plan(snap, disk, head, intent, author ?? DefaultAuthor, DateTimeOffset.UtcNow);
-            if (changes.Count == 0) return new RecordResult(changes, new(), new());
-            foreach (var c in changes) Store.SaveChange(c);
-            f.Changes.AddRange(changes.Select(c => c.Id));
+            var at = StandsFor(tip);
+            var snap = SnapshotAt(tip);
+            var files = Git.FilesOf(commit);
+            var (changes, set) = Derive(at, files, Git.Commit(commit), head, own: true);
+            Remember(commit, at.Base, set, tip);
+            f.Changes.AddRange(changes.Select(c => c.Id).Where(c => !f.Changes.Contains(c)));
+            f.Tip = commit;
             Store.SaveFeature(f);
+            HaveTold(told);
+            (_shown, _edited) = (commit, new List<string>());
 
+            var warning = _recorder.Warning;
             var notified = NotifyChangedUnderYou(head, snap, changes);
-
-            var after = SnapshotOf(head);
-            var rendered = after.RenderAll();
-            var drift = rendered.Keys.Union(disk.Keys).Where(p => rendered.GetValueOrDefault(p) != disk.GetValueOrDefault(p)).ToList();
-            Store.SaveWorkdir(new WorkdirState
-            {
-                Feature = head,
-                Files = rendered.ToDictionary(kv => kv.Key, kv => Hashing.Sha256(kv.Value)),
-                Conflicts = after.Conflicts,
-            });
-            return new RecordResult(changes, notified, drift);
+            var after = SnapshotAt(commit);
+            var (linked, doubts) = Relink(head, changes);
+            var (clashes, notChecked) = ClashesWithOthers(head, after, changes);
+            return new RecordResult(changes, notified, Different(after, files), StaleNeeds(snap, changes).Concat(TouchedDecisions(snap, after)).ToList(), warning ?? notChecked, clashes) { Linked = linked, Doubts = doubts };
         });
+    }
+
+    /// <summary>A declared need is only as good as its target: says which ones these changes removed or renamed.</summary>
+    private List<string> StaleNeeds(Snapshot before, List<Change> changes)
+    {
+        var gone = new Dictionary<string, string>();
+        foreach (var op in changes.SelectMany(c => c.Ops))
+        {
+            if (op.Kind == OpKind.Rename) gone[op.Unit] = $"is now called '{op.Name}'";
+            else if (op.Kind == OpKind.UnitRemove) foreach (var u in before.SelfAndDescendants(op.Unit)) gone[u.Id] = "was removed";
+            else if (op.Kind == OpKind.FileRemove) foreach (var u in before.UnitsIn(op.Path!)) gone[u.Id] = "was removed";
+        }
+        if (gone.Count == 0) return new List<string>();
+        return before.ChangeSet.Select(Store.GetChange).Where(c => c.Declared != null).OrderBy(c => c.Time)
+            .SelectMany(c => c.Declared!.Where(d => gone.ContainsKey(before.Resolve(d.Unit)))
+                .Select(d => $"{Ids.Short(c.Id)} ({c.Summary}) declares that it needs {d.Name}, which {gone[before.Resolve(d.Unit)]}")).ToList();
     }
 
     /// <summary>Tells other features when a symbol they use or carry was edited, renamed or removed here.</summary>
@@ -386,6 +519,7 @@ public sealed partial class Repository
     {
         var notified = new List<string>();
         var others = Store.AllFeatures().Where(f => f.Name != head).ToList();
+        var decided = RulingsOn(before);
         foreach (var c in changes)
         foreach (var unitId in c.Touches)
         {
@@ -393,7 +527,7 @@ public sealed partial class Repository
             foreach (var other in others)
             {
                 var carries = other.Changes.Any(id => Store.GetChange(id).Touches.Contains(unitId));
-                var uses = other.Changes.Any(id => Store.GetChange(id).References.Contains(unit.Name));
+                var uses = other.Changes.Any(id => Store.GetChange(id) is var x && (x.Uses != null ? (decided.Any ? decided.Uses(x) : x.Uses).Contains(unitId) : x.References.Contains(unit.Name))) || other.Needs.Any(n => n.Links.Any(l => l.To == unitId));
                 if (!carries && !uses) continue;
                 Notify(other.Name, "changed-under-you",
                     $"{unit.Kind} '{unit.Name}' was changed in '{head}' by {Ids.Short(c.Id)} ({c.Summary}): {c.Intent}. " +
@@ -406,8 +540,19 @@ public sealed partial class Repository
 
     // ---- features -----------------------------------------------------------------------
 
-    public string LatestRelease() =>
-        Store.AllReleases().LastOrDefault()?.Name ?? throw new CgException("No releases");
+    /// <summary>
+    /// The release that the others go on from: the last one of the line. One on top of an older release (a fix for it, or a
+    /// fresh start) stands beside that line, unless somebody said that it is the latest.
+    /// </summary>
+    public string LatestRelease() => LatestOf(Store.AllReleases()) ?? throw new CgException("No releases");
+
+    private static string? LatestOf(IEnumerable<Release> releases)
+    {
+        string? last = null;
+        foreach (var r in releases.OrderBy(r => r.Created).ThenBy(r => r.Name, StringComparer.Ordinal))
+            if (last == null || r.On == last || r.Latest) last = r.Name;
+        return last;
+    }
 
     /// <summary>
     /// Creates a feature. "A/B" creates B nested under existing feature A; "./B" nests under the
@@ -415,6 +560,7 @@ public sealed partial class Repository
     /// </summary>
     public Feature FeatureNew(string name, string? baseRelease = null)
     {
+        using var _ = Lock("feature new");
         name = ResolveFeaturePath(name, mustExist: false);
         if (name.Length == 0) throw new CgException("'/' is the root of the feature tree, not a feature");
         if (Store.HasFeature(name)) throw new CgException($"Feature '/{name}' already exists");
@@ -423,11 +569,17 @@ public sealed partial class Repository
                 segment.Any(ch => !char.IsLetterOrDigit(ch) && ch is not ('-' or '_' or '.')))
                 throw new CgException("Feature names are segments of letters, digits, '-', '_' and '.', separated by '/'");
 
-        var parent = name.Contains('/') ? name[..name.LastIndexOf('/')] : null;
+        // "fix/login" is nested in the feature "fix" if there is one; if not, that is just its name.
+        var parent = Enumerable.Range(1, name.Count(c => c == '/')).Select(n => string.Join('/', name.Split('/')[..^n])).FirstOrDefault(Store.HasFeature);
+        if (parent != null && Store.GetFeature(parent).Remote) throw new CgException($"/{parent} is only in {Store.GetFeature(parent).Branch} so far; go to it first (cg feature switch /{parent})");
+        if (parent == null && Store.AllFeatures().FirstOrDefault(f => f.Name.StartsWith(name + "/", StringComparison.Ordinal)) is { } inside)
+            throw new CgException($"There is a branch {inside.Branch}, so git cannot have one called {name}");
+        var branch = BranchOf(name, parent);
+        if (name == LatestBranch) throw new CgException($"The branch {LatestBranch} is kept for the newest release");
+        if (!GitRepo.IsBranchName(branch)) throw new CgException($"git does not take '{branch}' as the name of a branch");
         string? b = null;
         if (parent != null)
         {
-            if (!Store.HasFeature(parent)) throw new CgException($"Parent feature '/{parent}' does not exist; create it first");
             if (baseRelease != null) throw new CgException("A nested feature builds on its parent; --base does not apply");
         }
         else
@@ -437,7 +589,7 @@ public sealed partial class Repository
         }
         return Mutate("feature new", $"create feature {name} " + (parent != null ? $"under {parent}" : $"on {b}"), () =>
         {
-            var f = new Feature { Name = name, BaseRelease = b, Created = DateTimeOffset.UtcNow };
+            var f = new Feature { Name = name, Parent = parent, Branch = branch, BaseRelease = b, Created = DateTimeOffset.UtcNow };
             Store.SaveFeature(f);
             return f;
         });
@@ -449,6 +601,7 @@ public sealed partial class Repository
     /// </summary>
     public List<string> Land(string? name = null)
     {
+        using var _ = Lock("feature land");
         var f = Store.GetFeature(name != null ? Existing(name) : Head);
         var parent = f.Parent ?? throw new CgException($"'{f.Name}' is top-level; land works on nested features (use a release for top-level ones)");
         if (f.Changes.Count == 0) return new List<string>();
@@ -463,24 +616,30 @@ public sealed partial class Repository
             Store.SaveFeature(f);
             return ids;
         });
-        if (AffectsHead(parent)) WriteWorkdir(SnapshotOf(Head), Head);
         return moved;
     }
 
     public void Switch(string name)
     {
+        using var _ = Lock("feature switch");
         name = Existing(name);
         EnsureClean();
         Mutate("switch", $"switch to {name}", () =>
         {
+            // A branch that only another repository has is made here, at the same commit.
+            if (Store.GetFeature(name) is { Remote: true } f)
+            {
+                (f.Branch, f.Remote) = (NameOfRemote(f.Branch), false);
+                Store.SaveFeature(f);
+            }
             Store.SetHead(name);
             return 0;
         });
-        WriteWorkdir(SnapshotOf(name), name);
     }
 
     public void Rebase(string feature, string onto)
     {
+        using var _ = Lock("feature rebase");
         feature = Existing(feature);
         Store.GetRelease(onto);
         if (Store.GetFeature(feature).Parent != null)
@@ -489,13 +648,23 @@ public sealed partial class Repository
         Mutate("rebase", $"rebase {feature} onto {onto}", () =>
         {
             var f = Store.GetFeature(feature);
+            var had = FullSet(f);
             f.BaseRelease = onto;
             f.Changes.RemoveAll(Store.GetRelease(onto).ChangeSet.Contains);
+            StillWhole(f, had, $"release {onto} lacks what '/{feature}' needs");
             _materializer.Build(FullSet(f));
             Store.SaveFeature(f);
             return 0;
         });
-        if (AffectsHead(feature)) WriteWorkdir(SnapshotOf(Head), Head);
+    }
+
+    /// <summary>Stops when a feature would lose something it needs and had.</summary>
+    private void StillWhole(Feature f, HashSet<string> had, string problem)
+    {
+        var set = FullSet(f);
+        var needs = NeedsIn(had);
+        var broken = set.Select(Store.GetChange).SelectMany(x => needs(x).Where(d => had.Contains(d) && !set.Contains(d)).Select(d => $"{Ids.Short(x.Id)} ({x.Summary}) needs {Ids.Short(d)} ({Store.GetChange(d).Summary})")).Distinct().ToList();
+        if (broken.Count > 0) throw new CgException($"{problem}: {string.Join("; ", broken.Take(20))}{(broken.Count > 20 ? $" and {broken.Count - 20} more" : "")}");
     }
 
     // ---- partial pull ---------------------------------------------------------------------
@@ -506,13 +675,10 @@ public sealed partial class Repository
     /// </summary>
     public PullPreview Pull(string from, string? symbol, IReadOnlyList<string>? changeIds, string? into = null, bool dryRun = false)
     {
+        using IDisposable? busy = dryRun ? null : Lock("pull");
         into = into != null ? Existing(into) : Head;
         from = Existing(from);
         if (from == into) throw new CgException("Cannot pull a feature into itself");
-        // Every feature under a feature builds on it, so work pulled up into it would reach all of them.
-        if (from.StartsWith(into + "/", StringComparison.Ordinal))
-            throw new CgException($"Cannot pull /{from} into /{into}, a feature above it: every feature under /{into} would get its work. " +
-                                  "Pull it into the feature that needs it.");
         var src = Store.GetFeature(from);
         var target = Store.GetFeature(into);
         var srcSet = FullSet(src);
@@ -532,14 +698,15 @@ public sealed partial class Repository
             seeds.AddRange(Store.ResolveChanges(c));
         if (seeds.Count == 0) throw new CgException("Nothing to pull: give --symbol or --change");
 
-        var closure = Closure(seeds, targetSet);
+        var decided = InForce() is { Count: > 0 } all ? new Rulings(Store, all, _materializer.Build(srcSet), _materializer.Build(targetSet)) : null;
+        var closure = Closure(seeds, targetSet, decided != null ? decided.Needs : null);
         var changes = closure.Select(Store.GetChange).OrderBy(c => c.Time).ThenBy(c => c.Id).ToList();
 
         // Compose to see which incoming changes merely recreate symbols the target already has.
         var linked = new Dictionary<string, string>();
         if (changes.Count > 0)
         {
-            var result = _materializer.Build(targetSet.Union(closure));
+            var result = _materializer.Combine(targetSet.Union(closure));
             foreach (var c in changes)
             {
                 var created = c.Ops.Count(o => o.Kind is OpKind.FileAdd or OpKind.UnitAdd);
@@ -552,6 +719,19 @@ public sealed partial class Repository
             }
         }
         var preview = new PullPreview(changes, seeds, from, into, linked);
+        if (decided != null)
+        {
+            var because = new Dictionary<string, Decision>();
+            foreach (var (on, by) in changes.SelectMany(decided.Required))
+                if (closure.Contains(on) && !seeds.Contains(on) && changes.All(x => x.Deps.All(d => d.On != on || decided.LeftOut(x, d) != null))) because.TryAdd(on, by);
+            preview = preview with
+            {
+                LeftOut = changes.SelectMany(x => x.Deps.Where(d => !targetSet.Contains(d.On) && !closure.Contains(d.On)).Select(d => (User: x, d.On, By: decided.LeftOut(x, d)))).Where(x => x.By != null)
+                    .DistinctBy(x => x.On).Select(x => (x.User, Store.GetChange(x.On), x.By!)).ToList(),
+                Decided = because,
+                Disputed = decided.Disputed.Where(x => closure.Select(Store.GetChange).Any(y => y.Touches.Contains(x.No.From))).ToList(),
+            };
+        }
         if (dryRun || changes.Count == 0) return preview;
 
         if (AffectsHead(into)) EnsureClean();
@@ -564,7 +744,6 @@ public sealed partial class Repository
             Store.SaveFeature(t);
             return 0;
         });
-        if (AffectsHead(into)) WriteWorkdir(SnapshotOf(Head), Head);
         return preview;
     }
 
@@ -578,11 +757,12 @@ public sealed partial class Repository
     /// </summary>
     public WithdrawResult Withdraw(string idOrGroup, string? from = null, string? reason = null, bool withDependents = false)
     {
+        using var _ = Lock("withdraw");
         from = from != null ? Existing(from) : Head;
         var f = Store.GetFeature(from);
         var ids = Store.ResolveChanges(idOrGroup).Where(f.Changes.Contains).ToList();
         if (ids.Count == 0) throw new CgException($"'{idOrGroup}' is not in feature '{from}'");
-        var dependents = Dependents(ids, f.Changes);
+        var dependents = Dependents(ids, f.Changes, NeedsIn(FullSet(f)));
         if (dependents.Count > 0 && !withDependents)
             throw new CgException($"{dependents.Count} other change(s) in '{from}' depend on it: " +
                                   string.Join(", ", dependents.Select(d => $"{Ids.Short(d)} ({Store.GetChange(d).Summary})")) +
@@ -603,9 +783,10 @@ public sealed partial class Repository
             foreach (var child in Descendants(from))
             {
                 var set = FullSet(child);
-                var missing = set.SelectMany(id => Store.GetChange(id).DependencyIds).Where(d => !set.Contains(d)).Distinct().ToList();
+                var needs = NeedsIn(set.Union(removed).ToHashSet());
+                var missing = set.SelectMany(id => needs(Store.GetChange(id))).Where(d => removed.Contains(d) && !set.Contains(d)).Distinct().ToList();
                 if (missing.Count == 0) continue;
-                var keep = Closure(missing, set);
+                var keep = Closure(missing, set, x => needs(x).Where(removed.Contains));
                 child.Changes.InsertRange(0, keep.Select(Store.GetChange).OrderBy(c => c.Time).Select(c => c.Id));
                 Store.SaveFeature(child);
                 adopted.Add($"{child.Name} kept {keep.Count}");
@@ -636,7 +817,6 @@ public sealed partial class Repository
             Store.SaveStatus(status);
             return new WithdrawResult(removed, newOwners, carriers.Distinct().ToList(), adopted);
         });
-        if (AffectsHead(from)) WriteWorkdir(SnapshotOf(Head), Head);
         return result;
     }
 
@@ -645,8 +825,8 @@ public sealed partial class Repository
     /// <summary>Marks a change as wrong. Holders keep it but are told why; nothing is removed silently.</summary>
     public RevokeResult Revoke(string id, string reason)
     {
+        using var _ = Lock("revoke");
         var cid = Store.ResolveChanges(id).Single();
-        var change = Store.GetChange(cid);
         return Mutate("revoke", $"revoke {Ids.Short(cid)}: {reason}", () =>
         {
             var status = Store.GetStatus();
@@ -659,9 +839,7 @@ public sealed partial class Repository
             var notified = new List<string>();
             foreach (var f in Store.AllFeatures().Where(f => f.Changes.Contains(cid)))
             {
-                Notify(f.Name, "revoked",
-                    $"{Ids.Short(cid)} ({change.Summary}) was revoked: {reason}. You still have it; " +
-                    $"'cg withdraw {Ids.Short(cid)}' drops it.", cid);
+                Notify(f.Name, "revoked", RevokedText(cid, reason), cid);
                 notified.Add(f.Name);
             }
             var releases = Store.AllReleases().Where(r => r.ChangeSet.Contains(cid)).Select(r => r.Name).ToList();
@@ -669,11 +847,17 @@ public sealed partial class Repository
         });
     }
 
+    private string RevokedText(string id, string? reason) => $"{Ids.Short(id)} ({Store.GetChange(id).Summary}) was revoked: {reason}. You still have it; 'cg withdraw {Ids.Short(id)}' drops it.";
+
+    private string SupersededText(string old, string by, string? reason)
+        => $"{Ids.Short(old)} was superseded by {Ids.Short(by)}" + (!Store.HasChange(by) ? $": {reason}. The new one is not here yet."
+            : $" ({Store.GetChange(by).Summary}): {reason}. Adopt it with 'cg pull {Store.AllFeatures().FirstOrDefault(f => f.Changes.Contains(by))?.Name ?? Store.GetChange(by).Origin} --change {Ids.Short(by)}'.");
+
     public List<string> Supersede(string oldId, string byId, string reason)
     {
+        using var _ = Lock("supersede");
         var o = Store.ResolveChanges(oldId).Single();
         var n = Store.ResolveChanges(byId).Single();
-        var replacement = Store.GetChange(n);
         return Mutate("supersede", $"supersede {Ids.Short(o)} by {Ids.Short(n)}: {reason}", () =>
         {
             var status = Store.GetStatus();
@@ -683,13 +867,10 @@ public sealed partial class Repository
             st.Reason = reason;
             status.Changes[o] = st;
             Store.SaveStatus(status);
-            var source = Store.AllFeatures().FirstOrDefault(f => f.Changes.Contains(n))?.Name ?? replacement.Origin;
             var notified = new List<string>();
             foreach (var f in Store.AllFeatures().Where(f => f.Changes.Contains(o) && !f.Changes.Contains(n)))
             {
-                Notify(f.Name, "superseded",
-                    $"{Ids.Short(o)} was superseded by {Ids.Short(n)} ({replacement.Summary}): {reason}. " +
-                    $"Adopt it with 'cg pull {source} --change {Ids.Short(n)}'.", o);
+                Notify(f.Name, "superseded", SupersededText(o, n, reason), o);
                 notified.Add(f.Name);
             }
             return notified;
@@ -698,54 +879,195 @@ public sealed partial class Repository
 
     // ---- releases -----------------------------------------------------------------------------
 
-    private ReleaseReport BuildRelease(string name, string? baseRelease, Dictionary<string, List<string>> features, IEnumerable<string> changeSet)
+    private ReleaseReport BuildRelease(string on, Dictionary<string, ReleasedFeature> features, IEnumerable<string> changeSet)
     {
-        var snap = _materializer.Build(changeSet);
-        var blobs = new Dictionary<string, string>();
-        foreach (var (path, text) in snap.RenderAll()) blobs[path] = Store.Objects.Put(text);
-        var release = new Release
+        var snap = _materializer.Combine(changeSet);
+        return new ReleaseReport(new Release
         {
-            Name = name,
-            BaseRelease = baseRelease,
+            Name = "(trial)",
+            On = on,
             Features = features,
             ChangeSet = snap.ChangeSet.OrderBy(x => x, StringComparer.Ordinal).ToList(),
-            Files = blobs,
-            SnapshotHash = Snapshot.HashFiles(blobs),
             Conflicts = snap.Conflicts,
             Adaptations = snap.Adaptations,
             Created = DateTimeOffset.UtcNow,
-        };
-        return new ReleaseReport(release, snap);
+        }, snap);
     }
 
-    /// <summary>Composes base release + features without saving anything.</summary>
-    public ReleaseReport TrialRelease(IReadOnlyList<string> features, string? baseRelease = null)
+    /// <summary>
+    /// Puts a release together without saving anything: everything the named one has, the features chosen, and the branches
+    /// of the features those need, as they are now.
+    /// </summary>
+    /// <param name="features">Their paths. "/Pay@g9gdm9xtv" is /Pay as it was at that recording: with it, and nothing that came after.</param>
+    /// <param name="on">The release to build on; the latest one if none is named.</param>
+    /// <param name="changes">Recordings or changes to take without the rest of the feature they are in, by their ids.</param>
+    /// <param name="with">Releases beside the line, such as a hotfix for an older one: what they have on top of what they share with it.</param>
+    public ReleaseReport TrialRelease(IReadOnlyList<string> features, string? on = null, IReadOnlyList<string>? changes = null, IReadOnlyList<string>? with = null)
     {
-        var b = baseRelease ?? LatestRelease();
-        var set = Store.GetRelease(b).ChangeSet.ToHashSet();
-        var map = new Dictionary<string, List<string>>();
-        foreach (var input in features)
+        var below = Store.GetRelease(on ?? LatestRelease());
+        var had = below.ChangeSet.ToHashSet();
+        var set = below.ChangeSet.ToHashSet();
+        var notes = new List<string>();
+        var pins = new Dictionary<string, Pin>(StringComparer.Ordinal);
+        var chosen = new List<string>();
+        foreach (var (name, pin) in features.Select(Chosen).DistinctBy(f => (f.Name, f.Pin?.Group)))
         {
-            var name = Existing(input);
-            var f = Store.GetFeature(name);
-            foreach (var level in Ancestry(f)) set.UnionWith(level.Changes); // a sub-feature brings its parents
-            map[name] = f.Changes.ToList();
+            if (chosen.Contains(name)) throw new CgException($"'/{name}' is named twice, and not up to the same recording");
+            chosen.Add(name);
+            if (pin == null) continue;
+            pins[name] = pin;
+            if (Store.GetFeature(name).Changes.Count(c => had.Contains(c) && !pin.At.Changes.Contains(c)) is > 0 and var more)
+                notes.Add($"{below.Name} has '/{name}' further than {Ids.Short(pin.Group)} already ({more} change(s)): that stays");
+            foreach (var c in pin.Withdrawn.Take(3)) notes.Add($"'/{name}' had '{c.Intent.Split('\n')[0]}' ({c.Summary}) at {Ids.Short(pin.Group)}, which has been withdrawn since");
         }
-        return BuildRelease("(trial)", b, map, set);
+        Feature Of(string name) => pins.TryGetValue(name, out var p) ? p.At : Store.GetFeature(name);
+        foreach (var name in chosen) foreach (var level in pins.ContainsKey(name) ? [Of(name)] : Ancestry(Of(name))) set.UnionWith(level.Changes); // a sub-feature brings its parents
+
+        var taken = new Dictionary<string, string>(StringComparer.Ordinal); // change → the release it is taken over from
+        foreach (var name in with ?? [])
+        {
+            var line = Under(below);
+            if (line.Contains(name)) throw new CgException($"{below.Name} {(name == below.Name ? "is" : "is built on")} {name} and has all of it already");
+            var other = Store.GetRelease(name);
+            var more = other.ChangeSet.Except(Store.GetRelease(Under(other).First(line.Contains)).ChangeSet).Where(c => !had.Contains(c)).ToList();
+            if (more.Count == 0) notes.Add($"{below.Name} has all that {name} adds");
+            foreach (var c in more) if (set.Add(c)) taken[c] = name;
+        }
+
+        var picked = new HashSet<string>(StringComparer.Ordinal);
+        var parts = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+        foreach (var id in changes ?? [])
+        {
+            var found = Store.ResolveChanges(id);
+            if (found.All(had.Contains)) throw new CgException($"{below.Name} has '{id}' ({Store.GetChange(found[0]).Intent.Split('\n')[0]}) already");
+            foreach (var c in found.Where(c => !set.Contains(c)))
+            {
+                var owner = OwnerOf(c) ?? throw new CgException($"'{id}' is in no feature any more");
+                if (pins.TryGetValue(owner, out var stop)) throw new CgException($"'/{owner}' got '{id}' after {Ids.Short(stop.Group)}, where it is to stop");
+                (parts.TryGetValue(owner, out var some) ? some : parts[owner] = new HashSet<string>(StringComparer.Ordinal)).Add(c);
+                picked.Add(c);
+            }
+        }
+        set.UnionWith(picked);
+
+        // Each feature's code is seen with what that feature has.
+        var decided = new List<(HashSet<string> Set, Func<Change, IEnumerable<string>> Needs)>();
+        if (InForce().Count > 0) foreach (var n in chosen.Concat(parts.Keys).Distinct()) { var whole = FullSet(Of(n)); decided.Add((whole, NeedsIn(whole))); }
+        var plain = NeedsIn([]);
+        var along = new Along(this, set, chosen, c => (decided.FirstOrDefault(d => d.Set.Contains(c.Id)).Needs ?? plain)(c), parts, pins);
+
+        var all = chosen.ToDictionary(n => n, n => new ReleasedFeature { Commit = Of(n).Tip ?? "", Selected = true, UpTo = pins.GetValueOrDefault(n)?.Group });
+        foreach (var a in along.Features) all[a.Name] = new ReleasedFeature { Commit = Store.GetFeature(a.Name).Tip ?? "", NeededBy = a.NeededBy };
+        foreach (var g in picked.Concat(along.Taken).GroupBy(c => OwnerOf(c)!).Where(g => !all.ContainsKey(g.Key)))
+            all[g.Key] = new ReleasedFeature { Commit = Store.GetFeature(g.Key).Tip ?? "", Selected = parts.ContainsKey(g.Key), NeededBy = parts.ContainsKey(g.Key) ? null : parts.Keys.ToList(), Changes = g.Order(StringComparer.Ordinal).ToList() };
+        var report = BuildRelease(below.Name, all, along.Set);
+        if (with is { Count: > 0 }) report.Release.With = with.Distinct().ToList();
+        var warnings = notes.Concat(along.Notes).Distinct().ToList();
+        foreach (var a in along.Features.Where(a => parts.ContainsKey(a.Name)))
+            warnings.Add($"all of '/{a.Name}' comes along, and not only what you named: {string.Join(", ", a.NeededBy.Select(n => "'/" + n + "'"))} needs more of it. /{a.Name}@<recording> stops it at one");
+        foreach (var from in along.Loose.Select(Store.GetChange).GroupBy(c => c.Origin))
+            warnings.Add($"{from.Count()} change(s) of '/{from.Key}' come along, because what you chose builds on them: {string.Join(", ", from.Take(3).Select(c => c.Summary))}{(from.Count() > 3 ? ", ..." : "")}");
+
+        // The release it builds on counts as well: a feature may be older than what that holds.
+        var users = all.Keys.Concat(taken.Keys.Select(c => OwnerOf(c)).OfType<string>()).Distinct();
+        var check = Check(users.ToDictionary(n => n, n => AsWritten(Of(n), along.Needs.GetValueOrDefault(n))), had, report.Snapshot);
+        warnings.AddRange(check.Breaks.Select(x => $"{x}  [{x.Id}]"));
+        if (check.Accepted.Count > 0) warnings.Add($"{check.Accepted.Count} more that somebody has accepted: {string.Join(", ", check.Accepted.Take(5).Select(a => $"{a.Break.At} ({a.By.Author}: {a.By.Reason})"))}{(check.Accepted.Count > 5 ? ", ..." : "")}");
+        foreach (var d in RulingsOn(report.Snapshot).Missing()) warnings.Add($"{d.FromName} needs {d.ToName}, which is not in it: {d.Author} decided so ({d.Reason})");
+        var left = FixesLeftOut(below, report.Release.ChangeSet).ToList();
+        warnings.AddRange(left.Select(l => l.ToString()));
+        if (check.Skipped != null) warnings.Add(check.Skipped);
+        var extra = along.Taken.ToHashSet();
+        return report with
+        {
+            Warnings = warnings, Marked = Marked(along.Set.Except(had)).ToList(), Behind = below.Name == LatestRelease() ? BehindIn(report.Release.ChangeSet.ToHashSet(), pins.Keys) : [],
+            Pinned = pins.Values.Select(p => new PinnedWork(p.At.Name, p.Group, p.Intent, p.Later)).ToList(), Along = along.Features, Loose = along.Loose, LeftOut = left,
+            Updated = along.Features.Select(a => a.Name).Where(n => Store.GetFeature(n).Changes.Any(had.Contains)).ToList(),
+            Without = below.Name == LatestRelease() ? [] : Lacks(Store.GetRelease(LatestRelease()).ChangeSet, report.Release.ChangeSet),
+            Added = report.Release.ChangeSet.Where(c => !had.Contains(c)).Select(Store.GetChange).GroupBy(c => (Feature: OwnerOf(c.Id) ?? c.Origin, From: taken.GetValueOrDefault(c.Id)))
+                .OrderBy(g => g.Key.From, StringComparer.Ordinal).ThenBy(g => !all.GetValueOrDefault(g.Key.Feature)?.Selected ?? true).ThenBy(g => g.Key.Feature, StringComparer.Ordinal)
+                .Select(g => new AddedWork(g.Key.Feature, g.Key.From, g.GroupBy(c => c.Group).Select(r => r.OrderBy(c => c.Time).ToList()).OrderBy(r => r[0].Time)
+                    .Select(r => new AddedRecording(r[0].Group, r[0].Intent.Split('\n')[0], r[0].Author, r[0].Time, r.Count, r.All(c => extra.Contains(c.Id)))).ToList())).ToList(),
+        };
     }
 
-    public ReleaseReport ReleaseCreate(string name, IReadOnlyList<string> features, string? baseRelease = null, bool allowConflicts = false)
+    private List<BehindWork> BehindIn(HashSet<string> set, IEnumerable<string> besides)
     {
+        var behind = new List<BehindWork>();
+        foreach (var f in Store.AllFeatures().Where(f => !besides.Contains(f.Name) && f.Changes.Any(set.Contains) && !f.Changes.All(set.Contains)).OrderBy(f => f.Name, StringComparer.Ordinal))
+        {
+            // What it has pulled is the work of another one.
+            var own = f.Changes.Where(c => OwnerOf(c) == f.Name).Select(Store.GetChange).ToLookup(c => set.Contains(c.Id));
+            if (own[true].MaxBy(c => c.Time) is not { } last || !own[false].Any()) continue;
+            behind.Add(new BehindWork(f.Name, last.Group, last.Intent.Split('\n')[0], own[false].Select(c => c.Group).Distinct().Count(), own[false].All(c => c.Time >= last.Time)));
+        }
+        return behind;
+    }
+
+    /// <summary>The features whose work is in one set and not in another; "part of" where some of it is in both.</summary>
+    private List<string> Lacks(IEnumerable<string> set, IEnumerable<string> other)
+    {
+        var there = other.ToHashSet();
+        return set.Where(c => !there.Contains(c)).Select(Store.GetChange).GroupBy(c => OwnerOf(c.Id) ?? c.Origin).OrderBy(g => g.Key, StringComparer.Ordinal)
+            .Select(g => (there.Any(c => Store.GetChange(c).Origin == g.First().Origin) ? "part of /" : "/") + g.Key).ToList();
+    }
+
+    /// <summary>The releases that one stands on, itself first.</summary>
+    private List<string> Under(Release r)
+    {
+        var line = new List<string> { r.Name };
+        while (r.On != null && Store.HasRelease(r.On) && !line.Contains(r.On)) line.Add((r = Store.GetRelease(r.On)).Name);
+        return line;
+    }
+
+    /// <summary>
+    /// A fix that went out on top of an older release is in none of the later ones by itself. Every release on that one or a
+    /// later one is told of it until it has it, or has something that supersedes it.
+    /// What started fresh is no fix, and is only told to the next one.
+    /// </summary>
+    private IEnumerable<MissingFix> FixesLeftOut(Release below, IReadOnlyList<string> set)
+    {
+        var status = Store.GetStatus().Changes;
+        var (line, main) = (Under(below), Under(Store.GetRelease(LatestRelease())));
+        var beside = Store.AllReleases().Where(r => !line.Contains(r.Name) && !main.Contains(r.Name)
+            && Under(r).First(u => line.Contains(u) || main.Contains(u)) is var root && line.Contains(root) && (root != line[^1] || below.Name == main[0] && r.Created > below.Created)).ToList();
+        foreach (var r in beside.Where(r => beside.All(o => o == r || !Under(o).Contains(r.Name))))
+        {
+            var from = Under(r).First(line.Contains);
+            bool Over(string c) => status.GetValueOrDefault(c) is { } s && (s.State == ChangeState.Revoked || s.State == ChangeState.Superseded && s.SupersededBy is { } by && set.Contains(by));
+            if (Lacks(r.ChangeSet.Except(Store.GetRelease(from).ChangeSet).Where(c => !Over(c)), set) is { Count: > 0 } left) yield return new MissingFix(r.Name, from, left);
+        }
+    }
+
+    /// <param name="on">The release to build on; the latest one if none is named.</param>
+    /// <param name="latest">Makes it the latest one also when it does not build on the one that was.</param>
+    public ReleaseReport ReleaseCreate(string name, IReadOnlyList<string> features, string? on = null, bool allowConflicts = false, bool latest = false, IReadOnlyList<string>? changes = null, IReadOnlyList<string>? with = null)
+    {
+        using var _ = Lock("release create");
         if (Store.HasRelease(name)) throw new CgException($"Release '{name}' already exists");
-        var report = TrialRelease(features, baseRelease);
+        if (Git.TagIds().ContainsKey(name)) throw new CgException($"There is a git tag '{name}' already");
+        if (!GitRepo.IsBranchName(name)) throw new CgException($"git does not take '{name}' as the name of a tag");
+        var report = TrialRelease(features, on, changes, with);
         if (report.Release.Conflicts.Count > 0 && !allowConflicts)
             throw new CgException($"Release would contain {report.Release.Conflicts.Count} conflict(s): " +
                                   string.Join("; ", report.Release.Conflicts.Select(c => $"{c.Path} {c.Name} ({Ids.Short(c.ChangeA)} vs {Ids.Short(c.ChangeB)})")) +
                                   ". Resolve them in a feature that has both sides (pull one into the other, edit, record).");
-        report.Release.Name = name;
-        Mutate("release create", $"release {name} = {report.Release.BaseRelease} + {string.Join(", ", features)}", () =>
+        var r = report.Release;
+        r.Name = name;
+        var last = Store.GetRelease(LatestRelease());
+        r.Latest = latest && r.On != last.Name;
+        Mutate("release create", $"release {name} = {r.On} + {string.Join(", ", (r.With ?? []).Concat(r.Features.Where(f => f.Value.Selected).Select(f => (f.Value.Changes != null ? "part of " : "") + f.Key + (f.Value.UpTo != null ? "@" + Ids.Short(f.Value.UpTo) : ""))))}", () =>
         {
-            Store.SaveRelease(report.Release);
+            var below = Store.GetRelease(r.On!).Commit;
+            var time = NextTime();
+            // It follows the release it builds on. The features are named, not merged: a later release may leave one out, and
+            // nobody's branch loses its code by that. What takes the place of the latest one follows that, too, so that
+            // whoever follows the branch only ever goes forward.
+            r.Commit = Git.WriteCommit(TreeOf(report.Snapshot, r.Features.Values.Select(f => f.Commit).Where(c => c.Length > 0).Prepend(below).ToList()), new[] { below }.Concat((r.With ?? []).Select(w => Store.GetRelease(w).Commit)).Concat(r.Latest ? [last.Commit] : []).Distinct().ToList(), ReleaseMessage(r, false), CommitAuthor, time);
+            r.Tag = Git.WriteTag(name, r.Commit, ReleaseMessage(r, true, report.Loose), time);
+            r.Created = time.ToUniversalTime();
+            Store.SaveCommit(r.Commit, new KnownCommit { Base = name });
+            Store.SaveRelease(r);
             return 0;
         });
         return report;
@@ -754,18 +1076,14 @@ public sealed partial class Repository
     public void Export(string release, string directory)
     {
         var r = Store.GetRelease(release);
-        foreach (var (path, blob) in r.Files)
-        {
-            var p = Path.Combine(directory, path);
-            Directory.CreateDirectory(Path.GetDirectoryName(p)!);
-            File.WriteAllBytes(p, BinaryText.ToBytes(Store.Objects.Get(blob)));
-        }
+        Git.Export(r.Commit, directory);
     }
 
     // ---- notices --------------------------------------------------------------------------------
 
     public List<Notice> Notices(string? feature = null, bool acknowledge = false)
     {
+        using IDisposable? busy = acknowledge ? Lock("notices") : null;
         var name = feature != null ? Existing(feature) : Head;
         var f = Store.GetFeature(name);
         var list = f.Notices.Where(n => !n.Read).ToList();
@@ -781,46 +1099,36 @@ public sealed partial class Repository
 
     // ---- operation log ----------------------------------------------------------------------------
 
-    /// <summary>Restores every ref (features, releases, status, head) to how it was after an operation.</summary>
-    /// <summary>
-    /// Puts features, releases, status and the current feature back as they were right after an
-    /// operation: one from this computer's log, or one from the remote (anyone's, including yours
-    /// from another computer). For one from the remote, this computer's remotes and what was last
-    /// synced with them stay as they are, so a later push shares the result like any other edit.
-    /// </summary>
+    /// <summary>Puts features, releases, status and the current feature back as they were right after an operation. Branches and tags follow.</summary>
     public void OpRestore(string opId)
     {
-        var op = Store.GetOperation(opId, out var local);
+        using var _ = Lock("op restore");
+        var op = Store.GetOperation(opId);
         EnsureClean();
+        ForgetShared(Store.Operations().TakeWhile(o => o.Id != op.Id));
         var target = new Dictionary<string, string>(op.After);
-        if (!local)
-        {
-            foreach (var key in target.Keys.Where(k => k.StartsWith("remotes/", StringComparison.Ordinal)).ToList()) target.Remove(key);
-            foreach (var (key, hash) in Store.CaptureRefs().Where(r => r.Key.StartsWith("remotes/", StringComparison.Ordinal))) target[key] = hash;
-            var missing = target.Values.Where(h => !Store.Objects.Has(h)).ToList();
-            if (missing.Count > 0) throw new CgException($"Operation {op.Id} refers to states this repository does not have; run 'cg remote fetch' first");
-        }
-        if (!target.ContainsKey("head")) target["head"] = Store.CaptureRefs()["head"];
-        Mutate("op restore", $"restore to after {op.Id} ({op.Command}{(local ? "" : $", by {op.Author ?? "unknown"} from the remote")})", () =>
+        if (!target.ContainsKey("head") && Store.CaptureRefs().TryGetValue("head", out var current)) target["head"] = current;
+        Mutate("op restore", $"restore to after {op.Id} ({op.Command})", () =>
         {
             Store.RestoreRefs(target);
             return 0;
         });
-        WriteWorkdir(SnapshotOf(Head), Head);
     }
 
     /// <summary>Undoes the most recent operation (which is itself recorded, so it can be undone).</summary>
     public Operation Undo()
     {
+        using var _ = Lock("op undo");
         var op = Store.Operations().FirstOrDefault() ?? throw new CgException("Nothing to undo");
-        if (op.Command == "init") throw new CgException("Nothing to undo");
+        // Before the first look at git's branches there was nothing to go back to. No feature may have been the current one at the time.
+        if (op.Command == "init" || !op.Before.ContainsKey("head") && (op.After.ContainsKey("head") || !op.Before.Keys.Any(k => k.StartsWith("features/", StringComparison.Ordinal)))) throw new CgException("Nothing to undo");
         EnsureClean();
         Mutate("undo", $"undo {op.Id} ({op.Command}: {op.Description})", () =>
         {
             Store.RestoreRefs(op.Before);
             return 0;
         });
-        WriteWorkdir(SnapshotOf(Head), Head);
+        ForgetShared([op]);
         return op;
     }
 
@@ -830,7 +1138,8 @@ public sealed partial class Repository
     /// </summary>
     public List<string> OpRevert(string opId)
     {
-        var op = Store.GetOperation(opId, out _); // this computer's log, or the remote's
+        using var _ = Lock("op revert");
+        var op = Store.GetOperation(opId);
         EnsureClean();
         var notes = new List<string>();
         Mutate("op revert", $"revert {op.Id} ({op.Command}: {op.Description})", () =>
@@ -868,33 +1177,50 @@ public sealed partial class Repository
                 if (a.BaseRelease != b.BaseRelease && cur.BaseRelease == a.BaseRelease) cur.BaseRelease = b.BaseRelease;
                 var addedPulls = a.Pulls.Select(p => p.Time).Except(b.Pulls.Select(p => p.Time)).ToHashSet();
                 cur.Pulls.RemoveAll(p => addedPulls.Contains(p.Time));
+                var addedNeeds = a.Needs.Select(n => n.On).Except(b.Needs.Select(n => n.On)).ToHashSet();
+                cur.Needs.RemoveAll(n => addedNeeds.Contains(n.On));
+                cur.Needs.AddRange(b.Needs.Where(n => a.Needs.All(x => x.On != n.On) && cur.Needs.All(x => x.On != n.On)));
+                if (addedNeeds.Count > 0 || b.Needs.Any(n => a.Needs.All(x => x.On != n.On))) notes.Add($"{name}: dependencies as before");
                 if (added.Count + removed.Count > 0)
                     notes.Add($"{name}: -{added.Count} +{removed.Count} change(s)");
                 cur.Changes = next;
                 touched.Add(cur);
             }
 
-            foreach (var f in touched)
-            {
-                var set = FullSet(f);
-                var broken = set.SelectMany(id => Store.GetChange(id).Deps.Where(d => !set.Contains(d.On))
-                    .Select(d => $"{Ids.Short(id)} ({Store.GetChange(id).Summary}) needs {Ids.Short(d.On)}")).ToList();
-                if (broken.Count > 0)
-                    throw new CgException($"Reverting would break '{f.Name}': later changes depend on it: " + string.Join("; ", broken.Distinct()));
-            }
+            foreach (var f in touched) StillWhole(f, FullSet(Store.GetFeature(f.Name)), $"Reverting would break '{f.Name}': later changes depend on it");
             foreach (var f in touched) Store.SaveFeature(f);
 
             foreach (var key in op.After.Keys.Where(k => k.StartsWith("releases/", StringComparison.Ordinal) && !op.Before.ContainsKey(k)))
             {
-                var path = Path.Combine(Store.Dir, "refs", key);
-                if (File.Exists(path)) { File.Delete(path); notes.Add($"deleted {key}"); }
+                var release = key["releases/".Length..^".json".Length];
+                if (Store.HasRelease(release)) { Store.DeleteRelease(release); notes.Add($"deleted {key}"); }
+            }
+            StatusTable Marks(Dictionary<string, string> refs) => refs.TryGetValue("status.json", out var h) ? Json.Deserialize<StatusTable>(Store.Objects.Get(h)) : new();
+            var (then, thereafter, status) = (Marks(op.Before), Marks(op.After), Store.GetStatus());
+            static string Said(StatusTable t, string id) => t.Changes.TryGetValue(id, out var s) ? Json.Serialize(s) : "";
+            foreach (var id in then.Changes.Keys.Union(thereafter.Changes.Keys).Where(id => Said(then, id) != Said(thereafter, id) && Said(status, id) == Said(thereafter, id)).ToList())
+            {
+                if (then.Changes.TryGetValue(id, out var was)) status.Changes[id] = was; else status.Changes.Remove(id);
+                notes.Add($"{Ids.Short(id)}: marked as before");
+            }
+            Store.SaveStatus(status);
+            // Others may know of a decision by now: it is taken back by another one.
+            DecisionTable Known(Dictionary<string, string> refs) => refs.TryGetValue("decisions.json", out var h) ? Json.Deserialize<DecisionTable>(Store.Objects.Get(h)) : new();
+            foreach (var d in Known(op.After).Known.Except(Known(op.Before).Known).Select(id => InForce().FirstOrDefault(d => d.Id == id)).OfType<Decision>())
+            {
+                var back = Finish(Undone(d), $"{op.Command} was reverted", null);
+                Store.SaveDecision(back);
+                var table = Store.GetDecisions();
+                table.Known.Add(back.Id);
+                Store.SaveDecisions(table);
+                notes.Add(Say(back));
             }
             if (op.Before.TryGetValue("head", out var hb) && op.After.TryGetValue("head", out var ha) && hb != ha
                 && Store.Head == Store.Objects.Get(ha).Trim())
                 Store.SetHead(Store.Objects.Get(hb).Trim());
             return 0;
         });
-        WriteWorkdir(SnapshotOf(Head), Head);
+        ForgetShared([op]);
         return notes;
     }
 }
