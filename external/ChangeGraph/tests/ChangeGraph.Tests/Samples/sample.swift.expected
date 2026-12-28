@@ -1,0 +1,26 @@
+class Cart  3-32
+  property items  6-6
+  property id  7-7
+  property shared  8-8
+  init init  10-10
+  init init  12-15
+  deinit deinit  17-19
+  property count  21-23
+  function add  25-27
+  subscript subscript  29-31
+protocol Payable  34-37
+  function pay  35-35
+  property balance  36-36
+extension Cart  39-47
+  function pay  40-45
+  property balance  46-46
+struct Line  49-52
+  property sku  50-50
+  property qty  51-51
+enum Status  54-59
+  case open  55-55
+  case cancelled  56-56
+  property label  58-58
+typealias Handler  61-61
+function total  63-65
+variable globalCart  67-67

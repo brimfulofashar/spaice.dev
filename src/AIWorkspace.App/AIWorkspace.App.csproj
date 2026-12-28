@@ -1,0 +1,56 @@
+<Project Sdk="Microsoft.NET.Sdk.Razor">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>AIWorkspace</AssemblyName>
+    <RootNamespace>AIWorkspace.App</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- Blazonia's components carry no nullable annotations, so Razor markup would warn on every optional parameter. -->
+    <NoWarn>$(NoWarn);CA2252;CS8669</NoWarn>
+    <!-- A tag Razor cannot resolve to a component is emitted as markup, which Blazonia cannot render: fail the build instead. -->
+    <WarningsAsErrors>$(WarningsAsErrors);RZ10012</WarningsAsErrors>
+  </PropertyGroup>
+
+  <!--
+    "dotnet publish" makes one AIWorkspace.exe that runs without .NET installed (the runtime and Avalonia's native
+    Skia and HarfBuzz libraries are inside it). Only when publishing: the tests reference this project, and a
+    self-contained exe can't be referenced by one that isn't. For another machine type, add -r win-arm64.
+  -->
+  <PropertyGroup Condition="'$(_IsPublishing)' == 'true'">
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <DebugType>none</DebugType>
+    <!-- The Razor SDK's list of web files (there are none in a desktop app), and Blazonia's IntelliSense XML. -->
+    <StaticWebAssetsEnabled>false</StaticWebAssetsEnabled>
+    <PublishReferencesDocumentationFiles>false</PublishReferencesDocumentationFiles>
+  </PropertyGroup>
+
+  <!-- The debug symbols SkiaSharp and HarfBuzzSharp ship beside their native DLLs: not needed to run, and left outside the exe. -->
+  <Target Name="DropPackagePdbs" AfterTargets="ComputeResolvedFilesToPublishList">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(Extension)' == '.pdb'" />
+    </ItemGroup>
+  </Target>
+
+  <ItemGroup>
+    <None Include="Assets\FluentIcons-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia" />
+    <PackageReference Include="Avalonia.Desktop" />
+    <PackageReference Include="Avalonia.Fonts.Inter" />
+    <PackageReference Include="Avalonia.Themes.Fluent" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Built from source: the Avalonia 12 versions of Blazonia and of MarkView's Blazonia component are not on NuGet. -->
+    <ProjectReference Include="..\..\external\Blazonia\src\Blazonia\Blazonia.csproj" />
+    <ProjectReference Include="..\..\external\MarkView.Avalonia\src\MarkView.Avalonia\MarkView.Avalonia.csproj" />
+    <ProjectReference Include="..\..\external\MarkView.Avalonia\src\MarkView.Avalonia.Blazonia\MarkView.Avalonia.Blazonia.csproj" />
+    <ProjectReference Include="..\..\external\BlazorTextDiff\src\BlazorTextDiff.Blazonia\BlazorTextDiff.Blazonia.csproj" />
+    <!-- The change-based version control the workspace keeps its solutions in, used as a library (copied from D:\Projects\ChangeGraph). -->
+    <ProjectReference Include="..\..\external\ChangeGraph\src\ChangeGraph.Core\ChangeGraph.Core.csproj" />
+  </ItemGroup>
+</Project>

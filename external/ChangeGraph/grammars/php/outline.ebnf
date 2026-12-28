@@ -1,0 +1,237 @@
+<?brackets ( ) [ ] { } #[ ]?>
+<?case-insensitive?>
+<?resolve extra-arguments?>
+<?resolve types class interface trait enum?>
+<?resolve scopes namespace?>
+<?resolve values property const case?>
+<?resolve enums enum?>
+<?resolve typed before?>
+<?resolve returns :?>
+<?resolve member -> ?-> :: \?>
+<?resolve sigil $?>
+<?resolve self this self static?>
+<?resolve super parent?>
+<?resolve assigned-fields?>
+<?resolve assign = local?>
+<?resolve new new?>
+<?resolve constructors __construct?>
+<?resolve inherit extends implements?>
+<?resolve mixin use?>
+<?resolve import use require require_once include include_once?>
+<?resolve modules names global?>
+<?resolve functions function fn?>
+<?resolve for foreach?>
+<?resolve in as?>
+<?resolve test instanceof?>
+<?resolve hole {$ }?>
+<?resolve hole-name $?>
+<?resolve plain-quotes '?>
+<?resolve gives?>
+<?resolve gives?>
+<?resolve built-in abs addslashes array_change_key_case array_chunk array_column array_combine array_count_values array_diff array_diff_key array_fill array_fill_keys?>
+<?resolve built-in array_filter array_flip array_intersect array_intersect_key array_key_exists array_key_first array_key_last array_keys array_map array_merge?>
+<?resolve built-in array_merge_recursive array_pad array_pop array_product array_push array_reduce array_replace array_reverse array_search array_shift array_slice?>
+<?resolve built-in array_splice array_sum array_unique array_unshift array_values array_walk arsort asort assert base64_decode base64_encode basename bin2hex?>
+<?resolve built-in call_user_func call_user_func_array ceil chr class_exists compact constant copy count current date define defined dirname end error_log?>
+<?resolve built-in error_reporting explode extract fclose feof fflush fgets file file_exists file_get_contents file_put_contents filter_var floor fopen fread fseek?>
+<?resolve built-in func_get_args function_exists fwrite get_class get_object_vars get_parent_class getenv gettype glob hash header headers_sent htmlspecialchars?>
+<?resolve built-in http_build_query implode in_array ini_get ini_set interface_exists intdiv intval is_a is_array is_bool is_callable is_dir is_file is_float is_int?>
+<?resolve built-in is_iterable is_null is_numeric is_object is_readable is_resource is_scalar is_string is_subclass_of is_writable iterator_to_array join json_decode?>
+<?resolve built-in json_encode key krsort ksort lcfirst levenshtein ltrim max mb_strlen mb_strtolower mb_strtoupper mb_substr md5 method_exists microtime min mkdir?>
+<?resolve built-in mt_rand natsort next nl2br number_format ob_end_clean ob_get_clean ob_get_contents ob_start ord parse_str parse_url pathinfo preg_match preg_match_all?>
+<?resolve built-in preg_quote preg_replace preg_replace_callback preg_split print_r printf property_exists rand random_bytes random_int range rawurldecode rawurlencode?>
+<?resolve built-in realpath rename reset restore_error_handler rewind rmdir round rsort rtrim serialize set_error_handler set_exception_handler settype sha1 shuffle?>
+<?resolve built-in sleep sort spl_autoload_register spl_object_hash spl_object_id sprintf sqrt str_contains str_ends_with str_pad str_repeat str_replace str_split?>
+<?resolve built-in str_starts_with strcasecmp strcmp stream_get_contents strip_tags stripos strlen strncmp strpos strrev strrpos strstr strtolower strtotime strtoupper?>
+<?resolve built-in strtr strval substr substr_count sys_get_temp_dir tempnam time touch trigger_error trim uasort ucfirst ucwords uksort uniqid unlink unserialize?>
+<?resolve built-in urldecode urlencode usleep usort var_dump var_export version_compare vsprintf?>
+<?resolve gives?>
+<?resolve gives basename,dirname,implode,join,json_encode,ltrim,rtrim,trim,md5,sha1,sprintf,str_pad,str_repeat,str_replace,strtolower,strtoupper,substr,ucfirst,lcfirst,ucwords,get_class,gettype,file_get_contents,number_format,date,preg_quote,realpath,strval,var_export,strtr=string?>
+<?resolve gives count,strlen,strpos,strrpos,intval,time,floor,ceil,round,abs=number explode,preg_split,str_split,array_keys,file,glob=string[]?>
+<?resolve gives in_array,is_array,is_string,is_callable,array_key_exists,file_exists,class_exists,method_exists=bool?>
+<?resolve words abstract and array as break callable case catch class clone const continue declare default do echo else elseif empty enddeclare endfor endforeach endif endswitch endwhile enum extends final finally fn for foreach function global goto if implements include include_once instanceof insteadof interface isset list match namespace new null or print private protected public readonly require require_once return static switch throw trait true false try unset use var while xor yield int float bool string mixed void never iterable object?>
+<?resolve numbers int float?>
+<?resolve reals float?>
+<?resolve texts string?>
+<?resolve bools bool?>
+<?resolve any-type mixed object?>
+<?resolve narrows?>
+<?resolve fits int=float,string,bool float=int,string,bool string=int,float,bool,callable,iterable bool=int,float,string array=iterable,callable,Countable?>
+
+/**
+ * PHP outline grammar: PHP 8.6 (November 2026).
+ *
+ * PHP has no complete formal grammar; the declarations follow the PHP language specification
+ * (php-langspec, chapter 19 "Grammar") updated from the PHP manual and the accepted RFCs since: enums
+ * (8.1), readonly classes (8.2), typed class constants (8.3), property hooks and asymmetric visibility
+ * (8.4), readonly property defaults (8.6). Keywords are case-insensitive. Text outside <?php … ?> is
+ * skipped. Function bodies, initializers and expressions are matched as balanced groups of tokens.
+ *
+ * Paste this file into https://www.bottlecaps.de/rr/ui to see the railroad diagrams.
+ */
+script   ::= ( namespace_definition | statement | stray )* EOF
+
+statement
+         ::= top_level_declaration
+           | other
+
+top_level_declaration
+         ::= class_declaration
+           | interface_declaration
+           | trait_declaration
+           | enum_declaration
+           | function_definition
+           | constant_declaration
+
+/** namespace A\B; (the rest of the file) or namespace A\B { … }
+    @unit namespace @name namespace_name @container */
+namespace_definition
+         ::= 'namespace' namespace_name ';' statement*
+           | 'namespace' namespace_name? '{' statement* '}'
+
+namespace_name
+         ::= qualified_name
+
+/** @unit class @name name */
+class_declaration
+         ::= attributes? class_modifier* 'class' name ( 'extends' qualified_name )? ( 'implements' ( qualified_name ++ ',' ) )? class_body
+
+/** @unit interface @name name */
+interface_declaration
+         ::= attributes? 'interface' name ( 'extends' ( qualified_name ++ ',' ) )? class_body
+
+/** @unit trait @name name */
+trait_declaration
+         ::= attributes? 'trait' name class_body
+
+/** @unit enum @name name */
+enum_declaration
+         ::= attributes? 'enum' name ( ':' type )? ( 'implements' ( qualified_name ++ ',' ) )? class_body
+
+class_modifier
+         ::= 'abstract' | 'final' | 'readonly'
+
+class_body
+         ::= '{' ( member_declaration | other )* '}'
+
+member_declaration
+         ::= class_constant
+           | enum_case
+           | property_declaration
+           | method_declaration
+           | trait_use
+
+/** @unit const @name name */
+class_constant
+         ::= attributes? member_modifier* 'const' ( type <?sameline?> )? name '=' ( Group - ';' )+ ';'
+
+/** @unit case @name name */
+enum_case
+         ::= attributes? 'case' name ( '=' ( Group - ';' )+ )? ';'
+
+/** Properties, with an optional default and optional hooks { get … set … } (8.4).
+    @unit property @name Variable @trim $ */
+property_declaration
+         ::= attributes? member_modifier+ type? Variable ( '=' ( Group - ( ';' | hooks ) )+ )? ( ( ',' Group* )? ';' | hooks )
+
+hooks    ::= '{' Group* '}'
+
+/** @unit method @name name */
+method_declaration
+         ::= attributes? member_modifier* 'function' '&'? name '(' Group* ')' ( ':' type )? ( compound_statement | ';' )
+
+trait_use
+         ::= 'use' ( Group - ( ';' | compound_statement ) )+ ( ';' | compound_statement )
+
+/** @unit function @name name */
+function_definition
+         ::= attributes? 'function' '&'? name '(' Group* ')' ( ':' type )? compound_statement
+
+/** @unit const @name name */
+constant_declaration
+         ::= 'const' name '=' ( Group - ';' )+ ';'
+
+member_modifier
+         ::= 'public' | 'protected' | 'private' | 'static' | 'abstract' | 'final' | 'readonly' | 'var'
+           | ( 'public' | 'protected' | 'private' ) '(' 'set' ')'
+
+attributes
+         ::= ( '#[' Group* ']' )+
+
+type     ::= '?'? ( qualified_name | '(' Group* ')' ) ( ( '|' | '&' ) ( qualified_name | '(' Group* ')' ) )*
+
+qualified_name
+         ::= '\'? ( Name ++ '\' )
+
+name     ::= Name
+
+compound_statement
+         ::= '{' Group* '}'
+
+/** Anything else (use, declare, echo, expressions …) is skipped a statement at a time.
+    @water */
+other    ::= ( Group - ( ';' | compound_statement ) )* ( ';' | compound_statement )
+           / Group
+
+/** An unmatched closing bracket at the top level.
+    @water */
+stray    ::= Closer
+
+/** A token, or a whole bracketed group.
+    @builtin group */
+Group    ::= '(' Group* ')'
+           | '[' Group* ']'
+           | '{' Group* '}'
+           | '#[' Group* ']'
+           | Token
+
+/** @builtin closer */
+Closer   ::= ')' | ']' | '}'
+
+<?TOKENS?>
+
+/** @identifier */
+Name     ::= ( [A-Za-z_] | [#x80-#xFFFF] ) ( [A-Za-z0-9_] | [#x80-#xFFFF] )*
+
+/** @identifier */
+Variable ::= '$'+ Name
+
+Number   ::= ( [0-9] [0-9_]* ( '.' [0-9_]* )? | '.' [0-9] [0-9_]* ) ( [eE] [+#x2D]? [0-9_]+ )?
+           | '0' [xXoObB] [0-9a-fA-F_]+
+
+SingleQuoted
+         ::= [bB]? "'" ( [^'\] | '\' . )* "'"
+
+/** Double-quoted strings interpolate {$expression}. */
+DoubleQuoted
+         ::= [bB]? '"' ( [^"\] | '\' . )* '"' <?scanner interpolated open=" close=" escape=\ hole={$...} multiline=yes?>
+
+/** <<<TAG … TAG, <<<'TAG' … TAG (nowdoc), <<<"TAG" … TAG; the closing tag may be indented. */
+Heredoc  ::= '<<<' [ #x9]* ( Name | "'" Name "'" | '"' Name '"' ) <?scanner heredoc style=php?>
+
+Backtick ::= '`' [^`]* '`'
+
+Token    ::= Name | Variable | Number | SingleQuoted | DoubleQuoted | Heredoc | Backtick | Punctuator
+
+Punctuator
+         ::= '#[' | '?->' | '->' | '=>' | '::' | '...' | '|>' | [^#x20#x9#xA#xD]
+
+Whitespace
+         ::= S | Comment | OpenTag | InlineHtml
+          /* ws: definition */
+
+S        ::= [#x20#x9#xD#xA]+
+
+/** '#' starts a comment unless it starts an attribute #[ … ].
+    @comment */
+Comment  ::= '//' [^#xA]*
+           | '#' ( [^[#xA] [^#xA]* )?
+           | '/*' ( [^*] | '*'+ [^*/] )* '*'+ '/'
+
+OpenTag  ::= '<?php' | '<?='
+
+/** Text after ?> up to the next <?php is output, not code. */
+InlineHtml
+         ::= '?>' ( [^<] | '<' [^?] )* ( '<?php' | '<?=' )?
+
+EOF      ::= $

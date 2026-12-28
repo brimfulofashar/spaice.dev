@@ -1,0 +1,264 @@
+<?brackets ( ) [ ] { }?>
+<?layout semicolons after=Identifier,Number,Imaginary,Rune,String,RawString,break,continue,fallthrough,return,++,--,),],}?>
+<?resolve types struct interface?>
+<?resolve values field var const embed?>
+<?resolve embeds embed?>
+<?resolve aliases type?>
+<?resolve typed space?>
+<?resolve generics [ ]?>
+<?resolve member .?>
+<?resolve declare var const?>
+<?resolve assign = :=?>
+<?resolve construct literal?>
+<?resolve import import?>
+<?resolve modules folder?>
+<?resolve functions func?>
+<?resolve for for?>
+<?resolve in range?>
+<?resolve receiver group?>
+<?resolve built-in any append bool byte cap clear close comparable complex complex128 complex64 copy delete error false float32 float64 imag int int16 int32 int64 int8?>
+<?resolve built-in iota len make max min new nil panic print println real recover rune string true uint uint16 uint32 uint64 uint8 uintptr?>
+<?resolve library archive arena bufio builtin bytes cmp compress container context crypto database debug embed encoding errors expvar flag fmt go hash html image index?>
+<?resolve library internal io iter log maps math mime net os path plugin reflect regexp runtime slices sort strconv strings structs sync syscall testing text time?>
+<?resolve library unicode unique unsafe weak?>
+<?resolve gives len,cap,copy=number error.Error=string?>
+<?resolve gives strings.Join,Repeat,Replace,ReplaceAll,Title,ToLower,ToTitle,ToUpper,Trim,TrimLeft,TrimPrefix,TrimRight,TrimSpace,TrimSuffix,Map=string?>
+<?resolve gives strings.Fields,Split,SplitN,SplitAfter=string[] strings.Contains,HasPrefix,HasSuffix,EqualFold,ContainsRune,ContainsAny=bool?>
+<?resolve gives strings.Count,Index,IndexByte,LastIndex=number strings.NewReader=Reader strings.NewReplacer=Replacer Replacer.Replace=string?>
+<?resolve gives fmt.Sprintf,Sprint,Sprintln=string fmt.Errorf=error errors.New,Join,Unwrap=error strconv.Itoa,Quote,FormatInt,FormatBool,FormatFloat=string?>
+<?resolve gives filepath.Join,Base,Dir,Ext,Clean,ToSlash,FromSlash,VolumeName=string path.Join,Base,Dir,Ext,Clean=string filepath.IsAbs=bool os.Getenv,TempDir=string?>
+<?resolve gives os.Args,Environ=string[] os.Stdout,Stderr,Stdin=File time.Now,Date,Unix=Time time.Since,Until=Duration Time.Format,String=string Time.Sub=Duration?>
+<?resolve gives Time.Add,UTC,Local,Truncate=Time Duration.String=string Duration.Seconds,Milliseconds=number regexp.MustCompile=Regexp?>
+<?resolve gives Regexp.ReplaceAllString,FindString,String=string Regexp.MatchString=bool Regexp.FindStringSubmatch,FindAllString=string[] reflect.TypeOf=Type?>
+<?resolve gives reflect.ValueOf=Value big.NewInt,NewRat,NewFloat=BigNumber bytes.NewReader=Reader bytes.NewBuffer,NewBufferString=Buffer?>
+<?resolve gives Buffer.String,Builder.String=string Buffer.Bytes=byte[] Buffer.Len,Builder.Len=number?>
+<?resolve seals-basics?>
+<?resolve numbers int int8 int16 int32 int64 uint uint8 uint16 uint32 uint64 uintptr float32 float64 complex64 complex128 byte rune?>
+<?resolve reals float32 float64 complex64 complex128?>
+<?resolve texts string?>
+<?resolve chars rune?>
+<?resolve bools bool?>
+<?resolve any-type any comparable?>
+<?resolve same-type byte=uint8 rune=int32?>
+<?resolve structural interface?>
+<?resolve fits map=any []=any error=any?>
+
+/**
+ * Go outline grammar: Go 1.27 (The Go Programming Language Specification, August 2026), including
+ * generic methods (a method may declare its own type parameters).
+ *
+ * The specification is itself written in EBNF; production names follow it (SourceFile, ConstDecl,
+ * TypeSpec, FunctionDecl, MethodDecl …) in lower case. Semicolons are inserted at line ends by the
+ * rule in "Semicolons" (the <?layout semicolons?> instruction). Function bodies and expressions are
+ * matched as balanced groups of tokens.
+ *
+ * Paste this file into https://www.bottlecaps.de/rr/ui to see the railroad diagrams.
+ */
+source_file
+         ::= ( package_clause | import_decl | top_level_decl | ';' | other | stray )* EOF
+
+package_clause
+         ::= 'package' identifier ';'
+
+import_decl
+         ::= 'import' ( import_spec | '(' Group* ')' ) ';'
+
+import_spec
+         ::= ( '.' | identifier )? String
+
+top_level_decl
+         ::= const_decl
+           | var_decl
+           | type_decl
+           | function_decl
+           | method_decl
+
+const_decl
+         ::= single_const
+           | const_group
+
+/** @unit const @name identifier */
+single_const
+         ::= 'const' const_spec_body ';'
+
+/** @unit const @name "(const)" @container */
+const_group
+         ::= 'const' '(' ( const_spec | ';' )* ')' ';'
+
+/** @unit const @name identifier */
+const_spec
+         ::= const_spec_body ';'
+
+const_spec_body
+         ::= identifier_list ( type? '=' expression_list )?
+
+var_decl ::= single_var
+           | var_group
+
+/** @unit var @name identifier */
+single_var
+         ::= 'var' var_spec_body ';'
+
+/** @unit var @name "(var)" @container */
+var_group
+         ::= 'var' '(' ( var_spec | ';' )* ')' ';'
+
+/** @unit var @name identifier */
+var_spec ::= var_spec_body ';'
+
+var_spec_body
+         ::= identifier_list ( type ( '=' expression_list )? | '=' expression_list )
+
+type_decl
+         ::= 'type' type_spec_body
+           | type_group
+
+/** @unit type @name "(type)" @container */
+type_group
+         ::= 'type' '(' ( type_spec_body | ';' )* ')' ';'
+
+type_spec_body
+         ::= struct_type_def
+           | interface_type_def
+           | type_def
+
+/** @unit struct @name identifier @container */
+struct_type_def
+         ::= identifier type_parameters? 'struct' '{' ( field_decl | ';' | other )* '}' ';'
+
+/** @unit interface @name identifier @container */
+interface_type_def
+         ::= identifier type_parameters? 'interface' '{' ( interface_elem | ';' | other )* '}' ';'
+
+/** Defined types and aliases (type ID = string).
+    @unit type @name identifier */
+type_def ::= identifier type_parameters? '='? type ';'
+
+field_decl
+         ::= named_field
+           | embedded_field
+
+/** @unit field @name identifier */
+named_field
+         ::= identifier_list type Tag? ';'
+
+/** @unit embed @name type_name */
+embedded_field
+         ::= '*'? type_name type_args? Tag? ';'
+
+interface_elem
+         ::= method_elem
+           | type_elem
+
+/** @unit method @name identifier */
+method_elem
+         ::= identifier signature ';'
+
+/** @unit embed @name type_name */
+type_elem
+         ::= '~'? type_name type_args? ( '|' '~'? type )* ';'
+
+/** @unit function @name identifier */
+function_decl
+         ::= 'func' identifier type_parameters? signature function_body? ';'
+
+/** @unit method @name identifier */
+method_decl
+         ::= 'func' receiver identifier type_parameters? signature function_body? ';'
+
+receiver ::= '(' Group* ')'
+
+signature
+         ::= '(' Group* ')' result?
+
+result   ::= '(' Group* ')'
+           | type
+
+function_body
+         ::= '{' Group* '}'
+
+type_parameters
+         ::= '[' Group* ']'
+
+type_args
+         ::= '[' Group* ']'
+
+/** A type: struct and interface literals carry their braces; anything else up to ';' or a body. */
+type     ::= ( type_part )+
+
+type_part
+         ::= ( 'struct' | 'interface' ) '{' Group* '}'
+           | 'func' '(' Group* ')'
+           | Group - ( ';' | '=' | function_body | String | RawString )
+
+type_name
+         ::= ( identifier '.' )? identifier
+
+identifier_list
+         ::= identifier ++ ','
+
+expression_list
+         ::= ( Group - ';' )+
+
+identifier
+         ::= Identifier - keyword
+
+keyword  ::= 'break' | 'case' | 'chan' | 'const' | 'continue' | 'default' | 'defer' | 'else' | 'fallthrough' | 'for' | 'func' | 'go' | 'goto' | 'if' | 'import' | 'interface' | 'map' | 'package' | 'range' | 'return' | 'select' | 'struct' | 'switch' | 'type' | 'var'
+
+Tag      ::= String
+           | RawString
+
+/** Anything else is skipped a statement at a time, never a unit.
+    @water */
+other    ::= ( Group - ';' )+ ';'
+           / Group
+
+/** An unmatched closing bracket at the top level.
+    @water */
+stray    ::= Closer
+
+/** A token, or a whole bracketed group.
+    @builtin group */
+Group    ::= '(' Group* ')'
+           | '[' Group* ']'
+           | '{' Group* '}'
+           | Token
+
+/** @builtin closer */
+Closer   ::= ')' | ']' | '}'
+
+<?TOKENS?>
+
+/** @identifier */
+Identifier
+         ::= ( [A-Za-z_] | [#x80-#xFFFF] ) ( [A-Za-z0-9_] | [#x80-#xFFFF] )*
+
+Number   ::= ( [0-9] [0-9_]* ( '.' [0-9_]* )? | '.' [0-9] [0-9_]* ) ( [eE] [+#x2D]? [0-9_]+ )?
+           | '0' [xXbBoO] [0-9a-fA-F_.]* ( [pP] [+#x2D]? [0-9_]+ )?
+
+Imaginary
+         ::= Number 'i'
+
+Rune     ::= "'" ( [^'\#xA] | '\' [^#xA]+ ) "'"
+
+String   ::= '"' ( [^"\#xA] | '\' . )* '"'
+
+RawString
+         ::= '`' [^`]* '`'
+
+Token    ::= Identifier | Number | Imaginary | Rune | String | RawString | Punctuator
+
+Punctuator
+         ::= '++' | '--' | ':=' | '...' | '<-' | '&^' | [^#x20#x9#xA#xD]
+
+Whitespace
+         ::= S | Comment
+          /* ws: definition */
+
+S        ::= [#x20#x9#xD#xA]+
+
+/** @comment */
+Comment  ::= '//' [^#xA]*
+           | '/*' ( [^*] | '*'+ [^*/] )* '*'+ '/'
+
+EOF      ::= $

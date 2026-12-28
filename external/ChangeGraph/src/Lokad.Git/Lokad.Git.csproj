@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The source of https://github.com/Lokad/Git, commit 575a93b (2026-12-24), MIT, as it is there.
+       Only this file is ours. To update it, replace the .cs files and run the tests.
+       ChangeGraph uses it in ChangeGraph.Core/Git and nowhere else. -->
+  <PropertyGroup>
+    <RootNamespace>Lokad.Git</RootNamespace>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="ChangeGraph.Core" />
+  </ItemGroup>
+
+</Project>

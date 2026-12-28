@@ -1,0 +1,183 @@
+using System.Text.Json.Serialization;
+
+namespace AIWorkspace.App.Model;
+
+// The app's own data: projects (solution folders), tasks with their prompts, what the agent wrote about files, and
+// where the user left off. The solutions' features and file changes live in each solution's ChangeGraph repository
+// (its .cg folder), not here.
+
+public sealed class Workspace
+{
+    /// <summary>2: projects are ChangeGraph repositories. Data of the version-1 prototype (simulated changes) is not read.</summary>
+    [JsonPropertyName("v")] public int Version { get; set; } = 2;
+    [JsonPropertyName("projects")] public List<Project> Projects { get; set; } = [];
+    [JsonPropertyName("tasks")] public List<WorkTask> Tasks { get; set; } = [];
+    [JsonPropertyName("ui")] public UiState Ui { get; set; } = new();
+}
+
+/// <summary>A solution folder holding a ChangeGraph repository.</summary>
+public sealed class Project
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = "";
+    [JsonPropertyName("name")] public string Name { get; set; } = "";
+    [JsonPropertyName("folder")] public string Folder { get; set; } = "";
+    /// <summary>The GitHub (or other git) repository the solution is shared through, as ChangeGraph's remote "origin".</summary>
+    [JsonPropertyName("remote")] public string? Remote { get; set; }
+    /// <summary>Shell commands the agent may run in this solution, such as "dotnet build" (each allows that command with any arguments).</summary>
+    [JsonPropertyName("cmds")] public List<string> Commands { get; set; } = [];
+    /// <summary>The coding agent new tasks work with, by its id (see <see cref="Services.Agents"/>); null for Claude Code.</summary>
+    [JsonPropertyName("agent")] public string? Agent { get; set; }
+    /// <summary>The model and effort chosen for each agent, by its id: kept when another is picked, for the tasks that carry on with it.</summary>
+    [JsonPropertyName("agents")] public Dictionary<string, AgentSetup> AgentSetups { get; set; } = [];
+    /// <summary>What each feature is for (feature path → one sentence), as planned when the project was created.</summary>
+    [JsonPropertyName("purposes")] public Dictionary<string, string> Purposes { get; set; } = [];
+    /// <summary>The task whose prompts made the edits not recorded yet. Only one task at a time may have them.</summary>
+    [JsonPropertyName("editing")] public string? Editing { get; set; }
+    /// <summary>
+    /// Recordings made outside this app (with the cg command line, or on another computer) that were turned into done
+    /// tasks here, by group: so one whose task was deleted doesn't come back.
+    /// </summary>
+    [JsonPropertyName("adopted")] public List<string> Adopted { get; set; } = [];
+}
+
+/// <summary>How a project uses an agent. Null leaves it to the agent's own default.</summary>
+public sealed record AgentSetup
+{
+    [JsonPropertyName("model")] public string? Model { get; init; }
+    [JsonPropertyName("effort")] public string? Effort { get; init; }
+}
+
+/// <summary>
+/// A feature or sub-feature as the trees show it, made from the project's ChangeGraph features (not saved).
+/// Its id is "project:feature/path". The trunk ("main") is the root: it holds the releases and no work, and the top-level
+/// features are shown under it.
+/// </summary>
+public sealed class FeatureNode
+{
+    public string Id { get; init; } = "";
+    public string Project { get; init; } = "";
+    public string? Parent { get; init; }
+    /// <summary>The last part of the feature's path.</summary>
+    public string Name { get; init; } = "";
+    /// <summary>The ChangeGraph feature path ("Shop/Banner").</summary>
+    public string Feature { get; init; } = "";
+    /// <summary>It is the branch that holds the releases, not a feature to work in.</summary>
+    public bool IsTrunk { get; init; }
+}
+
+/// <summary>A set of prompts to the agent that change the solution's files, within one feature.</summary>
+public sealed class WorkTask
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = "";
+    /// <summary>The feature's node id: "project:feature/path".</summary>
+    [JsonPropertyName("node")] public string Node { get; set; } = "";
+    /// <summary>The parent task, for a sub-task.</summary>
+    [JsonPropertyName("parent")] public string? Parent { get; set; }
+    [JsonPropertyName("title")] public string Title { get; set; } = "";
+    [JsonPropertyName("t")] public long Time { get; set; }
+    [JsonPropertyName("done")] public bool Done { get; set; }
+    [JsonPropertyName("msgs")] public List<Message> Messages { get; set; } = [];
+    /// <summary>The agent's session the task's prompts continue, so each prompt sees the earlier ones.</summary>
+    [JsonPropertyName("session")] public string? Session { get; set; }
+    /// <summary>The agent whose session it is, by its id: only it can continue it. Null with a session is Claude Code (the only one there was).</summary>
+    [JsonPropertyName("agent")] public string? Agent { get; set; }
+    /// <summary>The agent's final reply to the latest prompt.</summary>
+    [JsonPropertyName("reply")] public string? Reply { get; set; }
+    /// <summary>Where the agent proposes the new task's work goes, when it spreads beyond its feature: waiting for approval.</summary>
+    [JsonPropertyName("plan")] public List<PlanPart>? Plan { get; set; }
+    /// <summary>The approved plan, in the order its parts are built: each part's task, this one last.</summary>
+    [JsonPropertyName("parts")] public List<PlanPart>? Parts { get; set; }
+    /// <summary>For a task made from another's plan: that task.</summary>
+    [JsonPropertyName("partOf")] public string? PartOf { get; set; }
+    /// <summary>The prompt sent to the agent when its turn in the plan comes; null once sent.</summary>
+    [JsonPropertyName("queued")] public string? Queued { get; set; }
+    /// <summary>Features (not its own parents) whose recorded work the task takes into its feature before it starts, to build on.</summary>
+    [JsonPropertyName("uses")] public List<string> Uses { get; set; } = [];
+    /// <summary>The task's id in ChangeGraph, which keeps it with the repository; null until it does.</summary>
+    [JsonPropertyName("cg")] public string? Cg { get; set; }
+    /// <summary>The title ChangeGraph had last: when the task's is another, it was renamed here.</summary>
+    [JsonPropertyName("cgTitle")] public string? CgTitle { get; set; }
+    /// <summary>What ChangeGraph calls the task's chat, once it keeps that.</summary>
+    [JsonPropertyName("cgChat")] public string? CgChat { get; set; }
+    /// <summary>The file changes recorded into the feature each time the task was completed.</summary>
+    [JsonPropertyName("recs")] public List<Recording> Recordings { get; set; } = [];
+}
+
+/// <summary>One completion of a task: the ChangeGraph recording (group of changes) it made.</summary>
+public sealed class Recording
+{
+    [JsonPropertyName("group")] public string Group { get; set; } = "";
+    [JsonPropertyName("t")] public long Time { get; set; }
+    /// <summary>The agent's final reply at the time, shown as why the files changed.</summary>
+    [JsonPropertyName("reply")] public string? Reply { get; set; }
+    /// <summary>
+    /// "About this file", as the agent wrote it after the recording: path → Markdown, for the files it created and
+    /// those whose purpose or behaviour it changed. A file it changed without changing what it is for keeps its description.
+    /// </summary>
+    [JsonPropertyName("about")] public Dictionary<string, string> About { get; set; } = [];
+    /// <summary>Whether it was pushed to the project's GitHub repository.</summary>
+    [JsonPropertyName("pushed")] public bool Pushed { get; set; }
+}
+
+/// <summary>One part of a task's work, in the feature it belongs in.</summary>
+public sealed class PlanPart
+{
+    /// <summary>The feature's full path, such as "ContentComponents/CallToAction".</summary>
+    [JsonPropertyName("feature")] public string Feature { get; set; } = "";
+    /// <summary>Whether the plan makes the feature.</summary>
+    [JsonPropertyName("new")] public bool New { get; set; }
+    /// <summary>A new feature's purpose.</summary>
+    [JsonPropertyName("purpose")] public string Purpose { get; set; } = "";
+    /// <summary>What to build there.</summary>
+    [JsonPropertyName("work")] public string Work { get; set; } = "";
+    /// <summary>The features (other than its own parents) it builds on.</summary>
+    [JsonPropertyName("uses")] public List<string> Uses { get; set; } = [];
+    /// <summary>The task doing it, once the plan is approved.</summary>
+    [JsonPropertyName("task")] public string? Task { get; set; }
+}
+
+public sealed class Message
+{
+    /// <summary>"you", "claude" (its final reply), "step" (what it said along the way), "tool" (what it did), "note" (what the app did) or "error".</summary>
+    [JsonPropertyName("who")] public string Who { get; set; } = "you";
+    [JsonPropertyName("text")] public string Text { get; set; } = "";
+    [JsonPropertyName("t")] public long Time { get; set; }
+}
+
+/// <summary>What is picked and folded, kept with the data so the app opens where it was left.</summary>
+public sealed class UiState
+{
+    [JsonPropertyName("p")] public string? Project { get; set; }
+    [JsonPropertyName("n")] public string? Node { get; set; }
+    [JsonPropertyName("t")] public string? Task { get; set; }
+    [JsonPropertyName("f")] public string? File { get; set; }
+    /// <summary>The picked version in History: a ChangeGraph change id, "pending" for edits not recorded yet, or null for the task's own.</summary>
+    [JsonPropertyName("h")] public string? Version { get; set; }
+    /// <summary>The version the diff compares with; null for the file just before the picked version.</summary>
+    [JsonPropertyName("cmp")] public string? Compare { get; set; }
+    [JsonPropertyName("folded")] public List<string> Folded { get; set; } = [];
+    /// <summary>The features ticked in the tree, to publish or release: node ids.</summary>
+    [JsonPropertyName("checked")] public List<string> Checked { get; set; } = [];
+    [JsonPropertyName("tfold")] public List<string> TaskFolded { get; set; } = [];
+    [JsonPropertyName("full")] public bool WholeFile { get; set; }
+    /// <summary>Blades the user resized: title → width.</summary>
+    [JsonPropertyName("widths")] public Dictionary<string, double> Widths { get; set; } = [];
+    /// <summary>Blades folded to a strip, by title.</summary>
+    [JsonPropertyName("shut")] public List<string> Collapsed { get; set; } = [];
+    /// <summary>Which blades beside the chat were folded before the last of them was, to open the others again when the chat leaves full width.</summary>
+    [JsonPropertyName("shutBefore")] public List<string> CollapsedBefore { get; set; } = [];
+    /// <summary>The diff in one column instead of side by side.</summary>
+    [JsonPropertyName("inline")] public bool InlineDiff { get; set; }
+    /// <summary>"list" or "tree".</summary>
+    [JsonPropertyName("fview")] public string FilesView { get; set; } = "list";
+    /// <summary>Folders opened or closed in the tree view: "project:folder path" → open.</summary>
+    [JsonPropertyName("dopen")] public Dictionary<string, bool> DirOpen { get; set; } = [];
+    /// <summary>Cards of the Changes blade that are folded: "about", "diff" or "why" → shut.</summary>
+    [JsonPropertyName("ctxShut")] public Dictionary<string, bool> ContextShut { get; set; } = [];
+    /// <summary>The period filter per project: [from, to] in Unix milliseconds, null for an open end.</summary>
+    [JsonPropertyName("range")] public Dictionary<string, long?[]> Range { get; set; } = [];
+    /// <summary>What was typed in the prompt, oldest first: ↑ and ↓ go through it, Ctrl+R searches it.</summary>
+    [JsonPropertyName("hist")] public List<string> History { get; set; } = [];
+    /// <summary>The slash commands the agent said it has (in its first event), without the "/".</summary>
+    [JsonPropertyName("agentCmds")] public List<string> AgentCommands { get; set; } = [];
+}

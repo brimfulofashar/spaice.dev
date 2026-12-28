@@ -1,0 +1,14 @@
+<ul>
+  <li *ngFor="let o of orders$ | async; trackBy: byId; let i = index" class="row" [ngClass]="{ first: i === 0 }"> <!-- // => .first, .row, ListComponent.byId, ListComponent.orders$ -->
+    <app-card #card [order]="o" [size]="2" (picked)="add($event)" appTip="Order {{ o.id }}"></app-card> <!-- // => CardComponent.order, CardComponent.picked, CardComponent.size, ListComponent.add, Order.id, TipDirective.appTip -->
+    {{ o.total | money:'€' }} <!-- // => MoneyPipe.transform, Order.total -->
+    <a (click)="card.pick()">pick</a> <!-- // => CardComponent.pick -->
+  </li>
+</ul>
+@if (best$ | async; as best) { <!-- // => ListComponent.best$ -->
+  <b>{{ (best.note || 'none').length }} {{ best.missing }}</b> <!-- // => Order.note -->
+}
+@for (o of orders$ | async; track o.id) { <!-- // => ListComponent.orders$, Order.id -->
+  @let half = o.total / 2; <!-- // => Order.total -->
+  {{ half }}
+} @empty { someone@example.com }

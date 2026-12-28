@@ -1,0 +1,303 @@
+<?brackets ( ) [ ] { }?>
+<?resolve types class interface object enum?>
+<?resolve open-blocks?>
+<?resolve values property?>
+<?resolve enums enum?>
+<?resolve aliases typealias?>
+<?resolve typed after :?>
+<?resolve returns :?>
+<?resolve member . ?. ::?>
+<?resolve self this?>
+<?resolve super super?>
+<?resolve implicit-self?>
+<?resolve declare val var?>
+<?resolve assign =?>
+<?resolve construct call?>
+<?resolve inherit :?>
+<?resolve import import?>
+<?resolve package package?>
+<?resolve modules names?>
+<?resolve platform jvm?>
+<?resolve functions fun?>
+<?resolve lambda braces ->?>
+<?resolve it it?>
+<?resolve trailing-block?>
+<?resolve infix?>
+<?resolve for for?>
+<?resolve in in?>
+<?resolve cast as?>
+<?resolve test is?>
+<?resolve receiver dot?>
+<?resolve hoist Companion?>
+<?resolve lines?>
+<?resolve hole ${ }?>
+<?resolve hole-name $?>
+<?resolve built-in minOf maxOf?>
+<?resolve built-in java javax kotlin Any Annotation Array Boolean BooleanArray Byte ByteArray Char CharArray CharSequence Collection Comparable Comparator Double?>
+<?resolve built-in DoubleArray Enum Error Exception Float FloatArray Function IllegalArgumentException IllegalStateException IndexOutOfBoundsException Int IntArray?>
+<?resolve built-in IntRange Iterable Iterator Lazy List Long LongArray Map MutableCollection MutableIterable MutableIterator MutableList MutableMap MutableSet?>
+<?resolve built-in NoSuchElementException Nothing NullPointerException Number NumberFormatException Pair Regex Result RuntimeException Sequence Set Short ShortArray?>
+<?resolve built-in String StringBuilder Suppress Throwable Triple UInt ULong Unit UnsupportedOperationException Deprecated JvmField JvmName JvmOverloads JvmStatic OptIn?>
+<?resolve built-in PublishedApi ReplaceWith arrayListOf arrayOf buildList buildMap buildSet buildString check checkNotNull emptyArray emptyList emptyMap emptySequence?>
+<?resolve built-in emptySet enumValueOf enumValues error hashMapOf hashSetOf intArrayOf lazy lazyOf linkedMapOf linkedSetOf listOf listOfNotNull mapOf maxOf minOf?>
+<?resolve built-in mutableListOf mutableMapOf mutableSetOf print println repeat require requireNotNull runCatching sequence sequenceOf setOf TODO?>
+<?resolve library java javax kotlin?>
+<?resolve gives .toString=string .hashCode=number .javaClass=Class buildString=string?>
+<?resolve gives string.lowercase,uppercase,trim,trimIndent,trimMargin,substring,substringAfter,substringBefore,substringAfterLast,substringBeforeLast,replace,removePrefix,removeSuffix,padStart,padEnd,repeat,reversed,toString,format,capitalize,plus=string?>
+<?resolve gives string.split,lines=string[] string.length,indexOf,lastIndexOf,toInt,toLong,toDouble=number?>
+<?resolve gives string.contains,startsWith,endsWith,isEmpty,isBlank,isNotEmpty,isNotBlank=bool StringBuilder.append,insert=StringBuilder StringBuilder.toString=string?>
+<?resolve gives KClass.simpleName,qualifiedName=string Throwable.message,Exception.message=string?>
+<?resolve words val var constructor init companion by get set open override private public internal protected abstract final data sealed inline suspend operator infix lateinit vararg enum inner tailrec external annotation crossinline noinline reified expect actual const?>
+<?resolve joins?>
+<?resolve seals-basics?>
+<?resolve numbers Byte Short Int Long Float Double UByte UShort UInt ULong?>
+<?resolve reals Float Double?>
+<?resolve texts String?>
+<?resolve chars Char?>
+<?resolve bools Boolean?>
+<?resolve any-type Any?>
+<?resolve narrows?>
+<?resolve fits Byte=Number,Comparable Short=Number,Comparable Int=Number,Comparable Long=Number,Comparable Float=Number,Comparable Double=Number,Comparable Char=Comparable Boolean=Comparable?>
+<?resolve fits String=CharSequence,Comparable List=Collection,Iterable MutableList=List,Collection,Iterable,MutableCollection,MutableIterable Set=Collection,Iterable MutableSet=Set,Collection,Iterable,MutableCollection,MutableIterable Map=Any MutableMap=Map ArrayList=MutableList,List,Collection,Iterable HashMap=MutableMap,Map HashSet=MutableSet,Set,Collection,Iterable?>
+<?resolve fits ByteArray=Any IntArray=Any CharArray=Any Array=Any?>
+
+/**
+ * Kotlin outline grammar: Kotlin 2.4 (Kotlin language specification, "Syntax and grammar", with the
+ * features stabilized through 2.4: context parameters, explicit backing fields, value classes).
+ *
+ * Production names follow the specification (kotlinFile, classDeclaration, objectDeclaration,
+ * functionDeclaration, propertyDeclaration, typeAlias …) in lower case with underscores. Kotlin ends
+ * statements at line breaks, so <?eol?> and <?sameline?> say where a line break may or may not come.
+ * Bodies, initializers and expressions are matched as balanced groups of tokens.
+ *
+ * Paste this file into https://www.bottlecaps.de/rr/ui to see the railroad diagrams.
+ */
+kotlin_file
+         ::= ( file_annotation | package_header | import_header | declaration | ';' | other | stray )* EOF
+
+file_annotation
+         ::= '@' 'file' ':' ( '[' Group* ']' | annotation_body )
+
+package_header
+         ::= 'package' qualified_name ';'?
+
+import_header
+         ::= 'import' qualified_name ( '.' '*' | 'as' simple_identifier )? ';'?
+
+declaration
+         ::= class_declaration
+           | enum_class_declaration
+           | interface_declaration
+           | object_declaration
+           | function_declaration
+           | property_declaration
+           | type_alias
+
+/** class, data class, sealed class, value class, annotation class …
+    @unit class @name declaration_name @container */
+class_declaration
+         ::= modifiers 'class' declaration_name class_header class_body?
+
+/** @unit enum @name declaration_name @container */
+enum_class_declaration
+         ::= modifiers 'enum' modifiers 'class' declaration_name class_header enum_class_body?
+
+/** interface and fun interface
+    @unit interface @name declaration_name @container */
+interface_declaration
+         ::= modifiers 'fun'? 'interface' declaration_name class_header class_body?
+
+class_header
+         ::= type_parameters? primary_constructor? ( <?eol?>? ':' delegation_specifiers )? type_constraints?
+
+primary_constructor
+         ::= ( modifiers 'constructor' )? '(' Group* ')'
+
+/** Supertypes: on one line, or going on over a line break after a comma or 'by'. */
+delegation_specifiers
+         ::= delegation_part ( <?sameline?> delegation_part | <?sameline?> ( ',' | 'by' ) <?eol?> delegation_part )*
+
+delegation_part
+         ::= angle_list
+           | Group - ( class_body | 'where' | angle_bracket )
+
+class_body
+         ::= '{' ( class_member | ';' | other )* '}'
+
+enum_class_body
+         ::= '{' ( Group - ( ';' | class_body ) )* ( ';' ( class_member | ';' | other )* )? '}'
+
+class_member
+         ::= declaration
+           | companion_object
+           | anonymous_companion_object
+           | secondary_constructor
+           | anonymous_initializer
+
+/** object Name and named companion objects.
+    @unit object @name declaration_name @container */
+object_declaration
+         ::= modifiers 'object' declaration_name ( <?eol?>? ':' delegation_specifiers )? class_body?
+
+/** @unit object @name declaration_name @container */
+companion_object
+         ::= modifiers 'companion' 'data'? 'object' declaration_name ( ':' delegation_specifiers )? class_body?
+
+/** companion object { … } is named Companion.
+    @unit object @name "Companion" @container */
+anonymous_companion_object
+         ::= modifiers 'companion' 'data'? 'object' ( ':' delegation_specifiers )? class_body?
+
+/** @unit constructor @name "constructor" */
+secondary_constructor
+         ::= modifiers 'constructor' '(' Group* ')' ( ':' ( 'this' | 'super' ) '(' Group* ')' )? block?
+
+anonymous_initializer
+         ::= 'init' block
+
+/** @unit function @name declaration_name */
+function_declaration
+         ::= modifiers 'fun' type_parameters? ( receiver_type '.' )? declaration_name '(' Group* ')' ( ':' type )? type_constraints? function_body?
+
+function_body
+         ::= block
+           | '=' expression
+
+/** val and var, with getters, setters and an explicit backing field on the following lines.
+    @unit property @name declaration_name */
+property_declaration
+         ::= modifiers ( 'val' | 'var' ) type_parameters? ( receiver_type '.' )? ( declaration_name | '(' Group* ')' ) ( ':' type )? type_constraints? ( ( '=' | 'by' ) expression )? ';'? accessor*
+
+accessor ::= modifiers ( 'get' | 'set' ) ( '(' Group* ')' ( ':' type )? function_body? )?
+           | modifiers 'field' ( ':' type )? '=' expression
+
+/** @unit typealias @name declaration_name */
+type_alias
+         ::= modifiers 'typealias' declaration_name type_parameters? '=' type
+
+/** The receiver of an extension: List<T> in fun <T> List<T>.second(). */
+receiver_type
+         ::= receiver_part ( '.' receiver_part )*
+
+receiver_part
+         ::= simple_identifier angle_list? '?'?
+           | '(' Group* ')' '?'?
+
+type_parameters
+         ::= angle_list
+
+type_constraints
+         ::= 'where' ( Group - ( block | '=' ) )+
+
+/** A type, on one line: up to '=', a body, 'by', 'where' or the end of the line. */
+type     ::= type_part ( <?sameline?> type_part )*
+
+type_part
+         ::= angle_list
+           | Group - ( '=' | block | 'by' | 'where' | ';' | angle_bracket )
+
+angle_list
+         ::= '<' ( angle_list | Group - ( angle_bracket | block | ';' ) )* '>'
+
+angle_bracket
+         ::= '<' | '>'
+
+/** An expression: groups on the same line; it goes on over a line break after an operator or before
+    one that cannot start a statement ('.', '?.', '?:', '&&', '||' …). */
+expression
+         ::= expression_part ( <?sameline?> expression_part | <?eol?> continuation | <?sameline?> operator <?eol?> expression_part )*
+
+expression_part
+         ::= Group - ';'
+
+continuation
+         ::= ( '.' | '?.' | '?:' | '&&' | '||' | ':' | 'as' | 'as?' ) expression_part?
+
+operator ::= '=' | '+' | '-' | '*' | '/' | '%' | '&&' | '||' | '?:' | '->' | '.' | ',' | '==' | '!=' | '<' | '>' | 'to' | 'in' | 'is'
+
+block    ::= '{' Group* '}'
+
+modifiers
+         ::= ( annotation | modifier )*
+
+modifier ::= 'public' | 'private' | 'protected' | 'internal' | 'abstract' | 'final' | 'open' | 'sealed' | 'data' | 'annotation' | 'inner' | 'value' | 'inline' | 'override' | 'lateinit' | 'const' | 'suspend' | 'tailrec' | 'operator' | 'infix' | 'external' | 'expect' | 'actual' | 'vararg' | 'noinline' | 'crossinline' | 'reified' | 'out' | 'in'
+           | 'context' '(' Group* ')'
+
+annotation
+         ::= '@' ( ( 'field' | 'property' | 'get' | 'set' | 'receiver' | 'param' | 'setparam' | 'delegate' | 'all' ) ':' )? ( '[' Group* ']' | annotation_body )
+
+annotation_body
+         ::= qualified_name angle_list? ( <?sameline?> '(' Group* ')' )?
+
+/** The name a declaration introduces. */
+declaration_name
+         ::= simple_identifier
+
+qualified_name
+         ::= simple_identifier ++ '.'
+
+simple_identifier
+         ::= Identifier - keyword
+
+keyword  ::= 'as' | 'break' | 'class' | 'continue' | 'do' | 'else' | 'false' | 'for' | 'fun' | 'if' | 'in' | 'interface' | 'is' | 'null' | 'object' | 'package' | 'return' | 'super' | 'this' | 'throw' | 'true' | 'try' | 'typealias' | 'typeof' | 'val' | 'var' | 'when' | 'while'
+
+/** Anything else is skipped a line at a time, never a unit.
+    @water */
+other    ::= Group ( <?sameline?> ( Group - ';' ) )* ';'?
+
+/** An unmatched closing bracket at the top level.
+    @water */
+stray    ::= Closer
+
+/** A token, or a whole bracketed group.
+    @builtin group */
+Group    ::= '(' Group* ')'
+           | '[' Group* ']'
+           | '{' Group* '}'
+           | Token
+
+/** @builtin closer */
+Closer   ::= ')' | ']' | '}'
+
+<?TOKENS?>
+
+/** Identifiers, and `backticked identifiers`.
+    @identifier */
+Identifier
+         ::= ( [A-Za-z_] | [#x80-#xFFFF] ) ( [A-Za-z0-9_] | [#x80-#xFFFF] )*
+           | '`' [^`#xA]+ '`'
+
+Number   ::= ( [0-9] [0-9_]* ( '.' [0-9_]* )? | '.' [0-9] [0-9_]* ) ( [eE] [+#x2D]? [0-9_]+ )? [fFL]? 'u'? [L]?
+           | '0' [xXbB] [0-9a-fA-F_]+ [uUL]*
+
+/** "…" with ${expression} templates. */
+String   ::= '"' ( [^"\] | '\' . )* '"' <?scanner interpolated open=" close=" escape=\ hole=${...}?>
+
+/** """…""" raw strings, also with ${expression} templates. */
+RawString
+         ::= '"""' .* '"""' <?scanner interpolated open=""" close=""" escape=none hole=${...} multiline=yes?>
+
+Character
+         ::= "'" ( [^'\#xA] | '\' [^#xA]+ ) "'"
+
+Token    ::= Identifier | Number | String | RawString | Character | Punctuator
+
+Punctuator
+         ::= '?.' | '?:' | '&&' | '||' | '->' | '==' | '!=' | '::' | '..' | '..<' | 'as?' | [^#x20#x9#xA#xD]
+
+Whitespace
+         ::= S | Comment | BlockComment
+          /* ws: definition */
+
+S        ::= [#x20#x9#xD#xA#xC]+
+
+/** @comment */
+Comment  ::= '//' [^#xA]*
+           | '#!' [^#xA]*
+
+/** Block comments nest.
+    @comment */
+BlockComment
+         ::= '/*' .* '*/' <?scanner nested-comment /* */?>
+
+EOF      ::= $

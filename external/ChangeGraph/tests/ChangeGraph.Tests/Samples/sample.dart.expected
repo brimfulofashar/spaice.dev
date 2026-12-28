@@ -1,0 +1,20 @@
+variable version  3-3
+class Order  5-30
+  field items  8-8
+  field count  9-9
+  field _note  10-10
+  constructor Order  12-12
+  constructor Order.empty  14-14
+  constructor Order.fromJson  16-18
+  getter total  20-20
+  setter note  22-22
+  method compareTo  24-25
+  method save  27-29
+mixin Logging  32-34
+  method log  33-33
+extension OrderX  36-38
+  getter isEmpty  37-37
+enum Status  40-40
+typedef Handler  42-42
+function helper  44-46
+variable registry  48-48

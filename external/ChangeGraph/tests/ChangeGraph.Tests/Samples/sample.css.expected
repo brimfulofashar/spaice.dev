@@ -1,0 +1,9 @@
+rule :root  3-4
+rule .card, .panel > .card:hover  6-10
+rule #menu a[href^="http"]::after  11-11
+block @media (max-width: 600px)  12-19
+  rule .card  13-13
+  rule .card .title  14-18
+definition @keyframes spin  20-20
+definition @font-face  21-21
+rule .sm\:flex  22-22

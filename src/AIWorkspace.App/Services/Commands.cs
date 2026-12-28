@@ -1,0 +1,69 @@
+namespace AIWorkspace.App.Services;
+
+/// <summary>
+/// A command typed after "/" in the prompt. The same list serves the prompt now, and the command palette, keyboard
+/// shortcuts and a command-line program later: whatever the user can click, they can also type.
+/// </summary>
+/// <param name="Name">What follows the "/", e.g. "cd".</param>
+/// <param name="Args">How its arguments are written, for the help, e.g. "&lt;feature&gt;".</param>
+/// <param name="Help">What it does, in a few words.</param>
+/// <param name="Run">Runs it with the text after its name; the task is done when the command is.</param>
+public sealed record SpaiceCommand(string Name, string Args, string Help, Func<WorkspaceStore, string, Task> Run);
+
+/// <summary>spaice's own slash commands.</summary>
+public static class SpaiceCommands
+{
+    public static readonly IReadOnlyList<SpaiceCommand> All =
+    [
+        new("help", "[command]", "List the commands, or explain one", (s, a) => s.CmdHelp(a)),
+        // where you are
+        new("cd", "[project:][/path | name | ..]", "Go to a feature (or a project); on its own, the root feature", (s, a) => s.CmdCd(a)),
+        new("ls", "", "List the sub-features and the tasks of this feature", (s, a) => s.CmdLs(a)),
+        new("project", "[<what> …]", "Show the project. new <name> [in <folder>], open <folder>, clone <url> <folder>, settings, rename <name>, remote <url | none>, agent <claude | codex | antigravity>, model <name | default>, effort <level | default>, allow|deny <command>, remove; while adding one: describe <text>, suggest, keep|drop <feature>, create [bare], back, cancel", (s, a) => s.CmdProject(a)),
+        new("feature", "[new <name> | rename <name> | delete]", "Show the feature, add a sub-feature, rename or delete it", (s, a) => s.CmdFeature(a)),
+        new("period", "[all | today | <n>d | <day>[..<day>]]", "Show only the work of some days (the Period slider)", (s, a) => s.CmdPeriod(a)),
+        // tasks
+        new("task", "[<number | title> | sub <title> | rename <title> | delete]", "Open a task listed by /ls, add a sub-task, rename or delete it", (s, a) => s.CmdTask(a)),
+        new("new", "", "Start a new task: your next prompt starts it", (s, a) => s.CmdNew(a)),
+        new("plan", "[go | here | cancel | next | move <n> <feature> | open]", "Show the task's plan, or answer it", (s, a) => s.CmdPlan(a)),
+        new("done", "", "Mark the task as done: records its edits into the feature", (s, a) => s.CmdDone(a)),
+        new("reopen", "", "Mark the task as not done, to give it more prompts", (s, a) => s.CmdReopen(a)),
+        new("stop", "", "Stop the agent, or the command that's running", (s, a) => s.CmdStop(a)),
+        new("discard", "", "Throw away the edits not recorded yet (asks first)", (s, a) => s.CmdDiscard(a)),
+        // files
+        new("log", "[file | number]", "List the files the task changed; with a file, its versions", (s, a) => s.CmdLog(a)),
+        new("files", "[list | tree]", "Show the changed files as a list, or the whole solution as a tree", (s, a) => s.CmdFiles(a)),
+        new("diff", "[file | number]", "Show a file's history and diff in the Changes blade", (s, a) => s.CmdDiff(a)),
+        new("version", "[<number> [open]]", "List the picked file's versions, pick one, or open the task that made it", (s, a) => s.CmdVersion(a)),
+        new("compare", "[before | <number>]", "Compare the picked version with the one before it, or another one", (s, a) => s.CmdCompare(a)),
+        new("diffview", "[inline | side | whole | changes]", "Draw the diff in one column or two, the whole file or just the changes", (s, a) => s.CmdDiffView(a)),
+        new("why", "[file | number]", "Say why the picked version of a file changed", (s, a) => s.CmdWhy(a)),
+        // shipping
+        new("tick", "[feature]", "Tick a feature (and those under it) to publish or release", (s, a) => s.CmdTick(a, true)),
+        new("untick", "[feature | all]", "Untick a feature, or all of them", (s, a) => s.CmdTick(a, false)),
+        new("share", "", "Let the task's chat go to GitHub with the next push (asks first); without it, chats stay on this computer", (s, a) => s.CmdShare(a)),
+        new("push", "", "Push the task's feature, and those it builds on, to GitHub", (s, a) => s.CmdPush(a)),
+        new("publish", "", "Publish the ticked features (or this one), each as its own branch", (s, a) => s.CmdPublish(a)),
+        new("release", "<name> [on <release>]", "Release the ticked features (or this one) as <name>, on the original code or on an earlier release", (s, a) => s.CmdRelease(a)),
+        // answers and the window
+        new("yes", "", "Answer yes to the question that's showing", (s, a) => s.CmdAnswer(true)),
+        new("no", "", "Answer no to the question that's showing", (s, a) => s.CmdAnswer(false)),
+        new("problem", "[fix | dismiss]", "Show the problem bar's message, act on it, or dismiss it", (s, a) => s.CmdProblem(a)),
+        new("peek", "<chat | projects | features | tasks | changes>", "Go to a blade (Alt+1–5), opening it if it is folded; chat goes to the prompt", (s, a) => s.CmdPeek(a)),
+        new("close", "<features | tasks | changes | file>", "Close a blade, as its × does; file closes the open file", (s, a) => s.CmdClose(a)),
+        new("fold", "<chat | projects | features | tasks | changes | files | task-chat>", "Fold a blade or the file column of Changes to a strip, or the chat under the tasks down to its heading", (s, a) => s.CmdFold(a, true)),
+        new("unfold", "<chat | projects | features | tasks | changes | files | task-chat>", "Open what /fold folded", (s, a) => s.CmdFold(a, false)),
+        new("chat", "<full | partial | strip>", "Give the Chat blade the whole width (the other blades fold), put it back beside them, or fold it", (s, a) => s.CmdChat(a)),
+        new("clear", "", "Clear the command lines from the stream", (s, a) => s.CmdClear(a)),
+    ];
+
+    public static SpaiceCommand? Find(string name) => All.FirstOrDefault(c => c.Name == name);
+
+    /// <summary>"/cd Pages/Banner" → ("cd", "Pages/Banner"). The name is lower case; the rest is trimmed.</summary>
+    public static (string Name, string Args) Split(string line)
+    {
+        var text = line.TrimStart('/');
+        var i = text.IndexOfAny([' ', '\t', '\n']);
+        return i < 0 ? (text.ToLowerInvariant(), "") : (text[..i].ToLowerInvariant(), text[(i + 1)..].Trim());
+    }
+}

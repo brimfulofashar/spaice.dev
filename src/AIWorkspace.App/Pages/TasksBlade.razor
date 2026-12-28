@@ -1,0 +1,203 @@
+@using System.Collections.Immutable
+@{
+    var N = S.Node(S.U.Node);
+    var T = S.Task(S.U.Task);
+    var filtering = S.Filtering;
+    var chatShut = S.IsCollapsed(WorkspaceStore.TaskChat);
+    // Folded, the blade's grid is gone: the next one needs rows of its own.
+    if (S.IsCollapsed("Tasks")) _rows = null;
+}
+<BladeFrame S="S" Title="Tasks" Width="370" MinWidth="280" Fills="@(S.FillingBlade == Blade.Tasks)" @ref="_frame" OnClose='() => { S.Echo("/close tasks"); S.SelectNode(null); }'
+            Sub="@(N is null ? null : "In " + N.Name + (S.Kids(N.Id).Any() ? " and below" : "") + (filtering ? " · greyed: outside the period" : ""))">
+    <Actions>
+        @if (N is not null)
+        {
+            <Button Classes="ghost" ToolTip.Tip="Start a new task: clears the picked task, so your next prompt starts one (/new)" IsEnabled="@(T is not null && !N.IsTrunk)" OnClick='() => { S.Echo("/new"); S.ClearTask(); }'><Icon Of="Icons.Add" Text="Task" /></Button>
+            @if (T is not null)
+            {
+                var tid = T.Id;
+                <Button Classes="ghost" ToolTip.Tip="Add a sub-task to the picked task" OnClick="() => S.BeginEdit(new InlineEdit('t', true, Parent: tid))"><Icon Of="Icons.Add" Text="Sub-task" /></Button>
+                <Button Classes="ghost" ToolTip.Tip="@(S.Proj(ProjectOf(T))?.Remote is null ? "Set the project's GitHub repository in its settings to push" : T.Recordings.Count == 0 ? "Nothing recorded yet: mark the task as done first" : "Push to GitHub: sends this task's feature as its branch, and those it builds on (/push)")"
+                        IsEnabled="@S.CanPush(T)" OnClick='() => { S.Echo("/push"); return S.PushTask(tid); }'><Icon Of="Icons.Send" Text="Push" /></Button>
+                <Button Classes="ghost" ToolTip.Tip="Rename the picked task (F2)" OnClick="() => S.BeginEdit(new InlineEdit('t', false, tid))"><Icon Of="Icons.Rename" Text="Rename" /></Button>
+                <Button Classes="ghost" ToolTip.Tip="Delete the picked task and its sub-tasks. What they recorded stays in the feature (Delete; asks first)" OnClick='() => { S.Echo("/task delete"); S.AskDeleteTask(); }'><Icon Of="Icons.Delete" Text="Delete" /></Button>
+            }
+        }
+    </Actions>
+    <ChildContent>
+        <Grid RowDefinitions="@Rows(chatShut)">
+            @if (N is null)
+            {
+                <TextBlock Classes="empty" Text="Pick a feature to see its tasks." />
+            }
+            else
+            {
+                Prepare(N);
+                @if (_roots.Count == 0)
+                {
+                    <TextBlock Classes="empty" Text="@(N.IsTrunk ? $"/{N.Feature} holds the releases, not work: {string.Join(", ", S.Sol(N.Project)?.Releases().Select(r => r.Name) ?? [])}. Pick a feature to work in, or add one." : $"No tasks yet. Describe one in the chat to start it: {S.CurrentAgent.Name} works on it in the solution folder.")" />
+                }
+                else
+                {
+                    <TreeView T="TreeItem" Classes="tree tasks" ScrollViewer.HorizontalScrollBarVisibility="@AC.Primitives.ScrollBarVisibility.Disabled" ItemsSource="@_tree.Roots" ItemChildren="i => i.Children"
+                              IsItemExpanded="IsOpen" OnItemExpandedChanged="e => S.SetTaskFold(e.Item.Key, e.IsExpanded)"
+                              SelectedItem="@_tree.Find(S.U.Task)" OnSelectionChanged="Picked" OnKeyDown="Keys"
+                              Margin="@(new A.Thickness(2, 4))">
+                        <ItemTemplate>@Row(context)</ItemTemplate>
+                    </TreeView>
+                }
+            }
+            @* The same chat as the Chat blade's, under the tasks. It folds down to its heading, to give the tasks the height. *@
+            <DockPanel Grid.Row="1">
+                <Border DockPanel.Dock="@AC.Dock.Top" Classes="@(chatShut ? "chat-head shut" : "chat-head")">
+                    <DockPanel>
+                        @if (chatShut)
+                        {
+                            <Button DockPanel.Dock="@AC.Dock.Right" Classes="x" ToolTip.Tip="Show the chat under the tasks" AutomationProperties.Name="Expand the tasks' chat"
+                                    OnClick='() => { S.Echo("/unfold task-chat"); S.SetCollapsed(WorkspaceStore.TaskChat, false); }'><Icon Of="Icons.Expand" Drawn="true" Turn="-90" /></Button>
+                        }
+                        else
+                        {
+                            <Button DockPanel.Dock="@AC.Dock.Right" Classes="x" ToolTip.Tip="Fold the chat down, to give the tasks the height" AutomationProperties.Name="Collapse the tasks' chat"
+                                    OnClick='() => { S.Echo("/fold task-chat"); S.SetCollapsed(WorkspaceStore.TaskChat, true); }'><Icon Of="Icons.Collapse" Drawn="true" Turn="-90" /></Button>
+                        }
+                        @if (T is not null && S.CanShareChat(T))
+                        {
+                            var shared = T.Id;
+                            <Button DockPanel.Dock="@AC.Dock.Right" Classes="x" ToolTip.Tip="Share this chat: lets it go to GitHub with the next push, after asking. Chats stay on this computer otherwise (/share)" AutomationProperties.Name="Share this chat"
+                                    OnClick='() => { S.Echo("/share"); S.AskShareChat(shared); }'><Icon Of="Icons.Send" /></Button>
+                        }
+                        <TextBlock Classes="h3" Text="Chat" VerticalAlignment="VerticalAlignment.Center" />
+                    </DockPanel>
+                </Border>
+                @if (!chatShut)
+                {
+                    <ChatPanel S="S" Name="Tasks" />
+                }
+            </DockPanel>
+        </Grid>
+    </ChildContent>
+</BladeFrame>
+
+@code {
+    BladeFrame? _frame;
+    readonly TreeItems _tree = new();
+    FeatureNode? _node;
+    List<WorkTask> _roots = [];
+    HashSet<string> _ids = [], _folded = [];
+    bool _filtering;
+
+    [Parameter] public WorkspaceStore S { get; set; } = default!;
+
+    public AC.Control? Control => _frame?.Control;
+
+    AC.RowDefinitions? _rows;
+
+    /// <summary>
+    /// The tasks' and the chat's share of the height; folded, the chat's heading only. The same rows are changed rather
+    /// than replaced: Avalonia's Grid goes on measuring by a row's old type (Auto or *) when its rows are replaced.
+    /// </summary>
+    AC.RowDefinitions Rows(bool chatShut)
+    {
+        _rows ??= new("3*,2*");
+        _rows[1].Height = chatShut ? AC.GridLength.Auto : new AC.GridLength(2, AC.GridUnitType.Star);
+        _rows[1].MinHeight = chatShut ? 0 : 180;
+        return _rows;
+    }
+
+    /// <summary>The picked feature's tasks and those of the features below it, as a tree of tasks and sub-tasks.</summary>
+    void Prepare(FeatureNode n)
+    {
+        var st = S.Subtree(n.Id).ToHashSet();
+        var ts = S.D.Tasks.Where(t => st.Contains(t.Node)).ToList();
+        _ids = ts.Select(t => t.Id).ToHashSet();
+        _roots = ts.Where(t => t.Parent is null || !_ids.Contains(t.Parent)).OrderBy(t => t.Time).ToList();
+        _folded = S.U.TaskFolded.ToHashSet();
+        _filtering = S.Filtering;
+        _node = n;
+        _tree.Update(_roots.SelectMany(Items).ToImmutableList());
+    }
+
+    /// <summary>A task and its sub-tasks as tree items, with a slot for a sub-task being added.</summary>
+    ImmutableList<TreeItem> Items(WorkTask t)
+    {
+        var kids = S.TaskKids(t.Id).Where(k => _ids.Contains(k.Id)).SelectMany(Items).ToImmutableList();
+        if (S.Edit is { Kind: 't', IsNew: true } e && e.Parent == t.Id)
+            kids = kids.Add(new TreeItem("new", "+" + t.Id));
+        return [new TreeItem("task", t.Id, kids)];
+    }
+
+    bool IsOpen(TreeItem item)
+        => item.Kind == "task" && (!_folded.Contains(item.Key) || S.Edit is { Kind: 't', IsNew: true } e && e.Parent == item.Key);
+
+    void Picked(AC.SelectionChangedEventArgs e)
+    {
+        if (e.AddedItems is [TreeItem { Kind: "task" } item] && item.Key != S.U.Task)
+        {
+            S.Echo("/task " + S.Task(item.Key)?.Title);
+            S.SelectTask(item.Key);
+        }
+    }
+
+    /// <summary>F2 renames the picked task, Space ticks it done, Delete removes it (after asking).</summary>
+    void Keys(AI.KeyEventArgs e)
+    {
+        if (e.Source is AC.TextBox || S.Task(S.U.Task) is not { } t) return;
+        if (e.Key == AI.Key.F2) S.BeginEdit(new InlineEdit('t', false, t.Id));
+        else if (e.Key == AI.Key.Space) _ = S.ToggleDone(t.Id);
+        else if (e.Key == AI.Key.Delete) { S.Echo("/task delete"); S.AskDeleteTask(); }
+    }
+
+    /// <summary>The done box: the open task's shows as /done or /reopen in the stream.</summary>
+    Task Tick(WorkTask t)
+    {
+        if (t.Id == S.U.Task) S.Echo(t.Done ? "/reopen" : "/done");
+        return S.ToggleDone(t.Id);
+    }
+
+    /// <summary>A task's row: done box, title and what it changed; greyed when it falls outside the period.</summary>
+    RenderFragment Row(TreeItem item) => __builder =>
+    {
+        if (item.Kind == "new")
+        {
+            <InlineName S="S" Placeholder="Sub-task title" />
+            return;
+        }
+        if (S.Task(item.Key) is not { } t || _node is not { } n) return;
+        var id = t.Id;
+        var kids = S.TaskKids(id).Where(k => _ids.Contains(k.Id)).ToList();
+        var recs = t.Recordings.Count;
+        var pending = S.Proj(ProjectOf(t))?.Editing == id;
+        var outside = _filtering && !S.TaskSubtree(id).Any(x => S.Task(x) is { } y && S.TaskInPeriod(y));
+        var meta = string.Join(" · ", new[]
+        {
+            t.Parent is null && t.Node != n.Id ? S.Node(t.Node)?.Name : null,
+            t.PartOf is not null && S.Task(t.PartOf) is { } whole ? $"part of “{whole.Title}”" : null,
+            S.IsPlanning(id) ? "planning" : S.Running.Contains(id) ? (S.Task(id) is { } at ? S.AgentOf(at).Name : "The agent") + " is working" : null,
+            t.Plan is not null ? "plan to review" : null,
+            t is { Queued: not null, Done: false } && t.Plan is null && !S.Running.Contains(id) ? "waits for its turn in the plan" : null,
+            pending ? "edits not recorded yet" : null,
+            recs > 1 ? $"{recs} recordings" : null,
+            S.NotPushed(t) ? "not pushed" : null,
+            kids.Count > 0 ? $"{kids.Count(k => k.Done)}/{kids.Count} sub-tasks done" : null,
+            When(t.Time),
+        }.Where(x => !string.IsNullOrEmpty(x)));
+        <Grid ColumnDefinitions="@("Auto,*")" Classes="@(outside ? "task out" : "task")">
+            <Button Classes="@(t.Done ? "check on" : "check")" ToolTip.Tip="@(t.Done ? "Mark as not done, to give it more prompts (Space)" : $"Mark as done: records its edits into /{FeatureOf(t)} (Space)")" OnClick="() => Tick(t)" IsEnabled="@(!S.Running.Contains(id) && !S.IsBuilding(t))" VerticalAlignment="VerticalAlignment.Top"
+                    Margin="@(new A.Thickness(0, 5, 6, 0))">
+                <TextBlock Text="@(t.Done ? "x" : " ")" />
+            </Button>
+            @if (S.Edit is { Kind: 't', IsNew: false } e && e.Id == id)
+            {
+                <Border Grid.Column="1"><InlineName S="S" Value="@t.Title" /></Border>
+            }
+            else
+            {
+                <StackPanel Grid.Column="1" Margin="@(new A.Thickness(0, 3))">
+                    <TextBlock Classes="@(t.Done ? "done" : "")" Text="@t.Title" TextWrapping="TextWrapping.Wrap" />
+                    <TextBlock Classes="meta" Text="@meta" />
+                </StackPanel>
+            }
+        </Grid>
+    };
+}

@@ -1,0 +1,39 @@
+<!doctype html>
+<html>
+<head>
+  <link rel="stylesheet" href="css/site.css?v=3"> <!-- => site.css -->
+  <link rel="stylesheet" href="https://cdn.example.com/other.css"> <!-- => none -->
+  <link rel="canonical" href="about.html"> <!-- => none -->
+  <script src="js/money.js"></script> <!-- => money.js -->
+  <script src="./js/shop.min.js" defer></script> <!-- => shop.js -->
+  <script src="js/{{ name }}.js"></script> <!-- => none -->
+  <script type="module" src="js/menu.js"></script> <!-- => menu.js -->
+  <style>
+    .own {
+      color: var(--accent); /* => --accent */
+    }
+  </style>
+</head>
+<body>
+  <!-- <script src="js/none.js"></script> --> <!-- => none -->
+  <div class="card own"></div> <!-- => .card, .own -->
+  <div class="wide"></div> <!-- => none -->
+  <div id="menu"></div> <!-- => #menu > li -->
+  <a class="btn" href="about.html#top">About</a> <!-- => .btn, about.html -->
+  <a class="btn active" href="#top">Top</a> <!-- => .btn, .btn.active -->
+  <a href="/js/shop.js">Source</a> <!-- => shop.js -->
+  <button onclick="pay(1)">Pay</button> <!-- => pay -->
+  <button onclick="open(); if (a < b) refund('x')">Refund</button> <!-- => refund -->
+  <button onclick="toggle()">Not global: it is in a module</button> <!-- => none -->
+  <script>
+    function local(id) {
+      return format(id); // => format
+    }
+    local(2); // => local
+    document.getElementById("menu").hidden = true; // => none
+    document.querySelector(".own"); // => none
+    document.querySelector("#nothing"); // => none
+    el.classList.add("card", "open"); // => .card
+  </script>
+</body>
+</html>

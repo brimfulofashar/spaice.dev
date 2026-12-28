@@ -1,0 +1,19 @@
+struct Point  6-11
+struct Pair  13-13
+enum Shape  15-18
+const ORIGIN  20-20
+static COUNTER  21-21
+type Result  22-22
+trait Area  24-29
+  fn area  25-25
+  fn describe  26-28
+impl fmt::Display for Point  31-35
+  fn fmt  32-34
+impl Holder<T>  37-50
+  fn new  41-43
+  fn first  45-49
+mod geometry  52-56
+  fn distance  53-55
+mod tests  58-58
+macro square  60-62
+fn main  64-66

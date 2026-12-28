@@ -1,0 +1,37 @@
+@* A TreeView over hierarchical data, the way a page would write one. *@
+<TreeView T="Folder" ItemsSource="@Roots" ItemChildren="f => f.Children"
+          IsItemExpanded="f => Open.Contains(f.Name)" OnItemExpandedChanged="Toggled">
+    <ItemTemplate>
+        <TextBlock Text="@(context.Name + (Open.Contains(context.Name) ? " (open)" : ""))" />
+    </ItemTemplate>
+</TreeView>
+
+@code {
+    public static FolderTree Current { get; private set; }
+
+    public IReadOnlyList<Folder> Roots { get; } =
+    [
+        new("src", [new("app", [new("pages", [])]), new("lib", [])]),
+        new("docs", []),
+    ];
+
+    public HashSet<string> Open { get; } = ["src"];
+
+    public List<string> Events { get; } = [];
+
+    protected override void OnInitialized() => Current = this;
+
+    public Task SetOpenAsync(string name, bool open) => InvokeAsync(() =>
+    {
+        if (open) Open.Add(name); else Open.Remove(name);
+        StateHasChanged();
+    });
+
+    private void Toggled(TreeViewItemExpandedEventArgs<Folder> e)
+    {
+        Events.Add($"{e.Item.Name}:{e.IsExpanded}");
+        if (e.IsExpanded) Open.Add(e.Item.Name); else Open.Remove(e.Item.Name);
+    }
+
+    public sealed record Folder(string Name, IReadOnlyList<Folder> Children);
+}

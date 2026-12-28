@@ -1,0 +1,3 @@
+# Small example programs that the tests read: part of the repository, not of cg's own code map.
+tests/ChangeGraph.Tests/Samples/** -cg-map
+tests/ChangeGraph.Tests/ResolveSamples/** -cg-map

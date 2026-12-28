@@ -1,0 +1,295 @@
+<?brackets ( ) [ ] { }?>
+<?resolve types class interface record enum annotation?>
+<?resolve scopes module?>
+<?resolve values field?>
+<?resolve enums enum constants?>
+<?resolve typed before?>
+<?resolve member . ::?>
+<?resolve self this?>
+<?resolve super super?>
+<?resolve implicit-self?>
+<?resolve declare var?>
+<?resolve assign =?>
+<?resolve new new?>
+<?resolve inherit extends implements permits?>
+<?resolve import import?>
+<?resolve package package?>
+<?resolve modules names?>
+<?resolve platform jvm?>
+<?resolve lambda ->?>
+<?resolve for for?>
+<?resolve in :?>
+<?resolve test instanceof?>
+<?resolve built-in java javax jdk Appendable ArithmeticException ArrayIndexOutOfBoundsException ArrayStoreException AssertionError AutoCloseable Boolean Byte?>
+<?resolve built-in CharSequence Character Class ClassCastException ClassLoader ClassNotFoundException CloneNotSupportedException Cloneable Comparable Deprecated Double?>
+<?resolve built-in Enum Error Exception ExceptionInInitializerError Float FunctionalInterface IllegalAccessException IllegalArgumentException?>
+<?resolve built-in IllegalMonitorStateException IllegalStateException IndexOutOfBoundsException InheritableThreadLocal InstantiationException Integer?>
+<?resolve built-in InterruptedException Iterable LinkageError Long Math NegativeArraySizeException NoClassDefFoundError NoSuchFieldException NoSuchMethodException?>
+<?resolve built-in NullPointerException Number NumberFormatException Object OutOfMemoryError Override Package Process ProcessBuilder Readable Record?>
+<?resolve built-in ReflectiveOperationException Runnable Runtime RuntimeException SafeVarargs SecurityException Short StackOverflowError StackTraceElement StrictMath?>
+<?resolve built-in String StringBuffer StringBuilder StringIndexOutOfBoundsException SuppressWarnings System Thread ThreadGroup ThreadLocal Throwable?>
+<?resolve built-in UnsupportedOperationException Void?>
+<?resolve library java javax jdk?>
+<?resolve gives .class,getClass=Class .toString=string .hashCode=number string.charAt,length,indexOf,lastIndexOf,compareTo,hashCode,codePointAt=number?>
+<?resolve gives string.concat,intern,repeat,replace,replaceAll,replaceFirst,strip,substring,toLowerCase,toString,toUpperCase,trim,valueOf,format,join=string?>
+<?resolve gives string.split=string[] string.getBytes=byte[] string.equals,equalsIgnoreCase,contains,startsWith,endsWith,isEmpty,isBlank,matches=bool?>
+<?resolve gives Class.getName,getSimpleName,getTypeName,getCanonicalName=string?>
+<?resolve gives Class.getComponentType,getSuperclass,getDeclaringClass,getEnclosingClass,getRawType=Class Class.getDeclaredField,getField=Field?>
+<?resolve gives Class.getDeclaredFields,getFields=Field[] Class.getDeclaredMethod,getMethod=Method Class.getDeclaredMethods,getMethods=Method[]?>
+<?resolve gives Class.getDeclaredConstructor,getConstructor=Constructor Class.getDeclaredConstructors=Constructor[] Class.getGenericSuperclass=Type?>
+<?resolve gives Class.getGenericInterfaces=Type[] Class.getInterfaces=Class[] Class.getClassLoader=ClassLoader Class.getPackage=Package?>
+<?resolve gives Class.isAssignableFrom,isInstance,isEnum,isInterface,isArray,isPrimitive=bool Class.getModifiers=number?>
+<?resolve gives Field.getName,Method.getName,Constructor.getName,Package.getName,Parameter.getName=string Field.getType,getDeclaringClass=Class?>
+<?resolve gives Field.getGenericType=Type Method.getReturnType,getDeclaringClass=Class Method.getGenericReturnType=Type Method.getParameterTypes=Class[]?>
+<?resolve gives Constructor.getDeclaringClass=Class Constructor.getParameterTypes=Class[] Field.getModifiers,Method.getModifiers,Constructor.getModifiers=number?>
+<?resolve gives Type.getTypeName=string ParameterizedType.getRawType,getOwnerType=Type ParameterizedType.getActualTypeArguments=Type[]?>
+<?resolve gives GenericArrayType.getGenericComponentType=Type WildcardType.getUpperBounds,getLowerBounds=Type[] TypeVariable.getBounds=Type[]?>
+<?resolve gives TypeVariable.getName=string TypeVariable.getGenericDeclaration=GenericDeclaration?>
+<?resolve gives StringBuilder.append,insert,reverse,deleteCharAt,delete=StringBuilder StringBuilder.toString,substring=string StringBuilder.length,indexOf=number?>
+<?resolve gives StringBuffer.append=StringBuffer StringBuffer.toString=string StringWriter.toString=string Object.getClass=Class Object.toString=string?>
+<?resolve gives Throwable.getMessage,Exception.getMessage,IOException.getMessage=string System.out,err=PrintStream System.getProperty,lineSeparator,getenv=string?>
+<?resolve gives System.currentTimeMillis,nanoTime,identityHashCode=number Thread.currentThread=Thread Thread.getName=string?>
+<?resolve gives Integer.toString,toHexString,Long.toString,Double.toString,Boolean.toString,Character.toString=string?>
+<?resolve gives Integer.parseInt,Long.parseLong,Double.parseDouble,Integer.intValue,Number.intValue,longValue,doubleValue=number Pattern.compile=Pattern?>
+<?resolve gives Pattern.matcher=Matcher Matcher.group=string Matcher.matches,find=bool?>
+<?resolve words var yield record sealed permits non-sealed?>
+<?resolve joins?>
+<?resolve seals-basics?>
+<?resolve numbers byte short int long float double Byte Short Integer Long Float Double?>
+<?resolve reals float double Float Double?>
+<?resolve texts String?>
+<?resolve chars char Character?>
+<?resolve bools boolean Boolean?>
+<?resolve any-type Object?>
+<?resolve fits byte=short,int,long,float,double,Byte short=int,long,float,double,Short int=long,float,double,Integer long=float,double,Long float=double,Float double=Double char=int,long,float,double,Character boolean=Boolean?>
+<?resolve fits Byte=byte,Number,Comparable Short=short,Number,Comparable Integer=int,Number,Comparable Long=long,Number,Comparable Float=float,Number,Comparable Double=double,Number,Comparable Character=char,Comparable Boolean=boolean,Comparable?>
+<?resolve fits String=CharSequence,Comparable,Serializable []=Serializable,Cloneable StringBuilder=CharSequence,Appendable,Comparable?>
+<?resolve fits ArrayList=List,Collection,Iterable,AbstractList,RandomAccess LinkedList=List,Collection,Iterable,Deque,Queue,AbstractList List=Collection,Iterable HashSet=Set,Collection,Iterable LinkedHashSet=HashSet,Set,Collection,Iterable TreeSet=Set,SortedSet,NavigableSet,Collection,Iterable Set=Collection,Iterable?>
+<?resolve fits HashMap=Map,AbstractMap LinkedHashMap=HashMap,Map,AbstractMap,SequencedMap TreeMap=Map,SortedMap,NavigableMap,AbstractMap ConcurrentHashMap=Map,ConcurrentMap Map=Object?>
+
+/**
+ * Java outline grammar: Java SE 27 (JLS SE 27, September 2026).
+ *
+ * Production names follow chapter 19 of the Java Language Specification (CompilationUnit,
+ * NormalClassDeclaration, EnumBody, RecordDeclaration, AnnotationInterfaceDeclaration …) in lower case.
+ * Includes compact source files (top-level methods and fields, JEP 512) and module declarations.
+ * Method bodies, initializers and annotation arguments are matched as balanced groups of tokens.
+ *
+ * Paste this file into https://www.bottlecaps.de/rr/ui to see the railroad diagrams.
+ */
+compilation_unit
+         ::= ( package_declaration | import_declaration | top_level_declaration | ';' | other | stray )* EOF
+
+package_declaration
+         ::= annotation* 'package' qualified_name ';'
+
+import_declaration
+         ::= 'import' ( 'static' | 'module' )? qualified_name ( '.' '*' )? ';'
+
+top_level_declaration
+         ::= class_declaration
+           | interface_declaration
+           | module_declaration
+           | method_declaration
+           | field_declaration
+
+class_declaration
+         ::= normal_class_declaration
+           | enum_declaration
+           | record_declaration
+
+/** @unit class @name type_identifier @container */
+normal_class_declaration
+         ::= modifiers 'class' type_identifier type_parameters? ( 'extends' type )? ( 'implements' type_list )? ( 'permits' type_list )? class_body
+
+/** @unit enum @name type_identifier @container */
+enum_declaration
+         ::= modifiers 'enum' type_identifier ( 'implements' type_list )? enum_body
+
+/** @unit record @name type_identifier @container */
+record_declaration
+         ::= modifiers 'record' type_identifier type_parameters? '(' Group* ')' ( 'implements' type_list )? class_body
+
+interface_declaration
+         ::= normal_interface_declaration
+           | annotation_interface_declaration
+
+/** @unit interface @name type_identifier @container */
+normal_interface_declaration
+         ::= modifiers 'interface' type_identifier type_parameters? ( 'extends' type_list )? ( 'permits' type_list )? class_body
+
+/** @unit annotation @name type_identifier @container */
+annotation_interface_declaration
+         ::= modifiers '@' 'interface' type_identifier class_body
+
+/** module-info.java
+    @unit module @name module_name */
+module_declaration
+         ::= annotation* 'open'? 'module' module_name '{' Group* '}'
+
+module_name
+         ::= qualified_name
+
+class_body
+         ::= '{' class_body_declaration* '}'
+
+enum_body
+         ::= '{' enum_constants? ','? ( ';' class_body_declaration* )? '}'
+
+/** @unit constants @name "(constants)" */
+enum_constants
+         ::= enum_constant ( ',' enum_constant )*
+
+enum_constant
+         ::= annotation* identifier ( '(' Group* ')' )? ( '{' Group* '}' )?
+
+class_body_declaration
+         ::= class_declaration
+           | interface_declaration
+           | field_declaration
+           | method_declaration
+           | constructor_declaration
+           | compact_constructor_declaration
+           | initializer
+           | ';'
+           | other
+
+/** @unit field @name variable_name */
+field_declaration
+         ::= modifiers type ( variable_declarator ++ ',' ) ';'
+
+/** An initializer runs to the ';' (a ',' inside generic arguments, as in Map.<K, V>of(), is not a
+    separator, so a second declarator is not split off). */
+variable_declarator
+         ::= variable_name dims? ( '=' ( Group - ';' )+ )?
+
+/** @unit method @name method_name */
+method_declaration
+         ::= modifiers type_parameters? annotation* result method_name '(' Group* ')' dims? throws? ( 'default' ( Group - ';' )+ )? method_body
+
+/** @unit constructor @name method_name */
+constructor_declaration
+         ::= modifiers type_parameters? method_name '(' Group* ')' throws? block
+
+/** A record's canonical constructor without a parameter list.
+    @unit constructor @name method_name */
+compact_constructor_declaration
+         ::= modifiers method_name block
+
+/** Instance and static initializer blocks belong to the class itself. */
+initializer
+         ::= 'static'? block
+
+result   ::= 'void'
+           | type
+
+throws   ::= 'throws' type_list
+
+method_body
+         ::= block
+           | ';'
+
+block    ::= '{' Group* '}'
+
+modifiers
+         ::= ( annotation | modifier )*
+
+modifier ::= 'public' | 'protected' | 'private' | 'abstract' | 'static' | 'final' | 'sealed' | 'non-sealed' | 'strictfp' | 'transient' | 'volatile' | 'synchronized' | 'native' | 'default'
+
+/** '@interface' is not an annotation: 'interface' is a keyword, so it is no qualified_name. */
+annotation
+         ::= '@' qualified_name ( '(' Group* ')' )?
+
+type     ::= annotation* ( primitive_type | class_type ) dims?
+
+class_type
+         ::= ( identifier type_arguments? ) ++ '.'
+
+primitive_type
+         ::= 'byte' | 'short' | 'int' | 'long' | 'char' | 'float' | 'double' | 'boolean'
+
+dims     ::= ( annotation* '[' ']' )+
+           | '...'
+
+type_list
+         ::= type ++ ','
+
+type_parameters
+         ::= type_arguments
+
+type_arguments
+         ::= '<' ( type_arguments | Group - ( '<' | '>' | block ) )* '>'
+
+type_identifier
+         ::= identifier
+
+method_name
+         ::= identifier
+
+variable_name
+         ::= identifier
+
+qualified_name
+         ::= identifier ++ '.'
+
+identifier
+         ::= Identifier - keyword
+
+keyword  ::= 'abstract' | 'assert' | 'boolean' | 'break' | 'byte' | 'case' | 'catch' | 'char' | 'class' | 'const' | 'continue' | 'default' | 'do' | 'double' | 'else' | 'enum' | 'extends' | 'final' | 'finally' | 'float' | 'for' | 'goto' | 'if' | 'implements' | 'import' | 'instanceof' | 'int' | 'interface' | 'long' | 'native' | 'new' | 'package' | 'private' | 'protected' | 'public' | 'return' | 'short' | 'static' | 'strictfp' | 'super' | 'switch' | 'synchronized' | 'this' | 'throw' | 'throws' | 'transient' | 'try' | 'void' | 'volatile' | 'while' | 'true' | 'false' | 'null'
+
+/** Anything else is skipped a statement at a time (up to ';' or a block), never a unit.
+    @water */
+other    ::= ( Group - ( ';' | block ) )* ( ';' | block )
+           / Group
+
+/** An unmatched closing bracket at the top level.
+    @water */
+stray    ::= Closer
+
+/** A token, or a whole bracketed group.
+    @builtin group */
+Group    ::= '(' Group* ')'
+           | '[' Group* ']'
+           | '{' Group* '}'
+           | Token
+
+/** @builtin closer */
+Closer   ::= ')' | ']' | '}'
+
+<?TOKENS?>
+
+/** @identifier */
+Identifier
+         ::= ( [A-Za-z$_] | [#x80-#xFFFF] ) ( [A-Za-z0-9$_] | [#x80-#xFFFF] )*
+
+/** non-sealed is the one hyphenated keyword. */
+NonSealed
+         ::= 'non-sealed'
+
+Number   ::= ( [0-9] [0-9_]* ( '.' [0-9_]* )? | '.' [0-9] [0-9_]* ) ( [eEpP] [+#x2D]? [0-9_]+ )? [lLfFdD]?
+           | '0' [xXbB] [0-9a-fA-F_.]+ ( [pP] [+#x2D]? [0-9_]+ )? [lLfFdD]?
+
+String   ::= '"' ( [^"\#xA] | '\' . )* '"'
+
+TextBlock
+         ::= '"""' ( [^"\] | '\' . | '"' [^"] | '""' [^"] )* '"""'
+
+Character
+         ::= "'" ( [^'\#xA] | '\' [^#xA]+ ) "'"
+
+Token    ::= Identifier | NonSealed | Number | String | TextBlock | Character | Punctuator
+
+Punctuator
+         ::= '...' | '::' | '->' | [^#x20#x9#xA#xD]
+
+Whitespace
+         ::= S | Comment
+          /* ws: definition */
+
+S        ::= [#x20#x9#xD#xA#xC]+
+
+/** @comment */
+Comment  ::= '//' [^#xA]*
+           | '/*' ( [^*] | '*'+ [^*/] )* '*'+ '/'
+
+EOF      ::= $

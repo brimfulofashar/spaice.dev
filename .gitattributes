@@ -1,0 +1,5 @@
+# Text files end their lines with LF in every checkout, whatever git is set to: the tests compare text with it.
+* text=auto eol=lf
+
+# ChangeGraph is kept exactly as its own repository has it: its tests compare files that end their lines with LF.
+external/ChangeGraph/** -text

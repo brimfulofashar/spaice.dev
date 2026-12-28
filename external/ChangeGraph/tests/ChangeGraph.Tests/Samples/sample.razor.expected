@@ -1,0 +1,7 @@
+rule .card  17-19
+property Order  23-23
+field Brace  24-24
+method Save  26-30
+property Bold  32-32
+class Line  34-37
+  field Count  36-36

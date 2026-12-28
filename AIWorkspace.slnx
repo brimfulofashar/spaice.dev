@@ -1,0 +1,26 @@
+<Solution>
+  <Folder Name="/external/" />
+  <Folder Name="/external/Blazonia/" />
+  <Folder Name="/external/Blazonia/src/">
+    <Project Path="external/Blazonia/src/Blazonia/Blazonia.csproj" />
+  </Folder>
+  <Folder Name="/external/BlazorTextDiff/" />
+  <Folder Name="/external/BlazorTextDiff/src/">
+    <Project Path="external/BlazorTextDiff/src/BlazorTextDiff.Blazonia/BlazorTextDiff.Blazonia.csproj" />
+  </Folder>
+  <Folder Name="/external/ChangeGraph/" />
+  <Folder Name="/external/ChangeGraph/src/">
+    <Project Path="external/ChangeGraph/src/ChangeGraph.Core/ChangeGraph.Core.csproj" />
+  </Folder>
+  <Folder Name="/external/MarkView.Avalonia/" />
+  <Folder Name="/external/MarkView.Avalonia/src/">
+    <Project Path="external/MarkView.Avalonia/src/MarkView.Avalonia.Blazonia/MarkView.Avalonia.Blazonia.csproj" />
+    <Project Path="external/MarkView.Avalonia/src/MarkView.Avalonia/MarkView.Avalonia.csproj" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/AIWorkspace.App/AIWorkspace.App.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/AIWorkspace.App.Tests/AIWorkspace.App.Tests.csproj" />
+  </Folder>
+</Solution>

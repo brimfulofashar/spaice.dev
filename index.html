@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0b1726">
+<title>spaice</title>
+<meta name="claude:search" content="The marketing home page of spaice, a desktop app that gives AI coding agents' work a place in your codebase: tasks land in the feature they belong to and every change says why it was made. It leads with benefits, a dark problem statement, screenshot-led sections, a before and after comparison, a grid of smaller wins, an FAQ and download buttons. A dark product landing page in deep navy with sky blue and orange.">
+<meta name="description" content="spaice keeps AI-built code organised, one feature at a time: work goes where it belongs, existing code gets reused, and every file keeps a note of why it changed. Free download.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+  --sky:light-dark(#4fb3e8,#14406a);--skySoft:light-dark(#e6f4fc,#0f2a44);--bg:light-dark(#ffffff,#0b1726);
+  --ink:light-dark(#10223a,#e8f1f8);--mute:light-dark(#46596f,#a9bccd);--line:light-dark(#d4e6f3,#23405c);
+  --night:#0b1726;--nightLine:#22405e;--accent:#ff7a1a;--accentHi:#ff9142;--accentInk:light-dark(#b34d00,#ffa15c);--card:light-dark(#ffffff,#122a43)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 Inter,system-ui,"Segoe UI",sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Outfit,Inter,system-ui,sans-serif;font-weight:600;line-height:1.05;margin:0;letter-spacing:-.015em}
+h1{font-size:clamp(42px,6.4vw,78px)}
+h2{font-size:clamp(32px,4.4vw,54px)}
+h3{font-size:clamp(22px,2.2vw,26px);line-height:1.15}
+p{margin:0 0 14px}
+a{color:inherit;text-underline-offset:3px;text-decoration-color:var(--accent)}
+a:focus-visible,button:focus-visible,summary:focus-visible{outline:3px solid var(--accent);outline-offset:3px;border-radius:6px}
+img{max-width:100%;height:auto;display:block}
+code{font:.9em "Cascadia Code",Consolas,monospace}
+.band{padding-block:clamp(56px,8vw,120px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+.lede{font-size:clamp(18px,1.8vw,21px);color:var(--mute);max-width:58ch}
+.center{text-align:center}.center .lede{margin-inline:auto}
+
+/* buttons */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:52px;padding:0 24px;border-radius:999px;font:600 17px Outfit,Inter,sans-serif;text-decoration:none;white-space:nowrap}
+.btn svg{width:20px;height:20px;flex:none}
+.btn.dl{background:var(--accent);color:#10223a;box-shadow:0 6px 20px rgba(255,122,26,.35)}
+.btn.dl:hover{background:var(--accentHi)}
+.btn.ghost{border:1.5px solid currentColor;color:inherit}
+.btn.ghost:hover{background:color-mix(in srgb,currentColor 8%,transparent)}
+.ctas{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.fine{font-size:14px;opacity:.8;margin-top:14px}
+
+/* nav */
+nav{position:sticky;top:0;z-index:10;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+nav .wrap{display:flex;align-items:center;gap:22px;min-height:64px}
+.logo{display:flex;align-items:center;gap:10px;font:700 24px Outfit,sans-serif;text-decoration:none;margin-inline-end:auto;letter-spacing:-.02em}
+.logo svg{width:30px;height:30px;flex:none}
+nav .links{display:flex;gap:22px;overflow-x:auto;scrollbar-width:none}
+nav .links a{flex:none;text-decoration:none;font-weight:500;font-size:15px;color:var(--mute)}
+nav .links a:hover{color:var(--ink)}
+nav .btn{min-height:40px;padding:0 18px;font-size:15px}
+@media(max-width:700px){nav .links{display:none}}
+
+/* hero */
+.hero{background:linear-gradient(180deg,var(--skySoft),var(--bg) 92%);padding-bottom:clamp(40px,6vw,80px)}
+.hero h1 span{color:var(--accentInk)}
+.hero .lede{margin:22px 0 30px;color:var(--ink);opacity:.85;font-size:clamp(19px,2vw,23px)}
+.stage{position:relative;margin-top:clamp(40px,6vw,72px)}
+.window{border-radius:14px;overflow:hidden;background:#f4f4f4;border:1px solid var(--line);box-shadow:0 30px 80px rgba(16,34,58,.22),0 4px 14px rgba(16,34,58,.08)}
+.window .bar{display:flex;gap:7px;padding:11px 14px;background:light-dark(#e9edf1,#1a3350);border-bottom:1px solid light-dark(#d7dde3,#23405c)}
+.window .bar{position:relative}
+.window .bar i{width:11px;height:11px;border-radius:50%;background:light-dark(#c9d1d9,#3b5a7a)}
+.window>img{display:block;width:100%;height:auto}
+.chip{position:absolute;display:flex;gap:12px;align-items:flex-start;max-width:300px;padding:13px 16px;border-radius:12px;background:var(--card);color:var(--ink);border:1px solid var(--line);box-shadow:0 14px 34px rgba(16,34,58,.2);font-size:14.5px;line-height:1.4}
+.chip b{display:block;font-family:Outfit,sans-serif;font-size:16px;margin-bottom:2px}
+.chip .dot{flex:none;width:30px;height:30px;border-radius:8px;display:grid;place-items:center;color:#fff;font:700 15px Outfit,sans-serif}
+.c1{left:37%;top:32%}.c1 .dot{background:#3a8fd0}
+.c2{left:-2%;top:57%}.c2 .dot{background:var(--accent)}
+.c3{right:-2%;bottom:-8%}.c3 .dot{background:#2f9e6e}
+@media(max-width:900px){.chip{position:static;max-width:none}.chips{display:grid;gap:10px;margin-top:16px}}
+@media(min-width:901px){.chips{display:contents}}
+
+/* problem */
+.dark{background:#050c16;color:#e8f1f8;border-block:1px solid #1a3350}
+.dark .lede{color:#a9bccd}
+.manifesto{font:500 clamp(26px,3.4vw,42px)/1.22 Outfit,Inter,sans-serif;max-width:26ch;letter-spacing:-.01em}
+.manifesto em{font-style:normal;color:#ff9a4d}
+.pains{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;margin-top:clamp(36px,5vw,56px)}
+.pains div{border-top:1px solid var(--nightLine);padding-top:18px}
+.pains b{display:block;font:600 20px Outfit,sans-serif;color:#fff;margin-bottom:6px}
+.pains p{color:#a9bccd;font-size:16px;margin:0}
+@media(max-width:760px){.pains{grid-template-columns:minmax(0,1fr)}}
+
+/* benefits */
+.benefit{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(28px,5vw,80px);align-items:center;padding-block:clamp(40px,6vw,80px)}
+.benefit.flip .copy{order:2}
+.benefit:first-child{padding-top:0}.benefit:last-child{padding-bottom:0}
+.benefit .copy h2{margin:10px 0 18px}
+.kicker{font:600 15px Outfit,sans-serif;color:var(--accentInk)}
+.benefit ul{list-style:none;padding:0;margin:20px 0 0;display:grid;gap:12px}
+.benefit li{display:flex;gap:12px;align-items:flex-start;color:var(--mute)}
+.benefit li::before{content:"";flex:none;width:20px;height:20px;margin-top:3px;border-radius:50%;background:var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M5.5 10.5l3 3 6-6.5' fill='none' stroke='%2310223a' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/16px no-repeat}
+.frame{border-radius:16px;padding:clamp(18px,3vw,40px);background:var(--skySoft);display:flex;justify-content:center}
+.frame img{border-radius:10px;border:1px solid var(--line);box-shadow:0 18px 44px rgba(16,34,58,.18);max-height:600px;width:auto}
+.benefit.flip{grid-template-columns:minmax(0,7fr) minmax(0,5fr)}
+.frame.pair{padding:clamp(14px,1.6vw,20px)}
+.pair{gap:16px;align-items:flex-start}
+.pair figure{margin:0;flex:var(--a) 1 0;min-width:0;display:grid;gap:10px}
+.pair.stack{flex-direction:column;align-items:stretch}
+.pair.stack figure{flex:none}
+.pair img{display:block;width:100%;height:auto;max-height:none}
+.pair figcaption{font:600 13px Outfit,sans-serif;color:var(--mute);text-align:center;letter-spacing:.03em}
+.zoom{all:unset;display:block;cursor:zoom-in;border-radius:10px}
+.zoom:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+.lightbox{padding:0;border:0;background:transparent;max-width:96vw;max-height:94vh;overflow:visible}
+.lightbox::backdrop{background:rgba(5,12,22,.85)}
+.lightbox img{display:block;max-width:96vw;max-height:94vh;width:auto;height:auto;border-radius:10px;cursor:zoom-out}
+@media(max-width:860px){.benefit,.benefit.flip{grid-template-columns:minmax(0,1fr)}.benefit.flip .copy{order:0}}
+@media(max-width:520px){.pair{flex-direction:column;align-items:stretch}.pair figure{flex:none}}
+
+/* branch-based releases */
+.dark .kicker{color:#ff9a4d}
+.dark h3{color:#fff}
+.flows{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;margin-top:clamp(32px,4vw,48px)}
+.flow{border:1px solid var(--nightLine);border-radius:16px;padding:clamp(20px,3vw,32px);background:#0b1726}
+.flow.picked{background:#10253c;border-color:#2c5378}
+.flow .diagram{margin:16px 0 20px;overflow-x:auto;scrollbar-width:thin}
+.flow svg{width:100%;height:auto;display:block}
+@media(max-width:560px){.flow svg{min-width:440px}}
+.flow ul{list-style:none;padding:0;margin:0;display:grid;gap:12px}
+.flow li{display:flex;gap:12px;font-size:16px;color:#c3d3e1}
+.flow .nos li{color:#93a8bc}
+.flow .nos li::before{content:"×";flex:none;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;background:#22405e;color:#a9bccd;font-weight:700}
+.flow .yeses li::before{content:"✓";flex:none;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;background:var(--accent);color:#10223a;font-weight:700;font-size:13px}
+.relnotes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px 18px;margin-top:28px}
+.relnotes p{margin:0;border-top:1px solid var(--nightLine);padding-top:16px;color:#a9bccd;font-size:16px}
+.relnotes b{display:block;font:600 19px Outfit,sans-serif;color:#fff;margin-bottom:6px}
+@media(max-width:860px){.flows,.relnotes{grid-template-columns:minmax(0,1fr)}}
+
+/* before / after */
+.soft{background:var(--skySoft)}
+.compare{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0;margin-top:40px;border-radius:16px;overflow:hidden;border:1px solid var(--line);background:var(--card)}
+.compare > div{padding:clamp(22px,3vw,36px)}
+.compare h3{display:flex;align-items:center;gap:10px;margin-bottom:18px}
+.compare .with{background:var(--night);color:#e8f1f8}
+.compare ul{list-style:none;padding:0;margin:0;display:grid;gap:14px}
+.compare li{display:flex;gap:12px;font-size:16px}
+.compare .without li{color:var(--mute)}
+.compare .without li::before{content:"×";flex:none;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;background:var(--line);color:var(--mute);font-weight:700}
+.compare .with li::before{content:"✓";flex:none;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;background:var(--accent);color:#10223a;font-weight:700;font-size:13px}
+@media(max-width:760px){.compare{grid-template-columns:minmax(0,1fr)}}
+
+/* wins grid */
+.wins{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-top:40px}
+.win{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:22px}
+.win svg{width:28px;height:28px;color:var(--accentInk);margin-bottom:12px}
+.win b{display:block;font:600 18px Outfit,sans-serif;margin-bottom:6px}
+.win p{font-size:15px;color:var(--mute);margin:0}
+@media(max-width:1000px){.wins{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:520px){.wins{grid-template-columns:minmax(0,1fr)}}
+
+/* steps */
+.steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(18px,3vw,40px);margin-top:44px;counter-reset:s}
+.step b{display:flex;align-items:center;gap:12px;font:600 22px Outfit,sans-serif;margin-bottom:8px}
+.step b::before{counter-increment:s;content:counter(s);width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:var(--accent);color:#10223a;font-size:17px;flex:none}
+.step p{color:var(--mute);margin:0}
+@media(max-width:760px){.steps{grid-template-columns:minmax(0,1fr)}}
+
+/* faq */
+.faq{max-width:860px;margin:36px auto 0}
+details{border-bottom:1px solid var(--line)}
+summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;gap:16px;padding:20px 0;font:600 19px Outfit,sans-serif;min-height:44px}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"+";font:400 26px/1 Inter,sans-serif;color:var(--accentInk);flex:none}
+details[open] summary::after{content:"−"}
+details p{color:var(--mute);margin:0 0 20px;max-width:70ch}
+
+/* final cta */
+.final{background:var(--sky);text-align:center}
+.final h2{max-width:18ch;margin:0 auto 18px;color:#10223a}
+.final p{color:#10223a;opacity:.85;margin:0 auto 30px;max-width:52ch;font-size:19px}
+.final .ctas{justify-content:center}
+.final .btn.ghost{color:#10223a}
+:root[data-theme=dark] .final h2,:root[data-theme=dark] .final p,:root[data-theme=dark] .final .btn.ghost{color:#e8f1f8}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .final h2,:root:not([data-theme=light]) .final p,:root:not([data-theme=light]) .final .btn.ghost{color:#e8f1f8}}
+footer{background:var(--night);color:#a9bccd;font-size:15px}
+footer .wrap{display:flex;flex-wrap:wrap;gap:10px 32px;justify-content:space-between;align-items:center}
+footer p{margin:0}
+footer a{color:#e8f1f8}
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="wrap band" style="padding-block:0">
+    <a class="logo" href="#top" aria-label="spaice home">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#1d4670"/><circle cx="10" cy="9.5" r="3" fill="#4fb3e8"/><circle cx="22" cy="16" r="3" fill="#ff7a1a"/><circle cx="10" cy="22.5" r="3" fill="#4fb3e8"/><path d="M10 12.5v7M12.6 11l6.8 3.6M12.6 21l6.8-3.6" stroke="#e8f1f8" stroke-width="1.8" stroke-linecap="round" fill="none"/></svg>
+      spaice
+    </a>
+    <div class="links">
+      <a href="#why">Why spaice</a>
+      <a href="#releases">Releases</a>
+      <a href="#how">How it works</a>
+      <a href="#faq">FAQ</a>
+    </div>
+    <a class="btn dl" href="https://github.com/brimfulofashar/spaice.dev/releases/latest/download/spaice.exe">Download</a>
+  </div>
+</nav>
+
+<header class="band hero" id="top">
+  <div class="wrap">
+    <h1>Build with an AI agent<br><span>without losing track of your code.</span></h1>
+    <p class="lede">spaice keeps your AI agent organised, one feature at a time. Every request lands where it belongs, builds on what's already there, and leaves a record, so months later any file can tell you which request changed it, and why.</p>
+    <div class="ctas">
+      <a class="btn dl" href="https://github.com/brimfulofashar/spaice.dev/releases/latest/download/spaice.exe"><svg viewBox="0 0 20 20" aria-hidden="true"><path fill="currentColor" d="M10 2a1 1 0 0 1 1 1v8.6l2.8-2.8a1 1 0 1 1 1.4 1.4l-4.5 4.5a1 1 0 0 1-1.4 0L4.8 10.2a1 1 0 1 1 1.4-1.4L9 11.6V3a1 1 0 0 1 1-1ZM3 16a1 1 0 0 1 1-1h12a1 1 0 1 1 0 2H4a1 1 0 0 1-1-1Z"/></svg>Download</a>
+      <a class="btn ghost" href="#how">How it works</a>
+    </div>
+    <p class="fine">Free · A single file, no installer · Runs on your own AI account</p>
+
+    <div class="stage">
+      <div class="window">
+        <div class="bar"><i></i><i></i><i></i></div>
+        <img src="images/hero.png" width="1700" height="1000" alt="The spaice window: the chat pinned on the left, where /cd and /ls have listed the Banner feature's tasks and typing /task offers their titles and sub, rename and delete. Beside it, the tree of features, the Banner tasks with the same chat under them, and the Changes blade with the files the task changed, index.html's versions, its diff and the reason it changed.">
+      </div>
+      <div class="chips">
+        <div class="chip c1"><span class="dot">1</span><div><b>Filed under Banner</b>Both banner tasks are kept in /Banner, marked done.</div></div>
+        <div class="chip c2"><span class="dot">2</span><div><b>Click it or key it</b>The chat stays on the left and every button has a command. Type <code>/task</code> and Tab offers the rest.</div></div>
+        <div class="chip c3"><span class="dot">3</span><div><b>The reason, in the agent's words</b>“Added a gold banner above the heading, styled in banner.css.”</div></div>
+      </div>
+    </div>
+  </div>
+</header>
+
+<section class="band dark" id="why">
+  <div class="wrap">
+    <p class="manifesto">Getting an AI agent to write code is the easy part now. <em>Keeping a project in shape</em> after a few weeks of it is harder.</p>
+    <div class="pains">
+      <div><b>Duplicates creep in</b><p>Ask for a hero section and there's a fair chance you get a brand-new button with it, even though the project already has one. Over a few weeks that adds up.</p></div>
+      <div><b>You forget why things changed</b><p>Two weeks later you're looking at a modified file with no idea which request it came from. The chat that explained it is long gone.</p></div>
+      <div><b>Shipping part of it is risky</b><p>You release one feature and only find out afterwards that it relied on something you didn't include.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="band">
+  <div class="wrap">
+    <article class="benefit" id="prompt">
+      <div class="copy">
+        <span class="kicker">Keys or Clicks</span>
+        <h2>Every click has a command</h2>
+        <p class="lede">Anything you can click, you can also type in the chat box, without your hands leaving the keyboard. The chat stays pinned on the left while the blades scroll beside it, so it's always there to drive them. Commands start with <code>/</code>, plain text goes to the agent, and whichever you use, the blades update alongside. Click a button and the chat shows the command it stands for, so you pick them up as you go. Once you know a few, put several on one line.</p>
+        <ul>
+          <li><span>Move around with <code>/cd</code> and <code>/ls</code>, then work on the open task with <code>/task sub</code>, <code>/task rename</code> or <code>/task delete</code>.</span></li>
+          <li><span>Chain commands with <code>;</code> and they run in order: <code>/cd /Banner; /tick; /release v1.2</code> goes to the feature, ticks it and releases it in one go.</span></li>
+          <li><span>If one command in a chain fails, the rest don't run, so a mistyped <code>/cd</code> never lets <code>/release</code> act on the wrong feature. A question can be answered in the same line: <code>/feature delete; /yes</code>.</span></li>
+          <li><span>Narrow everything to some days with <code>/period 7d</code> or <code>/period 18 Dec..20 Dec</code>, and set up a project with <code>/project new</code>.</span></li>
+          <li><span>The agent's own slash commands go to it if it takes them, and <code>!npm test</code> runs one of the project's allowed commands.</span></li>
+          <li><span>Tab completes commands, options, features and files. ↑ and ↓ bring back what you typed, <code>Ctrl+R</code> searches it, and <code>Alt+1</code> jumps back to the chat from anywhere.</span></li>
+          <li><span>Make the room you need: fold any blade to a strip with <code>/fold</code>, or send the chat across the whole window with <code>/chat full</code>. The same chat also sits under your tasks, and folds down when you want the space.</span></li>
+        </ul>
+      </div>
+      <div class="frame"><button class="zoom" type="button" aria-label="Enlarge"><img src="images/chat-chain.png" width="680" height="855" alt="The chat, pinned at the left of the window: one line ran /task 1, /task sub Make it gold and /files tree in order; another stopped at /cd /Nowhere, saying /untick all didn't run; and /cd /Banner; /tick; /release v1.2 is typed in the box."></button></div>
+    </article>
+
+    <article class="benefit flip">
+      <div class="copy">
+        <span class="kicker">Reuse not Rebuild</span>
+        <h2>It checks what you've already got first</h2>
+        <p class="lede">Before the agent writes anything, spaice has it work out where the change should live. If a feature for it already exists, that's where it goes. It only suggests a new feature when nothing you have fits.</p>
+        <ul>
+          <li><span>You see the plan before anything is created, and you can move any part of it somewhere else.</span></li>
+          <li><span>Answer it with the buttons, or type <code>/plan go</code>, <code>/plan here</code> or <code>/plan cancel</code>.</span></li>
+          <li><span>Pieces other parts of the app will want, like a button, get a feature of their own so they can be reused.</span></li>
+          <li><span>Parts are built one after another, so later ones can use what the earlier ones made.</span></li>
+        </ul>
+      </div>
+      <div class="frame"><button class="zoom" type="button" aria-label="Enlarge"><img src="images/task-plan.png" width="744" height="887" alt="A task's plan in the chat: an icon part in a new feature, a call-to-action part that uses it, and the hero task last, with [Cancel], [All in Hero] and [Go ahead]. Beside it, the features tree with Hero picked."></button></div>
+    </article>
+
+    <article class="benefit">
+      <div class="copy">
+        <span class="kicker">Remember not Rediscover</span>
+        <h2>Every file remembers why it changed</h2>
+        <p class="lede">When you mark a task as done, its changes are recorded against its feature. Click any file later on and one blade shows the lot: every version of it, the diff, the request that led to it, and what the file is for.</p>
+        <ul>
+          <li><span>The agent writes a short description of each file it adds or changes, and each version keeps its own.</span></li>
+          <li><span>The file's versions are listed above the diff. Pick one to see what it changed, or diff any two, side by side or in a single column.</span></li>
+          <li><span>Fold the list of files away when you want the whole width for the diff.</span></li>
+          <li><span>From any change you can jump back to the task and the conversation behind it.</span></li>
+          <li><span>The reasons travel with the project: clone it on another computer and its finished tasks, the agent's summaries and the file descriptions are all there. Chats stay on your computer unless you share one with <code>/share</code>.</span></li>
+          <li><span>In the chat, <code>/log</code> lists a file's versions, <code>/version 2</code> picks one and <code>/why</code> prints the reason for it.</span></li>
+        </ul>
+      </div>
+      <div class="frame"><button class="zoom" type="button" aria-label="Enlarge"><img src="images/file-history.png" width="1076" height="915" alt="The Changes blade: the task's files on the left, and for index.html its three versions, one per line, a diff adding a close button, and why it changed, with the task's title and the agent's summary."></button></div>
+    </article>
+
+    <article class="benefit flip">
+      <div class="copy">
+        <span class="kicker">Whole not Half</span>
+        <h2>Ship a feature and what it depends on comes too</h2>
+        <p class="lede">spaice keeps track of which features rely on which. When you pick something to publish, the features it needs are picked along with it, so a missing piece doesn't catch you out later.</p>
+        <ul>
+          <li><span>The feature tree shows what each feature uses and what uses it.</span></li>
+          <li><span>Publish a feature to its own GitHub branch, or make a tagged release on main.</span></li>
+          <li><span>A release holds only the features you tick. To add to an earlier release instead, choose it under Build on, and everything in it stays.</span></li>
+          <li><span>Nothing goes to GitHub until you press push.</span></li>
+          <li><span>In the chat, <code>/tick</code> picks a feature, and <code>/publish</code> or <code>/release v1.2</code> ships it.</span></li>
+        </ul>
+      </div>
+      <div class="frame"><button class="zoom" type="button" aria-label="Enlarge"><img src="images/feature-uses.png" width="337" height="394" alt="A features tree with Hero ticked and the features it uses half ticked, ready to publish or release."></button></div>
+    </article>
+
+    <article class="benefit">
+      <div class="copy">
+        <span class="kicker">Structure not Sprawl</span>
+        <h2>Start from a description instead of an empty folder</h2>
+        <p class="lede">Write a few sentences about what you're making. The agent suggests how to split it into features, each with a one-line purpose, and you untick whatever you don't want.</p>
+        <ul>
+          <li><span>It works on existing code too: open the folder and describe what's in it.</span></li>
+          <li><span>The purposes stay attached to the features and help steer later requests to the right place.</span></li>
+          <li><span>Or type it: <code>/project new Bakery</code>, then <code>/project describe</code> and a few sentences.</span></li>
+        </ul>
+      </div>
+      <div class="frame"><button class="zoom" type="button" aria-label="Enlarge"><img src="images/proposed-features.png" width="640" height="288" alt="Proposed features: Catalog, Checkout with Payment under it, and Admin, each with a one-line purpose."></button></div>
+    </article>
+
+    <article class="benefit flip">
+      <div class="copy">
+        <span class="kicker">Permission not Forgiveness</span>
+        <h2>You choose the commands the agent may run</h2>
+        <p class="lede">Each project has its own list, such as <code>dotnet build</code> or <code>npm test</code>. How firmly it holds depends on the agent: some refuse anything else, and one that can't is told your list and works inside its own sandbox.</p>
+        <ul>
+          <li><span>Common commands are listed for you, each with a note on what allowing it means.</span></li>
+          <li><span>Only one task can have unsaved edits at a time, which keeps each change easy to review.</span></li>
+          <li><span>You can stop the agent partway through, or throw away edits you don't like.</span></li>
+          <li><span>The same list applies to you in the chat: <code>!dotnet test</code> runs if it's allowed, and anything else, or anything chained with <code>&amp;</code> or <code>|</code>, is refused.</span></li>
+        </ul>
+      </div>
+      <div class="frame"><button class="zoom" type="button" aria-label="Enlarge"><img src="images/commands.png" width="640" height="642" alt="The commands the AI agent may run: a tree of .NET, Node, Python, Git and other commands, with dotnet build, dotnet test and git status ticked."></button></div>
+    </article>
+
+    <article class="benefit">
+      <div class="copy">
+        <span class="kicker">Choice not Lock-in</span>
+        <h2>Pick the agent, the model and the effort for each project</h2>
+        <p class="lede">Your features, tasks and history belong to the project, not to the agent that wrote the code. Change the agent in the project's settings and everything recorded so far stays where it is.</p>
+        <ul>
+          <li><span>New tasks use the agent you pick. A task you've already started stays with its own, so it doesn't lose the conversation.</span></li>
+          <li><span>Each agent's model and effort are remembered when you switch, or you can leave them at the agent's defaults.</span></li>
+          <li><span>Or type it: <code>/project agent</code>, <code>/project model</code> and <code>/project effort</code>.</span></li>
+        </ul>
+      </div>
+      <div class="frame"><button class="zoom" type="button" aria-label="Enlarge"><img src="images/agent-settings.png" width="640" height="363" alt="Project settings with drop-downs for the coding agent, model and effort. The agent list is open, showing Claude Code, Codex and Antigravity."></button></div>
+    </article>
+  </div>
+</section>
+
+<section class="band dark" id="releases">
+  <div class="wrap">
+    <span class="kicker">Pick not Merge</span>
+    <h2 style="margin:10px 0 18px;max-width:20ch">Release the features that are ready, not whatever's in main</h2>
+    <p class="lede">Most teams merge every feature branch into one shared branch, and a release is whatever that branch holds on the day. spaice works the other way round: features stay separate, and each release is built from the ones you pick.</p>
+    <div class="flows">
+      <div class="flow merged">
+        <h3>Merge, then release</h3>
+        <div class="diagram"><svg viewBox="0 0 480 216" role="img" aria-label="Git flow: feature A, B and C branch from develop and merge back into it. Release v2 merges develop into main, so it ships A, B and C, including unfinished B."><path d="M74 46H470" fill="none" stroke="#e8f1f8" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M96 46L96 80Q96 92 108 92L452 92" fill="none" stroke="#b48cf2" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M126 92L126 126Q126 138 138 138L202 138Q214 138 214 126L214 92" fill="none" stroke="#4fb3e8" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M226 92L226 172Q226 184 238 184L358 184Q370 184 370 172L370 92" fill="none" stroke="#ff9a4d" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="7 6"/><path d="M262 92L262 126Q262 138 274 138L330 138Q342 138 342 126L342 92" fill="none" stroke="#5cc99a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M400 92L416 92Q428 92 428 80L428 46" fill="none" stroke="#b48cf2" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><circle cx="96" cy="46" r="6.5" fill="#e8f1f8" stroke="#0b1726" stroke-width="3"/><circle cx="428" cy="46" r="6.5" fill="#e8f1f8" stroke="#0b1726" stroke-width="3"/><circle cx="214" cy="92" r="6.5" fill="#b48cf2" stroke="#0b1726" stroke-width="3"/><circle cx="342" cy="92" r="6.5" fill="#b48cf2" stroke="#0b1726" stroke-width="3"/><circle cx="370" cy="92" r="6.5" fill="#b48cf2" stroke="#0b1726" stroke-width="3"/><circle cx="158" cy="138" r="6.5" fill="#4fb3e8" stroke="#0b1726" stroke-width="3"/><circle cx="184" cy="138" r="6.5" fill="#4fb3e8" stroke="#0b1726" stroke-width="3"/><circle cx="294" cy="138" r="6.5" fill="#5cc99a" stroke="#0b1726" stroke-width="3"/><circle cx="316" cy="138" r="6.5" fill="#5cc99a" stroke="#0b1726" stroke-width="3"/><circle cx="268" cy="184" r="6.5" fill="#0b1726" stroke="#ff9a4d" stroke-width="2.5"/><circle cx="300" cy="184" r="6.5" fill="#0b1726" stroke="#ff9a4d" stroke-width="2.5"/><circle cx="334" cy="184" r="6.5" fill="#0b1726" stroke="#ff9a4d" stroke-width="2.5"/><rect x="80.4" y="15" width="31.2" height="22" rx="6" fill="#3b5a7a"/><text x="96" y="30.5" text-anchor="middle" font-size="12.5" font-weight="700" fill="#e8f1f8" font-family="Inter,sans-serif">v1</text><rect x="361.20000000000005" y="15" width="114.8" height="22" rx="6" fill="#ff7a1a"/><text x="418.6" y="30.5" text-anchor="middle" font-size="12.5" font-weight="700" fill="#10223a" font-family="Inter,sans-serif">v2: A + B + C</text><text x="8" y="50" font-size="13" fill="#a9bccd" text-anchor="start" font-family="Inter,sans-serif">main</text><text x="8" y="96" font-size="13" fill="#a9bccd" text-anchor="start" font-family="Inter,sans-serif">develop</text><text x="142" y="162" font-size="13" fill="#4fb3e8" text-anchor="start" font-family="Inter,sans-serif">feature/A</text><text x="278" y="162" font-size="13" fill="#5cc99a" text-anchor="start" font-family="Inter,sans-serif">feature/C</text><text x="250" y="208" font-size="13" fill="#ff9a4d" text-anchor="start" font-family="Inter,sans-serif">feature/B, unfinished</text></svg></div>
+        <ul class="nos">
+          <li>A feature has to be merged into main before it can ship, finished or not</li>
+          <li>One half-done feature holds up the release, or ships hidden behind a flag</li>
+          <li>Taking a feature back out means reverting merge commits</li>
+          <li>What's in a release is whatever happened to be merged by then</li>
+          <li>Branches close once merged, so the next change to that feature starts a new one</li>
+        </ul>
+      </div>
+      <div class="flow picked">
+        <h3>Pick features, then release</h3>
+        <div class="diagram"><svg viewBox="0 0 480 216" role="img" aria-label="Features A, C and B each keep their own line of work and never merge. Release r2 on main is built from A and C only; unfinished B stays out. C is then found buggy, so release r3 is built from A and the now finished B only: C is left out just by not picking it, and nothing is carried over from r2."><path d="M96 46L96 172Q96 184 108 184L320 184" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke="#ff9a4d" stroke-width="3" stroke-dasharray="7 6"/><path d="M320 184L452 184" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke="#ff9a4d" stroke-width="3"/><path d="M96 46L96 126Q96 138 108 138L452 138" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke="#5cc99a" stroke-width="3"/><path d="M96 46L96 80Q96 92 108 92L452 92" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke="#4fb3e8" stroke-width="3"/><path d="M452 86l8 6-8 6" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke="#4fb3e8" stroke-width="3"/><path d="M452 132l8 6-8 6" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke="#5cc99a" stroke-width="3"/><path d="M452 178l8 6-8 6" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke="#ff9a4d" stroke-width="3"/><path d="M200 92L200 79Q200 69 210 69L240 69Q250 69 250 59L250 46" fill="none" stroke="#ff7a1a" stroke-width="2.2" stroke-dasharray="2 5" stroke-linecap="round"/><path d="M226 138L226 79Q226 69 236 69L240 69" fill="none" stroke="#ff7a1a" stroke-width="2.2" stroke-dasharray="2 5" stroke-linecap="round"/><path d="M392 92L392 79Q392 69 402 69L420 69Q430 69 430 59L430 46" fill="none" stroke="#ff7a1a" stroke-width="2.2" stroke-dasharray="2 5" stroke-linecap="round"/><path d="M410 184L410 79Q410 69 420 69" fill="none" stroke="#ff7a1a" stroke-width="2.2" stroke-dasharray="2 5" stroke-linecap="round"/><circle cx="156" cy="92" r="6.5" fill="#4fb3e8" stroke="#10253c" stroke-width="3"/><circle cx="200" cy="92" r="6.5" fill="#4fb3e8" stroke="#10253c" stroke-width="3"/><circle cx="330" cy="92" r="6.5" fill="#4fb3e8" stroke="#10253c" stroke-width="3"/><circle cx="392" cy="92" r="6.5" fill="#4fb3e8" stroke="#10253c" stroke-width="3"/><circle cx="176" cy="138" r="6.5" fill="#5cc99a" stroke="#10253c" stroke-width="3"/><circle cx="226" cy="138" r="6.5" fill="#5cc99a" stroke="#10253c" stroke-width="3"/><path d="M294 132l12 12M306 132l-12 12" fill="none" stroke="#ff6b6b" stroke-width="3" stroke-linecap="round"/><circle cx="180" cy="184" r="6.5" fill="#10253c" stroke="#ff9a4d" stroke-width="2.5"/><circle cx="240" cy="184" r="6.5" fill="#10253c" stroke="#ff9a4d" stroke-width="2.5"/><circle cx="290" cy="184" r="6.5" fill="#10253c" stroke="#ff9a4d" stroke-width="2.5"/><circle cx="350" cy="184" r="6.5" fill="#ff9a4d" stroke="#10253c" stroke-width="3"/><circle cx="410" cy="184" r="6.5" fill="#ff9a4d" stroke="#10253c" stroke-width="3"/><circle cx="96" cy="46" r="6.5" fill="#e8f1f8" stroke="#10253c" stroke-width="3"/><circle cx="250" cy="46" r="6.5" fill="#e8f1f8" stroke="#10253c" stroke-width="3"/><circle cx="430" cy="46" r="6.5" fill="#e8f1f8" stroke="#10253c" stroke-width="3"/><rect x="80.4" y="15" width="31.2" height="22" rx="6" fill="#3b5a7a"/><text x="96" y="30.5" text-anchor="middle" font-size="12.5" font-weight="700" fill="#e8f1f8" font-family="Inter,sans-serif">r1</text><rect x="207.8" y="15" width="84.4" height="22" rx="6" fill="#ff7a1a"/><text x="250" y="30.5" text-anchor="middle" font-size="12.5" font-weight="700" fill="#10223a" font-family="Inter,sans-serif">r2: A + C</text><rect x="387.8" y="15" width="84.4" height="22" rx="6" fill="#ff7a1a"/><text x="430" y="30.5" text-anchor="middle" font-size="12.5" font-weight="700" fill="#10223a" font-family="Inter,sans-serif">r3: A + B</text><text x="8" y="50" font-size="13" fill="#a9bccd" text-anchor="start" font-family="Inter,sans-serif">main</text><text x="116" y="82" font-size="13" fill="#4fb3e8" text-anchor="start" font-family="Inter,sans-serif">feature/A</text><text x="116" y="128" font-size="13" fill="#5cc99a" text-anchor="start" font-family="Inter,sans-serif">feature/C</text><text x="314" y="128" font-size="13" fill="#ff6b6b" text-anchor="start" font-family="Inter,sans-serif">found buggy</text><text x="116" y="174" font-size="13" fill="#ff9a4d" text-anchor="start" font-family="Inter,sans-serif">feature/B, unfinished</text><text x="332" y="174" font-size="13" fill="#ff9a4d" text-anchor="start" font-family="Inter,sans-serif">finished</text></svg></div>
+        <ul class="yeses">
+          <li>Every feature keeps its own line of work and is never merged away</li>
+          <li>A release is only the features you tick plus what they use: nothing is carried over from the last one, unless you choose to build on it</li>
+          <li>Anything unfinished simply stays out, and a feature found buggy after it shipped is left out of the next release by unticking it: no flags, no reverts</li>
+          <li>Keep working on a feature after it ships; the next release picks up the new work</li>
+          <li>Each release is one tagged commit on main that lists the features in it, and main holds nothing else</li>
+        </ul>
+      </div>
+    </div>
+    <div class="relnotes">
+      <p><b>Review one feature at a time.</b> Publish any feature to GitHub as its own branch, holding only that feature's work, and review it there before it goes into a release. The features it uses go up too, each on a branch of its own. A sub-feature's branch starts from its parent's.</p>
+      <p><b>Problems show up before anything ships.</b> spaice puts the features you've picked together before you release them. If two of them change the same code in different ways, it tells you where, and nothing is released until that's settled.</p>
+      <p><b>Add to a release you've already made.</b> A release starts from your original code. To add a feature or fix to one you've shipped, choose that release under Build on, or type <code>/release v1.3 on v1.2</code>. Everything in it stays, and the features you tick are added or brought up to date.</p>
+      <p><b>Your team keeps using git.</b> Branches, tags and commits on main are ordinary git, so anyone can check out a feature or a release.</p>
+    </div>
+  </div>
+</section>
+
+<section class="band soft">
+  <div class="wrap center">
+    <h2>What it changes day to day</h2>
+    <p class="lede">Same agent, same code. This is the difference.</p>
+    <div class="compare" style="text-align:start">
+      <div class="without">
+        <h3>Using an agent directly</h3>
+        <ul>
+          <li>A fresh session has to read through the code again to get its bearings</li>
+          <li>You end up with two components doing the same job</li>
+          <li>A day's work turns up as one big diff</li>
+          <li>The reason for a change is in a chat you've since closed</li>
+          <li>A release is whatever has been merged into main so far</li>
+        </ul>
+      </div>
+      <div class="with">
+        <h3>Using it through spaice</h3>
+        <ul>
+          <li>Each request comes with a summary of what the feature already has</li>
+          <li>Work goes into the feature that ought to own it</li>
+          <li>Each task is recorded separately, in its own feature</li>
+          <li>Every version of a file keeps a note of why it changed</li>
+          <li>A release is the features you pick, and what they depend on</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band">
+  <div class="wrap center">
+    <h2>Smaller things worth knowing</h2>
+    <div class="wins" style="text-align:start">
+      <div class="win"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h7"/><circle cx="18" cy="17" r="3"/></svg><b>It remembers earlier work</b><p>A new task starts with notes on what earlier tasks in that feature did.</p></div>
+      <div class="win"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3v12"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="6" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></svg><b>A branch per feature</b><p>Any feature can go to GitHub as its own branch, holding just its own work. The features it uses get branches of their own.</p></div>
+      <div class="win"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12l-8 8-9-9V3h8z"/><circle cx="7.5" cy="7.5" r="1.5"/></svg><b>Tagged releases</b><p>Give a release a name and it's committed to <code>main</code> and tagged.</p></div>
+      <div class="win"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg><b>Deleting can be undone</b><p>Removing a feature doesn't throw its history away, so you can bring it back.</p></div>
+      <div class="win"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 9l-4 3 4 3M16 9l4 3-4 3M14 5l-4 14"/></svg><b>Reads 23 languages</b><p>C#, TypeScript, Python, Go, Rust, Java, Swift and more, to tell which changes depend on each other.</p></div>
+      <div class="win"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M5 21h14"/></svg><b>Outside changes show up</b><p>Work recorded from the command line or on another machine appears as tasks too. Clone a project and its tasks come along, with why each change was made.</p></div>
+      <div class="win"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 10h2M11 10h2M15 10h2M7 14h10"/></svg><b>Keyboard shortcuts</b><p>F2 renames, Space marks a task done, Alt+1 jumps to the chat and Alt+2–5 to a blade, and Esc stops the agent.</p></div>
+      <div class="win"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/></svg><b>Just one file</b><p>There's no installer, and no runtime to set up first.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="band soft" id="how">
+  <div class="wrap">
+    <h2>Getting going</h2>
+    <div class="steps">
+      <div class="step"><b>Describe the project</b><p>Start a new one or open a folder you already have, then keep the features you like from the agent's suggestions.</p></div>
+      <div class="step"><b>Ask for something</b><p>Pick a feature and type what you want. spaice works out where it should go, and the agent does the work.</p></div>
+      <div class="step"><b>Mark it done, then ship</b><p>Marking a task done records it. Push, publish or release to GitHub whenever you're ready.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="faq">
+  <div class="wrap">
+    <h2 class="center">Questions</h2>
+    <div class="faq">
+      <details><summary>Which AI agents can I use?</summary><p>Claude Code, Codex and Antigravity. You choose one for each project, along with its model and effort. Codex and Antigravity support is new: it's built from their published documentation and hasn't been proven on real projects yet, so try it on something small first.</p></details>
+      <details><summary>Does it matter which agent I choose?</summary><p>The features, tasks, recordings and releases work the same way. The differences are in what the agents allow. Claude Code refuses commands that aren't on your list. So does Antigravity, unless your own Antigravity settings allow them. Codex can't be held to a list, so it's told yours and relies on its own sandbox, where commands can only change files in the project's folder and can't use the network. Slash commands go to Claude Code and Antigravity, but not to Codex.</p></details>
+      <details><summary>What do I need to run it?</summary><p>A supported AI coding agent that's signed in on your computer. For Claude Code, that means <code>claude</code> on your PATH, or the copy the Claude desktop app keeps (run it once in a terminal and type <code>/login</code>). For Codex or Antigravity, install its command-line tool and run <code>codex</code> or <code>agy</code> once in a terminal to sign in. If you want to push to GitHub, you'll also need git set up with your GitHub credentials.</p></details>
+      <details><summary>Will it use my AI subscription?</summary><p>Yes. spaice runs the agent's own command-line tool, so usage counts against your account exactly as it would if you ran the agent in a terminal yourself.</p></details>
+      <details><summary>Where does my code go?</summary><p>spaice runs locally and keeps its own data on your machine. Your code is sent wherever your AI agent sends it, and to GitHub when you push, publish or release. Your tasks' names, the agent's summary of each change and what each file is for go along with it. Your chats stay on your computer unless you choose to share one.</p></details>
+      <details><summary>What's ChangeGraph?</summary><p>It's what spaice uses on top of git. It records changes by feature, and keeps track of which changes depend on which and what each one was for. Your features are ordinary git branches and your releases are ordinary tags, so the rest of your team can carry on using git.</p></details>
+      <details><summary>I'd rather work in a terminal. Is this for me?</summary><p>It should suit you. Everything you can click has a command you can type in the chat, which stays pinned on the left: <code>/cd</code> and <code>/ls</code> to move around, <code>/task</code>, <code>/period</code> and <code>/project</code> to manage work, <code>/diff</code> and <code>/why</code> to read changes. Plain text goes to the agent, and so do its own slash commands if it takes them. <code>/help</code> lists them all. spaice isn't a terminal itself, so a command that only works on the agent's interactive screen won't do anything useful here.</p></details>
+      <details><summary>Can I use it on an existing project?</summary><p>Yes. Open the folder and describe what's in it, and the agent will suggest features based on the code that's there. Changes recorded outside spaice get picked up as well.</p></details>
+    </div>
+  </div>
+</section>
+
+<section class="band final">
+  <div class="wrap">
+    <h2>Try it on your next project</h2>
+    <p>It's one download. Point it at a folder and see what your agent's work looks like once it's organised by feature.</p>
+    <div class="ctas">
+      <a class="btn dl" href="https://github.com/brimfulofashar/spaice.dev/releases/latest/download/spaice.exe"><svg viewBox="0 0 20 20" aria-hidden="true"><path fill="currentColor" d="M10 2a1 1 0 0 1 1 1v8.6l2.8-2.8a1 1 0 1 1 1.4 1.4l-4.5 4.5a1 1 0 0 1-1.4 0L4.8 10.2a1 1 0 1 1 1.4-1.4L9 11.6V3a1 1 0 0 1 1-1ZM3 16a1 1 0 0 1 1-1h12a1 1 0 1 1 0 2H4a1 1 0 0 1-1-1Z"/></svg>Download</a>
+      <a class="btn ghost" href="https://github.com/brimfulofashar/spaice.dev/releases/latest">Release notes</a>
+    </div>
+  </div>
+</section>
+
+<footer class="band" style="padding-block:28px">
+  <div class="wrap">
+    <p><b style="color:#e8f1f8">spaice</b>: AI-assisted coding, organised by feature.</p>
+    <p><a href="https://github.com/brimfulofashar/spaice.dev">Source on GitHub</a> · Built on <a href="https://github.com/brimfulofashar/ChangeGraph">ChangeGraph</a> and <a href="https://avaloniaui.net">Avalonia</a>. Icons in the app: <a href="https://github.com/microsoft/fluentui-system-icons">Fluent UI System Icons</a> (MIT).</p>
+  </div>
+</footer>
+
+<dialog class="lightbox" aria-label="Enlarged screenshot"><img alt=""></dialog>
+<script>
+(() => {
+  const box = document.querySelector('.lightbox'), big = box.querySelector('img');
+  document.querySelectorAll('.zoom').forEach(b => b.addEventListener('click', () => {
+    const img = b.querySelector('img');
+    big.src = img.src; big.alt = img.alt;
+    box.showModal();
+  }));
+  box.addEventListener('click', () => box.close());
+})();
+</script>
+</body>
+</html>

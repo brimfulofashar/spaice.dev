@@ -1,0 +1,98 @@
+# Working on spaice
+
+This file tells a coding agent (Claude Code, Codex, Antigravity or another) how to work in this repository. [README.md](README.md) explains what the app does and how it is laid out; read it before changing how something behaves.
+
+`CLAUDE.md`, `GEMINI.md` and `.github/copilot-instructions.md` lead to this file, for the agents that look for those names. Codex, Cursor and others read this one by themselves. Rules go here, not there. When one of the rules that Copilot's file repeats changes, change it there too.
+
+spaice is a desktop app for building software feature by feature with a coding agent. It is C# on .NET 10, with an Avalonia window written in Razor through Blazonia. ChangeGraph, used as a library, records each feature as a git branch. In the code the app is called `AIWorkspace`; its users know it as spaice.
+
+## Before every commit
+
+Check these three against the change, and update what is no longer true in the same commit:
+
+1. **`README.md`**: what the app does, how to run, test and publish it, the layout, and what was changed in the libraries under `external`.
+2. **`AGENTS.md`** (this file) and the files that lead to it: commands, layout, rules and traps.
+3. **The website, `index.html`**: what it says the app does, its commands, its questions and answers, and its screenshots in `images`.
+
+If one of them needs no change, leave it alone, and say in your report that you checked it.
+
+## Commands
+
+Run them from the repository's root.
+
+```powershell
+dotnet run --project src/AIWorkspace.App
+```
+
+```powershell
+dotnet test --project tests/AIWorkspace.App.Tests
+```
+
+```powershell
+dotnet publish src/AIWorkspace.App -c Release -o <a new folder>
+```
+
+- **Try the app on scratch data.** Without `AIWORKSPACE_DATA` it opens the user's real workspace, `%LOCALAPPDATA%\AIWorkspace\workspace.json`. Set that variable to a file in a temporary folder first, and open a throwaway project.
+- **Run some of the tests** with the built test program: `tests/AIWorkspace.App.Tests/bin/Debug/net10.0/AIWorkspace.App.Tests.exe -class AIWorkspace.App.Tests.NotesTests` (or `-method "*part_of_a_name*"`). Several can run at the same time, which is much faster than the whole suite in one go. Before a commit, run them all.
+- **One test is skipped unless `CLAUDE_LIVE=1` is set.** It runs the real Claude Code on the user's account, so ask first.
+- **See the window without opening it:** set `SCREENSHOT_DIR` to a folder, and the tests save a PNG of each state there.
+- **ChangeGraph has its own tests.** After changing anything in it, run `dotnet run --project tests/ChangeGraph.Tests` from `external/ChangeGraph`.
+
+## Where things are
+
+| Path | Holds |
+|---|---|
+| `src/AIWorkspace.App/Model/Workspace.cs` | What the app saves: projects, tasks, messages, recordings |
+| `src/AIWorkspace.App/Services/WorkspaceStore*.cs` | Everything the user can do, one partial class split by subject |
+| `src/AIWorkspace.App/Services/Solution*.cs` | One project's ChangeGraph repository. Only this and the store talk to ChangeGraph |
+| `src/AIWorkspace.App/Services/Agents.cs` | The agents; `ClaudeCode.cs`, `Codex.cs` and `Antigravity.cs` each run one |
+| `src/AIWorkspace.App/Services/Commands.cs` | The slash commands |
+| `src/AIWorkspace.App/Pages` | The Razor components, one per blade |
+| `src/AIWorkspace.App/Controls` | Avalonia controls. Their components in `generated` are generated: don't edit those |
+| `tests/AIWorkspace.App.Tests` | Headless tests that drive the real window. `AppHarness.cs` sets one up, with a stand-in for the agent |
+| `external` | The libraries the app is built with, as source |
+| `index.html`, `images` | The website |
+
+## Rules of the product
+
+These are about the app and the projects people make with it, not about this repository. Keep to them unless the user decides otherwise.
+
+- **ChangeGraph is the source of truth** for features, recordings, tasks, replies and file descriptions. The app's own file holds only what ChangeGraph has no place for.
+- **A top-level feature branches off `main` as the project started (`r0`)**, whatever has been released since. A sub-feature branches off its parent. A feature's branch holds only its own work.
+- **`main` holds only releases.** A release holds the ticked features and what they build on, and nothing from earlier releases unless the user picks one to build on.
+- **Nothing goes to GitHub on its own**, and nothing there is replaced without asking.
+- **Task names, final replies and file descriptions go along with every push. Chats don't**, unless the user shares one. Never send a prompt or a chat along without that.
+- **Everything the user can click has a slash command.**
+- **The window never waits for slow work.** Git, ChangeGraph and the agent run in the background, and an agent's run doesn't wait for bookkeeping.
+- **Work with any of the agents.** What only one of them can do belongs in its adapter.
+
+## Conventions
+
+- Match the code around you: file-scoped namespaces, nullable reference types, a short `<summary>` on what isn't obvious, comments that say why.
+- Text for the user is short and plain: what happened, and what to do about it.
+- A behaviour change comes with a test through `AppHarness`, named as a sentence: `A_deleted_task_does_not_come_back_from_the_repository`.
+- Package versions are in `Directory.Packages.props`, not in the project files.
+- A tag Razor can't resolve fails the build (`RZ10012`): a `@using` is missing.
+- Files end their lines with LF (`.gitattributes`).
+
+## The libraries in `external`
+
+- **They are plain copies of other repositories, with changes of our own**, kept here so that a fresh clone builds. The README lists, for each, the version it came from and what was changed.
+- **Don't replace one with a newer version as it is:** our changes would be lost. Apply them again on top, run the library's own tests, and update the README's version and list.
+- **Keep their licence files.** Blazonia, MarkView.Avalonia and BlazorTextDiff are other people's work under the MIT licence.
+
+## Git, GitHub and releases
+
+- Commit, push, open a pull request, merge or release only when the user asks.
+- Work on a new branch from an up-to-date `main`, and open pull requests into `main`. Don't push to a branch whose pull request is merged, and don't force-push.
+- **Add files by name, never `git add -A`.** Some of the user's own files may lie here, untracked but not ignored. `bin`, `obj` and `dist` are ignored.
+- **The repository is public.** Nothing private goes in: no names or addresses, no paths from someone's computer, no keys. Check screenshots too.
+- **The website is live as soon as `main` changes** (GitHub Pages, from the root). Its Download button gives the latest release, so don't leave it describing something no release has: say so when a release should follow.
+- A release is a tag such as `v2.1.0` on `main`, with the published `AIWorkspace.exe` attached as `spaice.exe`: the website links to that name. Open that very file and try it before releasing it. The notes say what is new, and what to know before updating.
+- Leave the `dist` folder alone: it may hold the copy the user runs.
+
+## Writing for the website
+
+- It speaks to users of any agent and any operating system: name an agent only where it makes a difference.
+- No made-up numbers, quotes or users.
+- Look at it on a wide and a phone-sized window before committing.

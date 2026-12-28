@@ -1,0 +1,232 @@
+<!--
+  The look of BlazorTextDiff.Blazonia, after BlazorTextDiff's BlazorDiff.css: the same colours, light and dark.
+  Include it once in App.axaml:  <StyleInclude Source="avares://BlazorTextDiff.Blazonia/Themes/TextDiffTheme.axaml" />
+  Every brush and the font are resources, so an app can override them by key.
+-->
+<Styles xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Styles.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Light">
+          <SolidColorBrush x:Key="TextDiffBackground" Color="#ffffff" />
+          <SolidColorBrush x:Key="TextDiffSecondaryBackground" Color="#f6f8fa" />
+          <SolidColorBrush x:Key="TextDiffTertiaryBackground" Color="#f1f3f4" />
+          <SolidColorBrush x:Key="TextDiffBorder" Color="#e1e4e8" />
+          <SolidColorBrush x:Key="TextDiffForeground" Color="#24292e" />
+          <SolidColorBrush x:Key="TextDiffSecondaryForeground" Color="#586069" />
+          <SolidColorBrush x:Key="TextDiffMutedForeground" Color="#656d76" />
+          <SolidColorBrush x:Key="TextDiffAccent" Color="#0969da" />
+          <SolidColorBrush x:Key="TextDiffAdditionBackground" Color="#e6ffed" />
+          <SolidColorBrush x:Key="TextDiffAdditionBorder" Color="#2ea043" />
+          <SolidColorBrush x:Key="TextDiffAdditionHighlight" Color="#7ce89b" />
+          <SolidColorBrush x:Key="TextDiffDeletionBackground" Color="#ffeef0" />
+          <SolidColorBrush x:Key="TextDiffDeletionBorder" Color="#f85149" />
+          <SolidColorBrush x:Key="TextDiffDeletionHighlight" Color="#f9a8b0" />
+          <SolidColorBrush x:Key="TextDiffModificationBackground" Color="#fff8c5" />
+          <SolidColorBrush x:Key="TextDiffModificationBorder" Color="#fb8500" />
+          <SolidColorBrush x:Key="TextDiffModificationHighlight" Color="#ffc833" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Dark">
+          <SolidColorBrush x:Key="TextDiffBackground" Color="#0d1117" />
+          <SolidColorBrush x:Key="TextDiffSecondaryBackground" Color="#161b22" />
+          <SolidColorBrush x:Key="TextDiffTertiaryBackground" Color="#21262d" />
+          <SolidColorBrush x:Key="TextDiffBorder" Color="#30363d" />
+          <SolidColorBrush x:Key="TextDiffForeground" Color="#f0f6fc" />
+          <SolidColorBrush x:Key="TextDiffSecondaryForeground" Color="#8b949e" />
+          <SolidColorBrush x:Key="TextDiffMutedForeground" Color="#6e7681" />
+          <SolidColorBrush x:Key="TextDiffAccent" Color="#58a6ff" />
+          <SolidColorBrush x:Key="TextDiffAdditionBackground" Color="#033a16" />
+          <SolidColorBrush x:Key="TextDiffAdditionBorder" Color="#2ea043" />
+          <SolidColorBrush x:Key="TextDiffAdditionHighlight" Color="#196c2e" />
+          <SolidColorBrush x:Key="TextDiffDeletionBackground" Color="#490202" />
+          <SolidColorBrush x:Key="TextDiffDeletionBorder" Color="#f85149" />
+          <SolidColorBrush x:Key="TextDiffDeletionHighlight" Color="#c93c37" />
+          <SolidColorBrush x:Key="TextDiffModificationBackground" Color="#341a00" />
+          <SolidColorBrush x:Key="TextDiffModificationBorder" Color="#fb8500" />
+          <SolidColorBrush x:Key="TextDiffModificationHighlight" Color="#7d5200" />
+        </ResourceDictionary>
+      </ResourceDictionary.ThemeDictionaries>
+      <FontFamily x:Key="TextDiffFontFamily">Cascadia Mono, Consolas, SF Mono, Menlo, DejaVu Sans Mono, Liberation Mono, Courier New</FontFamily>
+      <x:Double x:Key="TextDiffFontSize">12</x:Double>
+      <x:Double x:Key="TextDiffLineNumberFontSize">11</x:Double>
+    </ResourceDictionary>
+  </Styles.Resources>
+
+  <!-- The container, its header and the show more / less button -->
+  <Style Selector="Border.diff-container">
+    <Setter Property="Background" Value="{DynamicResource TextDiffBackground}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource TextDiffBorder}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="ClipToBounds" Value="True" />
+  </Style>
+  <Style Selector="Border.diff-header">
+    <Setter Property="Background" Value="{DynamicResource TextDiffSecondaryBackground}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource TextDiffBorder}" />
+    <Setter Property="BorderThickness" Value="0,0,0,1" />
+    <Setter Property="Padding" Value="10,6" />
+  </Style>
+  <Style Selector="Button.diff-expand-notice">
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="CornerRadius" Value="0" />
+    <Setter Property="BorderThickness" Value="0,1,0,0" />
+    <Setter Property="BorderBrush" Value="{DynamicResource TextDiffBorder}" />
+    <Setter Property="Background" Value="{DynamicResource TextDiffSecondaryBackground}" />
+    <Setter Property="Foreground" Value="{DynamicResource TextDiffSecondaryForeground}" />
+    <Setter Property="FontSize" Value="12" />
+  </Style>
+  <Style Selector="Button.diff-expand-notice:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource TextDiffTertiaryBackground}" />
+    <Setter Property="Foreground" Value="{DynamicResource TextDiffAccent}" />
+  </Style>
+
+  <!-- Rows: line numbers and line text, the old text on the left and the new on the right -->
+  <Style Selector="Grid.diff-row TextBlock">
+    <Setter Property="FontFamily" Value="{DynamicResource TextDiffFontFamily}" />
+    <Setter Property="FontSize" Value="{DynamicResource TextDiffFontSize}" />
+    <Setter Property="Foreground" Value="{DynamicResource TextDiffForeground}" />
+  </Style>
+  <Style Selector="Border.line-number">
+    <Setter Property="Background" Value="{DynamicResource TextDiffSecondaryBackground}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource TextDiffBorder}" />
+    <Setter Property="BorderThickness" Value="0,0,1,0" />
+    <Setter Property="Padding" Value="8,2" />
+  </Style>
+  <Style Selector="Border.line-number > TextBlock">
+    <Setter Property="FontSize" Value="{DynamicResource TextDiffLineNumberFontSize}" />
+    <Setter Property="Foreground" Value="{DynamicResource TextDiffMutedForeground}" />
+    <Setter Property="HorizontalAlignment" Value="Right" />
+    <Setter Property="VerticalAlignment" Value="Top" />
+  </Style>
+  <Style Selector="Border.line">
+    <Setter Property="Padding" Value="8,2" />
+    <Setter Property="BorderThickness" Value="3,0,0,0" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+  </Style>
+  <Style Selector="Border.line.right">
+    <Setter Property="Margin" Value="0" />
+  </Style>
+  <Style Selector="Border.line.imaginary-line">
+    <Setter Property="Background" Value="{DynamicResource TextDiffTertiaryBackground}" />
+  </Style>
+
+  <Style Selector="Border.line-number.left.deleted">
+    <Setter Property="Background" Value="{DynamicResource TextDiffDeletionBackground}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource TextDiffDeletionBorder}" />
+    <Setter Property="BorderThickness" Value="0,0,3,0" />
+  </Style>
+  <Style Selector="Border.line-number.right.inserted">
+    <Setter Property="Background" Value="{DynamicResource TextDiffAdditionBackground}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource TextDiffAdditionBorder}" />
+    <Setter Property="BorderThickness" Value="0,0,3,0" />
+  </Style>
+  <Style Selector="Border.line-number.modified">
+    <Setter Property="Background" Value="{DynamicResource TextDiffModificationBackground}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource TextDiffModificationBorder}" />
+    <Setter Property="BorderThickness" Value="0,0,3,0" />
+  </Style>
+  <Style Selector="Border.line.deleted-line">
+    <Setter Property="Background" Value="{DynamicResource TextDiffDeletionBackground}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource TextDiffDeletionBorder}" />
+  </Style>
+  <Style Selector="Border.line.inserted-line">
+    <Setter Property="Background" Value="{DynamicResource TextDiffAdditionBackground}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource TextDiffAdditionBorder}" />
+  </Style>
+  <Style Selector="Border.line.modified-line">
+    <Setter Property="Background" Value="{DynamicResource TextDiffModificationBackground}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource TextDiffModificationBorder}" />
+  </Style>
+
+  <!-- The inline view: both numbers and the sign take the row's colour; the text has no left bar, the sign marks it -->
+  <Style Selector="Border.line-number.inline.deleted">
+    <Setter Property="Background" Value="{DynamicResource TextDiffDeletionBackground}" />
+  </Style>
+  <Style Selector="Border.line-number.inline.inserted">
+    <Setter Property="Background" Value="{DynamicResource TextDiffAdditionBackground}" />
+  </Style>
+  <Style Selector="Border.line-number.inline.old">
+    <Setter Property="BorderThickness" Value="0" />
+  </Style>
+  <Style Selector="Border.line-sign">
+    <Setter Property="Padding" Value="4,2" />
+  </Style>
+  <Style Selector="Border.line-sign > TextBlock">
+    <Setter Property="HorizontalAlignment" Value="Center" />
+    <Setter Property="VerticalAlignment" Value="Top" />
+  </Style>
+  <Style Selector="Border.line-sign.deleted">
+    <Setter Property="Background" Value="{DynamicResource TextDiffDeletionBackground}" />
+  </Style>
+  <Style Selector="Border.line-sign.deleted > TextBlock">
+    <Setter Property="Foreground" Value="{DynamicResource TextDiffDeletionBorder}" />
+  </Style>
+  <Style Selector="Border.line-sign.inserted">
+    <Setter Property="Background" Value="{DynamicResource TextDiffAdditionBackground}" />
+  </Style>
+  <Style Selector="Border.line-sign.inserted > TextBlock">
+    <Setter Property="Foreground" Value="{DynamicResource TextDiffAdditionBorder}" />
+  </Style>
+  <Style Selector="Border.line.inline">
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="4,2,8,2" />
+  </Style>
+  <Style Selector="Border.line.unchanged-line">
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+
+  <!-- Changed words, and the changed characters in them -->
+  <Style Selector="Span.inserted-word">
+    <Setter Property="Background" Value="{DynamicResource TextDiffAdditionBackground}" />
+  </Style>
+  <Style Selector="Span.deleted-word">
+    <Setter Property="Background" Value="{DynamicResource TextDiffDeletionBackground}" />
+  </Style>
+  <Style Selector="Span.modified-word">
+    <Setter Property="Background" Value="{DynamicResource TextDiffModificationBackground}" />
+  </Style>
+  <Style Selector="Run.inserted-character">
+    <Setter Property="Background" Value="{DynamicResource TextDiffAdditionHighlight}" />
+  </Style>
+  <Style Selector="Run.deleted-character">
+    <Setter Property="Background" Value="{DynamicResource TextDiffDeletionHighlight}" />
+  </Style>
+  <Style Selector="Run.modified-character">
+    <Setter Property="Background" Value="{DynamicResource TextDiffModificationHighlight}" />
+  </Style>
+
+  <!-- A run of hidden unchanged lines -->
+  <Style Selector="Border.diff-hidden-summary">
+    <Setter Property="Background" Value="{DynamicResource TextDiffSecondaryBackground}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource TextDiffBorder}" />
+    <Setter Property="BorderThickness" Value="0,1" />
+  </Style>
+  <Style Selector="Button.diff-show-hidden">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="8,3" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="Foreground" Value="{DynamicResource TextDiffAccent}" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Left" />
+  </Style>
+  <Style Selector="Button.diff-show-hidden:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource TextDiffTertiaryBackground}" />
+    <Setter Property="Foreground" Value="{DynamicResource TextDiffAccent}" />
+  </Style>
+
+  <!-- Virtualized rows sit in a ListBox: no selection, hover or padding of its own -->
+  <Style Selector="ListBox.diff-rows">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Padding" Value="0" />
+  </Style>
+  <Style Selector="ListBox.diff-rows ListBoxItem">
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+  </Style>
+  <Style Selector="ListBox.diff-rows ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter, ListBox.diff-rows ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+</Styles>

@@ -1,0 +1,6 @@
+<!-- Stops the workspace's central package versions from reaching clones that pin their own versions (BlazorTextDiff). -->
+<Project>
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+</Project>

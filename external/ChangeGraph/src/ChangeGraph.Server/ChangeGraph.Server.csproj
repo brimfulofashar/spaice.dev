@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <AssemblyName>cg-server</AssemblyName>
+    <RootNamespace>ChangeGraph.Server</RootNamespace>
+    <StaticWebAssetsEnabled>false</StaticWebAssetsEnabled>
+  </PropertyGroup>
+
+  <!-- dotnet publish src/ChangeGraph.Server -c Release -r win-x64 -o publish   makes one file. -->
+  <PropertyGroup Condition="'$(RuntimeIdentifier)' != ''">
+    <PublishSingleFile>true</PublishSingleFile>
+    <SelfContained Condition="'$(SelfContained)' == ''">true</SelfContained>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../ChangeGraph.Core/ChangeGraph.Core.csproj" />
+    <EmbeddedResource Include="page.html" LogicalName="page.html" />
+  </ItemGroup>
+
+</Project>

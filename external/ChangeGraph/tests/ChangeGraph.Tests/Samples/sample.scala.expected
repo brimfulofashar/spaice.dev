@@ -1,0 +1,17 @@
+class Order  5-20
+  val total  8-8
+  var note  9-9
+  val tax  10-10
+  def add  12-13
+  def describe  15-17
+  def toString  19-19
+object Order  22-25
+  def empty  23-23
+  val ordering  24-24
+trait Event  27-29
+  def describe  28-28
+trait Repo  31-33
+  def get  32-32
+enum Status  35-37
+type Handler  39-39
+def helper  41-41

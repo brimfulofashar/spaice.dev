@@ -1,0 +1,84 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="AIWorkspace.App.App"
+             RequestedThemeVariant="Default">
+  <Application.Resources>
+    <ResourceDictionary>
+      <!-- The prototype's palette, for the light and the dark theme. -->
+      <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Light">
+          <SolidColorBrush x:Key="WsBg" Color="#e9e9ec" />
+          <SolidColorBrush x:Key="WsBlade" Color="#f5f5f5" />
+          <SolidColorBrush x:Key="WsBox" Color="#ffffff" />
+          <SolidColorBrush x:Key="WsInk" Color="#1b1f27" />
+          <SolidColorBrush x:Key="WsMuted" Color="#5f6672" />
+          <SolidColorBrush x:Key="WsLine" Color="#c9cbd1" />
+          <SolidColorBrush x:Key="WsSoft" Color="#e4e5e9" />
+          <SolidColorBrush x:Key="WsSel" Color="#e1d5e7" />
+          <SolidColorBrush x:Key="WsSelB" Color="#9673a6" />
+          <SolidColorBrush x:Key="WsAdd" Color="#e3f5e1" />
+          <SolidColorBrush x:Key="WsAddInk" Color="#1e6b2a" />
+          <SolidColorBrush x:Key="WsDel" Color="#fde4e1" />
+          <SolidColorBrush x:Key="WsDelInk" Color="#a3261c" />
+          <SolidColorBrush x:Key="WsMod" Color="#2f5fb3" />
+          <SolidColorBrush x:Key="WsModBg" Color="#dfe8f8" />
+          <SolidColorBrush x:Key="WsAcc" Color="#c46a00" />
+          <SolidColorBrush x:Key="WsScrim" Color="#66000000" />
+          <!-- Fluent's tree rows, in the workspace's colours -->
+          <SolidColorBrush x:Key="TreeViewItemBackgroundPointerOver" Color="#e4e5e9" />
+          <SolidColorBrush x:Key="TreeViewItemBackgroundSelected" Color="#e1d5e7" />
+          <SolidColorBrush x:Key="TreeViewItemBackgroundSelectedPointerOver" Color="#d8c8e0" />
+          <SolidColorBrush x:Key="TreeViewItemForegroundSelected" Color="#1b1f27" />
+          <SolidColorBrush x:Key="TreeViewItemForegroundSelectedPointerOver" Color="#1b1f27" />
+          <!-- The range slider -->
+          <SolidColorBrush x:Key="WsTrack" Color="#c9cbd1" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Dark">
+          <SolidColorBrush x:Key="WsBg" Color="#0f1115" />
+          <SolidColorBrush x:Key="WsBlade" Color="#171a1f" />
+          <SolidColorBrush x:Key="WsBox" Color="#1f232a" />
+          <SolidColorBrush x:Key="WsInk" Color="#e6e9ee" />
+          <SolidColorBrush x:Key="WsMuted" Color="#9aa3b0" />
+          <SolidColorBrush x:Key="WsLine" Color="#333944" />
+          <SolidColorBrush x:Key="WsSoft" Color="#262b33" />
+          <SolidColorBrush x:Key="WsSel" Color="#3a2f44" />
+          <SolidColorBrush x:Key="WsSelB" Color="#b48fd0" />
+          <SolidColorBrush x:Key="WsAdd" Color="#1d3321" />
+          <SolidColorBrush x:Key="WsAddInk" Color="#8fd69a" />
+          <SolidColorBrush x:Key="WsDel" Color="#3d2023" />
+          <SolidColorBrush x:Key="WsDelInk" Color="#ff9c92" />
+          <SolidColorBrush x:Key="WsMod" Color="#8db4ff" />
+          <SolidColorBrush x:Key="WsModBg" Color="#1f2a40" />
+          <SolidColorBrush x:Key="WsAcc" Color="#ffa94d" />
+          <SolidColorBrush x:Key="WsScrim" Color="#99000000" />
+          <SolidColorBrush x:Key="TreeViewItemBackgroundPointerOver" Color="#262b33" />
+          <SolidColorBrush x:Key="TreeViewItemBackgroundSelected" Color="#3a2f44" />
+          <SolidColorBrush x:Key="TreeViewItemBackgroundSelectedPointerOver" Color="#45384f" />
+          <SolidColorBrush x:Key="TreeViewItemForegroundSelected" Color="#e6e9ee" />
+          <SolidColorBrush x:Key="TreeViewItemForegroundSelectedPointerOver" Color="#e6e9ee" />
+          <SolidColorBrush x:Key="WsTrack" Color="#333944" />
+        </ResourceDictionary>
+      </ResourceDictionary.ThemeDictionaries>
+      <FontFamily x:Key="WsMono">Cascadia Mono, Consolas, Menlo, monospace</FontFamily>
+      <!-- BlazorTextDiff's diff in the same monospaced font as the rest of the workspace -->
+      <FontFamily x:Key="TextDiffFontFamily">Cascadia Mono, Consolas, Menlo, monospace</FontFamily>
+      <!-- Compact tree rows -->
+      <x:Double x:Key="TreeViewItemMinHeight">26</x:Double>
+      <x:Double x:Key="TreeViewItemIndent">14</x:Double>
+      <Thickness x:Key="TreeViewItemExpandCollapseChevronMargin">4,0,4,0</Thickness>
+    </ResourceDictionary>
+  </Application.Resources>
+
+  <Application.Styles>
+    <!-- Fluent's accent (selection, focus) in the workspace's purple, instead of Windows' blue -->
+    <FluentTheme>
+      <FluentTheme.Palettes>
+        <ColorPaletteResources x:Key="Light" Accent="#9673a6" />
+        <ColorPaletteResources x:Key="Dark" Accent="#b48fd0" />
+      </FluentTheme.Palettes>
+    </FluentTheme>
+    <StyleInclude Source="avares://MarkView.Avalonia/Themes/MarkdownTheme.axaml" />
+    <StyleInclude Source="avares://BlazorTextDiff.Blazonia/Themes/TextDiffTheme.axaml" />
+    <StyleInclude Source="avares://AIWorkspace/Styles/Workspace.axaml" />
+  </Application.Styles>
+</Application>

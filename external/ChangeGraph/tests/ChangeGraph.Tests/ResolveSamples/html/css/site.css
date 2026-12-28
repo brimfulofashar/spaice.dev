@@ -1,0 +1,21 @@
+@import "base.css"; /* => base.css */
+.card {
+  color: var(--accent, red); /* => --accent */
+  animation: turn 2s infinite; /* => @keyframes turn */
+}
+
+.card .title {
+  margin: 0;
+}
+
+#menu > li {
+  margin: 0;
+}
+
+.btn {
+  background: url("../logo.svg"); /* => logo.svg */
+}
+
+.btn.active {
+  background: url(data:image/png;base64,AAAA); /* => none */
+}

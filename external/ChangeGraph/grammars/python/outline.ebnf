@@ -1,0 +1,188 @@
+<?brackets ( ) [ ] { } INDENT DEDENT?>
+<?layout offside indent=INDENT dedent=DEDENT newline=NEWLINE?>
+<?resolve types class?>
+<?resolve wrappers Optional Union Annotated Final ClassVar Type type Awaitable?>
+<?resolve values variable?>
+<?resolve aliases type?>
+<?resolve typed after :?>
+<?resolve returns ->?>
+<?resolve generics [ ]?>
+<?resolve member .?>
+<?resolve self self cls?>
+<?resolve super super?>
+<?resolve assigned-fields?>
+<?resolve assign = := local?>
+<?resolve construct call?>
+<?resolve constructors __init__ __new__ __post_init__?>
+<?resolve inherit (?>
+<?resolve import import from?>
+<?resolve modules file?>
+<?resolve functions def lambda?>
+<?resolve for for?>
+<?resolve in in?>
+<?resolve hole { }?>
+<?resolve hole-prefix ft?>
+<?resolve test isinstance?>
+<?resolve built-in abs aiter all anext any ascii bin bool breakpoint bytearray bytes callable chr classmethod compile complex delattr dict dir divmod enumerate eval exec?>
+<?resolve built-in filter float format frozenset getattr globals hasattr hash help hex id input int isinstance issubclass iter len list locals map max memoryview min?>
+<?resolve built-in next object oct open ord pow print property range repr reversed round set setattr slice sorted staticmethod str sum super tuple type vars zip?>
+<?resolve built-in __import__ BaseException Exception ArithmeticError AssertionError AttributeError BlockingIOError BrokenPipeError BufferError ChildProcessError?>
+<?resolve built-in ConnectionError EOFError EnvironmentError FileExistsError FileNotFoundError FloatingPointError GeneratorExit IOError ImportError IndentationError?>
+<?resolve built-in IndexError InterruptedError IsADirectoryError KeyError KeyboardInterrupt LookupError MemoryError ModuleNotFoundError NameError NotADirectoryError?>
+<?resolve built-in NotImplementedError NotImplemented OSError OverflowError PermissionError ProcessLookupError RecursionError ReferenceError RuntimeError?>
+<?resolve built-in StopAsyncIteration StopIteration SyntaxError SystemError SystemExit TabError TimeoutError TypeError UnboundLocalError UnicodeDecodeError?>
+<?resolve built-in UnicodeEncodeError UnicodeError ValueError ZeroDivisionError Warning BytesWarning DeprecationWarning FutureWarning ImportWarning?>
+<?resolve built-in PendingDeprecationWarning ResourceWarning RuntimeWarning SyntaxWarning UnicodeWarning UserWarning?>
+<?resolve library __future__ abc argparse array ast asyncio atexit base64 binascii bisect builtins calendar cmath codecs codeop collections colorsys compileall?>
+<?resolve library concurrent configparser contextlib contextvars copy copyreg csv ctypes curses dataclasses datetime decimal difflib dis doctest email encodings enum?>
+<?resolve library errno fcntl filecmp fileinput fnmatch fractions ftplib functools gc getopt getpass gettext glob graphlib grp gzip hashlib heapq hmac html http imaplib?>
+<?resolve library importlib inspect io ipaddress itertools json keyword linecache locale logging lzma marshal math mimetypes mmap msvcrt multiprocessing netrc numbers?>
+<?resolve library operator os pathlib pdb pickle pkgutil platform plistlib poplib posixpath pprint profile pstats pty pwd pyclbr queue random re readline reprlib?>
+<?resolve library resource sched secrets select selectors shelve shlex shutil signal site smtplib socket socketserver sqlite3 ssl stat statistics string stringprep?>
+<?resolve library struct subprocess symtable sys sysconfig syslog tarfile tempfile termios textwrap threading time timeit tkinter token tokenize tomllib trace traceback?>
+<?resolve library tracemalloc tty turtle types typing unicodedata unittest urllib uuid venv warnings wave weakref webbrowser winreg winsound wsgiref xml xmlrpc zipapp?>
+<?resolve library zipfile zipimport zlib zoneinfo typing_extensions?>
+<?resolve gives str,repr,ascii,chr,format,input,hex,oct,bin=string len,int,float,ord,hash,id,sum,round=number bool,isinstance,issubclass,callable,hasattr=bool?>
+<?resolve gives open=file dir=string[] range=number[]?>
+<?resolve gives string.capitalize,casefold,center,expandtabs,format,join,ljust,lower,lstrip,removeprefix,removesuffix,replace,rjust,rstrip,strip,swapcase,title,translate,upper,zfill=string?>
+<?resolve gives string.split,rsplit,splitlines,partition,rpartition=string[] string.encode=bytes bytes.decode,hex=string string.find,index,count,rfind,rindex=number?>
+<?resolve gives string.startswith,endswith,isalnum,isalpha,isdigit,islower,isspace,isupper,isidentifier=bool?>
+<?resolve gives sys.stdout,stderr,stdin,__stdout__,__stderr__,__stdin__=file sys.argv,path=string[] sys.platform,version,executable=string sys.exc_info=exc_info?>
+<?resolve gives file.read,readline=string file.readlines=string[] file.buffer=file os.getcwd,getenv,fsdecode,sep,linesep=string os.listdir=string[] os.environ=environ?>
+<?resolve gives os.fspath=string environ.get=string os.stat=stat_result?>
+<?resolve gives path.join,abspath,basename,dirname,expanduser,expandvars,normpath,realpath,relpath,normcase=string path.exists,isfile,isdir,isabs,islink=bool?>
+<?resolve gives path.split,splitext=string[] re.compile=Pattern re.match,search,fullmatch=Match re.finditer=Match[] re.sub,escape=string re.split=string[]?>
+<?resolve gives Pattern.match,search,fullmatch=Match Pattern.finditer=Match[] Pattern.sub=string Pattern.split=string[] Match.group=string Match.start,end=number?>
+<?resolve gives io.StringIO,BytesIO,open,TextIOWrapper=file json.dumps=string time.time,monotonic,perf_counter=number inspect.signature=Signature?>
+<?resolve gives inspect.cleandoc,getdoc=string textwrap.dedent,indent,fill=string shutil.which=string tempfile.mkdtemp,gettempdir=string?>
+<?resolve numbers int float complex?>
+<?resolve reals float complex?>
+<?resolve texts str?>
+<?resolve bools bool?>
+<?resolve any-type object Any?>
+<?resolve narrows?>
+<?resolve same-type List=list Dict=dict Set=set Tuple=tuple FrozenSet=frozenset?>
+<?resolve fits bool=int,float,complex int=float,complex float=complex str=Sequence,Iterable,Collection,Container bytes=Sequence,Iterable,Buffer list=Sequence,Iterable,Collection,MutableSequence,Container dict=Mapping,Iterable,Collection,MutableMapping,Container set=Iterable,Collection,AbstractSet,MutableSet,Container tuple=Sequence,Iterable,Collection,Container frozenset=Iterable,Collection,AbstractSet?>
+
+/**
+ * Python outline grammar: Python 3.15 (The Python Language Reference, "Full Grammar specification",
+ * October 2026), including type parameter lists and the type statement (3.12) and lazy imports (3.15).
+ *
+ * Production names follow the reference grammar (file, statement, function_def, class_def, block,
+ * decorators, assignment …). The tokenizer's NEWLINE, INDENT and DEDENT tokens come from the
+ * <?layout offside?> instruction, following "Lexical analysis: Line structure" (logical lines end
+ * outside brackets; a backslash joins lines). An indented block is one bracketed group from INDENT to
+ * DEDENT, so a function body is skipped whole; class bodies are parsed for their members.
+ *
+ * Paste this file into https://www.bottlecaps.de/rr/ui to see the railroad diagrams.
+ */
+file     ::= ( module_statement | statement | NEWLINE | stray )* EOF
+
+module_statement
+         ::= assignment
+           | type_alias
+
+statement
+         ::= function_def
+           | class_def
+           | other
+
+/** @unit function @name NAME */
+function_def
+         ::= decorators? 'async'? 'def' NAME type_params? '(' Group* ')' ( '->' ( Group - ':' )+ )? ':' block
+
+/** @unit class @name NAME @container */
+class_def
+         ::= decorators? 'class' NAME type_params? ( '(' Group* ')' )? ':' class_block
+
+class_block
+         ::= NEWLINE INDENT ( statement | NEWLINE )* DEDENT
+           | simple_statements
+
+/** A suite: an indented block (one group from INDENT to DEDENT) or statements on the same line. */
+block    ::= NEWLINE indented_block
+           | simple_statements
+
+indented_block
+         ::= INDENT Group* DEDENT
+
+decorators
+         ::= ( '@' ( Group - NEWLINE )+ NEWLINE )+
+
+type_params
+         ::= '[' Group* ']'
+
+/** Module-level assignments: the first target names the unit.
+    @unit variable @name NAME */
+assignment
+         ::= NAME ( ':' ( Group - ( '=' | NEWLINE ) )+ )? '=' ( Group - NEWLINE )+ NEWLINE
+           | NAME ( ',' NAME )+ ','? '=' ( Group - NEWLINE )+ NEWLINE
+
+/** type Point = tuple[float, float]
+    @unit type @name NAME */
+type_alias
+         ::= 'type' NAME type_params? '=' ( Group - NEWLINE )+ NEWLINE
+
+simple_statements
+         ::= ( Group - ( NEWLINE | indented_block ) )+ NEWLINE
+
+/** Anything else (imports, expressions, if/for/while/with/try/match and their blocks) is skipped a
+    logical line at a time, with the block that follows it.
+    @water */
+other    ::= ( Group - ( NEWLINE | indented_block ) )+ NEWLINE indented_block?
+           / Group
+
+/** An unmatched closing bracket at the top level.
+    @water */
+stray    ::= Closer
+
+NAME     ::= Identifier - keyword
+
+keyword  ::= 'False' | 'None' | 'True' | 'and' | 'as' | 'assert' | 'async' | 'await' | 'break' | 'class' | 'continue' | 'def' | 'del' | 'elif' | 'else' | 'except' | 'finally' | 'for' | 'from' | 'global' | 'if' | 'import' | 'in' | 'is' | 'lambda' | 'nonlocal' | 'not' | 'or' | 'pass' | 'raise' | 'return' | 'try' | 'while' | 'with' | 'yield'
+
+/** A token, or a whole bracketed group (an indented block is a group too).
+    @builtin group */
+Group    ::= '(' Group* ')'
+           | '[' Group* ']'
+           | '{' Group* '}'
+           | INDENT Group* DEDENT
+           | Token
+
+/** @builtin closer */
+Closer   ::= ')' | ']' | '}' | DEDENT
+
+<?TOKENS?>
+
+/** @identifier */
+Identifier
+         ::= ( [A-Za-z_] | [#x80-#xFFFF] ) ( [A-Za-z0-9_] | [#x80-#xFFFF] )*
+
+Number   ::= ( [0-9] [0-9_]* ( '.' [0-9_]* )? | '.' [0-9] [0-9_]* ) ( [eE] [+#x2D]? [0-9_]+ )? [jJ]?
+           | '0' [xXoObB] [0-9a-fA-F_]+
+
+/** All string literals: prefixes r, b, u, f, t in any case and order, single or triple quotes;
+    f- and t-strings hold expressions in { } (which may contain quotes since 3.12). */
+String   ::= [rRbBuUfFtT]* ( "'" [^']* "'" | '"' [^"]* '"' | "'''" .* "'''" | '"""' .* '"""' ) <?scanner python-string?>
+
+/** Logical line ends and indentation changes, made by the layout rule; never read from the text. */
+NEWLINE  ::= #xA <?scanner virtual?>
+
+INDENT   ::= ' '+ <?scanner virtual?>
+
+DEDENT   ::= <?scanner virtual?>
+
+Token    ::= Identifier | Number | String | Punctuator
+
+Punctuator
+         ::= '->' | ':=' | '**' | '//' | [^#x20#x9#xA#xD]
+
+Whitespace
+         ::= S | Comment
+          /* ws: definition */
+
+S        ::= [#x20#x9#xD#xA#xC]+ | '\' #xD? #xA
+
+/** @comment */
+Comment  ::= '#' [^#xA]*
+
+EOF      ::= $

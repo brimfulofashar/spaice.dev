@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk.Razor">
+
+	<PropertyGroup>
+		<TargetFramework>net10.0</TargetFramework>
+		<Nullable>enable</Nullable>
+		<ImplicitUsings>enable</ImplicitUsings>
+		<LangVersion>latest</LangVersion>
+		<RootNamespace>BlazorTextDiff.Blazonia</RootNamespace>
+		<PackageId>BlazorTextDiff.Blazonia</PackageId>
+		<Version>2.0.0</Version>
+		<Authors>lzinga</Authors>
+		<PackageProjectUrl>https://github.com/lzinga/BlazorTextDiff</PackageProjectUrl>
+		<RepositoryUrl>https://github.com/lzinga/BlazorTextDiff</RepositoryUrl>
+		<PackageTags>Diff, TextDiff, Blazonia, Avalonia, BlazorComponents</PackageTags>
+		<Description>BlazorTextDiff's TextDiff for Avalonia desktop apps written in Razor with Blazonia.</Description>
+		<!-- Blazonia's components are marked as preview features. -->
+		<NoWarn>$(NoWarn);CA2252</NoWarn>
+		<!-- Blazonia is not on NuGet for current Avalonia: build against a clone next to this repository. -->
+		<BlazoniaProject Condition="'$(BlazoniaProject)' == ''">$(MSBuildThisFileDirectory)..\..\..\Blazonia\src\Blazonia\Blazonia.csproj</BlazoniaProject>
+	</PropertyGroup>
+
+	<!-- The comparison is BlazorTextDiff's own: the same files, compiled here without ASP.NET Core's web components. -->
+	<ItemGroup>
+		<Compile Include="..\BlazorTextDiff\DiffComputation.cs" Link="Shared\DiffComputation.cs" />
+		<Compile Include="..\BlazorTextDiff\DiffDisplayRow.cs" Link="Shared\DiffDisplayRow.cs" />
+		<Compile Include="..\BlazorTextDiff\DiffStats.cs" Link="Shared\DiffStats.cs" />
+		<Compile Include="..\BlazorTextDiff\Enums.cs" Link="Shared\Enums.cs" />
+		<Compile Include="..\BlazorTextDiff\LineHighlighter.cs" Link="Shared\LineHighlighter.cs" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<PackageReference Include="DiffPlex" Version="1.9.0" />
+		<ProjectReference Include="$(BlazoniaProject)" />
+	</ItemGroup>
+
+	<Target Name="CheckBlazonia" BeforeTargets="ResolveProjectReferences">
+		<Error Condition="!Exists('$(BlazoniaProject)')"
+		       Text="Blazonia was not found at $(BlazoniaProject). Clone https://github.com/Blazonia/Blazonia next to this repository, or pass -p:BlazoniaProject=path\to\Blazonia.csproj." />
+	</Target>
+
+</Project>
