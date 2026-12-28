@@ -213,13 +213,17 @@ internal sealed class SshConnection : IConnection
     private readonly Stream _from;
     private bool _ended;
 
+    private static bool NoAnswers => Command.Hidden && Environment.GetEnvironmentVariable("SSH_ASKPASS") is not { Length: > 0 };
+
     public SshConnection(GitSshRequest to, string? command)
     {
         _host = to.Host;
         var words = Command.Words(Environment.GetEnvironmentVariable("GIT_SSH_COMMAND") is { Length: > 0 } c ? c : command ?? "ssh");
         if (words.Count == 0) words.Add("ssh");
-        var start = new ProcessStartInfo(words[0]) { UseShellExecute = false, RedirectStandardInput = true, RedirectStandardOutput = true };
+        var start = Command.Talk(words[0]);
         foreach (var w in words.Skip(1)) start.ArgumentList.Add(w);
+        // With nowhere to ask, it would wait for an answer for ever.
+        if (NoAnswers) foreach (var w in new[] { "-o", "BatchMode=yes" }) start.ArgumentList.Add(w);
         if (to.ProtocolVersion == 2)
         {
             start.Environment["GIT_PROTOCOL"] = "version=2";
@@ -237,7 +241,7 @@ internal sealed class SshConnection : IConnection
     {
         // Nothing at all: it has told the user why, on its own.
         var one = _from.ReadByte();
-        if (one < 0) { _ended = true; _ssh.WaitForExit(); throw new CgException($"{_host} did not let us in, or has no such repository"); }
+        if (one < 0) { _ended = true; _ssh.WaitForExit(); throw new CgException($"{_host} did not let us in, or has no such repository" + (NoAnswers ? $". ssh cannot ask anything from here: 'ssh {_host}' in a terminal shows what it wants to know, and a key with a passphrase has to be in ssh-agent" : "")); }
         return new Rest((byte)one, _from);
     }
 

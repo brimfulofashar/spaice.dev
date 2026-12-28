@@ -43,7 +43,7 @@ public static class SpaiceCommands
         new("untick", "[feature | all]", "Untick a feature, or all of them", (s, a) => s.CmdTick(a, false)),
         new("push", "", "Push the task's feature, and those it builds on, to GitHub", (s, a) => s.CmdPush(a)),
         new("publish", "", "Publish the ticked features (or this one), each as its own branch", (s, a) => s.CmdPublish(a)),
-        new("release", "<name>", "Release the ticked features (or this one) as <name>", (s, a) => s.CmdRelease(a)),
+        new("release", "<name> [on <release>]", "Release the ticked features (or this one) as <name>, on the original code or on an earlier release", (s, a) => s.CmdRelease(a)),
         // answers and the window
         new("yes", "", "Answer yes to the question that's showing", (s, a) => s.CmdAnswer(true)),
         new("no", "", "Answer no to the question that's showing", (s, a) => s.CmdAnswer(false)),

@@ -103,7 +103,7 @@ public sealed class Logins(GitRepo git) : ILogins
         if (git.RemoteSettings.LastOrDefault(s => s is { Section: "credential", Name: "usehttppath" } && (s.Within == null || Covers(s.Within, at))).Value == "true") text += $"path={at.AbsolutePath.TrimStart('/')}\n";
         if (user != null) text += $"username={user}\n";
         if (login != null) text += $"password={login[(login.IndexOf(':') + 1)..]}\n";
-        var start = new ProcessStartInfo(command[0]) { UseShellExecute = false, RedirectStandardInput = true, RedirectStandardOutput = true };
+        var start = Command.Talk(command[0]);
         foreach (var w in command.Skip(1).Append(what)) start.ArgumentList.Add(w);
         try
         {

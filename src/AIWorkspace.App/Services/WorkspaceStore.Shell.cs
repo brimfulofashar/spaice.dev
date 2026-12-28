@@ -278,6 +278,7 @@ public sealed partial class WorkspaceStore
                 "effort default", .. AgentOf(Proj(U.Project)).Efforts.Select(x => "effort " + x), "allow ", "deny ", "remove", "describe ", "suggest", "keep ", "drop ", "create", "create bare", "back", "cancel"],
             "feature" => ["new ", "rename ", "delete"],
             "tick" or "untick" => CdOptions(arg).Where(o => !o.EndsWith(':')).Concat(command == "untick" ? ["all"] : []),
+            "release" when arg.IndexOf(' ') is > 0 and var end => (Sol(U.Project)?.Releases() ?? []).Select(r => $"{arg[..end]} on {r.Name}"),
             "period" => ["all", "today", "yesterday", "7d", "30d"],
             "files" => ["list", "tree"],
             "compare" => ["before"],
@@ -699,10 +700,23 @@ public sealed partial class WorkspaceStore
 
     internal async Task CmdRelease(string args)
     {
-        var name = args.Trim();
+        var words = args.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var (name, on) = (args.Trim(), (string?)null);
         if (name.Length == 0) { Err("Name the release: /release <name>, e.g. /release v1.2"); return; }
+        if (words.Length is 2 or 3 && words[1].ToLowerInvariant() is "on" or "--on")
+        {
+            if (words.Length == 2) { Err($"Name the release to build on, e.g. /release {words[0]} on v1.1"); return; }
+            var releases = Sol(U.Project)?.Releases() ?? [];
+            if (releases.Find(r => string.Equals(r.Name, words[2], StringComparison.OrdinalIgnoreCase)) is not { } below)
+            {
+                Err($"There is no release “{words[2]}” to build on." + (releases.Count > 0 ? " There are: " + string.Join(", ", releases.Select(r => r.Name)) + "." : ""));
+                return;
+            }
+            // The original code is what a release builds on anyway.
+            (name, on) = (words[0], below.On is null ? null : below.Name);
+        }
         if (!TickIfNone()) return;
-        BeginRelease();
+        BeginRelease(on);
         if (RForm is null) { Err("Nothing to release."); return; }
         if (ReleaseNameProblem(name) is { } problem) { CancelRelease(); Err(problem); return; }
         await Release(name);

@@ -143,6 +143,7 @@
                 {
                     var problem = S.ReleaseNameProblem(_release);
                     <TextBox Text="@_release" TextChanged='v => _release = v ?? ""' PlaceholderText="Release name, for example v1.0" OnKeyDown="ReleaseKeys" />
+                    @BuildOn(draft)
                     @if (problem is not null)
                     {
                         <TextBlock Classes="meta warn" Text="@problem" TextWrapping="TextWrapping.Wrap" />
@@ -150,8 +151,8 @@
                     @Fit(draft)
                     <StackPanel Orientation="Orientation.Horizontal" Spacing="4">
                         <Button Classes="primary" IsEnabled="@(_release.Trim().Length > 0 && problem is null && S.Busy is null && draft.Trial is not { Conflicts.Count: > 0 })"
-                                ToolTip.Tip="@(p.Remote is null ? "Create the release: these features and those they build on, and nothing from earlier releases" : "Create the release (these features and those they build on, and nothing from earlier releases) and publish it to GitHub's main branch, tagged with its name")"
-                                OnClick='() => { S.Echo("/release " + _release.Trim()); return S.Release(_release); }'><Icon Of="Icons.Save" Text="Release" /></Button>
+                                ToolTip.Tip="@(p.Remote is null ? $"Create the release: these features and those they build on, and {Below(draft)}" : $"Create the release (these features and those they build on, and {Below(draft)}) and publish it to GitHub's main branch, tagged with its name")"
+                                OnClick='() => MakeRelease()'><Icon Of="Icons.Save" Text="Release" /></Button>
                         <Button Classes="ghost" ToolTip.Tip="Don't release (Esc)" OnClick="S.CancelRelease"><TextBlock Text="Cancel" /></Button>
                     </StackPanel>
                 }
@@ -160,7 +161,7 @@
                     <StackPanel Orientation="Orientation.Horizontal" Spacing="4">
                         <Button Classes="ghost" IsEnabled="@(p.Remote is not null && S.Busy is null)" OnClick='() => { S.Echo("/publish"); S.AskPublish(); }'
                                 ToolTip.Tip="@(p.Remote is null ? "Set the project's GitHub repository in its settings to publish" : "Publish the ticked features and those they build on to GitHub, each as its own branch (asks first)")"><Icon Of="Icons.Open" Text="Publish" /></Button>
-                        <Button Classes="ghost" IsEnabled="@(S.Busy is null)" OnClick="S.BeginRelease"
+                        <Button Classes="ghost" IsEnabled="@(S.Busy is null)" OnClick='() => S.BeginRelease()'
                                 ToolTip.Tip="Release the ticked features and those they build on: name it, then it's created and published to GitHub"><Icon Of="Icons.Save" Text="Release…" /></Button>
                         <Button Classes="ghost" ToolTip.Tip="Untick every feature" OnClick='() => { S.Echo("/untick all"); S.ClearChecks(); }'><Icon Of="Icons.Dismiss" Text="Clear" /></Button>
                     </StackPanel>
@@ -168,6 +169,48 @@
             </StackPanel>
         </Border>
     };
+
+    static string Below(ReleaseDraft draft) => draft.On is { } on ? "everything " + on + " has" : "nothing from earlier releases";
+
+    sealed record BaseOption(string? Release, string Text)
+    {
+        public override string ToString() => Text;
+    }
+
+    // Kept while its entries are the same: a new list makes a ComboBox pick again (see FilePanel).
+    ImmutableList<BaseOption> _bases = [];
+
+    /// <summary>What the release builds on: the original code, or an earlier release, which stays in it whole.</summary>
+    RenderFragment BuildOn(ReleaseDraft draft) => __builder =>
+    {
+        var releases = S.Sol(draft.Project)?.Releases() ?? [];
+        List<BaseOption> list = [.. releases.Where(r => r.On is null).Select(r => new BaseOption(null, r.Name + ", the original code")), .. releases.Where(r => r.On is not null).Select(r => new BaseOption(r.Name, r.Name))];
+        if (!list.SequenceEqual(_bases)) _bases = [.. list];
+        @if (_bases.Count > 1)
+        {
+            <DockPanel>
+                <TextBlock Classes="meta" DockPanel.Dock="@AC.Dock.Left" Text="Build on" VerticalAlignment="VerticalAlignment.Center" Margin="@(new A.Thickness(0, 0, 8, 0))" />
+                <ComboBox T="BaseOption" ItemsSource="@_bases" SelectedIndex="@Math.Max(0, _bases.FindIndex(o => o.Release == draft.On))" HorizontalAlignment="HorizontalAlignment.Stretch"
+                          AutomationProperties.Name="Build on" OnSelectionChanged="PickBase"
+                          ToolTip.Tip="On the original code, the release holds only the ticked features and those they build on. On an earlier release, it holds everything that one has as well." />
+            </DockPanel>
+            @if (draft.On is { } on)
+            {
+                <TextBlock Classes="meta" TextWrapping="TextWrapping.Wrap" Text="@($"Keeps everything in {on}, ticked or not: {string.Join(", ", S.Sol(draft.Project)!.Holds(on).Select(f => "/" + f))}.")" />
+            }
+        }
+    };
+
+    void PickBase(AC.SelectionChangedEventArgs e)
+    {
+        if (e.AddedItems.Count > 0 && e.AddedItems[0] is BaseOption o) S.BuildOn(o.Release);
+    }
+
+    Task MakeRelease()
+    {
+        S.Echo("/release " + _release.Trim() + (S.RForm?.On is { } on ? " on " + on : ""));
+        return S.Release(_release);
+    }
 
     /// <summary>What the release would be: that it fits together, what may be missing, or what stops it.</summary>
     static RenderFragment Fit(ReleaseDraft draft) => __builder =>
@@ -201,7 +244,7 @@
 
     void ReleaseKeys(AI.KeyEventArgs e)
     {
-        if (e.Key == AI.Key.Enter) { e.Handled = true; S.Echo("/release " + _release.Trim()); _ = S.Release(_release); }
+        if (e.Key == AI.Key.Enter) { e.Handled = true; _ = MakeRelease(); }
         else if (e.Key == AI.Key.Escape) { e.Handled = true; S.CancelRelease(); }
     }
 

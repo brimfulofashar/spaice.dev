@@ -10,6 +10,9 @@ public enum Tick { None, Part, Full }
 /// <summary>The release being named: the project, the name typed so far, and what it would hold (once that is put together).</summary>
 public sealed record ReleaseDraft(string Project, string Name)
 {
+    /// <summary>The release it builds on; null for the original code.</summary>
+    public string? On { get; init; }
+
     public ReleaseTrial? Trial { get; init; }
 
     /// <summary>Why it couldn't be put together to look at.</summary>
@@ -166,11 +169,26 @@ public sealed partial class WorkspaceStore
 
     // ---------- releasing ----------
 
-    /// <summary>Opens the box to name a release of the ticked features.</summary>
-    public void BeginRelease()
+    /// <summary>
+    /// Opens the box to name a release of the ticked features. It builds on the original code, unless an earlier release
+    /// is named or picked (<see cref="BuildOn"/>).
+    /// </summary>
+    public void BeginRelease(string? on = null)
     {
         if (U.Project is not { } pid || Selection(pid).Checked.Count == 0) return;
-        var draft = RForm = new ReleaseDraft(pid, "");
+        PutTogether(new ReleaseDraft(pid, "") { On = on });
+    }
+
+    /// <summary>Picks what the release being named builds on: an earlier release, or null for the original code.</summary>
+    public void BuildOn(string? release)
+    {
+        if (RForm is { } d && d.On != release) PutTogether(new ReleaseDraft(d.Project, d.Name) { On = release });
+    }
+
+    private void PutTogether(ReleaseDraft draft)
+    {
+        var pid = draft.Project;
+        RForm = draft;
         Commit();
         if (Sol(pid) is not { } s) return;
         var (picked, uses) = Selection(pid);
@@ -182,7 +200,7 @@ public sealed partial class WorkspaceStore
         {
             ReleaseTrial? trial = null;
             string? problem = null;
-            try { trial = await System.Threading.Tasks.Task.Run(() => s.Trial(features)); }
+            try { trial = await System.Threading.Tasks.Task.Run(() => s.Trial(features, draft.On)); }
             catch (Exception ex) when (IsTrouble(ex)) { problem = ex.Message; }
             if (RForm != draft) return;
             RForm = draft with { Trial = trial, Problem = problem };
@@ -210,7 +228,8 @@ public sealed partial class WorkspaceStore
 
     /// <summary>
     /// Creates the release: the ticked features and those they bring along, on the project's original code and nothing
-    /// else. No earlier release is carried over, so a feature that shipped before is left out by not ticking it. main moves
+    /// else. No earlier release is carried over, so a feature that shipped before is left out by not ticking it. Only when
+    /// it is built on an earlier release does everything in that one stay, ticked or not. main moves
     /// to it: a commit whose files are exactly the release's, tagged with its name. With a GitHub repository, main, the tag
     /// and the features go there next.
     /// </summary>
@@ -230,9 +249,10 @@ public sealed partial class WorkspaceStore
         List<string>? created = null;
         try
         {
-            (created, var kept) = await System.Threading.Tasks.Task.Run(() => s.Release(name, features));
+            (created, var kept) = await System.Threading.Tasks.Task.Run(() => s.Release(name, features, d.On));
             _nodes = null;
-            var what = $"Released {name}: {string.Join(", ", created.Select(f => "/" + f))} on the original code. Nothing else from earlier releases is in it."
+            var what = $"Released {name}: {string.Join(", ", created.Select(f => "/" + f))} on "
+                       + (d.On is null ? "the original code. Nothing else from earlier releases is in it." : $"{d.On}, with everything {d.On} has.")
                        + (kept is null ? "" : $" /{s.Trunk} had commits that weren't releases: they are kept in /{kept}.");
             if (p.Remote is null)
                 Problem = new Problem(what + " No GitHub repository is set, so it stays in this folder.", Good: true);
