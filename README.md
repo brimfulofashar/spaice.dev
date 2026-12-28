@@ -94,7 +94,7 @@ dotnet test external/BlazorTextDiff/tests/BlazorTextDiff.Blazonia.Tests
 |---|---|
 | `AGENTS.md` | How a coding agent works in this repository: commands, rules and what to check before a commit |
 | `CLAUDE.md`, `GEMINI.md`, `.github/copilot-instructions.md` | Lead Claude Code, Gemini CLI, Antigravity and GitHub Copilot to `AGENTS.md` |
-| `KB.md` | The knowledge base: every feature with the version that brought it, every decision with its reason, what was not built, and the known limits |
+| `KB.md` | The knowledge base: every feature with its command, every decision with its reason, what was not built, and the known limits |
 | `wiki` | The user guide: how to use spaice, from installing it to releasing, with every command |
 | `index.html`, `images` | The website, https://brimfulofashar.github.io/spaice.dev/ |
 | `src/AIWorkspace.App/Model` | The app's own data: projects, tasks with their prompts and recordings, file descriptions, where the user left off |
