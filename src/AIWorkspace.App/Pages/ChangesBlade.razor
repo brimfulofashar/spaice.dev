@@ -20,7 +20,7 @@
             @if (S.Proj(ProjectOf(T)) is { Editing: not null } p && S.Sol(p.Id) is { IsDirty: true } && S.TaskSubtree(T.Id).Contains(p.Editing))
             {
                 var pid = p.Id;
-                <Button Classes="ghost" ToolTip.Tip="Throw away the edits not recorded yet: the files go back to the feature's (asks first)" IsEnabled="@(!S.IsRunningIn(pid))" OnClick="() => S.AskDiscardEdits(pid)"><Icon Of="Icons.Reset" Text="Discard edits" /></Button>
+                <Button Classes="ghost" ToolTip.Tip="Throw away the edits not recorded yet: the files go back to the feature's (asks first)" IsEnabled="@(!S.IsInUse(pid))" OnClick="() => S.AskDiscardEdits(pid)"><Icon Of="Icons.Reset" Text="Discard edits" /></Button>
             }
         }
     </Actions>

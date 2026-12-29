@@ -48,7 +48,11 @@ It's done. Type `/reopen` to carry on with it, or `/new` to start another one. I
 
 ### The window stops for a few seconds
 
-In a project with thousands of files, opening it, starting a task and marking one as done can take a few seconds each. Wait a moment: nothing is lost.
+In a project with thousands of files, opening it and starting a task can take a few seconds each. Wait a moment: nothing is lost.
+
+### "… is being recorded"
+
+You've marked a task as done, and its changes are being saved in its feature. In a project with thousands of files that takes a few seconds. You can look around meanwhile, but the project takes no prompts until it's finished. If you close the window, it stays open until then.
 
 ### Tasks are grey, or changes are missing
 

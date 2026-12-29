@@ -104,6 +104,10 @@
                     {
                         <TextBlock Classes="meta" Text="@(S.CurrentAgent.Name + " is working… (Esc or /stop stops it)")" />
                     }
+                    else if (S.IsRecording(T.Id))
+                    {
+                        <TextBlock Classes="meta" Text="Recording its edits…" />
+                    }
                     if (T.Plan is { } plan)
                     {
                         @PlanCard(T, plan)
@@ -284,6 +288,7 @@
         => t is { Done: true } ? $"This {Kind(t)} is done. Mark it as not done to add to it."
             : t is { Plan: not null } ? "Review the plan above first."
             : t is { Queued: not null } ? "This task waits for its turn in the plan."
+            : t is not null && S.IsRecording(t.Id) ? $"This {Kind(t)} is being recorded…"
             : n is { } node && S.IsRunningIn(node.Project) ? "The agent is working in this solution…"
             : t is not null ? $"Add to this {Kind(t)}… (Enter sends, Shift+Enter for a new line)"
             : n is { IsTrunk: false } ? "Describe a new task…"

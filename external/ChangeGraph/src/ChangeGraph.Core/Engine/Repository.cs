@@ -499,7 +499,7 @@ public sealed partial class Repository
         // What this person has decided goes along, for those who get the commit through a server that knows nothing of it.
         var (decisions, told) = ToTell(author ?? DefaultAuthor);
         if (decisions.Length > 0) said += (needs is { Count: > 0 } ? "" : "\n") + decisions;
-        var commit = Git.WriteCommit(Git.StageAll(), new[] { tip }, said, author ?? CommitAuthor, NextTime());
+        var commit = Git.WriteCommit(Git.StageAll(_toStage), new[] { tip }, said, author ?? CommitAuthor, NextTime());
         return Mutate("record", intent, () =>
         {
             var f = Store.GetFeature(head);

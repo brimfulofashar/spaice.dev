@@ -336,9 +336,16 @@ public sealed partial class GitRepo
     /// Nothing is written.
     /// </summary>
     /// <param name="edited">The paths that differ from the commit that is checked out.</param>
-    public GitFiles FilesOnDisk(out List<string> edited)
+    public GitFiles FilesOnDisk(out List<string> edited) => FilesOnDisk(out edited, out _);
+
+    /// <summary>The same, and what to stage for a commit of it.</summary>
+    /// <param name="edited">The paths that differ from the commit that is checked out.</param>
+    /// <param name="toStage">The paths to put into git's index for it to hold these files: also one that is as in the commit,
+    /// but not in the index.</param>
+    public GitFiles FilesOnDisk(out List<string> edited, out List<string> toStage)
     {
         var changes = Changes();
+        toStage = changes.Keys.ToList();
         var files = HeadCommit is { } head ? FilesOf(head) : new GitFiles();
         edited = new List<string>();
         foreach (var (path, now) in changes)
@@ -483,12 +490,13 @@ public sealed partial class GitRepo
     }
 
     /// <summary>Puts everything in the folder into git's index and returns it as a tree.</summary>
-    public string StageAll()
+    /// <param name="paths">What <see cref="FilesOnDisk(out List{string}, out List{string})"/> has just found to stage, so that only those files are read.</param>
+    public string StageAll(IReadOnlyCollection<string>? paths = null)
     {
-        // One by one only when there are files to leave out that the library does not know to be ignored: that writes the index each time.
-        var ignores = GitSettings.Rules(_ignores);
-        if (_ignores == null || !Guard(() => _repo.Status()).Any(s => s.Untracked && s.Staged == null && ignores(s.Path.ToString()))) Guard(() => _repo.StageAll());
-        else foreach (var path in Changes().Keys.ToList()) Guard(() => _repo.Stage(new GitPath(path)));
+        // The library does not know all that is to be ignored, so it is told which files to take.
+        if (paths == null && _ignores != null) paths = Changes().Keys;
+        if (paths == null) Guard(() => _repo.StageAll());
+        else Guard(() => _repo.Stage(paths.Select(p => new GitPath(p)).ToList()));
         return Guard(() => _repo.WriteIndexTree()).ToString();
     }
 }

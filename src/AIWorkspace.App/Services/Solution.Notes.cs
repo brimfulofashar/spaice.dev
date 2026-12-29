@@ -59,19 +59,26 @@ public sealed partial class Solution
     public void Share(Talk talk) => Change(r => { r.TaskShare(talk.Id); });
 
     /// <summary>
-    /// Records the folder's edits for a task, with the agent's reply as what they do for it. When ChangeGraph can't keep
-    /// the task, the edits are recorded all the same, and <see cref="Keep"/> says why.
+    /// Records the folder's edits for a task, with the agent's reply as what they do for it; null when there are none. When
+    /// ChangeGraph can't keep the task, the edits are recorded all the same, and <see cref="Keep"/> says why. The folder is
+    /// checked once, for the edits and for recording them, and only the edited files are read again.
     /// </summary>
-    public (Repository.RecordResult Result, string? Id) Record(TaskNotes task, string? reply)
-        => Change(r =>
+    public Recorded? Record(TaskNotes task, string? reply)
+        => Change(r => r.Together("record", () =>
         {
+            var files = r.DirtyFiles().Count;
+            if (files == 0) return null;
+            if (r.Head != task.Feature) throw new CgException($"The folder holds /{r.Head}, not this task's /{task.Feature}, so its edits can't be recorded here.");
             string? id = null;
             try { id = Named(r, task); }
             catch (CgException) { /* only the notes */ }
             var result = r.Record(task.Title, about: Fitting(reply), task: id, by: task.By);
             Finish(r, id);
-            return (result, id);
-        });
+            return new Recorded(files, result, id);
+        }));
+
+    /// <summary>What a recording made of the edits in some files, and the task's id in ChangeGraph.</summary>
+    public sealed record Recorded(int Files, Repository.RecordResult Result, string? Id);
 
     /// <summary>What is recorded in the task's feature from now on isn't for the task any more.</summary>
     public void FinishTask(string id) => Change(r => Finish(r, id));

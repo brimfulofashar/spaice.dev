@@ -53,9 +53,30 @@ public sealed partial class WorkspaceStore
     /// <summary>Saves and asks the page to render again.</summary>
     public void Commit()
     {
+        _soon = false;
         _nodes = null;
         Save();
         Changed?.Invoke();
+        _committed = Environment.TickCount64;
+    }
+
+    /// <summary>When the last <see cref="Commit"/> was done, and whether one is waiting to follow it.</summary>
+    private long _committed;
+    private bool _soon;
+
+    /// <summary>
+    /// <see cref="Commit"/>, a few times a second at most: for an agent's steps, which can come faster than the window can
+    /// be drawn. The last of them is never left out: when it comes too early, it is saved and shown a moment later.
+    /// </summary>
+    private async void CommitSoon()
+    {
+        const int apart = 250;
+        var wait = _committed + apart - Environment.TickCount64;
+        if (wait <= 0) { Commit(); return; }
+        if (_soon) return;
+        _soon = true;
+        await System.Threading.Tasks.Task.Delay((int)wait);
+        if (_soon) Commit();
     }
 
     public void Fail(string text, string? actionLabel = null, Action? action = null)

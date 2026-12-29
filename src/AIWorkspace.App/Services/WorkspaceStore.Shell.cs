@@ -196,6 +196,7 @@ public sealed partial class WorkspaceStore
         if (t is { Plan: not null }) return "Review the plan first: /plan go, /plan here or /plan cancel.";
         if (t is { Queued: not null }) return "This task waits for its turn in the plan.";
         if (IsRunningIn(n.Project)) return "The agent is working in this solution. Wait for it, or /stop it.";
+        if (InUse(n.Project) is { } use) return use;
         return null;
     }
 
@@ -807,6 +808,7 @@ public sealed partial class WorkspaceStore
         if (!allowed.Any(c => line == c || line.StartsWith(c + " ", StringComparison.Ordinal)))
             return No($"“{line}” isn't one of the project's allowed commands ({list}).");
         if (IsRunningIn(p.Id)) return No("The agent is working in this solution. Wait for it, or /stop it.");
+        if (InUse(p.Id) is { } use) return No(use);
         // The folder holds the picked task's feature (or the picked feature), as for a prompt.
         s.Touch();
         var feature = Task(U.Task) is { } t ? FeatureOf(t) : Node(U.Node) is { Feature.Length: > 0 } n ? n.Feature : null;

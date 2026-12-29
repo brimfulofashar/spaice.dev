@@ -346,6 +346,7 @@ public sealed partial class WorkspaceStore
             Fail($"{AgentOf(owner).Name} is working on “{owner.Title}”. Wait for it to finish, then mark the task as done before {doing}.");
             return true;
         }
+        if (_recording.Contains(owner.Id)) { Fail($"“{owner.Title}” is being recorded. Wait a moment for it to finish before {doing}."); return true; }
         var s = Sol(ProjectOf(above));
         s?.Touch();
         if (s is not { IsDirty: true }) return false;
@@ -458,6 +459,7 @@ public sealed partial class WorkspaceStore
     {
         if (Node(U.Node) is not { Parent: not null } n || Sol(n.Project) is not { } s) return;
         var ids = Subtree(n.Id);
+        if (_recording.Select(Task).Any(x => x is not null && ids.Contains(x.Node))) { Fail(InUse(n.Project)!); return; }
         var nt = D.Tasks.Count(t => ids.Contains(t.Node));
         var subs = ids.Count > 1 ? $", its {Plural(ids.Count - 1, "sub-feature")}" : "";
         // Recordings only these features have (in no release and no other feature): ChangeGraph deletes them only when
@@ -494,6 +496,7 @@ public sealed partial class WorkspaceStore
         if (Task(U.Task) is not { } t) return;
         if (Running.Contains(t.Id)) { Fail(AgentOf(t).Name + " is working on this task. Stop it first."); return; }
         var ids = TaskSubtree(t.Id);
+        if (ids.Exists(_recording.Contains)) { Fail(InUse(ProjectOf(t))!); return; }
         var ns = ids.Count - 1;
         var subs = ns > 0 ? $" and its {Plural(ns, "sub-task")}" : "";
         var p = Proj(ProjectOf(t));
@@ -522,7 +525,7 @@ public sealed partial class WorkspaceStore
     /// <summary>Throws away the folder's edits that are not recorded: its files go back to the current feature's.</summary>
     public void AskDiscardEdits(string projectId)
     {
-        if (Proj(projectId) is not { } p || Sol(projectId) is not { } s || !s.IsDirty) return;
+        if (Proj(projectId) is not { } p || Sol(projectId) is not { } s || IsInUse(projectId) || !s.IsDirty) return;
         var files = s.DirtyFiles();
         Ask("Discard edits", $"The edits not recorded yet in {Plural(files.Count, "file")} ({string.Join(", ", files.Take(5))}{(files.Count > 5 ? ", …" : "")}) will be thrown away: the files go back to /{s.Head}. This can't be undone.", () =>
         {

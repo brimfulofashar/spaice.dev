@@ -396,7 +396,7 @@ All commands: `/help` `/cd` `/ls` `/project` `/feature` `/period` `/task` `/new`
 - Codex and Antigravity have never been run against the real programs. Their adapters follow the published documentation.
 - Codex isn't held to the list of allowed commands. It is only told the list.
 - In a long Codex or Antigravity task, the agent isn't told about work recorded or features linked since the task began.
-- The brief is cut at 16,000 characters. The rules on where files go and on short replies are at its end, so on a big feature they are lost first.
+- The brief holds at most 16,000 characters. In a feature with many tasks, the older ones are named by their title only, and the oldest are left out. The rules, what the files are for and the newest work always fit.
 - An agent is told not to change the copy it reads from; for Claude Code and Antigravity nothing enforces that.
 - One agent works in a project at a time, because all its tasks share one folder.
 
@@ -417,7 +417,7 @@ All commands: `/help` `/cd` `/ls` `/project` `/feature` `/period` `/task` `/new`
 - Projects from v1.4.0 or earlier start afresh.
 
 **The program**
-- In a project with thousands of files the window still stops for a moment: about 5 seconds when a task is marked as done, 2 to 3 when the project opens or a new task starts (measured with 1,600 files).
+- In a project with thousands of files the window still stops for a moment: 2 to 3 seconds when the project opens or a new task starts (measured with 1,600 files). Marking a task as done takes several seconds there. The window stays free, but the project takes no prompts until it is recorded.
 - Releases are for 64-bit Windows only, and the program isn't signed, so Windows may warn about it.
 - Changes in binary files can't be shown.
 
@@ -426,7 +426,7 @@ All commands: `/help` `/cd` `/ls` `/project` `/feature` `/period` `/task` `/new`
 ## 7. Open points
 
 **To decide**
-- **Every agent's brief, current and complete.** Fix the two brief limits above. Suggested, not started.
+- **Every agent's brief, kept current.** Tell Codex and Antigravity about work recorded since a long task began. Suggested, not started.
 - **A folder per task**, so that several agents can work at once. It depends on how well ChangeGraph supports it.
 - **Fetching others' commits and undoing a deletion inside spaice**, so that nobody needs `cg`. The library can do both.
 - **A real task with Codex and with Antigravity**, after which the caution on the website can go.
@@ -451,6 +451,8 @@ All commands: `/help` `/cd` `/ls` `/project` `/feature` `/period` `/task` `/new`
 | Released pages had no images | ChangeGraph skipped binary files | Decision 48 |
 | Black windows flashed during a push | Git, and later the sign-in helper, opened a console each time | Both start without a window. The fix is part of spaice's copy of ChangeGraph and has to be applied again when that is replaced |
 | In a project of 1,600 files, each prompt froze the window for 16 seconds, and a new task's first one hadn't started after four minutes | The brief searched all recorded changes again for every file. While something was being saved, nothing read was remembered either, and every prompt starts a save | The changes of all files are gathered in one pass, what is read during a save is kept until it ends, and the brief is put together away from the window |
+| Marking a task as done froze a project of 1,600 files for 5 seconds | It was done on the window's thread. The folder was checked three times, every file was read again, and the tree of every folder was written again and waited for on the disk | It runs in the background. The folder is checked once, and only what was edited is read and written. The fix is part of spaice's copy of ChangeGraph and has to be applied again when that is replaced |
+| With 200 tasks in a feature, the window hardly answered while the agent worked | Each step of the agent drew every task again and saved the whole data file | A step is drawn and saved a few times a second at most, and only the tasks that changed are drawn again |
 | Nine tests failed after switching branches | Git had changed the line endings | Decision 89 |
 | A plan seemed to be waiting although its part was finished | It waited for notes to be saved | Decision 55 |
 | Three libraries were missing from the repository for a while | `external` was on the ignore list, so git skipped them without a word | Decision 90 |

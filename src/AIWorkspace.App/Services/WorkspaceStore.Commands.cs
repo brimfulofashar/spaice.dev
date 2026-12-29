@@ -402,6 +402,7 @@ public sealed partial class WorkspaceStore
     internal Task CmdDiscard(string args)
     {
         if (Proj(U.Project) is not { } p) { Err("Pick a project first."); return Done; }
+        if (!IsRunningIn(p.Id) && InUse(p.Id) is { } use) { Err(use); return Done; }
         if (Sol(p.Id) is not { IsDirty: true }) { Out("There are no edits waiting to be recorded."); return Done; }
         if (IsRunningIn(p.Id)) { Err("The agent is working in this project. /stop it first."); return Done; }
         AskDiscardEdits(p.Id);
