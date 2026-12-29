@@ -228,7 +228,7 @@ public sealed partial class WorkspaceStore
     public async Task ApproveTaskPlan(string id)
     {
         if (Task(id) is not { Plan: { } plan } t || Proj(ProjectOf(t)) is not { } p || Sol(p.Id) is not { } s) return;
-        if (IsRunningIn(p.Id)) { Fail("The agent is already working in this solution. Wait for it to finish, or stop it."); return; }
+        if (InUse(p.Id) is { } use) { Fail(use); return; }
         var made = plan.Where(x => x.New).ToList();
         if (made.Count > 0)
         {
@@ -327,7 +327,7 @@ public sealed partial class WorkspaceStore
 
     /// <summary>Whether a task's approved plan can go on: its next part is waiting for its turn, and nothing is running or building.</summary>
     public bool CanContinuePlan(WorkTask t)
-        => !_building.Contains(t.Id) && !IsRunningIn(ProjectOf(t)) && (NextPart(t) is { Queued: not null } || t.Parts is not null && NextPart(t) is null && t.Queued is not null);
+        => !_building.Contains(t.Id) && !IsInUse(ProjectOf(t)) && (NextPart(t) is { Queued: not null } || t.Parts is not null && NextPart(t) is null && t.Queued is not null);
 
     /// <summary>
     /// Where a task's plan is, for its chat: the part being built, the next one, or the part that has to be marked as
@@ -398,7 +398,7 @@ public sealed partial class WorkspaceStore
     private async Task<bool> RunQueued(WorkTask t, Project p, Solution s)
     {
         if (t.Queued is not { } text) return false;
-        if (IsRunningIn(p.Id)) { Fail("The agent is already working in this solution. Wait for it to finish, or stop it."); return false; }
+        if (InUse(p.Id) is { } use) { Fail(use); return false; }
         s.Touch();
         if (p.Editing is { } editing && !s.IsDirty) p.Editing = null;
         var feature = FeatureOf(t);

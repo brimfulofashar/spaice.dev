@@ -18,6 +18,16 @@ public sealed class MainWindow : Window
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         Content = new WorkspaceHost();
     }
+
+    /// <summary>Waits for a recording under way: closed in the middle of it, the task wouldn't know of its recording.</summary>
+    protected override async void OnClosing(WindowClosingEventArgs e)
+    {
+        base.OnClosing(e);
+        if (e.Cancel || App.Store.Recording is { IsCompleted: true }) return;
+        e.Cancel = true;
+        await App.Store.Recording;
+        Close();
+    }
 }
 
 /// <summary>Hosts the Razor page, with the workspace store as a service it can inject.</summary>

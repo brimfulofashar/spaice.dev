@@ -160,6 +160,13 @@ public sealed partial class Repository
     public void Stage(GitPath path, bool force = false, CancellationToken cancellationToken = default) =>
         StageSelected(WorktreePaths.Name(path), null, force, cancellationToken);
 
+    /// <summary>Stages these files, in one write of the index: their additions, modifications and deletions. No other
+    /// file is read. Ignore rules are not applied: the caller has chosen the paths.</summary>
+    public void Stage(IReadOnlyCollection<GitPath> files, CancellationToken cancellationToken = default)
+    {
+        if (files.Count > 0) StageSelected(null, null, false, cancellationToken, files);
+    }
+
     /// <summary>Stages paths matching a slash-separated wildcard pattern. A basename matches at any depth.</summary>
     public void StagePattern(string pattern, bool force = false, CancellationToken cancellationToken = default)
     {
@@ -171,13 +178,14 @@ public sealed partial class Repository
     public void StageAll(bool force = false, CancellationToken cancellationToken = default) =>
         StageSelected(null, null, force, cancellationToken);
 
-    private void StageSelected(string? exact, string? pattern, bool force, CancellationToken token)
+    private void StageSelected(string? exact, string? pattern, bool force, CancellationToken token,
+        IReadOnlyCollection<GitPath>? only = null)
     {
         token.ThrowIfCancellationRequested();
         var repo = WorkingCopy(false, null);
         using var index = new GitLockFile(IndexPath);
         var update = repo.ReadIndexForUpdate(token);
-        var selected = repo.StageFiles(update.Entries, exact, pattern, force, false, token);
+        var selected = repo.StageFiles(update.Entries, exact, pattern, force, false, token, only);
         update.Write(index.Content, selected, token);
         token.ThrowIfCancellationRequested();
         index.Prepare(repo.SyncIndex);
@@ -185,16 +193,21 @@ public sealed partial class Repository
     }
 
     private GitIndexEntry[] StageFiles(IReadOnlyList<GitIndexEntry> entries, string? exact,
-        string? pattern, bool force, bool trackedOnly, CancellationToken token)
+        string? pattern, bool force, bool trackedOnly, CancellationToken token, IReadOnlyCollection<GitPath>? only = null)
     {
         var paths = new WorktreePaths(this);
         var glob = pattern == null ? null : new WorktreePattern(pattern, paths.IgnoreCase);
         var tracked = paths.Validate(entries.DistinctBy(e => e.Path).Select(e => e.File), token);
         var reader = new WorktreeReader(this, paths, tracked, token);
         var names = new HashSet<string>(paths.Comparer);
-        foreach (string name in tracked.Keys)
+        if (only != null)
+        {
+            foreach (var path in only)
+                if (!names.Add(WorktreePaths.Name(path))) throw new InvalidDataException("Colliding working files.");
+        }
+        else foreach (string name in tracked.Keys)
             if (Matches(name)) names.Add(name);
-        if (!trackedOnly)
+        if (!trackedOnly && only == null)
             foreach (var path in Untracked(paths, tracked, force, token, exact))
             {
                 string name = WorktreePaths.Name(path);

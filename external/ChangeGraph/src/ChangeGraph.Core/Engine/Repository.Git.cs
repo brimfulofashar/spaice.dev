@@ -606,12 +606,15 @@ public sealed partial class Repository
     /// <summary>The files that were edited since that commit, or null when nobody has looked yet.</summary>
     private List<string>? _edited;
 
+    /// <summary>What to stage to commit those edits, from the same look.</summary>
+    private List<string>? _toStage;
+
     private List<string> Edited()
     {
         if (_edited != null) return _edited;
         if (Git.WorkDir == null) return new List<string>();
-        Git.FilesOnDisk(out var edited);
-        if (_lockDepth > 0) _edited = edited;
+        Git.FilesOnDisk(out var edited, out var toStage);
+        if (_lockDepth > 0) (_edited, _toStage) = (edited, toStage);
         return edited;
     }
 

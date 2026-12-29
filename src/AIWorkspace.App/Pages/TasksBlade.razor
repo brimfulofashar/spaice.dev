@@ -1,4 +1,3 @@
-@using System.Collections.Immutable
 @{
     var N = S.Node(S.U.Node);
     var T = S.Task(S.U.Task);
@@ -32,20 +31,7 @@
             }
             else
             {
-                Prepare(N);
-                @if (_roots.Count == 0)
-                {
-                    <TextBlock Classes="empty" Text="@(N.IsTrunk ? $"/{N.Feature} holds the releases, not work: {string.Join(", ", S.Sol(N.Project)?.Releases().Select(r => r.Name) ?? [])}. Pick a feature to work in, or add one." : $"No tasks yet. Describe one in the chat to start it: {S.CurrentAgent.Name} works on it in the solution folder.")" />
-                }
-                else
-                {
-                    <TreeView T="TreeItem" Classes="tree tasks" ScrollViewer.HorizontalScrollBarVisibility="@AC.Primitives.ScrollBarVisibility.Disabled" ItemsSource="@_tree.Roots" ItemChildren="i => i.Children"
-                              IsItemExpanded="IsOpen" OnItemExpandedChanged="e => S.SetTaskFold(e.Item.Key, e.IsExpanded)"
-                              SelectedItem="@_tree.Find(S.U.Task)" OnSelectionChanged="Picked" OnKeyDown="Keys"
-                              Margin="@(new A.Thickness(2, 4))">
-                        <ItemTemplate>@Row(context)</ItemTemplate>
-                    </TreeView>
-                }
+                <TaskTree S="S" Node="@N" />
             }
             @* The same chat as the Chat blade's, under the tasks. It folds down to its heading, to give the tasks the height. *@
             <DockPanel Grid.Row="1">
@@ -81,11 +67,6 @@
 
 @code {
     BladeFrame? _frame;
-    readonly TreeItems _tree = new();
-    FeatureNode? _node;
-    List<WorkTask> _roots = [];
-    HashSet<string> _ids = [], _folded = [];
-    bool _filtering;
 
     [Parameter] public WorkspaceStore S { get; set; } = default!;
 
@@ -104,100 +85,4 @@
         _rows[1].MinHeight = chatShut ? 0 : 180;
         return _rows;
     }
-
-    /// <summary>The picked feature's tasks and those of the features below it, as a tree of tasks and sub-tasks.</summary>
-    void Prepare(FeatureNode n)
-    {
-        var st = S.Subtree(n.Id).ToHashSet();
-        var ts = S.D.Tasks.Where(t => st.Contains(t.Node)).ToList();
-        _ids = ts.Select(t => t.Id).ToHashSet();
-        _roots = ts.Where(t => t.Parent is null || !_ids.Contains(t.Parent)).OrderBy(t => t.Time).ToList();
-        _folded = S.U.TaskFolded.ToHashSet();
-        _filtering = S.Filtering;
-        _node = n;
-        _tree.Update(_roots.SelectMany(Items).ToImmutableList());
-    }
-
-    /// <summary>A task and its sub-tasks as tree items, with a slot for a sub-task being added.</summary>
-    ImmutableList<TreeItem> Items(WorkTask t)
-    {
-        var kids = S.TaskKids(t.Id).Where(k => _ids.Contains(k.Id)).SelectMany(Items).ToImmutableList();
-        if (S.Edit is { Kind: 't', IsNew: true } e && e.Parent == t.Id)
-            kids = kids.Add(new TreeItem("new", "+" + t.Id));
-        return [new TreeItem("task", t.Id, kids)];
-    }
-
-    bool IsOpen(TreeItem item)
-        => item.Kind == "task" && (!_folded.Contains(item.Key) || S.Edit is { Kind: 't', IsNew: true } e && e.Parent == item.Key);
-
-    void Picked(AC.SelectionChangedEventArgs e)
-    {
-        if (e.AddedItems is [TreeItem { Kind: "task" } item] && item.Key != S.U.Task)
-        {
-            S.Echo("/task " + S.Task(item.Key)?.Title);
-            S.SelectTask(item.Key);
-        }
-    }
-
-    /// <summary>F2 renames the picked task, Space ticks it done, Delete removes it (after asking).</summary>
-    void Keys(AI.KeyEventArgs e)
-    {
-        if (e.Source is AC.TextBox || S.Task(S.U.Task) is not { } t) return;
-        if (e.Key == AI.Key.F2) S.BeginEdit(new InlineEdit('t', false, t.Id));
-        else if (e.Key == AI.Key.Space) _ = S.ToggleDone(t.Id);
-        else if (e.Key == AI.Key.Delete) { S.Echo("/task delete"); S.AskDeleteTask(); }
-    }
-
-    /// <summary>The done box: the open task's shows as /done or /reopen in the stream.</summary>
-    Task Tick(WorkTask t)
-    {
-        if (t.Id == S.U.Task) S.Echo(t.Done ? "/reopen" : "/done");
-        return S.ToggleDone(t.Id);
-    }
-
-    /// <summary>A task's row: done box, title and what it changed; greyed when it falls outside the period.</summary>
-    RenderFragment Row(TreeItem item) => __builder =>
-    {
-        if (item.Kind == "new")
-        {
-            <InlineName S="S" Placeholder="Sub-task title" />
-            return;
-        }
-        if (S.Task(item.Key) is not { } t || _node is not { } n) return;
-        var id = t.Id;
-        var kids = S.TaskKids(id).Where(k => _ids.Contains(k.Id)).ToList();
-        var recs = t.Recordings.Count;
-        var pending = S.Proj(ProjectOf(t))?.Editing == id;
-        var outside = _filtering && !S.TaskSubtree(id).Any(x => S.Task(x) is { } y && S.TaskInPeriod(y));
-        var meta = string.Join(" · ", new[]
-        {
-            t.Parent is null && t.Node != n.Id ? S.Node(t.Node)?.Name : null,
-            t.PartOf is not null && S.Task(t.PartOf) is { } whole ? $"part of “{whole.Title}”" : null,
-            S.IsPlanning(id) ? "planning" : S.Running.Contains(id) ? (S.Task(id) is { } at ? S.AgentOf(at).Name : "The agent") + " is working" : null,
-            t.Plan is not null ? "plan to review" : null,
-            t is { Queued: not null, Done: false } && t.Plan is null && !S.Running.Contains(id) ? "waits for its turn in the plan" : null,
-            pending ? "edits not recorded yet" : null,
-            recs > 1 ? $"{recs} recordings" : null,
-            S.NotPushed(t) ? "not pushed" : null,
-            kids.Count > 0 ? $"{kids.Count(k => k.Done)}/{kids.Count} sub-tasks done" : null,
-            When(t.Time),
-        }.Where(x => !string.IsNullOrEmpty(x)));
-        <Grid ColumnDefinitions="@("Auto,*")" Classes="@(outside ? "task out" : "task")">
-            <Button Classes="@(t.Done ? "check on" : "check")" ToolTip.Tip="@(t.Done ? "Mark as not done, to give it more prompts (Space)" : $"Mark as done: records its edits into /{FeatureOf(t)} (Space)")" OnClick="() => Tick(t)" IsEnabled="@(!S.Running.Contains(id) && !S.IsBuilding(t))" VerticalAlignment="VerticalAlignment.Top"
-                    Margin="@(new A.Thickness(0, 5, 6, 0))">
-                <TextBlock Text="@(t.Done ? "x" : " ")" />
-            </Button>
-            @if (S.Edit is { Kind: 't', IsNew: false } e && e.Id == id)
-            {
-                <Border Grid.Column="1"><InlineName S="S" Value="@t.Title" /></Border>
-            }
-            else
-            {
-                <StackPanel Grid.Column="1" Margin="@(new A.Thickness(0, 3))">
-                    <TextBlock Classes="@(t.Done ? "done" : "")" Text="@t.Title" TextWrapping="TextWrapping.Wrap" />
-                    <TextBlock Classes="meta" Text="@meta" />
-                </StackPanel>
-            }
-        </Grid>
-    };
 }

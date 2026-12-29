@@ -205,6 +205,13 @@ public sealed class AppHarness : IDisposable
         Pump();
     }
 
+    /// <summary>Waits until a task marked as done with a click or a key is recorded.</summary>
+    public void WaitForRecording()
+    {
+        Wait(Store.Recording);
+        Pump();
+    }
+
     /// <summary>
     /// Waits for the store's work, running the UI thread's jobs meanwhile: a push runs in the background and then
     /// carries on on the UI thread.

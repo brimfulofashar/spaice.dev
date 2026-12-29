@@ -800,7 +800,7 @@ public class WorkspaceWindowTests
         // The bar's button records the edits. The task can then have sub-tasks, and they can take prompts.
         Assert.Equal("Mark it as done", app.Store.Problem?.ActionLabel);
         app.Store.SolveProblem();
-        app.Pump();
+        app.WaitForRecording();
         app.Wait(app.Store.Keeping);
         Assert.True(app.Store.Task(parent)!.Done);
         Assert.Single(app.Store.Task(parent)!.Recordings);

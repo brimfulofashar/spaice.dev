@@ -1,0 +1,39 @@
+@* A task's row: done box, title and what it changed; greyed when it falls outside the period. It is drawn again only when
+   what it shows has changed: with many tasks, drawing them all takes a noticeable time. *@
+@{ _drawn = Row; }
+<Grid ColumnDefinitions="@("Auto,*")" Classes="@(Row.Outside ? "task out" : "task")">
+    <Button Classes="@(Row.Done ? "check on" : "check")" ToolTip.Tip="@(Row.Done ? "Mark as not done, to give it more prompts (Space)" : $"Mark as done: records its edits into /{Row.Feature} (Space)")" OnClick="Tick" IsEnabled="@Row.Free" VerticalAlignment="VerticalAlignment.Top"
+            Margin="@(new A.Thickness(0, 5, 6, 0))">
+        <TextBlock Text="@(Row.Done ? "x" : " ")" />
+    </Button>
+    @if (Row.Naming)
+    {
+        <Border Grid.Column="1"><InlineName S="S" Value="@Row.Title" /></Border>
+    }
+    else
+    {
+        <StackPanel Grid.Column="1" Margin="@(new A.Thickness(0, 3))">
+            <TextBlock Classes="@(Row.Done ? "done" : "")" Text="@Row.Title" TextWrapping="TextWrapping.Wrap" />
+            <TextBlock Classes="meta" Text="@Row.Meta" />
+        </StackPanel>
+    }
+</Grid>
+
+@code {
+    /// <summary>All that a row shows, so that two of them being equal means there is nothing to draw.</summary>
+    public sealed record Shown(string Id, string Title, string Feature, string Meta, bool Done, bool Free, bool Outside, bool Naming);
+
+    Shown? _drawn;
+
+    [Parameter] public WorkspaceStore S { get; set; } = default!;
+    [Parameter] public Shown Row { get; set; } = default!;
+
+    protected override bool ShouldRender() => Row != _drawn;
+
+    /// <summary>The done box: the open task's shows as /done or /reopen in the stream.</summary>
+    Task Tick()
+    {
+        if (Row.Id == S.U.Task) S.Echo(Row.Done ? "/reopen" : "/done");
+        return S.ToggleDone(Row.Id);
+    }
+}
