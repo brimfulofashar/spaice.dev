@@ -2,7 +2,7 @@
 
 [Guide](README.md) › Reviewing changes
 
-The **Changes** blade shows what the picked task did. It works the same for a task the agent has just worked on and for one from months ago.
+The **Changes** blade shows what the picked task did. It works the same for a task the agent has just worked on and for one from months ago. With no task picked, it shows [the files of the feature](Features.md#see-which-files-belong-to-a-feature).
 
 ![The Changes blade: files on the left, and the history, diff and reason of the picked file on the right](../images/file-history.png)
 
@@ -41,7 +41,7 @@ For more room, fold the list of files with the button beside **Files**, or type 
 
 ## Find out why something is the way it is
 
-1. Open the task that changed the file. If you don't know which one, pick any task in the feature and switch to **Tree**: you can click any file there.
+1. Open the task that changed the file. If you don't know which one, click the feature with no task picked (`/new` clears it) and click the file there.
 2. Read **Why it changed**, or type `/why`.
 3. Step back through **History** until you find the change you're after.
 

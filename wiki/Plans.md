@@ -24,6 +24,8 @@ The parts are listed in the order they will be built. Each one says which featur
 
 **Tip:** check the parts marked **new feature**. If you already have something that does the same job, move the part there.
 
+A part without a description of work only makes the feature: what it's about is in your code already, so nobody is sent to build it again.
+
 ## While it builds
 
 Each part becomes a task in its own feature. They run one after the other, and each is marked as done when the agent has finished it. The task you started comes last and stays open, so you can look at the result and carry on.

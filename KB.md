@@ -30,8 +30,8 @@ A desktop app for building software feature by feature with a coding agent (Clau
 | **Task** | A set of prompts to the agent within one feature. It can have sub-tasks |
 | **Recording** | What a task changed, saved in its feature when the task is marked as done. A reopened task can have several |
 | **Release** | One tagged commit on `main`, holding the picked features and what they build on |
-| **`r0`** | The project's original code, from before any feature. Every top-level feature starts there |
-| **`main`** | Holds releases and nothing else. It is the root of the feature tree, but takes no tasks |
+| **`r0`** | The project's original code, from before any feature. Every top-level feature starts there. It is `r1`, `r2`… once features were moved on to a newer `main` |
+| **`main`** | Holds releases and nothing else. It is the root of the feature tree. It takes no work, only questions about the project |
 | **Blade** | A panel of the window. Each one is in the context of the blade to its left |
 | **Brief** | What spaice tells the agent about the feature and the work already done in it |
 | **ChangeGraph** | The library that records changes by feature on top of git. `cg` is its own command-line program, which spaice doesn't need |
@@ -65,7 +65,11 @@ What each release brought is in the [notes of the releases](https://github.com/b
 | New project | Makes a new folder from a name and a place, then goes on to describing the project. Back or Cancel removes the folder while it is still empty | `/project new <name> [in <folder>]` |
 | Open a folder | Adds a folder on this computer. An existing git repository starts from its `main` (or `master`) as it is | `/project open <folder>` |
 | Clone | Clones a shared project from GitHub. Its tasks come along | `/project clone <url> <folder>` |
-| Describe it, get features | You describe the project; the agent reads the folder, changes nothing, and proposes a tree of features with a purpose each. You untick, go back or ask again before anything is made | `/project describe <text>`, `suggest`, `keep`, `drop`, `create`, `back`, `cancel` |
+| Describe it, get features | Shown for every project without features. The agent gets the list of files and types, changes nothing, and proposes in one run a tree of features with purposes, files and links. You untick, rearrange, go back or ask again before anything is made | `/project describe <text>`, `suggest`, `keep`, `drop`, `move`, `create`, `back`, `cancel` |
+| Rearrange the proposal | Drag a feature into another one or between two; Alt with the arrow keys does the same | `/project move <feature> under, before or after <feature>` |
+| Plan features later | **Plan features…** on `main` proposes what is missing and fills in the files. Existing features stay as they are | `/project plan [<text>]` |
+| Ask about the project | A prompt on `main` is a question: the agent only reads. Its answer can lead on to **Plan features…** | type it on `main` |
+| Start from a newer `main` | When `main` has moved on and no feature has work, all of them can start from there. Otherwise spaice only says so | `/project start [main]` |
 | Create without features | Starts with only `main` | `/project create bare` |
 | Settings | Name, GitHub repository, agent with model and effort, and the allowed commands | `/project settings`, `rename`, `remote <url or none>` |
 | Remove | Takes the project off the list and leaves the folder alone. Opening it again brings its recorded tasks back | `/project remove` |
@@ -87,9 +91,11 @@ Folder names are checked against Windows' rules by spaice itself, because .NET's
 |---|---|---|
 | Tree | The project's features under `main`. Folding is remembered; the arrow keys work | `/cd`, `/ls` |
 | Add, rename, delete | A sub-feature goes under the picked one. Names are checked while you type: letters, digits, `-`, `_` and `.` | `/feature new`, `rename`, `delete` |
+| Order | Dragging a feature between those beside it, or Alt with ↑ ↓, changes the order shown. It stays under its parent | `/feature move up`, `down`, `first`, `last`, `before`, `after` |
+| Files of a feature | With no task picked, the Changes blade shows the files that belong to the feature and those under it; under `main`, those that belong to none. "Belongs to" gives a file to another feature | `/assign <file or folder/> <feature or none>`, `/log` |
 | Safe deletion | The confirmation names the recordings that are in no release and no other feature, since they would go too | asks first |
 | Purpose | One sentence on what the feature is for. It shows as a hint and goes into the brief | `/feature` |
-| Uses and used by | ↗ ↙ ⇅ mark the features that depend on the picked one, or the other way round. Links come from the code, from a task's plan, or by hand | shown in the tree |
+| Uses and used by | ↗ ↙ ⇅ mark the features that depend on the picked one, or the other way round. Links come from recorded work, from the original code that belongs to the features, from a task's plan, or by hand | shown in the tree |
 | "in folder" | Marks the feature whose files are in the solution folder now | shown in the tree |
 | Tick boxes | Choose features to publish or release. Ticking one ticks those under it. Half ticked (`[~]`) means only part of it is ticked, or the ticked ones build on it | `/tick`, `/untick [feature or all]` |
 | Period | A range slider under a histogram of each day's activity. Outside the period, tasks and messages are grey and changes are hidden with a count. Sending a prompt stretches it to today | `/period all`, `today`, `yesterday`, `7d`, `18 Dec..20 Dec` |
@@ -116,6 +122,7 @@ Folder names are checked against Windows' rules by spaice itself, because .NET's
 | Plan card | When the work spreads, the chat shows the parts in build order. Nothing is made until you answer | `/plan`, `/plan go`, `here`, `cancel` |
 | Put it in | Moves a part to another feature | `/plan move <n> <feature>` |
 | Same name, same feature | A proposed new feature named like an existing one becomes that one | automatic |
+| Nothing to build | A part whose code is there already only makes the feature and says which files are its own. No agent run is started for it | automatic |
 | Linked tasks | Each part is a task in its own feature, built in order and recorded when the agent finishes it. The original task comes last and stays open | automatic |
 | Stuck part | The plan waits if a part fails, is stopped or is reopened. Marking that part as done resumes it | `/plan next`, `/plan open` |
 
@@ -127,7 +134,7 @@ Only new tasks are planned. Later prompts to a task, and sub-tasks, aren't.
 |---|---|---|
 | Choose the agent | Claude Code (the default), Codex or Antigravity, per project. New tasks use it; a started task keeps its own | `/project agent <claude, codex or antigravity>` |
 | Model and effort | Kept separately for each agent. "Its default" leaves it to the agent; any other model name can be typed | `/project model`, `/project effort` |
-| Brief | The feature's purpose, the work recorded in it and in what it builds on, what its files are for, and a request for short replies | automatic |
+| Brief | The feature's purpose, which of the original files belong to it and to the features its code uses, the work recorded in it and in what it builds on, what its files are for, and a request for short replies | automatic |
 | Code of used features | When a feature uses others, the agent gets a separate copy of the solution with them in it, to read only | automatic |
 | About this file | After a task is done, the agent describes the files it created, and those whose purpose or behaviour changed. Each version keeps its own description | automatic |
 | Progress | What the agent says and does shows small while it works; its final reply is the answer | automatic |
@@ -179,7 +186,7 @@ What is kept where:
 | Code, features, releases | The project's git repository | With a push, publish or release |
 | Task names, final replies, file descriptions | ChangeGraph's data in `.git/cg` | With every push, in `refs/cg/data` |
 | Chats (prompts and what the agent said) | The app's own file and `.git/cg` | Only a chat you shared |
-| Projects, settings, agent sessions, plans, layout | The app's own file, `%LOCALAPPDATA%\AIWorkspace\workspace.json` | Never |
+| Projects, settings, agent sessions, plans, layout, and which files belong to which feature | The app's own file, `%LOCALAPPDATA%\AIWorkspace\workspace.json` | Never |
 
 ### 3.9 Chat and commands
 
@@ -194,7 +201,7 @@ What is kept where:
 | History | Earlier lines, and a search through them | ↑ ↓, Ctrl+R |
 | Problem bar | What went wrong, sometimes with something to do about it | `/problem [fix or dismiss]` |
 
-All commands: `/help` `/cd` `/ls` `/project` `/feature` `/period` `/task` `/new` `/plan` `/done` `/reopen` `/stop` `/discard` `/log` `/files` `/diff` `/version` `/compare` `/diffview` `/why` `/tick` `/untick` `/share` `/push` `/publish` `/release` `/yes` `/no` `/problem` `/peek` `/close` `/fold` `/unfold` `/chat` `/clear`
+All commands: `/help` `/cd` `/ls` `/project` `/feature` `/period` `/assign` `/task` `/new` `/plan` `/done` `/reopen` `/stop` `/discard` `/log` `/files` `/diff` `/version` `/compare` `/diffview` `/why` `/tick` `/untick` `/share` `/push` `/publish` `/release` `/yes` `/no` `/problem` `/peek` `/close` `/fold` `/unfold` `/chat` `/clear`
 
 ### 3.10 The window
 
@@ -206,7 +213,7 @@ All commands: `/help` `/cd` `/ls` `/project` `/feature` `/period` `/task` `/new`
 | Chat sizes | A strip, its own width, or the whole window | `/chat strip`, `partial`, `full` |
 | Chat under the tasks | The same conversation with its own prompt. It folds down to its heading | `/fold task-chat` |
 | Text look | Inside the blades, controls are text: `[Rename]`, `[x]`, `(•) List  ( ) Tree`. The frames stay drawn | automatic |
-| Keyboard | F2 renames, Delete deletes after asking, Space marks a task as done, Esc stops | in the trees and the prompt |
+| Keyboard | Alt with the arrow keys moves a feature, F2 renames, Delete deletes after asking, Space marks a task as done, Esc stops | in the trees and the prompt |
 | Picks up where you left off | What was picked, folded and typed before is kept | automatic |
 
 ### 3.11 The website
@@ -235,7 +242,7 @@ All commands: `/help` `/cd` `/ls` `/project` `/feature` `/period` `/task` `/new`
 | 6 | Feature names aren't folder names: files go where the code's own layout puts them | Agreed | The agent had copied the feature path into folders |
 | 7 | A feature's branch holds only its own work | Owner | A published branch used to hold everything the feature needed. A top-level feature's branch is `r0` plus its own work; a sub-feature's also has its parent's |
 | 8 | Replace ChangeGraph completely with its new version, which works inside the git repository | Owner | The old one kept its own `.cg` folder and needed git installed |
-| 9 | Every top-level feature branches off `main` at `r0`, whatever has been released since. A sub-feature branches off its parent | Owner | ChangeGraph's default is the latest release, which would bring in other features' code |
+| 9 | Every top-level feature branches off `main` at `r0`, whatever has been released since. A sub-feature branches off its parent. While no feature has work, `r0` can give way to `main` as it is now (`r1`, `r2`…) | Owner | ChangeGraph's default is the latest release, which would bring in other features' code. The start can move because features made from an old `r0` lacked everything committed since |
 | 10 | Features sit beside `main` in git (`Banner`), though the tree shows them under it | Agreed | With features under `main`, a release filled their branches with other features' files. It was `main/Banner` before |
 | 11 | No migration of older projects. `.cg` folders are ignored; what is in `.git` is the only truth | Owner | The formats have nothing in common. Older projects start afresh, best with a new GitHub repository |
 | 12 | A sub-feature brings its parent along | Owner | It builds on it |
@@ -244,6 +251,11 @@ All commands: `/help` `/cd` `/ls` `/project` `/feature` `/period` `/task` `/new`
 | 15 | Links ChangeGraph can't see are accepted, without extra warnings | Owner | Reflection, configuration and the like can't be followed. Link the features by hand if it matters |
 | 16 | `refs/cg/data` is always pushed | Owner | "Do not turn this off": a clone needs it |
 | 17 | spaice's copy of ChangeGraph carries three small changes of its own | Agreed | No console windows while signing in, describing a file while the folder is on another feature, and quicker recording in large projects |
+| 94 | Which files belong to a feature is only a label. Existing code isn't moved into feature branches | Agreed | It follows from decision 7. The label tells the agent where to look and shows how features relate |
+| 95 | Mapping is one run that only reads, given the files and types up front, and makes everything after one review | Agreed | Each part of the plan had been a run of its own, most of which answered "Already exists" |
+| 96 | Sub-features before new top-level ones; two levels, a third only where parts are really separate; at most eight at the top | Agreed | Proposals came out flat |
+| 97 | A proposed feature can be dragged anywhere. One that is made only changes its order | Agreed | Moving one that has work to another parent means moving its work too. That is for later |
+| 98 | Questions on `main` are allowed, and only read | Agreed | `main` used to refuse every prompt, so there was nowhere to ask about the project |
 
 ### 4.2 Tasks
 
@@ -426,6 +438,7 @@ All commands: `/help` `/cd` `/ls` `/project` `/feature` `/period` `/task` `/new`
 ## 7. Open points
 
 **To decide**
+- **Moving a made feature to another parent.** Agreed as the next step after rearranging the proposal and the order. A feature with work needs its work moved along.
 - **Every agent's brief, kept current.** Tell Codex and Antigravity about work recorded since a long task began. Suggested, not started.
 - **A folder per task**, so that several agents can work at once. It depends on how well ChangeGraph supports it.
 - **Fetching others' commits and undoing a deletion inside spaice**, so that nobody needs `cg`. The library can do both.

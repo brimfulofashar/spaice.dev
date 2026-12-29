@@ -547,6 +547,16 @@
   <Style Selector="TreeView.tree TreeViewItem TextBlock.done">
     <Setter Property="Foreground" Value="{DynamicResource WsMuted}" />
   </Style>
+  <!-- where a dragged row would go: into this one, or between it and the next -->
+  <Style Selector="TreeView.tree TreeViewItem.drop-under /template/ Border#PART_LayoutRoot">
+    <Setter Property="BoxShadow" Value="inset 0 0 0 2 #9673a6" />
+  </Style>
+  <Style Selector="TreeView.tree TreeViewItem.drop-before /template/ Border#PART_LayoutRoot">
+    <Setter Property="BoxShadow" Value="inset 0 2 0 0 #9673a6" />
+  </Style>
+  <Style Selector="TreeView.tree TreeViewItem.drop-after /template/ Border#PART_LayoutRoot">
+    <Setter Property="BoxShadow" Value="inset 0 -2 0 0 #9673a6" />
+  </Style>
   <Style Selector="Border.legend">
     <Setter Property="BorderBrush" Value="{DynamicResource WsLine}" />
     <Setter Property="BorderThickness" Value="0,1,0,0" />

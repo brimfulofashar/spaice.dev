@@ -35,7 +35,7 @@ public sealed class CodexAgent : CliAgent
         if (request.Model is { Length: > 0 } model) args.AddRange(["--model", model]);
         if (request.Effort is { Length: > 0 } effort) args.AddRange(["-c", "model_reasoning_effort=" + effort]);
         if (schemaFile is not null) args.AddRange(["--output-schema", schemaFile]);
-        if (!edit) args.Add("--ephemeral");
+        if (!edit && !request.Keep) args.Add("--ephemeral");
         if (request.Session is { Length: > 0 } session) args.AddRange([request.Fork ? "fork" : "resume", session]);
         args.Add("-");
         return args;

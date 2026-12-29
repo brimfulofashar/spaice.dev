@@ -20,6 +20,9 @@ public sealed class FakeAgent : IAgent
 {
     public List<AgentRequest> Requests { get; } = [];
 
+    /// <summary>The questions asked on main: they only read, and get an answer in words.</summary>
+    public List<AgentRequest> Questions => Requests.Where(r => r is { Mode: AgentMode.ReadOnly, Schema: null }).ToList();
+
     /// <summary>The prompts of tasks (not the requests to describe files).</summary>
     public List<AgentRequest> Prompts => Requests.Where(r => r.Mode == AgentMode.Edit).ToList();
 
@@ -28,6 +31,9 @@ public sealed class FakeAgent : IAgent
 
     /// <summary>The answer to a request to plan a new project's features.</summary>
     public string Plan { get; set; } = """{"features":[{"path":"Home","purpose":"The home page."}]}""";
+
+    /// <summary>The answers to the next requests to plan features, when they differ; then <see cref="Plan"/>.</summary>
+    public Queue<string> Plans { get; } = [];
 
     /// <summary>The answer to a request to plan a new task's work; by default, all of it in the task's own feature.</summary>
     public Func<AgentRequest, string>? TaskPlan { get; set; }
@@ -44,9 +50,9 @@ public sealed class FakeAgent : IAgent
     public Task<AgentResult> RunAsync(AgentRequest request, Action<AgentEvent> onEvent, CancellationToken cancel)
     {
         Requests.Add(request);
-        if (request.Schema == WorkspaceStore.PlanSchema) return Task.FromResult(new AgentResult(null, Plan, Error));
+        if (request.Schema == WorkspaceStore.PlanSchema) return Task.FromResult(new AgentResult(null, Plans.TryDequeue(out var next) ? next : Plan, Error));
         if (request.Schema == WorkspaceStore.TaskPlanSchema) return Task.FromResult(new AgentResult(null, TaskPlan?.Invoke(request) ?? """{"parts":[]}""", Error));
-        if (request.Mode == AgentMode.ReadOnly) return Task.FromResult(new AgentResult(null, Answer(request.Prompt), Error));
+        if (request.Schema == WorkspaceStore.AboutSchema) return Task.FromResult(new AgentResult(null, Answer(request.Prompt), Error));
         var session = request.Session ?? "session-" + Prompts.Count;
         onEvent(new AgentEvent("session", session));
         var reply = Work?.Invoke(request) ?? "Done.";
@@ -155,7 +161,7 @@ public sealed class AppHarness : IDisposable
         if (Remote is not null) Store.PForm.Remote = Remote;
         Store.PForm.Commands = "dotnet build\nnpm test";
         Store.SaveProjectForm();
-        Store.CreateProject(withPlan: false);
+        Wait(Store.CreateProject(withPlan: false));
     }
 
     /// <summary>Adds a feature under the picked node, as the inline name box does.</summary>

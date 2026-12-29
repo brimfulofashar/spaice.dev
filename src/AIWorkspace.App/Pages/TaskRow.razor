@@ -2,7 +2,7 @@
    what it shows has changed: with many tasks, drawing them all takes a noticeable time. *@
 @{ _drawn = Row; }
 <Grid ColumnDefinitions="@("Auto,*")" Classes="@(Row.Outside ? "task out" : "task")">
-    <Button Classes="@(Row.Done ? "check on" : "check")" ToolTip.Tip="@(Row.Done ? "Mark as not done, to give it more prompts (Space)" : $"Mark as done: records its edits into /{Row.Feature} (Space)")" OnClick="Tick" IsEnabled="@Row.Free" VerticalAlignment="VerticalAlignment.Top"
+    <Button Classes="@(Row.Done ? "check on" : "check")" ToolTip.Tip="@(Row.Done ? "Mark as not done, to give it more prompts (Space)" : Row.Question ? "Mark as done: only a tick, a question records nothing (Space)" : $"Mark as done: records its edits into /{Row.Feature} (Space)")" OnClick="Tick" IsEnabled="@Row.Free" VerticalAlignment="VerticalAlignment.Top"
             Margin="@(new A.Thickness(0, 5, 6, 0))">
         <TextBlock Text="@(Row.Done ? "x" : " ")" />
     </Button>
@@ -21,7 +21,7 @@
 
 @code {
     /// <summary>All that a row shows, so that two of them being equal means there is nothing to draw.</summary>
-    public sealed record Shown(string Id, string Title, string Feature, string Meta, bool Done, bool Free, bool Outside, bool Naming);
+    public sealed record Shown(string Id, string Title, string Feature, string Meta, bool Done, bool Free, bool Outside, bool Naming, bool Question);
 
     Shown? _drawn;
 

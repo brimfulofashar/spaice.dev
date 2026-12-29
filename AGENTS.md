@@ -62,8 +62,11 @@ dotnet publish src/AIWorkspace.App -c Release -o <a new folder>
 These are about the app and the projects people make with it, not about this repository. Keep to them unless the user decides otherwise.
 
 - **ChangeGraph is the source of truth** for features, recordings, tasks, replies and file descriptions. The app's own file holds only what ChangeGraph has no place for.
-- **A top-level feature branches off `main` as the project started (`r0`)**, whatever has been released since. A sub-feature branches off its parent. A feature's branch holds only its own work.
+- **A top-level feature branches off `main` as the project started (`r0`)**, whatever has been released since. When `main` has moved on by commits of its own and no feature has work yet, the user can have them start from there: a tag `r1`, `r2`… on that commit (`Solution.Start.cs`). Ask `StartName` or `StartCommit`, never for `r0` by name. A sub-feature branches off its parent. A feature's branch holds only its own work.
 - **`main` holds only releases.** A release holds the ticked features and what they build on, and nothing from earlier releases unless the user picks one to build on.
+- **`main` takes questions, not work.** The agent only reads there. A question is kept as a task on `main`, and records nothing.
+- **Which files belong to a feature is a label** (`Project.Files`, `FileOwners`). It tells the agent and the user where to look, and gives the links between features that are shown. It never changes a branch, and those links never bring a feature along in a release.
+- **A feature that is made stays under its parent.** Dragging changes only the order shown. Before it is made, it can go anywhere.
 - **Only one task in a project has edits not recorded yet**, also between a task and its sub-tasks. So a sub-task can't be added or reopened while a task above it has them.
 - **Nothing goes to GitHub on its own**, and nothing there is replaced without asking.
 - **Task names, final replies and file descriptions go along with every push. Chats don't**, unless the user shares one. Never send a prompt or a chat along without that.

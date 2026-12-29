@@ -31,6 +31,15 @@ public sealed class Project
     [JsonPropertyName("agents")] public Dictionary<string, AgentSetup> AgentSetups { get; set; } = [];
     /// <summary>What each feature is for (feature path → one sentence), as planned when the project was created.</summary>
     [JsonPropertyName("purposes")] public Dictionary<string, string> Purposes { get; set; } = [];
+    /// <summary>
+    /// The files and folders ("src/Shop/") of the original code that mainly belong to each feature; under main, those that
+    /// belong to none although a folder above them does. Only a label (see <see cref="Services.FileOwners"/>).
+    /// </summary>
+    [JsonPropertyName("files")] public Dictionary<string, List<string>> Files { get; set; } = [];
+    /// <summary>The features each feature's original code uses. Only shown: every feature starts with all of that code, so none has to go along with another for it.</summary>
+    [JsonPropertyName("links")] public Dictionary<string, List<string>> Links { get; set; } = [];
+    /// <summary>The features in the order the user arranged them; others follow, by name. It counts among features under the same parent.</summary>
+    [JsonPropertyName("order")] public List<string> Order { get; set; } = [];
     /// <summary>The task whose prompts made the edits not recorded yet. Only one task at a time may have them.</summary>
     [JsonPropertyName("editing")] public string? Editing { get; set; }
     /// <summary>
@@ -128,7 +137,9 @@ public sealed class PlanPart
     [JsonPropertyName("new")] public bool New { get; set; }
     /// <summary>A new feature's purpose.</summary>
     [JsonPropertyName("purpose")] public string Purpose { get; set; } = "";
-    /// <summary>What to build there.</summary>
+    /// <summary>The files and folders there already that mainly belong to a new feature.</summary>
+    [JsonPropertyName("files")] public List<string> Files { get; set; } = [];
+    /// <summary>What to build there; empty when it is there already.</summary>
     [JsonPropertyName("work")] public string Work { get; set; } = "";
     /// <summary>The features (other than its own parents) it builds on.</summary>
     [JsonPropertyName("uses")] public List<string> Uses { get; set; } = [];

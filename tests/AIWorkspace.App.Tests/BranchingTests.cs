@@ -59,19 +59,16 @@ public class BranchingTests
     }
 
     [AvaloniaFact]
-    public void Main_takes_no_tasks_and_edits_made_there_go_along_to_the_first_feature()
+    public void Main_takes_only_questions_and_edits_made_there_go_along_to_the_first_feature()
     {
         using var app = new AppHarness(seed: false);
         app.OpenProject();
         Assert.Equal("main", app.Store.Sol(app.Project.Id)!.Head);
         app.Store.SelectNode(app.RootNode);
         app.Pump();
-        Assert.Contains("only holds the releases", app.Store.PromptBlocked());
-        Assert.NotEmpty(app.Texts("Pick a feature to start a task in it"));
+        Assert.Null(app.Store.PromptBlocked());
+        Assert.NotEmpty(app.Texts("Ask about the project"));
         Assert.DoesNotContain(app.All<Avalonia.Controls.TextBlock>(), t => t.Text?.Contains("a task in main") == true);
-        Assert.Null(app.Store.Start("Add a page"));
-        Assert.Contains("only holds the releases", app.Store.Problem?.Text);
-        Assert.Empty(app.Store.D.Tasks);
 
         app.Write("notes.txt", "written by hand\n");
         app.NewFeature("Notes", app.RootNode);

@@ -13,18 +13,21 @@ A project is a folder with your code. It needs a git repository of its own. If t
 | A project on GitHub | **Clone** | `/project clone https://github.com/owner/bakery.git D:\Projects\Bakery` |
 
 - **New** makes a folder named after the project.
-- **Open** starts from the code on the folder's `main` branch (or `master`). That code becomes `r0`, the starting point of all your features. The folder has to be the top folder of its repository, not one inside it.
+- **Open** starts from the code on the folder's `main` branch (or `master`). That code becomes `r0`, the starting point of all your features. If `main` moves on before you begin, they can [start from the newer code](#when-main-has-moved-on). The folder has to be the top folder of its repository, not one inside it.
 - **Clone** needs a new or empty folder. If the project was made with spaice, its features and finished tasks come along.
 
 ## Get the first features
 
-After **New**, or **Open** on a folder that is new to spaice, you're asked to describe the project.
+Whenever you add a project that has no features yet, you're asked to describe it.
 
-1. Write a few sentences on what it is and what it should do.
-2. Press **Suggest features**. The agent reads the folder and proposes features, each with one line on what it's for.
+1. Write a few sentences on what it is and what it should do, or name a file that says so, such as `README.md`.
+2. Press **Suggest features**. spaice lists the files that are there, and the agent proposes features from that: each with one line on what it's for, how many files belong to it, and which features it uses.
 3. Untick what you don't want. Unticking a feature also leaves out those under it.
-4. Not what you had in mind? **Suggest again** asks for another proposal, and **Back** lets you change the description.
-5. Press **Create with … features**. Nothing is made before that.
+4. Put the rest where it makes sense. Drag a feature onto another to put it inside, or between two to change the order. With the keyboard: `Alt` with the arrow keys.
+5. Not what you had in mind? **Suggest again** asks for another proposal, and **Back** lets you change the description.
+6. Press **Create with … features**. Nothing is made before that.
+
+Take a moment for step 4: once a feature is made, it stays under its parent. You can still change its order.
 
 Or press **Create without features** and [add them yourself](Features.md).
 
@@ -34,8 +37,25 @@ In the chat it goes like this:
 /project new Bakery in D:\Projects
 /project describe An online bakery. Customers order bread and pay by card.
 /project drop Admin
+/project move Payment under Checkout
 /project create
 ```
+
+## Plan more features later
+
+Click `main` and press **Plan features…**, or type `/project plan`. The agent looks at the project again and proposes what's missing. The features you have stay as they are and are marked **there already**. This also helps when you opened a project without describing it: the files that belong to each feature are filled in.
+
+## Ask about the project
+
+Click `main` and type a question in the chat, such as *How do orders reach the kitchen?* or *Which features are missing?* The agent reads the code and answers. It changes nothing. Your questions are listed in the Tasks blade, so you can go on with one later.
+
+If an answer gives you ideas for features, press **Plan features…** under it. The agent goes on from that conversation.
+
+## When main has moved on
+
+Features start from `r0`, the code there was when you first opened the project. When `main` has newer commits and none of your features has work yet, spaice offers **Start from main** above the features (or type `/project start main`). All features then get the newer code, and the new starting point is called `r1`. The history of `main` stays as it is.
+
+Once a feature has work, the starting point stays where it is. spaice tells you so when you click `main`.
 
 ## Change the settings
 

@@ -10,7 +10,7 @@
 | **Projects** | Your projects |
 | **Features** | The picked project's features, with the boxes you tick to ship them |
 | **Tasks** | The picked feature's tasks, with the same chat underneath |
-| **Changes** | What the picked task changed |
+| **Changes** | What the picked task changed or, with no task picked, the feature's files |
 
 They work from left to right: pick a project to see its features, a feature to see its tasks, and a task to see its changes. The path at the top of the window shows where you are. Click a part of it to go there.
 
@@ -46,6 +46,7 @@ spaice remembers all of this for the next time, along with what you had open.
 | Keys | What they do |
 |---|---|
 | Arrow keys | Move, open and close |
+| `Alt` with `↑` `↓` | Move the feature up or down. Among proposed features, `Alt` with `→` `←` moves it into the one above, or out again |
 | `F2` | Rename |
 | `Delete` | Delete, after asking |
 | `Space` | Mark the picked task as done or not done |

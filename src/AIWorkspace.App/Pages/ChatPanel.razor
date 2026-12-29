@@ -55,7 +55,7 @@
             <StackPanel Margin="@(new A.Thickness(10, 4))" Spacing="6">
                 @if (T is null)
                 {
-                    <TextBlock Classes="empty" Text="@(N is { IsTrunk: false } ? $"Type what needs doing, for example “Add a banner to the home page”. Sending it starts a task in {N.Name}, and {S.CurrentAgent.Name} makes the changes in the solution folder. Mark the task as done to record them in the feature." : N is not null ? $"/{N.Feature} holds the releases. Pick a feature to start a task in it, or add one." : "Pick a feature first, or type /cd to go to one. /help lists the commands.")" />
+                    <TextBlock Classes="empty" Text="@(N is { IsTrunk: false } ? $"Type what needs doing, for example “Add a banner to the home page”. Sending it starts a task in {N.Name}, and {S.CurrentAgent.Name} makes the changes in the solution folder. Mark the task as done to record them in the feature." : N is not null ? $"Ask {S.CurrentAgent.Name} about the project, for example “How do orders reach the kitchen?” or “Which features does it have?”. It reads the code and answers; nothing changes. /{N.Feature} holds the releases: pick a feature to start work in it." : "Pick a feature first, or type /cd to go to one. /help lists the commands.")" />
                 }
                 else if (T.Messages.Count == 0)
                 {
@@ -96,6 +96,11 @@
                 }
                 @if (T is not null)
                 {
+                    if (S.IsQuestion(T) && !running && T.Reply is not null)
+                    {
+                        <Button Classes="ghost" HorizontalAlignment="HorizontalAlignment.Left" OnClick='() => { S.Echo("/project plan"); S.BeginProjectForm("plan"); }'
+                                ToolTip.Tip="@($"Have {S.AgentOf(T).Name} propose features, going on from this conversation, for you to review (/project plan)")"><Icon Of="Icons.Send" Text="Plan features…" /></Button>
+                    }
                     if (S.IsPlanning(T.Id))
                     {
                         <TextBlock Classes="meta" Text="@(S.CurrentAgent.Name + " is planning where this work goes among the features…")" />
@@ -290,9 +295,10 @@
             : t is { Queued: not null } ? "This task waits for its turn in the plan."
             : t is not null && S.IsRecording(t.Id) ? $"This {Kind(t)} is being recorded…"
             : n is { } node && S.IsRunningIn(node.Project) ? "The agent is working in this solution…"
+            : t is not null && S.IsQuestion(t) ? "Ask something else about the project… (Enter sends)"
             : t is not null ? $"Add to this {Kind(t)}… (Enter sends, Shift+Enter for a new line)"
             : n is { IsTrunk: false } ? "Describe a new task…"
-            : n is not null ? "Pick a feature to start a task in it." : "/help lists the commands; /cd goes to a feature";
+            : n is not null ? "Ask about the project…" : "/help lists the commands; /cd goes to a feature";
 
     static string Who(string who, string agent) => who switch
     {
@@ -304,7 +310,7 @@
         _ => "Workspace",
     };
 
-    static string Kind(WorkTask t) => t.Parent is not null ? "sub-task" : "task";
+    string Kind(WorkTask t) => S.IsQuestion(t) ? "question" : t.Parent is not null ? "sub-task" : "task";
 
     void Typed(string? value)
     {

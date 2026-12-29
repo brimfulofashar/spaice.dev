@@ -13,7 +13,7 @@ public sealed record InlineEdit(char Kind, bool IsNew, string? Id = null, string
 /// <summary>The form of the Projects blade: open a solution folder, clone one from GitHub, or change a project's settings.</summary>
 public sealed class ProjectForm
 {
-    /// <summary>"new" (a new folder), "open" (a folder that's there), "clone" or "settings".</summary>
+    /// <summary>"new" (a new folder), "open" (a folder that's there), "clone", "settings", or "plan" (features for a project that's there).</summary>
     public string Mode { get; init; } = "open";
     /// <summary>For a new project: the folder its own folder, named after it, is made in.</summary>
     public string Location { get; set; } = "";
@@ -39,22 +39,41 @@ public sealed class ProjectForm
     }
 
     /// <summary>
-    /// "details" (folder, name, repository, agent, commands); for a folder with no ChangeGraph repository yet, "describe"
-    /// (what the project is, to plan its features) and then "review" (the agent's proposed features).
+    /// "details" (folder, name, repository, agent, commands); for a project with no features yet, or to plan more,
+    /// "describe" (what the project is, to plan its features) and then "review" (the agent's proposed features).
     /// </summary>
     public string Step { get; set; } = "details";
     /// <summary>What the user says the project is, for the agent to plan its first features.</summary>
     public string Description { get; set; } = "";
     /// <summary>The features the agent proposed, in tree order.</summary>
     public List<PlannedFeature> Plan { get; set; } = [];
+
+    /// <summary>The folder's ChangeGraph repository, when it was started there before: the project goes on from it.</summary>
+    public Solution? Opened { get; set; }
+    /// <summary>With main newer than where features start (see <see cref="Solution.Ahead"/>): whether they are to start from main as it is now.</summary>
+    public bool FromMain { get; set; } = true;
+    /// <summary>What the agent was told of the folder's code, once it was read; see <see cref="ProjectCode"/>.</summary>
+    public ProjectCode? Code { get; set; }
+    /// <summary>The question on main whose conversation the planning goes on from, by its task's id.</summary>
+    public string? Asked { get; init; }
+
+    /// <summary>The feature of each of the folder's files that the plan gives one, the features not kept left out.</summary>
+    public Dictionary<string, string> Owners()
+        => Code is null ? [] : FileOwners.Of(Code.Files, Plan.Where(x => x.Keep).Select(x => (x.Path, (IReadOnlyList<string>)x.Files)));
 }
 
-/// <summary>A feature the agent proposed for a new project: its path under main, what it's for, and whether to make it.</summary>
+/// <summary>A feature the agent proposed: its path under main, what it's for, its files, and whether to make it.</summary>
 public sealed class PlannedFeature
 {
-    public string Path { get; init; } = "";
-    public string Purpose { get; init; } = "";
+    public string Path { get; set; } = "";
+    public string Purpose { get; set; } = "";
     public bool Keep { get; set; } = true;
+    /// <summary>It is there already: shown to place the new ones by, and never made again.</summary>
+    public bool Exists { get; init; }
+    /// <summary>The files and folders there already that mainly belong to it (see <see cref="FileOwners"/>).</summary>
+    public List<string> Files { get; set; } = [];
+    /// <summary>The features the agent says it uses: for those with no code yet, since code says it itself.</summary>
+    public List<string> Uses { get; set; } = [];
     public int Depth => Path.Count(c => c == '/');
     public string Name => Path[(Path.LastIndexOf('/') + 1)..];
 }
@@ -340,6 +359,7 @@ public sealed partial class WorkspaceStore
     /// </summary>
     private bool SubTaskRefused(WorkTask above, string doing)
     {
+        if (IsQuestion(above)) { Fail("A question has no sub-tasks: ask on in its conversation, or pick a feature for work."); return true; }
         if (Proj(ProjectOf(above)) is not { Editing: { } editing } || TaskChain(above).Find(x => x.Id == editing) is not { } owner) return false;
         if (_running.ContainsKey(owner.Id))
         {
@@ -407,9 +427,7 @@ public sealed partial class WorkspaceStore
             return id == old ? NodeId(n.Project, to) : id.StartsWith(old + "/", StringComparison.Ordinal) ? NodeId(n.Project, to) + id[old.Length..] : id;
         }
         foreach (var t in D.Tasks) t.Node = Map(t.Node);
-        if (Proj(n.Project) is { } owner)
-            owner.Purposes = owner.Purposes.ToDictionary(
-                kv => kv.Key == from ? to : kv.Key.StartsWith(from + "/", StringComparison.Ordinal) ? to + kv.Key[from.Length..] : kv.Key, kv => kv.Value);
+        if (Proj(n.Project) is { } owner) Repath(owner, from, to);
         U.Folded = U.Folded.Select(Map).ToList();
         U.Checked = U.Checked.Select(Map).ToList();
         if (U.Node is not null) U.Node = Map(U.Node);
@@ -445,8 +463,14 @@ public sealed partial class WorkspaceStore
             D.Projects.Remove(p);
             U.Range.Remove(p.Id);
             _solutions.Remove(p.Id);
-            try { if (Directory.Exists(CopyFolder(p.Id))) Directory.Delete(CopyFolder(p.Id), recursive: true); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* only a copy, in the app's own folder */ }
+            foreach (var copy in new[] { CopyFolder(p.Id), CopyFolder(p.Id + "-main") })
+                try
+                {
+                    if (!Directory.Exists(copy)) continue;
+                    Directory.Delete(copy, recursive: true);
+                    File.Delete(copy + ".commit");
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* only a copy, in the app's own folder */ }
             SelectProject(D.Projects.FirstOrDefault()?.Id);
         }, "Remove");
     }
@@ -485,6 +509,7 @@ public sealed partial class WorkspaceStore
                 return;
             }
             RemoveTasks(D.Tasks.Where(t => ids.Contains(t.Node)).Select(t => t.Id).ToList());
+            if (Proj(n.Project) is { } owner) Repath(owner, n.Feature, null);
             _nodes = null;
             SelectNode(n.Parent);
         });
@@ -547,7 +572,9 @@ public sealed partial class WorkspaceStore
     public void BeginProjectForm(string mode)
     {
         Edit = null;
-        var p = mode == "settings" ? Proj(U.Project) : null;
+        var p = mode is "settings" or "plan" ? Proj(U.Project) : null;
+        var s = mode == "plan" ? Sol(p?.Id) : null;
+        if (mode == "plan" && (p is null || s is null)) { Fail(p is null ? "Pick a project first." : ProjectProblem(p.Id) ?? "The project can't be opened."); return; }
         PForm = new ProjectForm
         {
             Mode = mode,
@@ -559,6 +586,10 @@ public sealed partial class WorkspaceStore
             Location = mode == "new" ? DefaultLocation() : "",
             Agent = Agents.Of(p?.Agent).Id,
             Setups = new(p?.AgentSetups ?? []),
+            Step = mode == "plan" ? "describe" : "details",
+            Opened = s,
+            Description = s is null ? "" : p!.Purposes.GetValueOrDefault(s.Trunk, ""),
+            Asked = s is not null && Task(U.Task) is { } asked && s.IsTrunk(FeatureOf(asked)) ? asked.Id : null,
         };
         Changed?.Invoke();
     }
@@ -609,6 +640,7 @@ public sealed partial class WorkspaceStore
 
     public void CancelProjectForm()
     {
+        if (Making) return;   // it is done in a moment, and half a project is no use
         Stop(PlanKey);
         if (PForm is { } made) UnmakeFolder(made);
         PForm = null;
@@ -726,7 +758,12 @@ public sealed partial class WorkspaceStore
             }
             Busy = $"Cloning {remote}…";
             Commit();
-            Background(() => Solution.Clone(remote, folder), s => AddProject(name, folder, remote, commands, s, f));
+            Background(() => Solution.Clone(remote, folder), s =>
+            {
+                Busy = null;
+                if (PForm == f && s.WorkFeatures().Count == 0) Describe(f, folder, name, s);
+                else AddProject(name, folder, remote, commands, s, f);
+            });
             return;
         }
 
@@ -738,13 +775,25 @@ public sealed partial class WorkspaceStore
         }
         if (Solution.IsRepository(folder) || Solution.IsStartedElsewhere(folder))
         {
-            try { AddProject(name, folder, remote, commands, Solution.IsRepository(folder) ? Solution.Open(folder) : Solution.Init(folder), f); }
+            try
+            {
+                var s = Solution.IsRepository(folder) ? Solution.Open(folder) : Solution.Init(folder);
+                // Started here before, but with nothing in it yet: it is described like a new one.
+                if (s.WorkFeatures().Count == 0) Describe(f, folder, name, s);
+                else AddProject(name, folder, remote, commands, s, f);
+            }
             catch (Exception ex) when (ex is CgException or IOException) { Fail(ex.Message); }
             return;
         }
-        // No repository yet: describe the project, and the agent plans its first features (or skip that).
+        Describe(f, folder, name, null);
+    }
+
+    /// <summary>On to describing the project, so that the agent can plan its first features (or that can be skipped).</summary>
+    private void Describe(ProjectForm f, string folder, string name, Solution? opened)
+    {
         f.Folder = folder;
         f.Name = name;
+        f.Opened = opened;
         f.Step = "describe";
         Problem = null;
         Commit();

@@ -9,6 +9,10 @@
         @if (N is not null)
         {
             var nid = N.Id;
+            @if (N.IsTrunk)
+            {
+                <Button Classes="ghost" ToolTip.Tip="Describe the project and have the agent propose its features, with the files that belong to each, for you to review (/project plan)" IsEnabled="@(S.Sol(N.Project) is not null)" OnClick='() => { S.Echo("/project plan"); S.BeginProjectForm("plan"); }'><Icon Of="Icons.Send" Text="Plan features…" /></Button>
+            }
             <Button Classes="ghost" ToolTip.Tip="Add a sub-feature to the picked feature, built on it" IsEnabled="@(S.Sol(N.Project) is not null)" OnClick="() => S.BeginEdit(new InlineEdit('n', true, Parent: nid))"><Icon Of="Icons.Add" Text="Sub-feature" /></Button>
             @if (N.Parent is not null)
             {
@@ -31,6 +35,20 @@
             <DockPanel>
                 <Border DockPanel.Dock="@AC.Dock.Bottom"><Timeline S="S" /></Border>
                 @{ Prepare(P, N); }
+                @if (S.AheadOf(P.Id) is { } ahead && (ahead.CanMove || N is { IsTrunk: true }))
+                {
+                    var trunk = S.Sol(P.Id)!.Trunk;
+                    <Border Classes="legend" DockPanel.Dock="@AC.Dock.Top">
+                        <StackPanel Spacing="4">
+                            <TextBlock Classes="muted" TextWrapping="TextWrapping.Wrap" Text="@AheadText(ahead, trunk)" />
+                            @if (ahead.CanMove)
+                            {
+                                <Button Classes="ghost" HorizontalAlignment="HorizontalAlignment.Left" IsEnabled="@(S.Busy is null && !S.IsInUse(P.Id))" OnClick='() => { S.Echo("/project start " + trunk); return S.StartFromMain(P.Id); }'
+                                        ToolTip.Tip="@($"The features, and those you add, get everything /{trunk} has now. Its history stays as it is (/project start {trunk})")"><Icon Of="Icons.Reset" Text="@("Start from " + trunk)" /></Button>
+                            }
+                        </StackPanel>
+                    </Border>
+                }
                 @if (_checked.Count > 0)
                 {
                     @Ship(P)
@@ -41,7 +59,7 @@
                         <TextBlock Classes="muted symbols" Text="@(N is not null ? $"Links of {N.Name}:  ↗ depends on  ·  ↙ depended on by  ·  ⇅ both" : "Pick a feature to mark what it depends on.")" />
                     </Border>
                 }
-                <TreeView T="TreeItem" Classes="tree" ScrollViewer.HorizontalScrollBarVisibility="@AC.Primitives.ScrollBarVisibility.Disabled" ItemsSource="@_tree.Roots" ItemChildren="i => i.Children"
+                <TreeView T="TreeItem" @ref="_view" Classes="tree" ScrollViewer.HorizontalScrollBarVisibility="@AC.Primitives.ScrollBarVisibility.Disabled" ItemsSource="@_tree.Roots" ItemChildren="i => i.Children"
                           IsItemExpanded="IsOpen" OnItemExpandedChanged="e => S.SetFold(e.Item.Key, e.IsExpanded)"
                           SelectedItem="@_tree.Find(S.U.Node)" OnSelectionChanged="Picked" OnKeyDown="Keys"
                           Margin="@(new A.Thickness(2, 4))">
@@ -55,6 +73,8 @@
 @code {
     BladeFrame? _frame;
     readonly TreeItems _tree = new();
+    TreeView<TreeItem>? _view;
+    AC.TreeView? _dragged;
     HashSet<string> _folded = [], _selSub = [], _uses = [], _by = [], _usedNodes = [];
     List<string> _checked = [], _used = [];
     string _release = "";
@@ -63,6 +83,25 @@
     [Parameter] public WorkspaceStore S { get; set; } = default!;
 
     public AC.Control? Control => _frame?.Control;
+
+    /// <summary>Rows can be dragged into another order, among the features beside them (see <see cref="RowDrag"/>).</summary>
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (_view?.NativeControl is not { } view || view == _dragged) return;
+        _dragged = view;
+        RowDrag.Attach(view, CanDrop, (what, where, target) =>
+        {
+            S.Echo($"/cd /{S.Node(what)?.Feature}; /feature move {where} /{S.Node(target)?.Feature}");
+            S.MoveFeature(what, where, target);
+        }, (what, way) =>
+        {
+            if (way is not ("up" or "down") || !S.MoveFeature(what, way)) return;
+            S.Echo("/feature move " + way);
+        });
+    }
+
+    bool CanDrop(string what, string where, string target)
+        => where != "under" && what != target && S.Node(what) is { Parent: { } parent } && S.Node(target)?.Parent == parent;
 
     void Prepare(Project p, FeatureNode? n)
     {
@@ -183,8 +222,8 @@
     /// <summary>What the release builds on: the original code, or an earlier release, which stays in it whole.</summary>
     RenderFragment BuildOn(ReleaseDraft draft) => __builder =>
     {
-        var releases = S.Sol(draft.Project)?.Releases() ?? [];
-        List<BaseOption> list = [.. releases.Where(r => r.On is null).Select(r => new BaseOption(null, r.Name + ", the original code")), .. releases.Where(r => r.On is not null).Select(r => new BaseOption(r.Name, r.Name))];
+        var sol = S.Sol(draft.Project);
+        List<BaseOption> list = sol is null ? [] : [new BaseOption(null, sol.StartName + ", the original code"), .. sol.Releases().Where(r => !sol.IsStart(r)).Select(r => new BaseOption(r.Name, r.Name))];
         if (!list.SequenceEqual(_bases)) _bases = [.. list];
         @if (_bases.Count > 1)
         {

@@ -52,7 +52,7 @@ else
         _folded = S.U.TaskFolded.ToHashSet();
         _picked = S.U.Task;
         _empty = tasks.Count > 0 ? ""
-            : Node.IsTrunk ? $"/{Node.Feature} holds the releases, not work: {string.Join(", ", S.Sol(Node.Project)?.Releases().Select(r => r.Name) ?? [])}. Pick a feature to work in, or add one."
+            : Node.IsTrunk ? $"/{Node.Feature} holds the releases, not work: {string.Join(", ", S.Sol(Node.Project)?.Releases().Select(r => r.Name) ?? [])}. Pick a feature to work in, or ask about the project in the chat: the questions are listed here."
             : $"No tasks yet. Describe one in the chat to start it: {S.CurrentAgent.Name} works on it in the solution folder.";
         _tree.Update(_kids[null].SelectMany(Items).ToImmutableList());
         _changed = !ReferenceEquals(roots, _tree.Roots) || picked != _picked || empty != _empty || !folded.SetEquals(_folded)
@@ -111,6 +111,6 @@ else
         }.Where(x => !string.IsNullOrEmpty(x)));
         return new(id, t.Title, FeatureOf(t), meta, t.Done, !running && !recording && !S.IsBuilding(t),
             filtering && !S.TaskSubtree(id).Any(x => S.Task(x) is { } y && S.TaskInPeriod(y)),
-            S.Edit is { Kind: 't', IsNew: false } e && e.Id == id);
+            S.Edit is { Kind: 't', IsNew: false } e && e.Id == id, S.IsQuestion(t));
     }
 }
