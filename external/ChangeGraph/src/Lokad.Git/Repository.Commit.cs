@@ -131,10 +131,20 @@ public sealed partial class Repository
     public ObjectId WriteIndexTree(CancellationToken cancellationToken = default) =>
         IndexTree(ReadIndex(cancellationToken), cancellationToken);
 
-    private ObjectId IndexTree(IReadOnlyList<GitIndexEntry> entries, CancellationToken token)
+    /// <summary>Writes the resolved index as a tree. What the given commit's tree holds is taken to be there and intact:
+    /// only new objects are written and verified, instead of every file of the repository.</summary>
+    public ObjectId WriteIndexTree(ObjectId knownCommit, CancellationToken cancellationToken = default)
+    {
+        var entries = ReadIndex(cancellationToken);
+        // Lists the trees and the blobs in them, without reading the blobs.
+        var known = VisitObjects([ReadCommit(knownCommit, cancellationToken).TreeId], ObjectWalk.Selection, null, cancellationToken);
+        return IndexTree(entries, cancellationToken, known);
+    }
+
+    private ObjectId IndexTree(IReadOnlyList<GitIndexEntry> entries, CancellationToken token, Dictionary<ObjectId, GitObjectKind>? known = null)
     {
         if (entries.Any(e => e.Stage != GitIndexStage.Resolved)) throw new InvalidOperationException("The index contains unresolved conflicts.");
-        return WriteVerifiedTree(entries.Select(e => e.File).ToArray(), token);
+        return WriteVerifiedTree(entries.Select(e => e.File).ToArray(), token, known);
     }
 
     /// <summary>Writes a commit from an explicit tree and ordered parents without moving a ref.

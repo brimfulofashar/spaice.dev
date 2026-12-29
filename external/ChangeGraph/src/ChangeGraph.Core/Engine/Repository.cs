@@ -104,6 +104,12 @@ public sealed partial class Repository
         _recorder = new Recorder(store, languages);
     }
 
+    /// <summary>How files split into units, for a command that only looks at them; null when cg does not know the repository.</summary>
+    public static Resolve.CodeCache? CodeCacheOf(GitRepo git, LanguageRegistry languages) => Directory.Exists(git.DataDir) ? new(Path.Combine(git.DataDir, "cache", SnapshotCache.VersionOf(languages), "code")) : null;
+
+    /// <summary>The code graph as it was last worked out, for the same.</summary>
+    public static Resolve.CodeGraph? CodeGraphOf(GitRepo git, LanguageRegistry languages) => Directory.Exists(git.DataDir) ? new(Path.Combine(git.DataDir, "cache", SnapshotCache.VersionOf(languages), "graph")) : null;
+
     /// <summary>The project folder that <paramref name="path"/> is in, or null when there is no ChangeGraph repository.</summary>
     public static string? FindRoot(string path) => GitRepo.Find(path) is { } git && Directory.Exists(git.DataDir) ? git.WorkDir ?? git.Dir : null;
 

@@ -52,14 +52,17 @@ internal sealed partial class Project
     /// Goes over files side by side. Each keeps what it finds to itself and nothing it reads changes meanwhile; what
     /// they found is put together in the order of the files, so the result is the same as one after another.
     /// </summary>
-    private void Each(IReadOnlyList<CodeFile> files, Action<CodeFile, Findings> look)
+    /// <param name="stretch">Is told which of the links came from which file.</param>
+    private void Each(IReadOnlyList<CodeFile> files, Action<CodeFile, Findings> look, Action<CodeFile, int>? stretch = null)
     {
         var found = new Findings[files.Count];
         try { Parallel.For(0, files.Count, i => look(files[i], found[i] = new Findings())); }
         catch (AggregateException e) { System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(e.InnerExceptions[0]).Throw(); }
-        foreach (var x in found)
+        for (var i = 0; i < found.Length; i++)
         {
+            var x = found[i];
             Uses.AddRange(x.Uses);
+            stretch?.Invoke(files[i], x.Uses.Count);
             Loose.AddRange(x.Loose);
             Calls.AddRange(x.Calls);
             Misfits.AddRange(x.Misfits);
@@ -72,7 +75,37 @@ internal sealed partial class Project
     }
 
     private void Emit(IReadOnlyList<CodeFile> files)
-        => Each(files, (f, found) => { foreach (var unit in f.Ranges.Keys) new Walker(this, f, unit, true, found).Run(); });
+        => Each(files, (f, found) =>
+        {
+            if (_kept?.Invoke(Phase.Code, f, Nth(f)) is { } known) { found.Uses.AddRange(known); return; }
+            var some = _keptIn?.Invoke(f);
+            foreach (var unit in f.Ranges.Keys)
+                if (some != null && !some.Again.Contains(unit)) found.Uses.AddRange(some.Known[unit]);
+                else new Walker(this, f, unit, true, found).Run();
+        }, (f, count) => Stretches.Add(new Stretch(Phase.Code, f.Path, Nth(f), Uses.Count - count, count, Symbols.Count)));
+
+    /// <summary>The steps in which links are found.</summary>
+    internal enum Phase : byte { Code, Overrides, Sheet, PageStyle, Page, Inline, Script, Tags, Views }
+
+    /// <summary>Which of the links were found in which step, for what file.</summary>
+    /// <param name="Listed">How many symbols there were after it: some are only found with the links.</param>
+    internal readonly record struct Stretch(Phase Phase, string Path, int Nth, int From, int Count, int Listed);
+    internal readonly List<Stretch> Stretches = new();
+
+    /// <summary>Links of a file that are known already, or null where they are to be found.</summary>
+    internal delegate IReadOnlyList<CodeLink>? Kept(Phase phase, CodeFile f, int nth);
+    private Kept? _kept;
+
+    /// <summary>For a file in which some units are to be read again: which, and the links of the others.</summary>
+    internal sealed record KeptUnits(IReadOnlySet<ParsedUnit> Again, ILookup<ParsedUnit, CodeLink> Known);
+    private Func<CodeFile, KeptUnits?>? _keptIn;
+
+    private void Find(Phase phase, CodeFile f, int nth, Action look)
+    {
+        var from = Uses.Count;
+        if (_kept?.Invoke(phase, f, nth) is { } known) Uses.AddRange(known); else look();
+        Stretches.Add(new Stretch(phase, f.Path, nth, from, Uses.Count - from, Symbols.Count));
+    }
 
     /// <summary>What a unit depends on and taught the last time it was read.</summary>
     private sealed record Reading(HashSet<object> Of, Findings Found);
@@ -161,10 +194,12 @@ internal sealed partial class Project
             FindTags(f);
         });
         FindTemplates();
+        Count();
     }
 
     /// <summary>Reads what the code declares and learns the types it does not, without looking for links yet.</summary>
-    public void Prepare()
+    /// <param name="known">Puts down the learned types when they are known already, instead of reading all code for them.</param>
+    public void Prepare(Action? known = null)
     {
         foreach (var f in _files) Split(f);
         foreach (var f in _files) if (f.Page == null) f.Namespace = ReadPackage(f);
@@ -196,7 +231,21 @@ internal sealed partial class Project
         foreach (var f in _files) _passes = Math.Max(_passes, f.Rules.Passes);
         // What an import stands for is worked out once; two at a time could take each other for a circle.
         foreach (var f in _files) foreach (var import in f.Imports.Values.Concat(f.Opened).Concat(f.ImportUses.Select(x => x.Import))) Resolve(f, import);
-        var teaches = Teachers();
+        var teaches = _teaches = Teachers();
+        if (known != null)
+        {
+            known();
+            DeclareStyles();
+            Declared = Symbols.Count;
+            return;
+        }
+        LearnTypes(teaches);
+        DeclareStyles();
+        Declared = Symbols.Count;
+    }
+
+    private void LearnTypes(Func<CodeFile, ParsedUnit, bool> teaches)
+    {
         var read = new System.Collections.Concurrent.ConcurrentDictionary<ParsedUnit, Reading>();
         var changed = new HashSet<object>(ReferenceEqualityComparer.Instance);
         for (var pass = 0; pass < _passes && (pass == 0 || changed.Count > 0); pass++)
@@ -217,16 +266,22 @@ internal sealed partial class Project
                     }
             }
         }
-        DeclareStyles();
     }
+
+    /// <summary>How many symbols the code declares. Files that something loads follow when the links are found.</summary>
+    internal int Declared { get; private set; }
 
     /// <summary>Finds the links.</summary>
     /// <param name="only">The files whose links are wanted, or null for all.</param>
     /// <param name="linksOnly">Leaves out what only a recording needs: Loose and Whole.</param>
-    public void Finish(IReadOnlySet<string>? only = null, bool linksOnly = false)
+    /// <param name="kept">Knows links that need not be found again.</param>
+    public void Finish(IReadOnlySet<string>? only = null, bool linksOnly = false, Kept? kept = null, Func<CodeFile, KeptUnits?>? keptIn = null)
     {
-        Emit(only == null ? _files : linksOnly ? _files.Where(f => only.Contains(f.Path)).ToList() : Wanted(only));
+        (_kept, _keptIn) = (kept, keptIn);
+        Emit(only == null ? _files : Wanted(only));
+        var from = Uses.Count;
         LinkOverrides();
+        Stretches.Add(new Stretch(Phase.Overrides, "", 0, from, Uses.Count - from, Symbols.Count));
         LinkFiles(only);
         if (!linksOnly)
         {
@@ -245,7 +300,7 @@ internal sealed partial class Project
     /// </summary>
     private Func<CodeFile, ParsedUnit, bool> Teachers()
     {
-        var open = new Dictionary<string, HashSet<string>?>(StringComparer.Ordinal);
+        var open = _open = new Dictionary<string, HashSet<string>?>(StringComparer.Ordinal);
         foreach (var family in Symbols.GroupBy(s => s.Code.Rules.Family))
         {
             var all = family.ToList();
@@ -264,7 +319,7 @@ internal sealed partial class Project
             if (made.Count > 0) names.UnionWith(Unnamed);
             open[family.Key] = names;
         }
-        var besides = new Dictionary<CodeFile, HashSet<string>>();
+        var besides = _besides = new Dictionary<CodeFile, HashSet<string>>();
         foreach (var f in _files)
             if (open.GetValueOrDefault(f.Rules.Family) is { } names)
                 // import { pay as settle }
@@ -316,19 +371,24 @@ internal sealed partial class Project
     /// The names by which code comes across some symbols, or across a type that is another one because of them: its own
     /// name, those of types that build on it, and those of everything whose type says one of them.
     /// </summary>
-    public HashSet<string> About(IEnumerable<Symbol> touched)
+    public HashSet<string> About(IEnumerable<Symbol> touched) => About(touched, [], new HashSet<Symbol>(), linksOnly: false);
+
+    /// <param name="besides">Types that are to be taken for others as well.</param>
+    /// <param name="types">Gets all types that are.</param>
+    /// <param name="linksOnly">Asks which links can lead elsewhere, not whether code still fits.</param>
+    private HashSet<string> About(IEnumerable<Symbol> touched, IEnumerable<Symbol> besides, HashSet<Symbol> types, bool linksOnly)
     {
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var types = new HashSet<Symbol>();
+        foreach (var s in besides) { types.Add(s); names.Add(s.Name); }
         void Take(Symbol s)
         {
             names.Add(s.Name);
             if (s.Role == Role.Type) types.Add(s);
             if (s.Owner == null) { return; }
-            if (s.IsConstructor || s.Role == Role.Value) names.Add(s.Owner.Name);
+            if (s.IsConstructor || s.Role == Role.Value && !(linksOnly && MadeByName(s))) names.Add(s.Owner.Name);
             // Another member makes it fit elsewhere where types are compared by their members, and so does a conversion.
             if (s.Owner.Role == Role.Type && (s.Code.Rules.Structural.Count > 0 || s.IsConstructor || s.Kind.Contains("operator", StringComparison.Ordinal) || s.Name.Contains("operator", StringComparison.Ordinal))) types.Add(s.Owner);
-            if (s.Code.Rules.HasImplicits && s.Role == Role.Callable) foreach (var o in (s.Type?.Of ?? Array.Empty<Symbol>()).Concat(s.Parameters?.SelectMany(p => p.Declared?.Of ?? Array.Empty<Symbol>()) ?? Array.Empty<Symbol>())) types.Add(o);
+            if (!linksOnly && s.Code.Rules.HasImplicits && s.Role == Role.Callable) foreach (var o in (s.Type?.Of ?? Array.Empty<Symbol>()).Concat(s.Parameters?.SelectMany(p => p.Declared?.Of ?? Array.Empty<Symbol>()) ?? Array.Empty<Symbol>())) types.Add(o);
         }
         foreach (var s in touched) Take(s);
         static bool Says(Ty? t, HashSet<Symbol> any, int depth = 0) => t != null && depth < 6 && (t.Of.Any(any.Contains) || t.Args.Any(a => Says(a, any, depth + 1)) || Says(t.Result, any, depth + 1));
@@ -344,7 +404,7 @@ internal sealed partial class Project
         // What has no declared type gets it from code like this.
         for (var round = 0; round < 4; round++)
         {
-            var more = Symbols.Where(s => s.Declared == null && s.Role != Role.Type && !names.Contains(s.Name) && s.Code.Ranges.TryGetValue(s.Unit, out var at)
+            var more = Symbols.Where(s => s.Declared == null && s.Role != Role.Type && !(linksOnly && s.IsConstructor) && !names.Contains(s.Name) && s.Code.Ranges.TryGetValue(s.Unit, out var at)
                 && at.Any(r => Enumerable.Range(r.Start, r.End - r.Start).Any(i => s.Code.T[i].Kind != TokKind.Punct && names.Contains(s.Code.T[i].Text)))).Select(s => s.Name).ToList();
             if (more.Count == 0) break;
             names.UnionWith(more);
@@ -362,10 +422,17 @@ internal sealed partial class Project
     /// </summary>
     private IReadOnlyList<CodeFile> Wanted(IReadOnlySet<string> only)
     {
-        var names = Symbols.Where(s => only.Contains(s.Code.Path) && s.IsUnit && !s.IsConstructor && s.Role != Role.Type && s.Owner is { IsUnit: true, IsEnum: false, OutsideBase: true } && !IsPromised(s))
-            .Select(s => s.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var names = OutsideNames(s => only.Contains(s.Code.Path)).ToHashSet(StringComparer.OrdinalIgnoreCase);
         return _files.Where(f => only.Contains(f.Path) || names.Count > 0 && f.T.Any(t => t.Kind != TokKind.Punct && names.Contains(t.Text))).ToList();
     }
+
+    private ILookup<CodeFile, Symbol>? _ofFile;
+    internal string[] OutsideNames(CodeFile f) => (_ofFile ??= Symbols.ToLookup(s => s.Code))[f].Where(IsOutside).Select(s => s.Name).Distinct().ToArray();
+    private string[] OutsideNames(Func<Symbol, bool> which) => Symbols.Where(s => which(s) && IsOutside(s)).Select(s => s.Name).Distinct().ToArray();
+
+    /// <summary>A member of a type that builds on something from outside, which may be what calls it.</summary>
+    private static bool IsOutside(Symbol s)
+        => s.IsUnit && !s.IsConstructor && s.Role != Role.Type && s.Owner is { IsUnit: true, IsEnum: false, OutsideBase: true } && !IsPromised(s);
 
     private static bool IsPromised(Symbol s) => CommonNames.IsPromised(s.Name) || Says(s, "override") || s.NameAt > 0 && s.Code.T[s.NameAt - 1].Is(".");
 
@@ -632,7 +699,7 @@ internal sealed partial class Project
     private static void Split(CodeFile f)
     {
         var root = f.Parsed.Root;
-        f.UnitAt = new ParsedUnit[Math.Max(1, f.Parsed.Lines.Count)];
+        f.UnitAt = new ParsedUnit[Math.Max(1, f.Parsed.Length)];
         Array.Fill(f.UnitAt, root);
         void Mark(ParsedUnit u)
         {

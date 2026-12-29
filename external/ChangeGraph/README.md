@@ -99,7 +99,7 @@ Needs only the .NET 10 SDK, on any OS. There are no NuGet packages and no native
 
 ```sh
 dotnet build
-dotnet run --project tests/ChangeGraph.Tests        # 145 tests, incl. randomized ones (25 of them compare with git, and are skipped without it)
+dotnet run --project tests/ChangeGraph.Tests        # 154 tests, incl. randomized ones (25 of them compare with git, and are skipped without it)
 scripts/demo.sh                                       # walkthrough with the CLI
 ```
 
@@ -277,6 +277,22 @@ leaves them out of `cg map` (they are recorded like everything else; `cg map --a
 ```gitattributes
 tests/samples/** -cg-map
 ```
+
+The map is kept in `.git/cg/cache` and used again as long as no file has changed. After an edit it is brought up to date:
+
+- **Only the inside of functions differs.** The links of the edited files are found again; all others stay.
+- **Something that other code can see differs:** a name, a member, a parameter, a type, a base class, or a file
+  that came or went. cg compares what is declared with what was, follows it to everything whose type or base has to do
+  with it, and looks again only at the code that says one of those names. The name of something new counts too: code that
+  said it before may mean it now. For pages and style sheets the same goes for components and their parameters, `@model`,
+  `_Imports.razor`, classes and ids.
+- **All of it is worked out from the start** when the edit is to code in which the inside of a function says what the
+  types elsewhere are (JavaScript, TypeScript, Python, PHP, Lua, R, PowerShell and Bash, also in a page, and
+  Kotlin, Swift, Dart, Go or SQL where much is written without types), when a project file or another file with settings
+  changed, or when more than about half of the files did.
+
+The tests make random edits in every language, to lines, names and whole files, and compare the graph with one that is
+worked out from the start.
 
 #### Pages, style sheets and Razor
 
@@ -1084,7 +1100,8 @@ R and Bash (line-sensitive, keyword blocks, heredocs), SQL (case-insensitive,
 
 ```text
 src/ChangeGraph.Core
-  Resolve/  the code map: tokens, symbols and lookup, declared types, the walker that follows expressions; Pages and
+  Resolve/  the code map: tokens, symbols and lookup, declared types, the walker that follows expressions; CodeGraph,
+            Project.Shown and Project.Reach: the map that is kept, and which code an edit can be of concern to; Pages and
             Project.Pages/.Web: the code in pages, and links between pages, style sheets, scripts and C#
   Syntax/   Grammar/ (EBNF reader, DFA lexer, scanners, layouts, parser), Markup/ (HTML, Razor, Vue, Angular), Languages,
             UnitExtractor
@@ -1144,7 +1161,7 @@ Nothing in git refers to it: without that folder there is still a whole git repo
   **`cg verify --repair`** takes what is damaged or missing from other packs, or reads the commits again: they give the
   same changes with the same ids every time. Earlier states in the operation log are in no commit; if those are lost, the
   log starts anew.
-- **The cache** (`.git/cg/cache`, safe to delete) keeps worked-out snapshots and parsed files.
+- **The cache** (`.git/cg/cache`, safe to delete) keeps worked-out snapshots, parsed files and the code graph.
 
 How long commands take, on two cores of a cloud machine:
 

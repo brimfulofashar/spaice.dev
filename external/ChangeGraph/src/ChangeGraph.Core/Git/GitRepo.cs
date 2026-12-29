@@ -497,6 +497,7 @@ public sealed partial class GitRepo
         if (paths == null && _ignores != null) paths = Changes().Keys;
         if (paths == null) Guard(() => _repo.StageAll());
         else Guard(() => _repo.Stage(paths.Select(p => new GitPath(p)).ToList()));
-        return Guard(() => _repo.WriteIndexTree()).ToString();
+        // Only what is new is looked at: the commit that is checked out has been there all along.
+        return Guard(() => HeadCommit is { } head ? _repo.WriteIndexTree(ObjectId.Parse(head)) : _repo.WriteIndexTree()).ToString();
     }
 }

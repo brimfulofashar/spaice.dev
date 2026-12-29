@@ -27,6 +27,22 @@ public sealed class GitFiles : IReadOnlyDictionary<string, string>
     public string? IdOf(string path) => _files.TryGetValue(path, out var f) ? f.Id : null;
     public int? ModeOf(string path) => _files.TryGetValue(path, out var f) ? f.Mode : null;
     public void Set(string path, GitFile file) { _files[path] = file; _texts.TryRemove(path, out _); }
+
+    /// <summary>Takes over a file of others, with its text if that has been read.</summary>
+    public void Take(string path, IReadOnlyDictionary<string, string> from)
+    {
+        if (from is GitFiles files)
+        {
+            _files[path] = files._files[path];
+            if (files._texts.TryGetValue(path, out var known)) _texts[path] = known;
+        }
+        else
+        {
+            var bytes = Encoding.UTF8.GetBytes(from[path]);
+            Set(path, new GitFile(GitHash.Of(from[path]), Plain, () => bytes));
+        }
+    }
+
     public GitFiles Copy()
     {
         var copy = new GitFiles();

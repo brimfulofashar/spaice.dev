@@ -240,10 +240,19 @@ public sealed class CodeMap
     private static List<KeyValuePair<string, string>> WithAssets(IEnumerable<KeyValuePair<string, string>> files, LanguageRegistry registry)
     {
         var all = files.ToList();
-        var pages = all.Any(f => registry.ForPath(f.Key)?.Template != null);
-        var scripts = all.Any(f => registry.ForPath(f.Key)?.Family == "javascript");
-        var net = all.Any(f => registry.ForPath(f.Key)?.Name is "csharp" or "razor");
-        return all.Where(f => registry.ForPath(f.Key) != null || pages && IsAsset(f.Key) || scripts && Project.IsSettings(f.Key) || net && Project.IsBuildFile(f.Key)).ToList();
+        var some = Relevant(all.Select(f => f.Key), registry).ToHashSet(StringComparer.Ordinal);
+        return all.Where(f => some.Contains(f.Key)).ToList();
+    }
+
+    /// <summary>The files that have a part in the map.</summary>
+    internal static List<string> Relevant(IEnumerable<string> paths, LanguageRegistry registry)
+    {
+        var all = paths.Select(p => (Path: p, Language: registry.ForPath(p))).ToList();
+        var languages = all.Select(f => f.Language).OfType<Language>().Distinct().ToList();
+        var pages = languages.Any(l => l.Template != null);
+        var scripts = languages.Any(l => l.Family == "javascript");
+        var net = languages.Any(l => l.Name is "csharp" or "razor");
+        return all.Where(f => f.Language != null || pages && IsAsset(f.Path) || scripts && Project.IsSettings(f.Path) || net && Project.IsBuildFile(f.Path)).Select(f => f.Path).ToList();
     }
 
     /// <summary>
@@ -283,21 +292,30 @@ public sealed class CodeMap
         return project;
     }
 
-    internal static CodeMap Of(Project project)
+    /// <summary>One whose names and links are known already.</summary>
+    internal static CodeMap With(IReadOnlyList<ParsedFile> files, IReadOnlyList<Symbol> symbols, IReadOnlyList<CodeLink> links, IReadOnlyList<string> skipped) => new() { Files = files, Symbols = symbols, Links = links, Skipped = skipped };
+
+    /// <summary>One link for each pair of unit and symbol: the first, and why it is sure when any of them is.</summary>
+    internal static List<CodeLink> Merge(IEnumerable<CodeLink> uses)
     {
         var links = new Dictionary<(ParsedUnit, Symbol), CodeLink>();
-        foreach (var u in project.Uses)
+        foreach (var u in uses)
         {
             if (!links.TryGetValue((u.From, u.To), out var known))
                 links[(u.From, u.To)] = new CodeLink { From = u.From, FromFile = u.FromFile, To = u.To, Line = u.Line, Sure = u.Sure, Why = u.Why, Says = u.Says };
             else if (u.Sure && !known.Sure) { known.Sure = true; known.Why = u.Why; }
         }
+        return links.Values.ToList();
+    }
+
+    internal static CodeMap Of(Project project)
+    {
         return new CodeMap
         {
             _project = project,
             Files = project.Parsed,
             Symbols = project.Symbols,
-            Links = links.Values.ToList(),
+            Links = Merge(project.Uses),
             Uses = project.Uses,
             Skipped = project.Skipped,
             Loose = project.Loose,

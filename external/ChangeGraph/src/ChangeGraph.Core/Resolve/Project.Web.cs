@@ -39,7 +39,7 @@ internal sealed partial class Project
     }
 
     /// <summary>The symbol of a whole file.</summary>
-    private Symbol FileSymbol(string path)
+    internal Symbol FileSymbol(string path)
     {
         if (_fileSymbols.TryGetValue(path, out var known)) return known;
         if (PageAt(path) is { Symbol: { } own }) return _fileSymbols[path] = own;
@@ -75,21 +75,26 @@ internal sealed partial class Project
     {
         if (!HasWeb) return;
         bool Wanted(CodeFile f) => only == null || only.Contains(f.Path);
-        foreach (var s in _sheets) if (Wanted(s.File)) LinkSheet(s, null);
+        foreach (var s in _sheets) if (Wanted(s.File)) Find(Phase.Sheet, s.File, 0, () => LinkSheet(s, null));
         foreach (var p in _pages)
         {
             if (!Wanted(p.File)) continue;
-            if (p.Style != null) LinkSheet(p.Style, p);
-            LinkPage(p);
+            if (p.Style != null) Find(Phase.PageStyle, p.File, 0, () => LinkSheet(p.Style, p));
+            Find(Phase.Page, p.File, 0, () => LinkPage(p));
         }
-        foreach (var p in _inline) if (Wanted(p.File)) LinkPage(p);
+        var nth = new Dictionary<string, int>();
+        foreach (var p in _inline) { var n = nth[p.File.Path] = nth.GetValueOrDefault(p.File.Path) + 1; if (Wanted(p.File)) Find(Phase.Inline, p.File, n, () => LinkPage(p)); }
         var code = _pages.Select(p => p.Code?.Rules.Family).FirstOrDefault(x => x != null);
         foreach (var f in _files)
         {
             if (!Wanted(f)) continue;
-            if (f.Page is { IsAngular: true }) { LinkAngular(f); continue; }
-            if (LoadsFiles(f.Rules)) { LinkScript(f); LinkTags(f); LinkLayout(f); }
-            else if (f.Rules.Family == code) LinkCode(f);
+            if (f.Page is { IsAngular: true }) { Find(Phase.Tags, f, Nth(f), () => LinkAngular(f)); continue; }
+            if (LoadsFiles(f.Rules))
+            {
+                Find(Phase.Script, f, Nth(f), () => LinkScript(f));
+                Find(Phase.Tags, f, Nth(f), () => { LinkTags(f); LinkLayout(f); });
+            }
+            else if (f.Rules.Family == code) Find(Phase.Views, f, Nth(f), () => LinkCode(f));
         }
     }
 

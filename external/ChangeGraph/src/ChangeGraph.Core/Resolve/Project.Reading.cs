@@ -1743,6 +1743,7 @@ internal sealed partial class Project
     /// <summary>Types written in doc comments: @param {Order} order, @param Order $order, ---@param order Order, @param order [Order].</summary>
     private void ReadDocTypes(Symbol s, Scope sc)
     {
+        if (s.Code.Parsed.SaysTypes == false) return;
         var lines = s.Code.Parsed.Lines;
         for (var l = s.Unit.StartLine; l <= s.Unit.EndLine && l < lines.Count; l++)
         {

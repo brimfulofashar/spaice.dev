@@ -243,7 +243,7 @@ All commands: `/help` `/cd` `/ls` `/project` `/feature` `/period` `/task` `/new`
 | 14 | A feature may use one that is under it | Owner | This used to be refused, because pulled work then leaked into every feature. Now features are linked and nothing is copied |
 | 15 | Links ChangeGraph can't see are accepted, without extra warnings | Owner | Reflection, configuration and the like can't be followed. Link the features by hand if it matters |
 | 16 | `refs/cg/data` is always pushed | Owner | "Do not turn this off": a clone needs it |
-| 17 | spaice's copy of ChangeGraph carries two small changes of its own | Agreed | No console windows while signing in, and describing a file while the folder is on another feature |
+| 17 | spaice's copy of ChangeGraph carries three small changes of its own | Agreed | No console windows while signing in, describing a file while the folder is on another feature, and quicker recording in large projects |
 
 ### 4.2 Tasks
 

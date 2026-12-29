@@ -15,6 +15,7 @@ public static class Program
     public static int Main(string[] args)
     {
         if (args is ["end-to-end", .. var rest]) return EndToEnd.Run(rest);
+        if (args is ["graph", .. var over]) return GraphCheck.Command(over);
         // Tests never see the settings that somebody has for git: they could name a helper that knows real logins, or asks for
         // them. CG_TEST_GIT_CONFIG names a file to try other settings with.
         if (Environment.GetEnvironmentVariable("CG_TEST_GIT_CONFIG") is { Length: > 0 } other)
@@ -1180,7 +1181,7 @@ public static partial class Tests
         """;
 
     /// <summary>A folder deleted at the end of a test (git makes some files read-only).</summary>
-    private sealed class TempFolder(string prefix) : IDisposable
+    internal sealed class TempFolder(string prefix) : IDisposable
     {
         public string Path { get; } = System.IO.Path.Combine(System.IO.Path.GetTempPath(), prefix + Guid.NewGuid().ToString("N")[..8]);
 

@@ -228,7 +228,7 @@ internal sealed partial class Project
     /// <summary>The files a script imports.</summary>
     private readonly Dictionary<CodeFile, List<CodeFile>> _importsOf = new();
 
-    private static bool LoadsFiles(ResolveRules r) => r.Family == "javascript";
+    internal static bool LoadsFiles(ResolveRules r) => r.Family == "javascript";
 
     /// <summary>Works out which style sheets and scripts come together in a page, and lets those scripts see each other's names.</summary>
     private void FindLoaded()
