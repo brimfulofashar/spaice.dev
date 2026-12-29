@@ -49,12 +49,11 @@ public sealed partial class Recorder
         private void FindUses(IReadOnlyDictionary<string, string> disk)
         {
             _disk = disk;
-            (disk as GitFiles)?.ReadAll();
             var edited = _parsed.Where(p => p.Value.Root.SelfAndDescendants().Any(u => _coreEdited.Contains(_idsOf[p.Key][u]))).Select(p => p.Key).ToList();
-            var families = edited.Select(p => FamilyOf(p, disk[p])).OfType<string>().ToHashSet(StringComparer.Ordinal);
+            var families = edited.Select(p => FamilyOf(p, disk)).OfType<string>().ToHashSet(StringComparer.Ordinal);
             if (families.Count == 0) return;
             // Pages have links to scripts, style sheets and C#, and those to pages.
-            foreach (var f in disk) if (_languages.ForPath(f.Key) is { } l && !_families.ContainsKey(l.Name)) FamilyOf(f.Key, f.Value);
+            foreach (var f in disk.Keys) if (_languages.ForPath(f) is { } l && !_families.ContainsKey(l.Name)) FamilyOf(f, disk);
             for (var before = -1; families.Count > before; )
             {
                 before = families.Count;
@@ -64,7 +63,10 @@ public sealed partial class Recorder
             CodeMap map;
             try
             {
-                map = CodeMap.Of(disk.Where(f => FamilyOf(f.Key, f.Value) is { } family ? families.Contains(family) : pages && CodeMap.IsAsset(f.Key) || families.Contains("javascript") && Project.IsSettings(f.Key) || families.Contains("csharp") && Project.IsBuildFile(f.Key)), _languages, edited.ToHashSet(StringComparer.Ordinal), SnapshotCache.CodeOf(_store, _languages));
+                var code = new GitFiles();
+                foreach (var f in disk.Keys.Where(f => FamilyOf(f, disk) is { } family ? families.Contains(family) : pages && CodeMap.IsAsset(f) || families.Contains("javascript") && Project.IsSettings(f) || families.Contains("csharp") && Project.IsBuildFile(f)))
+                    code.Take(f, disk);
+                map = SnapshotCache.GraphOf(_store, _languages).Map("record-" + string.Join('-', families.Order(StringComparer.Ordinal)), code, code.IdOf, _languages, SnapshotCache.CodeOf(_store, _languages), edited.ToHashSet(StringComparer.Ordinal));
             }
             catch (Exception e) when (e is not (OutOfMemoryException or CgException))
             {
@@ -72,20 +74,26 @@ public sealed partial class Recorder
                 return;
             }
 
-            var ids = new Dictionary<ParsedUnit, string>();
-            var fileOf = new Dictionary<ParsedUnit, string>();
+            // Worked out for the few units that something here is about: it takes laying out the whole file that they are in.
+            var pathOf = new Dictionary<ParsedUnit, string>();
+            foreach (var f in map.Files.Where(f => !map.Skipped.Contains(f.Path)))
+            {
+                pathOf[f.Root] = f.Path;
+                if (f.Language != null) _resolved.Add(f.Path);
+            }
+            string? FileOf(ParsedUnit u)
+            {
+                while (u.Parent != null) u = u.Parent;
+                return pathOf.GetValueOrDefault(u);
+            }
+            var ids = new Dictionary<ParsedUnit, string?>();
+            bool Has(ParsedUnit u, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out string? id)
+            {
+                if (!ids.TryGetValue(u, out id)) ids[u] = id = FileOf(u) is { } path ? u.Parent == null ? RootOf(path) : UnitAt(path, OwnLine(u)) : null;
+                return id != null;
+            }
             var small = map.Symbols.Where(s => !s.IsUnit).GroupBy(s => s.Unit)
                 .ToDictionary(g => g.Key, g => g.SelectMany(s => Enumerable.Range(s.Line, s.EndLine - s.Line + 1)).ToHashSet());
-            foreach (var f in map.Files)
-            {
-                if (map.Skipped.Contains(f.Path)) continue;
-                if (f.Language != null) _resolved.Add(f.Path);
-                foreach (var u in f.Root.SelfAndDescendants())
-                {
-                    fileOf[u] = f.Path;
-                    if ((u.Parent == null ? RootOf(f.Path) : UnitAt(f.Path, OwnLine(u))) is { } id) ids[u] = id;
-                }
-            }
 
             // The lines of a type that are none of its members' and hold no small ones.
             var plain = new Dictionary<ParsedUnit, List<int>?>();
@@ -106,14 +114,14 @@ public sealed partial class Recorder
                 }
                 else
                     foreach (var u in s.Declarations)
-                        if (ids.TryGetValue(u, out var id))
-                            parts.Add(u.Parent == null ? new Part(id, fileOf[u], null) { There = id } : new Part(id, fileOf[u], PlainLines(u)));
-                if (s.Common != null && parts.Count > 0) foreach (var u in s.Common) if (ids.TryGetValue(u, out var id)) parts.Add(new Part(id, s.File, null) { There = parts[0].Unit });
+                        if (Has(u, out var id))
+                            parts.Add(u.Parent == null ? new Part(id, FileOf(u)!, null) { There = id } : new Part(id, FileOf(u)!, PlainLines(u)));
+                if (s.Common != null && parts.Count > 0) foreach (var u in s.Common) if (Has(u, out var id)) parts.Add(new Part(id, s.File, null) { There = parts[0].Unit });
                 return new Used(name, parts, basis);
             }
             List<Used>? ListFor(ParsedUnit from)
             {
-                if (!ids.TryGetValue(from, out var id) || !_coreEdited.Contains(id)) return null;
+                if (!Has(from, out var id) || !_coreEdited.Contains(id)) return null;
                 return _used.TryGetValue(id, out var list) ? list : _used[id] = new List<Used>();
             }
             foreach (var link in map.Links.Where(l => l.Sure)) ListFor(link.From)?.Add(Of(link.To.Name, link.To, DependencyBasis.Resolved));
@@ -126,14 +134,14 @@ public sealed partial class Recorder
             }
             // Only within this recording: a class recorded with its Dispose is not whole without it.
             foreach (var (from, to) in map.Required)
-                if (ids.TryGetValue(to.Unit, out var id) && Pending(id) != null) ListFor(from)?.Add(new Used(to.Name, new List<Part> { new(id, to.File, null) }, DependencyBasis.Resolved));
+                if (Has(to.Unit, out var id) && Pending(id) != null) ListFor(from)?.Add(new Used(to.Name, new List<Part> { new(id, to.File, null) }, DependencyBasis.Resolved));
             foreach (var f in map.Files.Where(f => edited.Contains(f.Path)))
             foreach (var u in f.Root.SelfAndDescendants())
-                if (ids.TryGetValue(u, out var id) && _coreEdited.Contains(id))
+                if (Has(u, out var id) && _coreEdited.Contains(id))
                 {
                     // using Shop.Billing; is an error where nothing declares that namespace.
                     foreach (var (ns, file, home) in map.OpenedNamespaces(f.Path, u))
-                        if (ids.TryGetValue(home, out var there))
+                        if (Has(home, out var there))
                             ListFor(u)?.Add(new Used(ns, new List<Part> { new(there, file, new List<int> { OwnLine(home) }) }, DependencyBasis.Resolved));
                     foreach (var line in map.ImportLines(f.Path, u))
                     {
@@ -149,13 +157,13 @@ public sealed partial class Recorder
         private readonly Dictionary<string, IReadOnlySet<string>> _with = new(StringComparer.Ordinal);
 
         /// <summary>The group of languages whose code sees each other's names, or null when it cannot be resolved.</summary>
-        private string? FamilyOf(string path, string text)
+        private string? FamilyOf(string path, IReadOnlyDictionary<string, string> disk)
         {
-            if (_languages.ForText(path, text) is not { HasGrammar: true } language) return null;
+            if ((_languages.NeedsText(path) ? _languages.ForText(path, disk[path]) : _languages.ForPath(path)) is not { } language) return null;
             if (_families.TryGetValue(language.Name, out var known)) return known;
-            var rules = new ResolveRules(language.Name, language.Grammar);
-            if (rules.With.Count > 0) _with[rules.Family] = rules.With;
-            return _families[language.Name] = rules.Any ? rules.Family : null;
+            var (family, with) = language.Kin;
+            if (family != null && with.Count > 0) _with[family] = with;
+            return _families[language.Name] = family;
         }
 
         /// <summary>A line of the unit that belongs to none of its members.</summary>

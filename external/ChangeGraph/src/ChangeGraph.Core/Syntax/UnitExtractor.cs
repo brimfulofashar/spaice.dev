@@ -39,7 +39,18 @@ public sealed class ParsedFile
 {
     public string Path { get; init; } = "";
     public Language? Language { get; init; }
-    public List<string> Lines { get; init; } = new();
+    public List<string> Lines { get => _lines ??= ReadLines?.Invoke() ?? new(); init => _lines = value; }
+    private List<string>? _lines;
+
+    /// <summary>Reads them when somebody asks: few do, once the units and tokens are known.</summary>
+    internal Func<List<string>>? ReadLines { get; init; }
+
+    /// <summary>How many lines it has, also when they were not read (CodeGraph).</summary>
+    public int Length => LineCount ?? Lines.Count;
+    internal int? LineCount { get; init; }
+
+    /// <summary>Whether a comment in it may say a type, if that is known.</summary>
+    internal bool? SaysTypes { get; init; }
     public ParsedUnit Root { get; init; } = null!;
     public List<IdentifierToken> Identifiers { get; init; } = new();
     public bool HasSyntaxErrors { get; init; }

@@ -29,6 +29,9 @@ internal sealed class SnapshotCache(RepoStore store, LanguageRegistry languages)
     /// <summary>How the files of a repository split into units and tokens.</summary>
     public static Resolve.CodeCache CodeOf(RepoStore store, LanguageRegistry languages) => new(Path.Combine(store.CacheDir, VersionOf(languages), "code"));
 
+    /// <summary>The code graph as it was last worked out.</summary>
+    public static Resolve.CodeGraph GraphOf(RepoStore store, LanguageRegistry languages) => new(Path.Combine(store.CacheDir, VersionOf(languages), "graph"));
+
     /// <summary>A name for a set of changes, whatever their order.</summary>
     public static string KeyOf(IReadOnlyCollection<string> ids)
     {

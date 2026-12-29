@@ -884,13 +884,15 @@ public static partial class Program
     {
         if (a.Positional(1) is "help" or "-h" or "--help") { o.Write(Help.For("map")); return 0; }
         GitFiles all;
+        ChangeGraph.Resolve.CodeCache? cache = null;
+        ChangeGraph.Resolve.CodeGraph? graph = null;
         if (a.Option("--folder") is { } folder)
         {
             var dir = Path.GetFullPath(Path.Combine(cwd, folder));
             if (!Directory.Exists(dir)) throw new CgException($"No folder '{folder}'");
             all = Folder.Read(dir);
         }
-        else if (GitRepo.Find(cwd) is { WorkDir: not null } git) all = git.FilesOnDisk(out _);
+        else if (GitRepo.Find(cwd) is { WorkDir: not null } git) (all, cache, graph) = (git.FilesOnDisk(out _), Repository.CodeCacheOf(git, LanguageRegistry.Default), Repository.CodeGraphOf(git, LanguageRegistry.Default));
         else all = Folder.Read(cwd);
         var files = a.Flag("--all") ? all : Attributes.With(Attributes.Map, all);
         var left = files.Count == all.Count ? 0 : all.Keys.Count(p => !files.ContainsKey(p) && LanguageRegistry.Default.ForPath(p) != null);
@@ -898,7 +900,7 @@ public static partial class Program
 
         var clock = System.Diagnostics.Stopwatch.StartNew();
         CodeMap map;
-        try { map = CodeMap.Of(files, LanguageRegistry.Default); }
+        try { map = graph != null ? graph.Map(a.Flag("--all") ? "map-all" : "map", files, all.IdOf, LanguageRegistry.Default, cache) : CodeMap.Of(files, LanguageRegistry.Default, cache: cache); }
         catch (ChangeGraph.Syntax.Grammar.EbnfException e) { throw new CgException("grammar error: " + e.Message); }
         clock.Stop();
         var links = map.Links.Where(l => l.Sure || !a.Flag("--sure")).ToList();
@@ -938,7 +940,7 @@ public static partial class Program
         }
 
         var code = map.Files.Where(f => f.Language != null).ToList();
-        o.WriteLine($"{code.Count} file(s), {code.Sum(f => f.Lines.Count)} lines, read in {clock.ElapsedMilliseconds} ms");
+        o.WriteLine($"{code.Count} file(s), {code.Sum(f => f.Length)} lines, read in {clock.ElapsedMilliseconds} ms");
         foreach (var g in code.GroupBy(f => f.Language!.Name).OrderByDescending(g => g.Count()))
         {
             var paths = g.Select(f => f.Path).ToHashSet();

@@ -148,6 +148,24 @@ public sealed class Language
     }
 
     /// <summary>The languages that see each other's names: JavaScript and TypeScript.</summary>
+    private (string? Family, IReadOnlySet<string> With)? _kin;
+
+    /// <summary>
+    /// The group of languages that see each other's names, null when nothing says how to resolve it, and those that it has links
+    /// to besides. Read from the lines that say so: the whole grammar takes far longer, and a project may have many.
+    /// </summary>
+    internal (string? Family, IReadOnlySet<string> With) Kin
+    {
+        get
+        {
+            if (_kin is { } known) return known;
+            var said = System.Text.RegularExpressions.Regex.Matches(GrammarText ?? "", @"<\?resolve\s+([\w-]+)([^?]*)\?>").Select(m => (What: m.Groups[1].Value, Of: m.Groups[2].Value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))).ToList();
+            var family = said.Count == 0 ? null : said.Where(s => s.What == "family").SelectMany(s => s.Of).FirstOrDefault() ?? Name;
+            _kin = (family, said.Where(s => s.What == "with").SelectMany(s => s.Of).ToHashSet(StringComparer.Ordinal));
+            return _kin.Value;
+        }
+    }
+
     internal string Family => HasGrammar && Grammar.Source.Settings("resolve").Select(s => s.Split(' ', StringSplitOptions.RemoveEmptyEntries)).FirstOrDefault(s => s is ["family", _]) is { } said ? said[1] : Name;
 
     /// <summary>"html" or "razor" for a file that holds several languages, which a reader of its own takes apart.</summary>
@@ -225,6 +243,9 @@ public sealed class LanguageRegistry
         => _byExtension.TryGetValue(Path.GetExtension(path), out var l) ? l : null;
 
     /// <summary>The language of a file by its extension and, where that is ambiguous, its text.</summary>
+    /// <summary>Whether it takes the text to tell: .h is C or C++.</summary>
+    internal bool NeedsText(string path) => Path.GetExtension(path) is var ext && _byName.Values.Any(l => l.Spec.WhenTextHas.ContainsKey(ext));
+
     public Language? ForText(string path, string text)
     {
         var ext = Path.GetExtension(path);

@@ -134,12 +134,15 @@ public sealed class CodeCache(string path)
         _new[KeyOf(string.Concat(f.Lines), f.Language!)] = file.ToArray();
     }
 
-    /// <summary>Writes it when enough is new to be worth it, leaving out what the files at hand do not have any more.</summary>
+    /// <summary>Writes it when enough is new to be worth it, leaving out what the files at hand do not have any more. Of other languages than theirs it says nothing.</summary>
     internal void Save(IReadOnlyCollection<ParsedFile> files)
     {
         if (_new.Count < 8 || _new.Count * 20 < files.Count) return;
         var known = _known ?? new();
         var keep = files.Where(f => f.Language != null).Select(f => KeyOf(string.Concat(f.Lines), f.Language!)).Distinct().Where(k => _new.ContainsKey(k) || known.ContainsKey(k)).ToList();
+        static string LanguageOf(string key) => key[..key.IndexOf(' ')];
+        var here = files.Where(f => f.Language != null).Select(f => f.Language!.Name).ToHashSet(StringComparer.Ordinal);
+        keep.AddRange(known.Keys.Where(k => !here.Contains(LanguageOf(k))));
         ReadOnlySpan<byte> Bytes(string k) => _new.TryGetValue(k, out var fresh) ? fresh : _data.AsSpan(known[k].At, known[k].Length);
         using var ms = new MemoryStream();
         using (var w = new BinaryWriter(ms, Encoding.UTF8, leaveOpen: true))
