@@ -42,9 +42,9 @@ Windows may warn you the first time, because the program isn't signed. Choose **
 5. Press **Next** (or **Open**).
 6. Describe the project in a few sentences, then press **Suggest features**. The agent reads the folder, changes nothing, and proposes features.
 
-   ![The proposed features, each with a tick box and one line on what it's for](../images/proposed-features.png)
+   ![The proposed features, each with a tick box, one line on what it's for, its files and what it uses](../images/proposed-features.png)
 
-7. Untick the ones you don't want, then press **Create with … features**.
+7. Untick the ones you don't want, drag the others where they belong, then press **Create with … features**.
 
 You'd rather start empty? Press **Create without features** and add your own later.
 

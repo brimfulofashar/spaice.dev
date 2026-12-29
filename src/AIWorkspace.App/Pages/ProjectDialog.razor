@@ -42,7 +42,7 @@
 
     static string Title(ProjectForm f) => f.Step switch
     {
-        "describe" => "Describe the project",
+        "describe" => f.Mode == "plan" ? $"Plan features for {f.Name}" : "Describe the project",
         "review" => "Proposed features",
         _ => f.Mode switch { "new" => "New project", "open" => "Open a solution folder", "clone" => "Clone from GitHub", _ => "Project settings" },
     };
@@ -149,25 +149,42 @@
 
     RenderFragment Describe(ProjectForm f) => __builder =>
     {
-        var planning = S.Planning;
-        <TextBlock TextWrapping="TextWrapping.Wrap" Text="@(f.Mode == "new"
+        var planning = S.Planning || S.Making;
+        <TextBlock TextWrapping="TextWrapping.Wrap" Text="@(f.Mode == "plan"
+            ? $"{Agents.Of(f.Agent).Name} maps {f.Name}: the features it has and those it needs, with the files that belong to each. The features there already stay as they are, and nothing is made until you have reviewed it."
+            : f.Opened is not null
+            ? $"ChangeGraph has been started in {f.Folder} before, and there are no features yet. Each feature you make branches off the original code; main holds the releases."
+            : f.Mode == "new"
             ? $"{f.Name} starts in {f.Folder}, with a git repository that ChangeGraph records its features in. Each feature branches off the project as it starts; main holds its releases."
             : $"ChangeGraph hasn't been started in {f.Folder} yet. Creating the project starts it in the folder's git repository (made if there is none): the code there now becomes release r0, which every feature branches off, and main holds the releases." + (Solution.HasEarlierData(f.Folder) ? " The .cg folder of an earlier ChangeGraph isn't read; it is left as it is." : ""))" />
         <TextBlock Classes="muted" TextWrapping="TextWrapping.Wrap" Margin="@(new A.Thickness(0, 6, 0, 0))"
-                   Text="@($"Describe what the project is and what it should do. {Agents.Of(f.Agent).Name} reads the folder (changing nothing) and proposes its first features, for you to review.")" />
+                   Text="@($"Describe what the project is and what it should do, or name a file that says it (README.md). {Agents.Of(f.Agent).Name} reads the folder (changing nothing) and proposes {(f.Mode == "plan" ? "features" : "its first features")}, for you to review.")" />
         <TextBlock Classes="label" Text="The project" />
         <TextBox Classes="inline" Text="@f.Description" TextChanged='v => f.Description = v ?? ""' AcceptsReturn="true" MinHeight="120" MaxHeight="260"
                  TextWrapping="TextWrapping.Wrap" IsEnabled="@(!planning)"
                  PlaceholderText="For example: an online bakery shop. Customers browse breads and cakes, order for pickup or delivery, and pay by card; staff manage the menu and orders." />
+        @if (S.AheadOfForm is { CanMove: true } ahead)
+        {
+            <CheckBox Margin="@(new A.Thickness(0, 6, 0, 0))" IsChecked="@f.FromMain" IsCheckedChanged='v => f.FromMain = v == true' IsEnabled="@(!planning)"
+                      ToolTip.Tip="Without it, features start from the code as it was when ChangeGraph was started, and what is newer isn't in them (/project start)">
+                <TextBlock TextWrapping="TextWrapping.Wrap" Text="@($"Start features from main as it is now ({Plural(ahead.Commits, "commit")} newer than {ahead.Start})")" />
+            </CheckBox>
+        }
         @if (planning)
         {
-            <TextBlock Classes="muted" Margin="@(new A.Thickness(0, 8, 0, 0))" Text="@(Agents.Of(f.Agent).Name + " is reading the folder and planning the features…")" />
+            <TextBlock Classes="muted" Margin="@(new A.Thickness(0, 8, 0, 0))" Text="@(S.Making ? S.Busy : S.PlanningNow)" />
         }
         <DockPanel Margin="@(new A.Thickness(0, 14, 0, 0))">
-            <Button DockPanel.Dock="@AC.Dock.Left" Classes="ghost" IsEnabled="@(!planning)" OnClick='() => { S.Echo("/project back"); S.BackToDetails(); }' ToolTip.Tip="Back to the folder, name and commands"><TextBlock Text="Back" /></Button>
+            @if (f.Mode is "new" or "open")
+            {
+                <Button DockPanel.Dock="@AC.Dock.Left" Classes="ghost" IsEnabled="@(!planning)" OnClick='() => { S.Echo("/project back"); S.BackToDetails(); }' ToolTip.Tip="Back to the folder, name and commands"><TextBlock Text="Back" /></Button>
+            }
             <StackPanel Orientation="Orientation.Horizontal" Spacing="6" HorizontalAlignment="HorizontalAlignment.Right">
-                <Button Classes="ghost" IsCancel="true" OnClick='() => { S.Echo("/project cancel"); S.CancelProjectForm(); }' ToolTip.Tip="Close without creating anything (Esc)"><Icon Of="Icons.Dismiss" Text="Cancel" /></Button>
-                <Button Classes="ghost" IsEnabled="@(!planning)" OnClick='() => { S.Echo("/project create bare"); S.CreateProject(false); }' ToolTip.Tip="Create the project without features; add them yourself later"><Icon Of="Icons.Add" Text="Create without features" /></Button>
+                <Button Classes="ghost" IsCancel="true" IsEnabled="@(!S.Making)" OnClick='() => { S.Echo("/project cancel"); S.CancelProjectForm(); }' ToolTip.Tip="Close without creating anything (Esc)"><Icon Of="Icons.Dismiss" Text="Cancel" /></Button>
+                @if (f.Mode != "plan")
+                {
+                    <Button Classes="ghost" IsEnabled="@(!planning)" OnClick='() => { S.Echo("/project create bare"); return S.CreateProject(false); }' ToolTip.Tip="Create the project without features; add them yourself later, or plan them from main"><Icon Of="Icons.Add" Text="Create without features" /></Button>
+                }
                 <Button Classes="primary" IsEnabled="@(!planning && f.Description.Trim().Length > 0)" OnClick="() => { S.EchoProjectForm(); return S.PlanFeatures(); }" ToolTip.Tip="The agent proposes the features; nothing is created until you confirm them"><Icon Of="Icons.Send" Text="@(planning ? "Planning…" : "Suggest features")" /></Button>
             </StackPanel>
         </DockPanel>
@@ -175,47 +192,132 @@
 
     RenderFragment Review(ProjectForm f) => __builder =>
     {
-        var planning = S.Planning;
-        var kept = f.Plan.Count(x => x.Keep);
+        var planning = S.Planning || S.Making;
+        var kept = f.Plan.Count(x => x is { Keep: true, Exists: false });
+        LookAt(f);
         <TextBlock Classes="muted" TextWrapping="TextWrapping.Wrap"
-                   Text="@($"{Agents.Of(f.Agent).Name} proposes these features. Untick the ones you don't want (with what is under them); you can rename, add and delete features later.")" />
-        <ScrollViewer MaxHeight="380" Margin="@(new A.Thickness(0, 8, 0, 0))">
-            <StackPanel Spacing="2">
-                @foreach (var x in f.Plan)
-                {
-                    var path = x.Path;
-                    var keep = x.Keep;
-                    <DockPanel Margin="@(new A.Thickness(18 * x.Depth, 2, 0, 2))">
-                        <Button DockPanel.Dock="@AC.Dock.Left" Classes="@(keep ? "check tick on" : "check tick")" IsEnabled="@(!planning)" VerticalAlignment="VerticalAlignment.Top"
-                                AutomationProperties.Name="@("Keep " + x.Name)" ToolTip.Tip="@(keep ? "Don't create it, or anything under it" : "Create it, and the features above it")"
-                                OnClick='() => { S.Echo((keep ? "/project drop " : "/project keep ") + path); S.KeepPlanned(path, !keep); }'>
-                            <TextBlock Text="@(keep ? "x" : " ")" />
-                        </Button>
-                        <StackPanel Classes="@(keep ? "" : "out")">
-                            <TextBlock Text="@x.Name" FontWeight="FontWeight.SemiBold" />
-                            @if (x.Purpose.Length > 0)
-                            {
-                                <TextBlock Classes="meta" Text="@x.Purpose" TextWrapping="TextWrapping.Wrap" />
-                            }
-                        </StackPanel>
-                    </DockPanel>
-                }
-            </StackPanel>
-        </ScrollViewer>
+                   Text="@($"{Agents.Of(f.Agent).Name} proposes these features. Untick the ones you don't want (with what is under them). Drag one onto another to put it in there, or between two to change the order (Alt with the arrow keys does it too). Once made, a feature stays under its parent; its place among those beside it can still change.")" />
+        <TreeView T="TreeItem" @ref="_plan" Classes="tree plan" MaxHeight="380" Margin="@(new A.Thickness(0, 8, 0, 0))" IsEnabled="@(!planning)"
+                  ScrollViewer.HorizontalScrollBarVisibility="@AC.Primitives.ScrollBarVisibility.Disabled"
+                  ItemsSource="@_planTree.Roots" ItemChildren="i => i.Children" IsItemExpanded="i => !_shut.Contains(i.Key)" OnItemExpandedChanged="Fold"
+                  SelectedItem="@_planTree.Find(_planned)" OnSelectionChanged="PickPlanned">
+            <ItemTemplate>@Planned(f, context.Key)</ItemTemplate>
+        </TreeView>
+        @if (f.Code is { Files.Count: > 0 } code)
+        {
+            var free = code.Files.Where(x => !_owners.ContainsKey(x)).ToList();
+            <TextBlock Classes="meta" TextWrapping="TextWrapping.Wrap" Margin="@(new A.Thickness(0, 6, 0, 0))" ToolTip.Tip="@(free.Count == 0 ? null : string.Join("\n", free.Take(20)) + (free.Count > 20 ? $"\nand {free.Count - 20} more" : ""))"
+                       Text="@($"{Plural(_owners.Count, "file")} of {code.Files.Count} {(_owners.Count == 1 ? "belongs" : "belong")} to a feature; the others are listed under main. This is only a label: every feature starts with all the code there is.")" />
+        }
         @if (planning)
         {
-            <TextBlock Classes="muted" Margin="@(new A.Thickness(0, 8, 0, 0))" Text="@(Agents.Of(f.Agent).Name + " is planning the features again…")" />
+            <TextBlock Classes="muted" Margin="@(new A.Thickness(0, 8, 0, 0))" Text="@(S.Making ? S.Busy : S.PlanningNow)" />
         }
         <DockPanel Margin="@(new A.Thickness(0, 14, 0, 0))">
             <Button DockPanel.Dock="@AC.Dock.Left" Classes="ghost" IsEnabled="@(!planning)" OnClick='() => { S.Echo("/project back"); S.BackToDescription(); }' ToolTip.Tip="Change the description, then ask again"><TextBlock Text="Back" /></Button>
             <StackPanel Orientation="Orientation.Horizontal" Spacing="6" HorizontalAlignment="HorizontalAlignment.Right">
-                <Button Classes="ghost" IsCancel="true" OnClick='() => { S.Echo("/project cancel"); S.CancelProjectForm(); }' ToolTip.Tip="Close without creating anything (Esc)"><Icon Of="Icons.Dismiss" Text="Cancel" /></Button>
+                <Button Classes="ghost" IsCancel="true" IsEnabled="@(!S.Making)" OnClick='() => { S.Echo("/project cancel"); S.CancelProjectForm(); }' ToolTip.Tip="Close without creating anything (Esc)"><Icon Of="Icons.Dismiss" Text="Cancel" /></Button>
                 <Button Classes="ghost" IsEnabled="@(!planning)" OnClick='() => { S.Echo("/project suggest"); return S.PlanFeatures(); }' ToolTip.Tip="Ask the agent for another proposal from the same description"><Icon Of="Icons.Reset" Text="Suggest again" /></Button>
-                <Button Classes="primary" IsEnabled="@(!planning)" OnClick='() => { S.Echo("/project create"); S.CreateProject(true); }'
-                        ToolTip.Tip="Create the project with the ticked features"><Icon Of="Icons.Add" Text="@(kept == 0 ? "Create without features" : $"Create with {Plural(kept, "feature")}")" /></Button>
+                <Button Classes="primary" IsEnabled="@(!planning)" OnClick='() => { S.Echo("/project create"); return S.CreateProject(true); }'
+                        ToolTip.Tip="@(f.Mode == "plan" ? "Make the ticked features, and keep which files belong to which" : "Create the project with the ticked features")"><Icon Of="Icons.Add" Text="@(f.Mode == "plan" ? kept == 0 ? "Keep the files" : $"Add {Plural(kept, "feature")}" : kept == 0 ? "Create without features" : $"Create with {Plural(kept, "feature")}")" /></Button>
             </StackPanel>
         </DockPanel>
     };
+
+    readonly TreeItems _planTree = new();
+    readonly HashSet<string> _shut = [];
+    TreeView<TreeItem>? _plan;
+    AC.TreeView? _dragged;
+    string? _planned;
+    Dictionary<string, string> _owners = [];
+    Dictionary<string, HashSet<string>> _uses = [];
+
+    /// <summary>What the review shows of the plan now: the tree, and which feature has which files and uses which.</summary>
+    void LookAt(ProjectForm f)
+    {
+        ImmutableList<TreeItem> Under(string? parent) => f.Plan.Where(x => (x.Path.LastIndexOf('/') is var i and > 0 ? x.Path[..i] : null) == parent)
+            .Select(x => new TreeItem("plan", x.Path, Under(x.Path))).ToImmutableList();
+        _planTree.Update(Under(null));
+        _owners = f.Owners();
+        _uses = f.Code is null ? [] : FileOwners.Links(_owners, f.Code.Uses);
+    }
+
+    void Fold(TreeViewItemExpandedEventArgs<TreeItem> e)
+    {
+        if (e.IsExpanded) _shut.Remove(e.Item.Key);
+        else _shut.Add(e.Item.Key);
+    }
+
+    void PickPlanned(AC.SelectionChangedEventArgs e)
+    {
+        if (e.AddedItems is [TreeItem item]) _planned = item.Key;
+    }
+
+    RenderFragment Planned(ProjectForm f, string path) => __builder =>
+    {
+        if (f.Plan.Find(x => x.Path == path) is not { } x) return;
+        var keep = x.Keep;
+        var files = _owners.Count(o => o.Value == path || o.Value.StartsWith(path + "/", StringComparison.Ordinal));
+        var uses = _uses.GetValueOrDefault(path, []).Union(x.Uses).Order(StringComparer.Ordinal).ToList();
+        var about = string.Join(" · ", new[] { files > 0 ? Plural(files, "file") : null, uses.Count > 0 ? "uses " + string.Join(", ", uses) : null }.OfType<string>());
+        <DockPanel Margin="@(new A.Thickness(0, 2))" Background="@("Transparent")">
+            @if (x.Exists)
+            {
+                <Border DockPanel.Dock="@AC.Dock.Right" Classes="tag" VerticalAlignment="VerticalAlignment.Top"><TextBlock Text="there already" /></Border>
+            }
+            else
+            {
+                <Button DockPanel.Dock="@AC.Dock.Left" Classes="@(keep ? "check tick on" : "check tick")" VerticalAlignment="VerticalAlignment.Top"
+                        AutomationProperties.Name="@("Keep " + x.Name)" ToolTip.Tip="@(keep ? "Don't create it, or anything under it" : "Create it, and the features above it")"
+                        OnClick='() => { S.Echo((keep ? "/project drop " : "/project keep ") + path); S.KeepPlanned(path, !keep); }'>
+                    <TextBlock Text="@(keep ? "x" : " ")" />
+                </Button>
+            }
+            <StackPanel Classes="@(keep ? "" : "out")">
+                <TextBlock Text="@x.Name" FontWeight="FontWeight.SemiBold" />
+                @if (x.Purpose.Length > 0)
+                {
+                    <TextBlock Classes="meta" Text="@x.Purpose" TextWrapping="TextWrapping.Wrap" />
+                }
+                @if (about.Length > 0)
+                {
+                    <TextBlock Classes="meta" Text="@about" TextWrapping="TextWrapping.Wrap" ToolTip.Tip="@(files == 0 ? null : string.Join("\n", _owners.Where(o => o.Value == path || o.Value.StartsWith(path + "/", StringComparison.Ordinal)).Select(o => o.Key).Order(StringComparer.Ordinal).Take(25)) + (files > 25 ? $"\nand {files - 25} more" : ""))" />
+                }
+            </StackPanel>
+        </DockPanel>
+    };
+
+    /// <summary>The proposed features can be dragged into each other and between each other: nothing is made yet.</summary>
+    void HookPlan()
+    {
+        if (_plan?.NativeControl is not { } view || view == _dragged) return;
+        _dragged = view;
+        RowDrag.Attach(view, CanDrop, (what, where, target) =>
+        {
+            S.Echo($"/project move {what} {where} {target}");
+            Follow(what, () => S.MovePlanned(what, where, target));
+        }, (what, way) =>
+        {
+            Follow(what, () => { if (S.NudgePlanned(what, way) is { } command) S.Echo(command); });
+        });
+    }
+
+    /// <summary>The feature moved stays picked, in its new place.</summary>
+    void Follow(string path, Action move)
+    {
+        var x = S.PForm?.Plan.Find(x => x.Path == path);
+        move();
+        _planned = x?.Path;
+        StateHasChanged();
+    }
+
+    bool CanDrop(string what, string where, string target)
+    {
+        if (S.PForm is not { } f || what == target || target.StartsWith(what + "/", StringComparison.Ordinal) || f.Plan.Find(x => x.Path == what) is not { } x) return false;
+        static string? Above(string path) => path.LastIndexOf('/') is var i and > 0 ? path[..i] : null;
+        var parent = where == "under" ? target : Above(target);
+        return Above(what) == parent ? where != "under" : !x.Exists;
+    }
 
     // ---------- the coding agent, its model and effort ----------
 
@@ -285,6 +387,7 @@
 
     protected override void OnAfterRender(bool firstRender)
     {
+        HookPlan();
         // Enter on a suggestion picks it, without also starting a new line: catch it before the text box takes it.
         if (_commands?.NativeControl is not { } box || box == _hooked) return;
         _hooked = box;

@@ -119,10 +119,12 @@ public sealed partial class WorkspaceStore
 
     private HistoryView? ReadHistory()
     {
-        if (Task(U.Task) is not { } t || U.File is not { } path || Sol(ProjectOf(t)) is not { } s) return null;
-        var subs = TaskSubtree(t.Id).ToHashSet();
+        // With no task picked, a file of the picked feature: its history is the same, whoever looks.
+        var t = Task(U.Task);
+        if (U.File is not { } path || t is null && Node(U.Node) is null || Sol(t is null ? U.Project : ProjectOf(t)) is not { } s) return null;
+        var subs = t is null ? [] : TaskSubtree(t.Id).ToHashSet();
         var all = new List<FileVersion>();
-        if (FilesOf(t).Find(r => r.Path == path) is { Pending: true })
+        if (t is not null && FilesOf(t).Find(r => r.Path == path) is { Pending: true })
             all.Add(new FileVersion(Pending, s.PendingActs().GetValueOrDefault(path, "M"), Now, Proj(ProjectOf(t))!.Editing, "Edits not recorded yet", s.Head));
         foreach (var g in RecordingsOfFile(s, path))
         {
@@ -162,7 +164,7 @@ public sealed partial class WorkspaceStore
 
     private (string? Before, string? After) ReadTextsOf(FileVersion v)
     {
-        if (Task(U.Task) is not { } t || U.File is not { } path || Sol(ProjectOf(t)) is not { } s) return (null, null);
+        if (U.File is not { } path || Sol(Task(U.Task) is { } t ? ProjectOf(t) : U.Project) is not { } s) return (null, null);
         if (v.Id == Pending) return (s.TextAt(s.SetOf(s.Head), path), s.DiskText(path));
         var cs = ChangesOf(s, v, path);
         if (cs.Count == 0) return (null, null);
@@ -234,7 +236,7 @@ public sealed partial class WorkspaceStore
                    + (t?.Reply is { } reply ? "\n\n" + reply : "");
         if (Sol(U.Project) is not { } s || U.File is not { } path || ChangesOf(s, v, path) is not [var first, ..] cs) return "";
         if (first.Origin == Imported)
-            return $"## The original file\nAs it was when the solution's ChangeGraph repository was made (release r0), {When(Millis(first.Time))}.";
+            return $"## The original file\nAs it was when the solution's ChangeGraph repository was made (release {s.StartName}), {When(Millis(first.Time))}.";
         var units = string.Join("\n", cs.Select(c => "- " + Cap(c.Summary)).Distinct());
         var footer = $"\n\n**In this file**\n{units}\n\n*Recorded in **/{first.Origin}** by {first.Author}, {When(v.Time)}.*";
         return t is not null

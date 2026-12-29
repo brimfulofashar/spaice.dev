@@ -11,12 +11,13 @@
     <Actions>
         @if (N is not null)
         {
-            <Button Classes="ghost" ToolTip.Tip="Start a new task: clears the picked task, so your next prompt starts one (/new)" IsEnabled="@(T is not null && !N.IsTrunk)" OnClick='() => { S.Echo("/new"); S.ClearTask(); }'><Icon Of="Icons.Add" Text="Task" /></Button>
+            <Button Classes="ghost" ToolTip.Tip="@(N.IsTrunk ? "Ask something new: clears the picked question (/new)" : "Start a new task: clears the picked task, so your next prompt starts one (/new)")" IsEnabled="@(T is not null)" OnClick='() => { S.Echo("/new"); S.ClearTask(); }'><Icon Of="Icons.Add" Text="@(N.IsTrunk ? "Question" : "Task")" /></Button>
             @if (T is not null)
             {
                 var tid = T.Id;
-                <Button Classes="ghost" ToolTip.Tip="Add a sub-task to the picked task" OnClick="() => S.BeginEdit(new InlineEdit('t', true, Parent: tid))"><Icon Of="Icons.Add" Text="Sub-task" /></Button>
-                <Button Classes="ghost" ToolTip.Tip="@(S.Proj(ProjectOf(T))?.Remote is null ? "Set the project's GitHub repository in its settings to push" : T.Recordings.Count == 0 ? "Nothing recorded yet: mark the task as done first" : "Push to GitHub: sends this task's feature as its branch, and those it builds on (/push)")"
+                var work = !S.IsQuestion(T);
+                <Button Classes="ghost" ToolTip.Tip="Add a sub-task to the picked task" IsEnabled="@work" OnClick="() => S.BeginEdit(new InlineEdit('t', true, Parent: tid))"><Icon Of="Icons.Add" Text="Sub-task" /></Button>
+                <Button Classes="ghost" ToolTip.Tip="@(!work ? "A question records nothing to push" : S.Proj(ProjectOf(T))?.Remote is null ? "Set the project's GitHub repository in its settings to push" : T.Recordings.Count == 0 ? "Nothing recorded yet: mark the task as done first" : "Push to GitHub: sends this task's feature as its branch, and those it builds on (/push)")"
                         IsEnabled="@S.CanPush(T)" OnClick='() => { S.Echo("/push"); return S.PushTask(tid); }'><Icon Of="Icons.Send" Text="Push" /></Button>
                 <Button Classes="ghost" ToolTip.Tip="Rename the picked task (F2)" OnClick="() => S.BeginEdit(new InlineEdit('t', false, tid))"><Icon Of="Icons.Rename" Text="Rename" /></Button>
                 <Button Classes="ghost" ToolTip.Tip="Delete the picked task and its sub-tasks. What they recorded stays in the feature (Delete; asks first)" OnClick='() => { S.Echo("/task delete"); S.AskDeleteTask(); }'><Icon Of="Icons.Delete" Text="Delete" /></Button>

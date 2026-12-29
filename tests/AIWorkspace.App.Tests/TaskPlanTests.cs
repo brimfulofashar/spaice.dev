@@ -63,6 +63,27 @@ public class TaskPlanTests
     }
 
     [AvaloniaFact]
+    public void A_planned_feature_whose_code_is_there_already_is_made_with_its_files_and_nothing_is_run_for_it()
+    {
+        using var app = new AppHarness();
+        app.NewFeature("Site", app.RootNode);
+        app.Agent.TaskPlan = _ => """
+            {"parts":[{"feature":"Styles","new":true,"purpose":"How it looks.","work":"","files":["css/"],"uses":[]},
+                      {"feature":"Site","work":"List what there is.","files":[],"uses":[]}]}
+            """;
+        var before = app.Agent.Prompts.Count;
+        app.Prompt("Build a list of the features there are", () => { });
+        Assert.NotNull(app.Store.Task(app.Store.U.Task)!.Plan);
+        app.Wait(app.Store.Submit("/plan go")!);
+        app.WaitForAgent();
+        Assert.Contains("nobody is sent to build what is there", app.Agent.Requests.Last(r => r.Schema == WorkspaceStore.TaskPlanSchema).Prompt);
+        Assert.Equal("Styles", app.Store.OwnersOf(app.Project.Id)["css/site.css"]);
+        Assert.Equal("How it looks.", app.Project.Purposes["Styles"]);
+        Assert.Equal(before + 1, app.Agent.Prompts.Count);   // the task itself, and none for Styles
+        Assert.DoesNotContain(app.Store.D.Tasks, t => t.Node == WorkspaceStore.NodeId(app.Project.Id, "Styles"));
+    }
+
+    [AvaloniaFact]
     public void A_task_that_needs_another_feature_builds_it_there_first_and_then_builds_on_it()
     {
         using var app = new AppHarness();

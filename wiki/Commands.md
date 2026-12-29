@@ -8,7 +8,7 @@ Everything you can click, you can also type in the chat box. When you click some
 
 | Start with | What happens |
 |---|---|
-| nothing | Plain text goes to the agent, as the next prompt of the picked task or the first one of a new task |
+| nothing | Plain text goes to the agent, as the next prompt of the picked task or the first one of a new task. In `main` it's a question about the project |
 | `/` | Runs a command, such as `/done` |
 | `!` | Runs one of the project's allowed commands, such as `!npm test`, and shows the result in the chat |
 
@@ -42,9 +42,12 @@ In the lists below, `< >` is something you fill in, `[ ]` is optional, and `|` m
 | `/project new <name> [in <folder>]` | Starts a new project |
 | `/project open <folder>` | Adds a folder you already have |
 | `/project clone <address> <folder>` | Gets a project from GitHub |
-| `/project describe <text>` | Asks for features for the project you're adding |
+| `/project plan [<text>]` | Plans more features for the picked project |
+| `/project start [main]` | Says which code features start from. With `main`, they start from `main` as it is now, if none has work yet |
+| `/project describe <text>` | Asks for features for the project you're adding or planning |
 | `/project suggest` | Asks for another proposal |
 | `/project keep <feature>`, `/project drop <feature>` | Ticks or unticks a proposed feature |
+| `/project move <feature> <under \| before \| after> <feature>` | Moves a proposed feature. `under main` puts it at the top |
 | `/project create [bare]` | Makes the project, or makes it without features |
 | `/project back`, `/project cancel` | Goes one step back, or closes the dialog |
 | `/project settings` | Opens the settings |
@@ -63,6 +66,9 @@ In the lists below, `< >` is something you fill in, `[ ]` is optional, and `|` m
 | `/feature` | Shows what the feature is for |
 | `/feature new <name>` | Adds a feature under this one |
 | `/feature rename <name>` | Renames it |
+| `/feature move <up \| down \| first \| last>` | Changes its place among the features beside it. Also `before <feature>` and `after <feature>` |
+| `/assign` | Lists the files that belong to this feature |
+| `/assign <file or folder/> <feature \| none>` | Says which feature a file or folder belongs to |
 | `/feature delete` | Deletes it, after asking |
 
 ## Tasks
@@ -94,7 +100,7 @@ In the lists below, `< >` is something you fill in, `[ ]` is optional, and `|` m
 
 | Command | What it does |
 |---|---|
-| `/log` | Lists the files the task changed. `/log <file>` lists a file's versions |
+| `/log` | Lists the files the task changed or, with no task open, those of the feature. `/log <file>` lists a file's versions |
 | `/files <list \| tree>` | Shows the changed files, or the whole project |
 | `/diff <file \| number>` | Opens a file |
 | `/version [<number> [open]]` | Lists the versions, picks one, or opens the task that made it. 1 is the newest |

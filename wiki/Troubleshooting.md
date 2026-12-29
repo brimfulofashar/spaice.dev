@@ -38,9 +38,13 @@ A task can't be finished while it has open sub-tasks. Finish them first. One you
 
 One agent works in a project at a time. Wait until it's finished, or type `/stop`.
 
-### "… only holds the releases"
+### The agent answers but changes nothing
 
-You're in `main`. Click a feature and send your prompt there.
+You're in `main`, where you can only [ask about the project](Projects.md#ask-about-the-project). Click a feature and send your prompt there.
+
+### Files I committed to main are missing from my features
+
+Features start from the code there was when you first opened the project. See [When main has moved on](Projects.md#when-main-has-moved-on).
 
 ### I can't type in a task
 

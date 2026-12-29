@@ -19,8 +19,9 @@ public static class SpaiceCommands
         // where you are
         new("cd", "[project:][/path | name | ..]", "Go to a feature (or a project); on its own, the root feature", (s, a) => s.CmdCd(a)),
         new("ls", "", "List the sub-features and the tasks of this feature", (s, a) => s.CmdLs(a)),
-        new("project", "[<what> …]", "Show the project. new <name> [in <folder>], open <folder>, clone <url> <folder>, settings, rename <name>, remote <url | none>, agent <claude | codex | antigravity>, model <name | default>, effort <level | default>, allow|deny <command>, remove; while adding one: describe <text>, suggest, keep|drop <feature>, create [bare], back, cancel", (s, a) => s.CmdProject(a)),
-        new("feature", "[new <name> | rename <name> | delete]", "Show the feature, add a sub-feature, rename or delete it", (s, a) => s.CmdFeature(a)),
+        new("project", "[<what> …]", "Show the project. new <name> [in <folder>], open <folder>, clone <url> <folder>, settings, rename <name>, remote <url | none>, agent <claude | codex | antigravity>, model <name | default>, effort <level | default>, allow|deny <command>, plan [<text>] (plan features for it), start [main] (where features start), remove; while adding or planning: describe <text>, suggest, keep|drop <feature>, move <feature> under|before|after <feature>, create [bare], back, cancel", (s, a) => s.CmdProject(a)),
+        new("feature", "[new <name> | rename <name> | move <up | down | first | last | before|after <feature>> | delete]", "Show the feature, add a sub-feature, rename or delete it, or change its place among those beside it", (s, a) => s.CmdFeature(a)),
+        new("assign", "[<file or folder/> <feature | none>]", "List the files that belong to this feature, or say which feature a file or folder belongs to", (s, a) => s.CmdAssign(a)),
         new("period", "[all | today | <n>d | <day>[..<day>]]", "Show only the work of some days (the Period slider)", (s, a) => s.CmdPeriod(a)),
         // tasks
         new("task", "[<number | title> | sub <title> | rename <title> | delete]", "Open a task listed by /ls, add a sub-task, rename or delete it", (s, a) => s.CmdTask(a)),

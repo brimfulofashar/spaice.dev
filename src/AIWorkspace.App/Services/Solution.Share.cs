@@ -117,9 +117,9 @@ public sealed partial class Solution
         {
             var logins = new Logins(r.Git);
             // Refused where main has got further, and that's right: only a release moves it.
-            r.Git.Push(Origin, [("refs/heads/" + Trunk, Original(r).Commit)], Ways(logins, progress), follow: true);
+            r.Git.Push(Origin, [("refs/heads/" + Trunk, Start(r).Commit)], Ways(logins, progress), follow: true);
             r.Git.Follow(Trunk, Origin);
-            return Send(r, logins, features, [Original(r)], progress);
+            return Send(r, logins, features, Starts(r), progress);
         });
 
     /// <summary>
@@ -137,8 +137,8 @@ public sealed partial class Solution
             if (moved.FirstOrDefault(m => m.No is not null) is { } no)
                 throw no.No == GitRepo.NotHere ? new OutsideChangesException(OnTheirTrunk(r, release.Commit, logins)) : new CgException($"{Trunk} was refused: {no.No}");
             r.Git.Follow(Trunk, Origin);
-            var features = release.Features.Keys.Where(f => r.Store.HasFeature(f) && r.Store.GetFeature(f) is { Remote: false, Tip: not null }).ToList();
-            return Send(r, logins, features, r.Store.AllReleases().Where(x => x.On is null || r.Git.IsAncestor(x.Commit, release.Commit)).ToList(), progress, latest: true);
+            var features = release.Features.Keys.Where(f => !IsTrunk(f) && r.Store.HasFeature(f) && r.Store.GetFeature(f) is { Remote: false, Tip: not null }).ToList();
+            return Send(r, logins, features, r.Store.AllReleases().Where(x => IsStart(x) || r.Git.IsAncestor(x.Commit, release.Commit)).ToList(), progress, latest: true);
         });
 
     /// <summary>The commits on GitHub's main that aren't in a release here, the latest first.</summary>
@@ -195,7 +195,7 @@ public sealed partial class Solution
     public bool HasRelease(string name) => Cached("releases", r => r.Store.AllReleases().ToList()).Any(x => string.Equals(x.Name, name, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>Every release, the latest first; the original code is the last.</summary>
-    public List<Release> Releases() => Cached("releases", r => r.Store.AllReleases().ToList()).OrderByDescending(x => x.On is not null).ThenByDescending(x => x.Created).ToList();
+    public List<Release> Releases() => Cached("releases", r => r.Store.AllReleases().ToList()).OrderByDescending(x => !IsStart(x)).ThenByDescending(x => x.Created).ToList();
 
     /// <summary>The features whose work a release has: its own, and those of the releases it builds on.</summary>
     public List<string> Holds(string release)
@@ -203,7 +203,7 @@ public sealed partial class Solution
         var all = Releases().ToDictionary(x => x.Name, StringComparer.Ordinal);
         var held = new HashSet<string>(StringComparer.Ordinal);
         for (var at = all.GetValueOrDefault(release); at is not null; at = at.On is { } on ? all.GetValueOrDefault(on) : null)
-            held.UnionWith(at.Features.Keys);
+            held.UnionWith(at.Features.Keys.Where(f => !IsTrunk(f)));
         return held.Order(StringComparer.Ordinal).ToList();
     }
 
@@ -211,7 +211,7 @@ public sealed partial class Solution
     public ReleaseTrial Trial(IReadOnlyList<string> features, string? on = null)
         => Cached($"trial:{on}:" + string.Join(',', features), r =>
         {
-            var report = r.TrialRelease(features.Select(f => "/" + f).ToList(), on ?? Original(r).Name);
+            var report = r.TrialRelease(features.Select(f => "/" + f).ToList(), on ?? Start(r).Name);
             var adds = report.Added.Select(a => a.Feature).ToHashSet(StringComparer.Ordinal);
             var had = on is null ? [] : features.Where(f => !adds.Contains(f)).Select(f => $"/{f} adds nothing: {on} has all of it");
             return new ReleaseTrial(report.Release.Conflicts.Select(c => $"{c.Path}: {c.Name}, changed by {Maker(r, c.ChangeA)} and by {Maker(r, c.ChangeB)}").Distinct().ToList(),
@@ -232,7 +232,7 @@ public sealed partial class Solution
             if (back && r.DirtyFiles() is { Count: > 0 } edited)
                 throw new CgException($"The folder is on /{Trunk}, which only holds releases, and has edits not recorded yet ({string.Join(", ", edited.Take(5))}). Start a task in a feature to take them there, or discard them.");
             foreach (var f in features) MakeLocal(r, f);
-            var report = r.ReleaseCreate(name, features.Select(f => "/" + f).ToList(), on ?? Original(r).Name, latest: true);
+            var report = r.ReleaseCreate(name, features.Select(f => "/" + f).ToList(), on ?? Start(r).Name, latest: true);
             // The folder follows main only while it isn't on it: ChangeGraph takes a branch that moved under it for new work.
             if (back) r.Switch("/" + features[0]);
             var was = r.Git.Branches().GetValueOrDefault(Trunk);

@@ -20,7 +20,7 @@ public sealed partial class WorkspaceStore
     public const string TaskPlanSchema = """
         {"type":"object","properties":{"parts":{"type":"array","items":{"type":"object","properties":{
         "feature":{"type":"string"},"new":{"type":"boolean"},"purpose":{"type":"string"},"work":{"type":"string"},
-        "uses":{"type":"array","items":{"type":"string"}}},"required":["feature","work"]}}},"required":["parts"]}
+        "files":{"type":"array","items":{"type":"string"}},"uses":{"type":"array","items":{"type":"string"}}},"required":["feature","work"]}}},"required":["parts"]}
         """;
 
     /// <summary>The tasks the agent is planning (it reads; nothing is made).</summary>
@@ -93,7 +93,9 @@ public sealed partial class WorkspaceStore
             var own = Safely(() => f.Changes.Select(s.ChangeById).OfType<ChangeGraph.Model.Change>()
                 .SelectMany(s.PathsOf).Distinct().Take(8).ToList(), []);
             var purpose = p.Purposes.GetValueOrDefault(f.Name) is { Length: > 0 } why ? OneLine(why, 200) : "no purpose given";
-            sb.AppendLine($"- /{f.Name}: {purpose}. " + (own.Count > 0 ? "Files: " + string.Join(", ", own) + "." : "No files yet."));
+            var code = p.Files.GetValueOrDefault(f.Name, []);
+            sb.AppendLine($"- /{f.Name}: {purpose}. " + (own.Count > 0 ? "Files: " + string.Join(", ", own) + "." : code.Count > 0 ? "No files of its own yet." : "No files yet.")
+                          + (code.Count > 0 ? $" Of the original code: {string.Join(", ", code.Take(8))}{(code.Count > 8 ? ", …" : "")}." : ""));
         }
         sb.AppendLine()
             .AppendLine("Decide which features the work belongs in:")
@@ -104,6 +106,10 @@ public sealed partial class WorkspaceStore
                         "Features are made to be reused: a new one that duplicates an existing one splits the work in two.")
             .AppendLine("- Only when no feature covers a part, propose a new one (\"new\": true): a sub-feature where it belongs, or a new top-level feature. " +
                         "Names use letters, digits, - _ or . (no spaces); give it a one-sentence purpose.")
+            .AppendLine("- For the new ones together: " + TreeRules)
+            .AppendLine("- When what a part is about is in the solution's code already and nothing in it has to change, leave its \"work\" empty: the feature is made, and nobody is sent to build what is there. " +
+                        "A task that only asks to find or list features is such a one: all its parts have empty \"work\", but the last.")
+            .AppendLine("- \"files\": for a new feature, the files and folders (with a / at the end) of the code there already that mainly belong to it, if any.")
             .AppendLine($"- The part for /{feature} is this task itself: put it last. The other parts come first, each before the parts that use it.")
             .AppendLine("- \"uses\" lists the features a part builds on (existing ones, or new ones in the plan), other than its own parent features. " +
                         "Whatever a part uses goes along with it when it is published or released.")
@@ -155,13 +161,16 @@ public sealed partial class WorkspaceStore
             var uses = e.TryGetProperty("uses", out var u) && u.ValueKind == JsonValueKind.Array
                 ? u.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String).Select(x => Path(x.GetString())).OfType<string>().ToList() : [];
             var work = Str(e, "work");
+            var files = e.TryGetProperty("files", out var fs) && fs.ValueKind == JsonValueKind.Array
+                ? fs.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String).Select(x => FileOwners.Clean(x.GetString())).OfType<string>().Distinct().ToList() : [];
             if (list.FirstOrDefault(x => x.Feature == path) is { } same)
             {
                 same.Work = (same.Work + "\n" + work).Trim();
                 same.Uses = same.Uses.Union(uses).ToList();
+                same.Files = same.Files.Union(files).ToList();
                 continue;
             }
-            list.Add(new PlanPart { Feature = path, New = !features.Contains(path), Purpose = Str(e, "purpose"), Work = work, Uses = uses });
+            list.Add(new PlanPart { Feature = path, New = !features.Contains(path), Purpose = Str(e, "purpose"), Work = work, Uses = uses, Files = files });
         }
         // A "new" feature with the name of one that's there (anywhere in the tree) is that one: reuse it, not a second copy.
         static string Key(string path) => new string(path[(path.LastIndexOf('/') + 1)..].Where(char.IsLetterOrDigit).ToArray()).ToUpperInvariant();
@@ -238,12 +247,18 @@ public sealed partial class WorkspaceStore
             }
             catch (CgException ex) { _nodes = null; Fail(ex.Message); return; }
             foreach (var x in made.Where(x => x.Purpose.Length > 0)) p.Purposes[x.Feature] = x.Purpose;
+            // Files another feature has already stay with that one.
+            var taken = p.Files.Where(x => x.Key != s.Trunk).SelectMany(x => x.Value).Select(x => x.TrimEnd('/')).ToHashSet(StringComparer.Ordinal);
+            foreach (var x in made)
+                if (x.Files.Where(f => taken.Add(f.TrimEnd('/'))).ToList() is { Count: > 0 } files) p.Files[x.Feature] = files;
+            Tidy(p);
+            if (made.Exists(x => x.Files.Count > 0)) LinksRead = ReadLinks(p, s);
             _nodes = null;
         }
         foreach (var x in plan)
         {
             if (x.Feature == FeatureOf(t)) { x.Task = t.Id; t.Uses = x.Uses; continue; }
-            if (x.Work.Length == 0) continue;   // a new feature made only as a parent
+            if (x.Work.Length == 0) continue;   // a new feature made only as a parent, or whose code is there already
             var part = new WorkTask
             {
                 Id = NewId("t-"), Node = NodeId(p.Id, x.Feature), Title = TitleOf(x.Work), Time = Now,
@@ -260,7 +275,7 @@ public sealed partial class WorkspaceStore
                        + (steps.Count > 0
                            ? $"Building {Plural(steps.Count, "part")} first, each as its own task in its feature and recorded there when {AgentOf(t).Name} finishes it: "
                              + string.Join("; ", steps.Select(x => $"/{x.Feature}")) + ". Then this task, building on them."
-                           : "Working on it here, building on " + string.Join(", ", t.Uses.Select(f => "/" + f)) + "."));
+                           : "Working on it here" + (t.Uses.Count > 0 ? ", building on " + string.Join(", ", t.Uses.Select(f => "/" + f)) : "") + "."));
         Commit();
         await ContinuePlan(t.Id);
     }

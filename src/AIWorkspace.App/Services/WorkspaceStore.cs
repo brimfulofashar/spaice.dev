@@ -229,7 +229,7 @@ public sealed partial class WorkspaceStore
     public FeatureNode? Node(string? id) => id is not null && Nodes().TryGetValue(id, out var n) ? n : null;
 
     public IEnumerable<FeatureNode> Kids(string id)
-        => Nodes().Values.Where(n => n.Parent == id).OrderBy(n => n.Name, StringComparer.CurrentCultureIgnoreCase);
+        => Arranged(Nodes().Values.Where(n => n.Parent == id));
 
     /// <summary>The project's top-level features: the roots of its tree.</summary>
     public List<FeatureNode> TopNodes(string? project)
@@ -314,21 +314,20 @@ public sealed partial class WorkspaceStore
     /// </summary>
     public (HashSet<string> Uses, HashSet<string> UsedBy) LinksOf(string nodeId)
     {
-        if (Node(nodeId) is not { } n || Sol(n.Project) is not { } s) return ([], []);
+        if (Node(nodeId) is not { } n || Proj(n.Project) is not { } p || Sol(n.Project) is not { } s) return ([], []);
         var inside = Subtree(nodeId).Select(id => Node(id)!.Feature).ToHashSet(StringComparer.Ordinal);
         var uses = new HashSet<string>();
         var by = new HashSet<string>();
-        foreach (var (f, froms) in s.UsesOf())
-            foreach (var from in froms)
-            {
-                if (inside.Contains(f) && !inside.Contains(from)) uses.Add(NodeId(n.Project, from));
-                if (inside.Contains(from) && !inside.Contains(f)) by.Add(NodeId(n.Project, f));
-            }
+        foreach (var (f, from) in AllLinks(p, s))
+        {
+            if (inside.Contains(f) && !inside.Contains(from)) uses.Add(NodeId(n.Project, from));
+            if (inside.Contains(from) && !inside.Contains(f)) by.Add(NodeId(n.Project, f));
+        }
         return (uses, by);
     }
 
     /// <summary>Whether any feature uses another.</summary>
-    public bool HasDependencies(string? project) => Sol(project) is { } s && s.UsesOf().Values.Any(x => x.Count > 0);
+    public bool HasDependencies(string? project) => Proj(project) is { } p && Sol(project) is { } s && AllLinks(p, s).Any();
 
     // ---------- period filter ----------
 

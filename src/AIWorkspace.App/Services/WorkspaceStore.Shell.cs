@@ -191,7 +191,6 @@ public sealed partial class WorkspaceStore
     {
         var t = Task(U.Task);
         if (Node(U.Node) is not { } n) return U.Project is null ? "Pick a project first: /cd <project>:" : "Pick a feature first: /cd <feature>";
-        if (n.IsTrunk && t is null) return $"/{n.Feature} only holds the releases. Pick a feature to work in (/cd <feature>), or add one (/feature new <name>).";
         if (t is { Done: true }) return $"This {(t.Parent is null ? "task" : "sub-task")} is done. /reopen it to add to it, or /new to start another.";
         if (t is { Plan: not null }) return "Review the plan first: /plan go, /plan here or /plan cancel.";
         if (t is { Queued: not null }) return "This task waits for its turn in the plan.";
@@ -276,8 +275,10 @@ public sealed partial class WorkspaceStore
             "peek" => Enum.GetValues<Blade>().Select(b => b.ToString().ToLowerInvariant()),
             "plan" => ["go", "here", "cancel", "next", "move ", "open"],
             "project" => ["new ", "open ", "clone ", "settings", "rename ", "remote ", .. Agents.All.Select(a => "agent " + a.Id), "model default", .. AgentOf(Proj(U.Project)).Models.Select(m => "model " + m),
-                "effort default", .. AgentOf(Proj(U.Project)).Efforts.Select(x => "effort " + x), "allow ", "deny ", "remove", "describe ", "suggest", "keep ", "drop ", "create", "create bare", "back", "cancel"],
-            "feature" => ["new ", "rename ", "delete"],
+                "effort default", .. AgentOf(Proj(U.Project)).Efforts.Select(x => "effort " + x), "allow ", "deny ", "remove", "plan", "start", "start main", "describe ", "suggest", .. PlannedOptions(arg), "create", "create bare", "back", "cancel"],
+            "feature" => ["new ", "rename ", "move up", "move down", "move first", "move last", "move before ", "move after ", "delete"],
+            "assign" when arg.IndexOf(' ') is > 0 and var file => CdOptions("/").Where(o => !o.EndsWith(':')).Append("none").Select(o => $"{arg[..file]} {o}"),
+            "assign" => Safely(() => Sol(U.Project)?.StartFiles(), null) ?? [],
             "tick" or "untick" => CdOptions(arg).Where(o => !o.EndsWith(':')).Concat(command == "untick" ? ["all"] : []),
             "release" when arg.IndexOf(' ') is > 0 and var end => (Sol(U.Project)?.Releases() ?? []).Select(r => $"{arg[..end]} on {r.Name}"),
             "period" => ["all", "today", "yesterday", "7d", "30d"],
@@ -295,6 +296,14 @@ public sealed partial class WorkspaceStore
         list.AddRange(options.Where(o => o.StartsWith(arg, StringComparison.OrdinalIgnoreCase)).Distinct().Take(40)
             .Select(o => new Suggestion(head + o, o, "", "")));
         return list;
+    }
+
+    /// <summary>What /project keep, drop and move take: the proposed features.</summary>
+    private IEnumerable<string> PlannedOptions(string arg)
+    {
+        if (PForm is not { Step: "review" } f) return ["keep ", "drop ", "move "];
+        var verb = Word(arg).Verb;
+        return verb is "keep" or "drop" or "move" ? f.Plan.Select(x => $"{verb} {x.Path}" + (verb == "move" ? " under " : "")) : ["keep ", "drop ", "move "];
     }
 
     /// <summary>The last semicolon outside quotes, or -1.</summary>
@@ -479,7 +488,7 @@ public sealed partial class WorkspaceStore
             sb.AppendLine($"{i + 1,3} {mark} {(t.Parent is not null ? "↳ " : "")}{t.Title}{(t.Id == U.Task ? "   ← open" : "")}");
         }
         if (n.IsTrunk && Sol(n.Project) is { } sol) sb.AppendLine("Releases: " + string.Join(", ", Safely(sol.Releases, []).Select(r => r.Name)));
-        if (tasks.Count == 0) sb.AppendLine(n.IsTrunk ? "No tasks: work goes in features." : "No tasks here yet: type a prompt to start one.");
+        if (tasks.Count == 0) sb.AppendLine(n.IsTrunk ? "No questions asked here yet: type one about the project. Work goes in features." : "No tasks here yet: type a prompt to start one.");
         Out(sb.ToString().TrimEnd());
         return Done;
     }
@@ -532,7 +541,17 @@ public sealed partial class WorkspaceStore
 
     internal Task CmdLog(string args)
     {
-        if (Task(U.Task) is null) { Err("Open a task first: /ls lists them, /task <number> opens one."); return Done; }
+        if (Task(U.Task) is null && Node(U.Node) is null) { Err("Pick a feature or open a task first: /ls lists them, /task <number> opens one."); return Done; }
+        if (args.Trim().Length == 0 && Task(U.Task) is null && Node(U.Node) is { } n)
+        {
+            var files = FilesUnder(n);
+            _listedFiles = files.Select(f => f.Path).ToList();
+            Out(files.Count == 0 ? (n.IsTrunk ? "Every file belongs to a feature." : $"No files belong to /{n.Feature} yet.")
+                : (n.IsTrunk ? "Files that belong to no feature:\n" : "")
+                  + string.Join("\n", files.Take(200).Select((f, i) => $"{i + 1,3} {f.Act ?? " "} {f.Path}" + (f.Feature != n.Feature ? $"   /{f.Feature}" : "")))
+                  + (files.Count > 200 ? $"\nand {files.Count - 200} more" : ""));
+            return Done;
+        }
         if (args.Trim().Length == 0)
         {
             var rows = Changes()?.Rows ?? [];
@@ -550,7 +569,7 @@ public sealed partial class WorkspaceStore
 
     internal Task CmdDiff(string args)
     {
-        if (Task(U.Task) is null) { Err("Open a task first: /ls lists them, /task <number> opens one."); return Done; }
+        if (Task(U.Task) is null && Node(U.Node) is null) { Err("Pick a feature or open a task first: /ls lists them, /task <number> opens one."); return Done; }
         if (args.Trim().Length > 0)
         {
             if (FileArg(args) is not { } path) return Done;
@@ -558,7 +577,7 @@ public sealed partial class WorkspaceStore
         }
         if (U.File is not { } file || History() is not { } h || h.Selected < 0 || h.Selected >= h.Shown.Count)
         {
-            Err("Pick a file: /log lists the task's files, /diff <file or number> shows one.");
+            Err("Pick a file: /log lists them, /diff <file or number> shows one.");
             return Done;
         }
         var v = h.Shown[h.Selected];
@@ -601,13 +620,13 @@ public sealed partial class WorkspaceStore
 
     internal Task CmdWhy(string args)
     {
-        if (Task(U.Task) is null) { Err("Open a task first: /ls lists them, /task <number> opens one."); return Done; }
+        if (Task(U.Task) is null && Node(U.Node) is null) { Err("Pick a feature or open a task first: /ls lists them, /task <number> opens one."); return Done; }
         if (args.Trim().Length > 0)
         {
             if (FileArg(args) is not { } path) return Done;
             if (U.File != path) SelectFile(path);
         }
-        if (History() is not { } h || h.Selected < 0 || h.Selected >= h.Shown.Count) { Err("Pick a file: /log lists the task's files."); return Done; }
+        if (History() is not { } h || h.Selected < 0 || h.Selected >= h.Shown.Count) { Err("Pick a file: /log lists them."); return Done; }
         var why = WhyOf(h.Shown[h.Selected]);
         Out(why.Length == 0 ? "No reason was recorded." : why.Replace("**", "").Replace("## ", "").Replace("*", ""));
         return Done;
@@ -617,7 +636,7 @@ public sealed partial class WorkspaceStore
     private string? FileArg(string args)
     {
         var a = args.Trim().Replace('\\', '/');
-        var rows = Changes()?.Rows.Select(r => r.Path).ToList() ?? [];
+        var rows = (Task(U.Task) is null && Node(U.Node) is { } n ? FilesUnder(n).Select(f => f.Path) : Changes()?.Rows.Select(r => r.Path))?.ToList() ?? [];
         if (int.TryParse(a, out var i))
         {
             var list = _listedFiles.Count > 0 ? _listedFiles : rows;
@@ -629,7 +648,7 @@ public sealed partial class WorkspaceStore
                     ?? rows.FirstOrDefault(r => r.EndsWith("/" + a, StringComparison.OrdinalIgnoreCase));
         if (found is not null) return found;
         if (Proj(U.Project) is { } p && File.Exists(Path.Combine(p.Folder, a))) return a;
-        Err($"There's no file “{a}” in this task. /log lists its files.");
+        Err($"There's no file “{a}” here. /log lists the files.");
         return null;
     }
 
@@ -722,7 +741,7 @@ public sealed partial class WorkspaceStore
                 return;
             }
             // The original code is what a release builds on anyway.
-            (name, on) = (words[0], below.On is null ? null : below.Name);
+            (name, on) = (words[0], Sol(U.Project)!.IsStart(below) ? null : below.Name);
         }
         if (!TickIfNone()) return;
         BeginRelease(on);

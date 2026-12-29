@@ -11,13 +11,24 @@ A feature is a part of your project that you can build, review and release on it
 | Go to a feature | Click it | `/cd /Checkout/Payment` |
 | Add a feature | Click `main`, then **Sub-feature** | `/cd /; /feature new Checkout` |
 | Add a sub-feature | Click the feature, then **Sub-feature** | `/feature new Payment` |
+| Change the order | Drag it between two others, or `Alt` with `↑` `↓` | `/feature move up`, `/feature move before Checkout` |
 | Rename it | **Rename** or `F2` | `/feature rename Card-payment` |
 | Delete it | **Delete** or `Delete` | `/feature delete` |
 | See what it's for | Point at its name | `/feature` |
 
 Names can have letters, digits, `-`, `_` and `.`, but no spaces.
 
-**`main` is different.** It's the root of the tree and holds your releases. You can't start a task in it, rename it or delete it.
+**`main` is different.** It's the root of the tree and holds your releases. You can't start a task in it, rename it or delete it, but you can [ask about the project](Projects.md#ask-about-the-project) there and [plan more features](Projects.md#plan-more-features-later).
+
+Dragging changes only the order you see. A feature stays under its parent, because its work builds on it.
+
+## See which files belong to a feature
+
+Click a feature with no task picked: the **Changes** blade lists its files and those of the features under it. That's the code you started with that is mainly about this feature, and what its own tasks made. Click `main` to see the files that belong to no feature.
+
+The agent fills this in when it [plans the features](Projects.md#get-the-first-features). To correct it, click a file and choose another feature under **Belongs to**, or type `/assign src/Till.cs Checkout`. For a whole folder, end it with a slash: `/assign src/Shop/ Shop`.
+
+This is only a label. Every feature still starts with all the code there is. The label tells the agent where to look first, and spaice which features use each other.
 
 ## Before you delete a feature
 
@@ -25,7 +36,7 @@ Deleting a feature also deletes its sub-features and their tasks. spaice asks fi
 
 ## See what uses what
 
-When one feature uses the code of another, spaice notices as you record your work. Click a feature to see its links:
+When one feature uses the code of another, spaice notices: in the files that belong to them, and as you record your work. Click a feature to see its links:
 
 | Mark | Meaning |
 |---|---|
@@ -35,7 +46,7 @@ When one feature uses the code of another, spaice notices as you record your wor
 
 ![The feature tree with Hero picked: arrows mark the features it depends on](../images/feature-uses.png)
 
-This matters when you ship: what a feature depends on [goes along with it](Publishing-and-releasing.md#what-goes-along).
+This matters when you ship: the work a feature depends on [goes along with it](Publishing-and-releasing.md#what-goes-along). Links that come only from the code you started with don't count there, since every release has that code.
 
 spaice finds these links by reading the code, so it can miss one that isn't visible there, for example a setting in a file that names a class. If you know of such a link, tick both features when you release.
 

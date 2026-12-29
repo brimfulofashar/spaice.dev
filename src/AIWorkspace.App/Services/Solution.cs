@@ -105,7 +105,7 @@ public sealed partial class Solution
         var repo = Repository.Init(folder, from: from);
         if (TrunkOf(repo.Git) is null)
         {
-            repo.Git.Move([("main", null, Original(repo).Commit)], "spaice: a branch for the releases");
+            repo.Git.Move([("main", null, repo.Store.AllReleases().First(x => x.On is null).Commit)], "spaice: a branch for the releases");
             repo.Together("git", () => 0);
         }
         return new(repo);
@@ -213,11 +213,6 @@ public sealed partial class Solution
     /// <summary>The feature the folder holds.</summary>
     public string Head => Cached("head", r => r.Store.HasHead ? r.Head : "");
 
-    /// <summary>The release of the code there was before any feature: what every top-level feature starts at.</summary>
-    public string OriginalName => Cached("original", r => Original(r).Name);
-
-    private static Release Original(Repository r) => r.Store.AllReleases().First(x => x.On is null);
-
     /// <summary>Makes a feature: a top-level one on the original code, a sub-feature on its parent ("Pages/Home" on "Pages").</summary>
     public void NewFeature(string path)
         => Change(r =>
@@ -230,7 +225,7 @@ public sealed partial class Solution
             var parent = Parents(path).FirstOrDefault(r.Store.HasFeature);
             if (parent == Trunk) throw new CgException($"/{Trunk} only holds releases, so features go beside it, not in it.");
             if (parent is not null) MakeLocal(r, parent);
-            r.FeatureNew("/" + path, parent is null ? Original(r).Name : null);
+            r.FeatureNew("/" + path, parent is null ? Start(r).Name : null);
         });
 
     /// <summary>"A/B/C" → "A/B", "A".</summary>

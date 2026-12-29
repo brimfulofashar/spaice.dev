@@ -58,7 +58,22 @@ public sealed partial class WorkspaceStore
                 if (rest.Length == 0) { Out("Choose the folder in the dialog, or: /project open <folder>"); return; }
                 PickedFolder(Unquote(rest));
                 SaveProjectForm();
-                if (PForm is { Step: "describe" }) Out("ChangeGraph hasn't started in it yet. Describe it: /project describe <what it is and does>, or /project create bare.");
+                if (PForm is { Step: "describe" } now)
+                    Out((now.Opened is null ? "ChangeGraph hasn't started in it yet. " : "It has no features yet. ") + "Describe it: /project describe <what it is and does>, or /project create bare."
+                        + (AheadOfForm is { CanMove: true } newer ? $"\n{AheadText(newer, now.Opened!.Trunk)} They will, unless you say /project start {newer.Start}." : ""));
+                return;
+
+            case "plan":
+                BeginProjectForm("plan");
+                if (PForm is not { Mode: "plan" } planning) return;
+                if (rest.Length > 0) goto case "describe";
+                Out(planning.Description.Length > 0
+                    ? "Described as: " + OneLine(planning.Description, 300) + "\n/project suggest has features planned from that; /project describe <text> changes it."
+                    : "Describe it: /project describe <what it is and does>.");
+                return;
+
+            case "start":
+                CmdStart(rest);
                 return;
 
             case "clone":
@@ -150,7 +165,8 @@ public sealed partial class WorkspaceStore
                 return;
 
             case "describe":
-                if (PForm is not { Step: "describe" or "review" } f) { Err("Start one first: /project new <name> or /project open <folder>."); return; }
+                if (PForm is null && p is not null && rest.Length > 0) BeginProjectForm("plan");
+                if (PForm is not { Step: "describe" or "review" } f) { Err("Pick a project, or start one: /project new <name> or /project open <folder>."); return; }
                 if (rest.Length == 0) { Err("/project describe <what the project is and what it should do>"); return; }
                 f.Step = "describe";
                 f.Description = rest;
@@ -177,10 +193,31 @@ public sealed partial class WorkspaceStore
                 Out(PlanList(review));
                 return;
 
+            case "move":
+            {
+                if (PForm is not { Step: "review" } r2) { Err("There are no proposed features to move. For one that is there: /feature move."); return; }
+                var words = SplitArgs(rest);
+                var how = words.Count == 3 ? words[1].ToLowerInvariant() : "";
+                if (how is not ("under" or "before" or "after")) { Err("/project move <feature> <under | before | after> <feature | main>"); return; }
+                string? Planned(string name)
+                {
+                    name = name.Trim('/');
+                    if (name.StartsWith("main/", StringComparison.OrdinalIgnoreCase)) name = name[5..];
+                    return r2.Plan.Find(y => y.Path.Equals(name, StringComparison.OrdinalIgnoreCase))?.Path;
+                }
+                if (Planned(words[0]) is not { } what) { Err($"No proposed feature “{words[0]}”. " + PlanList(r2)); return; }
+                var into = Planned(words[2]) ?? (words[2].Trim('/').ToLowerInvariant() is "main" or "" ? "main" : null);
+                if (into is null) { Err($"No proposed feature “{words[2]}”. " + PlanList(r2)); return; }
+                Problem = null;
+                if (!MovePlanned(what, how, into)) { Err(Problem?.Text ?? $"/{what} can't go {how} /{into}."); return; }
+                Out(PlanList(r2));
+                return;
+            }
+
             case "create":
                 if (PForm is not { Step: "describe" or "review" } c) { Err("Start one first: /project new <name> or /project open <folder>."); return; }
                 var bare = rest.Equals("bare", StringComparison.OrdinalIgnoreCase) || c.Step == "describe";
-                CreateProject(!bare);
+                await CreateProject(!bare);
                 return;
 
             case "back":
@@ -196,9 +233,36 @@ public sealed partial class WorkspaceStore
                 return;
 
             default:
-                Err("/project [new | open | clone | settings | rename | remote | agent | model | effort | allow | deny | remove | describe | suggest | keep | drop | create | back | cancel]");
+                Err("/project [new | open | clone | settings | rename | remote | agent | model | effort | allow | deny | remove | plan | start | describe | suggest | keep | drop | move | create | back | cancel]");
                 return;
         }
+    }
+
+    /// <summary>What the main of the project being added has that its features wouldn't start with.</summary>
+    public TrunkAhead? AheadOfForm => PForm?.Opened is { } s ? Safely(() => s.Ahead, null) : null;
+
+    /// <summary>/project start: says where features start; with main (or, while adding a project, r0) it says where they should.</summary>
+    private void CmdStart(string where)
+    {
+        var form = PForm is { Opened: not null } f ? f : null;
+        if ((form?.Opened ?? Sol(U.Project)) is not { } s) { Err("Pick a project first."); return; }
+        var ahead = Safely(() => s.Ahead, null);
+        if (where.Length == 0)
+        {
+            Out(ahead is null ? $"Features start from {s.StartName}, the original code; /{s.Trunk} has nothing newer." : AheadText(ahead, s.Trunk) + (ahead.CanMove ? $" /project start {s.Trunk}" : ""));
+            return;
+        }
+        var trunk = where.Trim('/').Equals(s.Trunk, StringComparison.OrdinalIgnoreCase);
+        if (!trunk && !where.Equals(s.StartName, StringComparison.OrdinalIgnoreCase)) { Err($"/project start [{s.Trunk}]"); return; }
+        if (ahead is null) { Out($"Features start from {s.StartName}, and /{s.Trunk} has nothing newer."); return; }
+        if (trunk && !ahead.CanMove) { Err(AheadText(ahead, s.Trunk)); return; }
+        if (form is not null)
+        {
+            form.FromMain = trunk;
+            Out(trunk ? $"Features will start from /{s.Trunk} as it is now." : $"Features will start from {ahead.Start}.");
+        }
+        else if (trunk) _ = StartFromMain(U.Project!);
+        else Out($"Features start from {s.StartName} already.");
     }
 
     private static string AgentLine(Project p) => AgentLine(p.Agent, p.AgentSetups.GetValueOrDefault(AgentOf(p).Id) ?? new AgentSetup());
@@ -213,7 +277,7 @@ public sealed partial class WorkspaceStore
         static string Q(string s) => s.Contains(' ') ? """ + s + """ : s;
         var name = f.Name.Trim();
         var remote = f.Remote.Trim();
-        if (f.Step == "describe") { Add("cmd", "/project describe " + f.Description.Trim().ReplaceLineEndings(" ")); return; }
+        if (f.Step == "describe") { Add("cmd", (f.Mode == "plan" ? "/project plan " : "/project describe ") + f.Description.Trim().ReplaceLineEndings(" ")); return; }
         switch (f.Mode)
         {
             case "new": Add("cmd", $"/project new {name} in {f.Location.Trim()}"); break;
@@ -242,8 +306,14 @@ public sealed partial class WorkspaceStore
 
     private static string PlanList(ProjectForm f)
         => "Proposed features ([x] kept):\n"
-           + string.Join("\n", f.Plan.Select(x => $"  [{(x.Keep ? "x" : " ")}] {x.Path}  {x.Purpose}"))
-           + "\n/project keep|drop <feature>, /project suggest, then /project create (or /project create bare).";
+           + string.Join("\n", PlanLines(f))
+           + "\n/project keep|drop <feature>, /project move <feature> under|before|after <feature>, /project suggest, then /project create" + (f.Mode == "plan" ? "." : " (or /project create bare).");
+
+    private static IEnumerable<string> PlanLines(ProjectForm f)
+    {
+        var files = f.Owners().Values.CountBy(x => x).ToDictionary(x => x.Key, x => x.Value);
+        return f.Plan.Select(x => $"  [{(x.Exists ? "=" : x.Keep ? "x" : " ")}] {x.Path}  {x.Purpose}" + (files.TryGetValue(x.Path, out var n) ? $" ({Plural(n, "file")})" : "") + (x.Exists ? " (there already)" : ""));
+    }
 
     // ---------- features ----------
 
@@ -276,10 +346,46 @@ public sealed partial class WorkspaceStore
                 AskDeleteNode();
                 SayAnswer();
                 return Done;
+            case "move":
+            {
+                if (n is not { Parent: { } above }) { Err(n is null ? "Pick a feature first: /cd <feature>" : $"/{n.Feature} holds the releases: it stays at the top."); return Done; }
+                var (where, other) = Word(rest);
+                var beside = where is "before" or "after" ? ResolveFeature(pid, Node(above), other, out _) : null;
+                if (where is not ("up" or "down" or "first" or "last" or "before" or "after") || where is "before" or "after" && beside is null)
+                { Err("/feature move <up | down | first | last | before <feature> | after <feature>>, among the features beside it"); return Done; }
+                if (beside is not null && beside.Parent != above) { Err($"/{beside.Feature} is in another feature. This changes the order only: a feature that is made stays under its parent."); return Done; }
+                if (!MoveFeature(n.Id, where, beside?.Id)) { Out($"/{n.Feature} is there already."); return Done; }
+                Out("In this order: " + string.Join(", ", Kids(above).Select(k => k.Name)));
+                return Done;
+            }
             default:
-                Err("/feature [new <name> | rename <name> | delete]");
+                Err("/feature [new <name> | rename <name> | move <up | down | first | last | before <feature> | after <feature>> | delete]");
                 return Done;
         }
+    }
+
+    /// <summary>/assign: which files belong to the picked feature; with a file or folder and a feature, gives it to that one.</summary>
+    internal Task CmdAssign(string args)
+    {
+        if (U.Project is not { } pid || Sol(pid) is not { } s) { Err("Pick a project first: /cd <project>:"); return Done; }
+        var words = SplitArgs(args);
+        if (words.Count == 0)
+        {
+            if (Node(U.Node) is not { } n) { Err("Pick a feature first: /cd <feature>"); return Done; }
+            var files = FilesUnder(n);
+            Out(files.Count == 0 ? (n.IsTrunk ? "Every file belongs to a feature." : $"No files belong to /{n.Feature}. /assign <file or folder/> <feature> gives it some.")
+                : (n.IsTrunk ? $"{Plural(files.Count, "file belongs", "files belong")} to no feature:\n" : $"{Plural(files.Count, "file belongs", "files belong")} to /{n.Feature}:\n")
+                  + string.Join("\n", files.Take(60).Select(f => "  " + f.Path + (f.Feature != n.Feature ? $"   /{f.Feature}" : ""))) + (files.Count > 60 ? $"\n  and {files.Count - 60} more" : ""));
+            return Done;
+        }
+        if (words.Count == 1 && U.File is not null && Task(U.Task) is null) words.Insert(0, U.File);
+        if (words.Count != 2) { Err("/assign <file or folder/> <feature | none>"); return Done; }
+        var to = words[1].Equals("none", StringComparison.OrdinalIgnoreCase) ? s.Trunk : ResolveFeature(pid, null, words[1], out var error)?.Feature;
+        if (to is null) { Err($"There is no feature “{words[1]}”."); return Done; }
+        Problem = null;
+        if (!Assign(pid, words[0], to)) { Err(Problem?.Text ?? "It can't go there."); return Done; }
+        Out(s.IsTrunk(to) ? $"{words[0]} belongs to no feature now." : $"{words[0]} belongs to /{to} now. Only the label changed: the code stays where it is.");
+        return Done;
     }
 
     /// <summary>/tick and /untick: the feature named (or the picked one), with every feature under it; /untick all clears them.</summary>

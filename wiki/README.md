@@ -41,5 +41,5 @@ spaice is a desktop app for building software with an AI coding agent, one featu
 | **Task** | One piece of work in a feature: your prompts, the agent's replies and what changed |
 | **Recording** | What a task changed, saved in its feature when you mark the task as done |
 | **Release** | The features you picked, put together under a name such as `v1.0` |
-| **`main`** | Where releases go. You don't work in it |
+| **`main`** | Where releases go. You don't work in it, but you can ask about the project there |
 | **Blade** | A panel of the window. Each one shows more about what you picked in the one before it |

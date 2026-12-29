@@ -55,11 +55,10 @@ public class WorkspaceWindowTests
         // Next, describe, Claude Code proposes features, create: the project is there with its repository and features.
         app.Click(Primary());
         app.Store.PForm!.Description = "An online bakery.";
-        app.Store.PlanFeatures();
-        app.WaitIdle();
+        app.Wait(app.Store.PlanFeatures());
         Assert.Equal("review", app.Store.PForm?.Step);
         Assert.Equal(folder, app.Agent.Requests.Last().Folder);   // it planned in the new folder
-        app.Store.CreateProject(withPlan: true);
+        app.Wait(app.Store.CreateProject(withPlan: true));
         var p = Assert.Single(app.Store.D.Projects);
         Assert.Equal(("Bakery", folder), (p.Name, p.Folder));
         Assert.True(Directory.Exists(Path.Combine(folder, ".git", "cg")));
@@ -101,6 +100,7 @@ public class WorkspaceWindowTests
         app.Pump();
         Assert.NotEmpty(app.Texts("Describe the project"));
         app.Click(app.ButtonWithText("Create without features"));
+        app.WaitIdle();
 
         Assert.Null(app.Store.PForm);
         Assert.True(Directory.Exists(Path.Combine(app.Folder, ".git", "cg")));
@@ -157,6 +157,7 @@ public class WorkspaceWindowTests
         app.Store.KeepPlanned("Admin", false);
         app.Pump();
         app.Click(app.ButtonWithText("Create with 3 features"));
+        app.WaitIdle();
 
         var p = app.Store.D.Projects.Single();
         var s = app.Store.Sol(p.Id)!;

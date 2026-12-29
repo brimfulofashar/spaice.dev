@@ -64,6 +64,8 @@ public sealed partial class WorkspaceStore
     /// <summary>What uses the project's folder now, for a message; null when nothing does.</summary>
     private string? InUse(string projectId)
         => IsRunningIn(projectId) ? "The agent is already working in this solution. Wait for it to finish, or stop it."
+            : Making && PForm?.ProjectId == projectId ? "The project's features are being made. Wait a moment for it to finish."
+            : Planning && PForm?.ProjectId == projectId ? "The agent is planning this project's features. Wait for it to finish, or cancel it."
             : _recording.Select(Task).OfType<WorkTask>().FirstOrDefault(t => ProjectOf(t) == projectId) is { } t ? $"“{t.Title}” is being recorded. Wait a moment for it to finish."
             : null;
 
@@ -92,16 +94,13 @@ public sealed partial class WorkspaceStore
         text = text?.Trim();
         if (string.IsNullOrEmpty(text)) return null;
         if (Node(U.Node) is not { } n) return null;
-        if (n.IsTrunk && Task(U.Task) is null)
-        {
-            Fail($"/{n.Feature} only holds the releases: work goes in a feature. Pick one, or add one.", "Add a feature", () => BeginEdit(new InlineEdit('n', true, Parent: n.Id)));
-            return null;
-        }
         if (Proj(n.Project) is not { } p || Sol(p.Id) is not { } s) { Fail(ProjectProblem(n.Project) ?? "The project can't be opened."); return null; }
         if (Task(U.Task) is { Done: true }) return null;
         if (Task(U.Task) is { Plan: not null }) { Fail("Review this task's plan first: go ahead, do it all here, or cancel it."); return null; }
         if (Task(U.Task) is { Queued: not null }) { Fail("This task waits for its turn in the plan."); return null; }
         if (InUse(p.Id) is { } use) { Fail(use); return null; }
+        // main takes no work: what is typed there is a question about the project.
+        if (Task(U.Task) is { } picked ? IsQuestion(picked) : n.IsTrunk) return Question(Task(U.Task), n, p, s, text);
 
         s.Touch();
         // The edits not recorded yet belong to another task: only one task at a time may have them.
@@ -454,6 +453,8 @@ public sealed partial class WorkspaceStore
         var chain = Enumerable.Range(1, segments.Length).Select(n => string.Join('/', segments[..n])).ToHashSet();
         var done = project.Where(x => x.Id != t.Id && chain.Contains(FeatureOf(x))).OrderByDescending(x => x.Recordings[^1].Time).Select(Finished).ToList();
         var said = SaidHere();
+        var theirs = Proj(ProjectOf(t)) is { } own && own.Files.GetValueOrDefault(feature) is { Count: > 0 } mine ? mine.ToList() : [];
+        var near = Proj(ProjectOf(t))?.Links.GetValueOrDefault(feature)?.Select(u => (Feature: u, Files: Proj(ProjectOf(t))!.Files.GetValueOrDefault(u, []).ToList())).Where(x => x.Files.Count > 0).ToList() ?? [];
         // The files described last come first, so that they are the ones that fit.
         var lately = project.Where(x => chain.Contains(FeatureOf(x))).SelectMany(x => x.Recordings).OrderByDescending(r => r.Time).SelectMany(r => r.About.Keys)
             .Distinct(StringComparer.Ordinal).Select((path, i) => (path, i)).ToDictionary(x => x.path, x => x.i, StringComparer.Ordinal);
@@ -485,6 +486,16 @@ public sealed partial class WorkspaceStore
             {
                 sb.AppendLine().AppendLine("What the feature and the features it builds on are for:");
                 foreach (var (f, purpose) in purposes) sb.AppendLine($"- /{f}: {OneLine(purpose!, 600)}");
+            }
+            if (theirs.Count > 0)
+            {
+                sb.AppendLine().AppendLine("The solution's original code that belongs to this feature: look here first, and elsewhere only when this isn't enough.");
+                AppendFitting(sb, theirs.Select(x => "- " + x), 3_000, n => $"- and {Plural(n, "more")}.");
+            }
+            if (near.Count > 0)
+            {
+                sb.AppendLine().AppendLine("That code uses the original code of these features, which is in your folder too:");
+                AppendFitting(sb, near.Select(x => $"- /{x.Feature}: {Some(x.Files)}"), 2_000, n => $"- and {Plural(n, "more feature")}.");
             }
             if (used.Count > 0)
             {

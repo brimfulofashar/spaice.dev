@@ -21,6 +21,7 @@
             var why = S.WhyOf(sel);
             <ScrollViewer>
                 <StackPanel Margin="@(new A.Thickness(0, 0, 0, 12))">
+                    @BelongsTo(file)
                     @History(hv)
 
                     @{ var options = CompareOptions(hv); var diffOpen = !(S.U.ContextShut.TryGetValue("diff", out var diffShut) && diffShut); }
@@ -83,6 +84,39 @@
 @code {
     [Parameter] public WorkspaceStore S { get; set; } = default!;
 
+    /// <summary>An entry of "Belongs to": a feature, or main for none.</summary>
+    public sealed record OwnerOption(string Feature, string Text)
+    {
+        public override string ToString() => Text;
+    }
+
+    System.Collections.Immutable.ImmutableList<OwnerOption> _features = [];
+
+    /// <summary>With no task picked: the feature a file of the original code belongs to, which can be changed here.</summary>
+    RenderFragment BelongsTo(string file) => __builder =>
+    {
+        if (S.Task(S.U.Task) is not null || S.Proj(S.U.Project) is not { } p || S.Sol(p.Id) is not { } sol || !sol.StartFiles().Contains(file)) return;
+        List<OwnerOption> list = [new(sol.Trunk, "no feature"), .. S.Subtree(WorkspaceStore.NodeId(p.Id, sol.Trunk)).Skip(1).Select(id => S.Node(id)!.Feature).Select(f => new OwnerOption(f, "/" + f))];
+        // Kept while its entries are the same: a new list makes a ComboBox pick again.
+        if (!list.SequenceEqual(_features)) _features = [.. list];
+        var owner = S.OwnersOf(p.Id).GetValueOrDefault(file, sol.Trunk);
+        <Border Classes="history">
+            <DockPanel>
+                <TextBlock Classes="h3" DockPanel.Dock="@AC.Dock.Left" Text="Belongs to" VerticalAlignment="VerticalAlignment.Center" Margin="@(new A.Thickness(0, 0, 8, 0))" />
+                <ComboBox T="OwnerOption" ItemsSource="@_features" SelectedIndex="@Math.Max(0, _features.FindIndex(o => o.Feature == owner))" HorizontalAlignment="HorizontalAlignment.Left" MinWidth="180"
+                          AutomationProperties.Name="Belongs to" OnSelectionChanged="e => Give(p.Id, file, owner, e)"
+                          ToolTip.Tip="The feature this file is mainly about: its tasks look here first. Only a label: the code stays where it is (/assign)" />
+            </DockPanel>
+        </Border>
+    };
+
+    void Give(string project, string file, string owner, AC.SelectionChangedEventArgs e)
+    {
+        if (e.AddedItems.Count == 0 || e.AddedItems[0] is not OwnerOption o || o.Feature == owner || S.U.File != file) return;
+        S.Echo($"/assign {(file.Contains(' ') ? $"\"{file}\"" : file)} {(S.Sol(project)?.IsTrunk(o.Feature) == true ? "none" : "/" + o.Feature)}");
+        S.Assign(project, file, o.Feature);
+    }
+
     /// <summary>
     /// Every version of the file, newest first, one line each and picked like a radio button: which task made it, whether it is this task's, and
     /// which one the diff compares with. "Open task" goes to the task that made the picked version, if it isn't this one.
@@ -110,7 +144,7 @@
                         var x = hv.Shown[i];
                         var id = x.Id;
                         var num = i + 1;
-                        var tag = x.Id == Pending ? "not recorded" : x.Task == S.U.Task ? "this task" : x.Task is not null && hv.SubTasks.Contains(x.Task) ? "sub-task" : null;
+                        var tag = x.Id == Pending ? "not recorded" : x.Task is not null && x.Task == S.U.Task ? "this task" : x.Task is not null && hv.SubTasks.Contains(x.Task) ? "sub-task" : null;
                         <Button Classes="@("ver" + (i == hv.Selected ? " on" : "") + (i == hv.Compared ? " cmp" : ""))" ToolTip.Tip="@($"{Cap(x.Title)} · {S.DetailOf(x)}{(i == hv.Compared ? " · compared with" : "")}")"
                                 OnClick='() => { S.Echo("/version " + num); S.SelectVersion(id); }'>
                             <StackPanel Orientation="Orientation.Horizontal" Spacing="5">
