@@ -368,21 +368,26 @@ All commands: `/help` `/cd` `/ls` `/project` `/feature` `/period` `/assign` `/ta
 | 94 | Section titles of the form "Reuse not Rebuild" | Owner | The one on commands is "Keys or Clicks", because both are fine |
 | 95 | Compare "Merge, then release" with "Pick features, then release", in git-flow diagrams | Owner | The right-hand one shows a buggy feature left out of the next release |
 | 96 | Say plainly that Codex and Antigravity support hasn't been proven | Agent | To come out once each has done a real task |
+| 97 | A line over the banner's window, from top to bottom, is dragged left and right: fully left shows all the blades, fully right just the chat, and the blades fold one by one in between | Owner | It was one fixed picture |
+| 98 | That window is HTML made to match the app, not a row of screenshots | Agent | The chat's text wraps differently at every width, so pictures would jump or weigh megabytes. It has to be kept in step with the app by hand |
+| 99 | Three cards under the window, one for each view (everything, chat beside changes, chat alone). The one the line is nearest to is lit, and a click takes the line there | Owner | Notes laid over the window covered the blades and only spoke of one position |
+| 100 | A switch in the title bar of the banner's window shows the app in its light or its dark colours. It opens in light | Owner | The app has both. The page itself stays dark, so a light window stands out more |
+| 101 | "Keys or Clicks" is the title over the banner's window, and its points are in the three cards, three to each. It has no section of its own | Owner | The section was very long, and the cards make the same point. The rest of it is in the user guide |
 
 ### 4.8 How spaice is built and released
 
 | # | Decision | Who | Why, and what it replaced |
 |---|---|---|---|
-| 97 | Avalonia, with the interface written in Razor through Blazonia, and MarkView for Markdown | Owner | |
-| 98 | BlazorTextDiff for the diffs, with a renderer of our own | Owner | It draws web pages, so its comparison was kept and the drawing rewritten |
-| 99 | One self-contained program: no installer, no .NET needed | Agreed | |
-| 100 | Tests drive the real window without showing it, with a stand-in for the agent | Agent | The test with the real Claude Code runs only when asked, since it uses the account |
-| 101 | v2.0.0 rather than v1.5.0 for the new ChangeGraph | Agreed | Older projects can't be opened as they are |
-| 102 | Files end their lines with LF in every checkout | Agreed | Nine tests failed on a Windows checkout |
-| 103 | The libraries are in this repository as plain copies with our changes | Owner | They existed on one computer only, and a fresh clone didn't build |
-| 104 | `AGENTS.md` holds the rules; `CLAUDE.md`, `GEMINI.md` and Copilot's file lead to it | Owner | One place to keep current |
-| 105 | README, `AGENTS.md`, the website, the user guide and this file are brought up to date before every commit | Owner | |
-| 106 | `bin`, `obj` and `dist` are ignored | Owner | |
+| 102 | Avalonia, with the interface written in Razor through Blazonia, and MarkView for Markdown | Owner | |
+| 103 | BlazorTextDiff for the diffs, with a renderer of our own | Owner | It draws web pages, so its comparison was kept and the drawing rewritten |
+| 104 | One self-contained program: no installer, no .NET needed | Agreed | |
+| 105 | Tests drive the real window without showing it, with a stand-in for the agent | Agent | The test with the real Claude Code runs only when asked, since it uses the account |
+| 106 | v2.0.0 rather than v1.5.0 for the new ChangeGraph | Agreed | Older projects can't be opened as they are |
+| 107 | Files end their lines with LF in every checkout | Agreed | Nine tests failed on a Windows checkout |
+| 108 | The libraries are in this repository as plain copies with our changes | Owner | They existed on one computer only, and a fresh clone didn't build |
+| 109 | `AGENTS.md` holds the rules; `CLAUDE.md`, `GEMINI.md` and Copilot's file lead to it | Owner | One place to keep current |
+| 110 | README, `AGENTS.md`, the website, the user guide and this file are brought up to date before every commit | Owner | |
+| 111 | `bin`, `obj` and `dist` are ignored | Owner | |
 
 ---
 
@@ -486,9 +491,9 @@ All commands: `/help` `/cd` `/ls` `/project` `/feature` `/period` `/assign` `/ta
 | In a project of 1,600 files, each prompt froze the window for 16 seconds, and a new task's first one hadn't started after four minutes | The brief searched all recorded changes again for every file. While something was being saved, nothing read was remembered either, and every prompt starts a save | The changes of all files are gathered in one pass, what is read during a save is kept until it ends, and the brief is put together away from the window |
 | Marking a task as done froze a project of 1,600 files for 5 seconds | It was done on the window's thread. The folder was checked three times, every file was read again, and the tree of every folder was written again and waited for on the disk | It runs in the background. The folder is checked once, and only what was edited is read and written. The fix is part of spaice's copy of ChangeGraph and has to be applied again when that is replaced |
 | With 200 tasks in a feature, the window hardly answered while the agent worked | Each step of the agent drew every task again and saved the whole data file | A step is drawn and saved a few times a second at most, and only the tasks that changed are drawn again |
-| Nine tests failed after switching branches | Git had changed the line endings | Decision 102 |
+| Nine tests failed after switching branches | Git had changed the line endings | Decision 107 |
 | A plan seemed to be waiting although its part was finished | It waited for notes to be saved | Decision 60 |
-| Three libraries were missing from the repository for a while | `external` was on the ignore list, so git skipped them without a word | Decision 103 |
+| Three libraries were missing from the repository for a while | `external` was on the ignore list, so git skipped them without a word | Decision 108 |
 
 ---
 
