@@ -67,7 +67,7 @@ public class BranchingTests
         app.Store.SelectNode(app.RootNode);
         app.Pump();
         Assert.Null(app.Store.PromptBlocked());
-        Assert.NotEmpty(app.Texts("Ask about the project"));
+        Assert.Equal("Ask about the project…", app.Prompt()!.PlaceholderText);
         Assert.DoesNotContain(app.All<Avalonia.Controls.TextBlock>(), t => t.Text?.Contains("a task in main") == true);
 
         app.Write("notes.txt", "written by hand\n");

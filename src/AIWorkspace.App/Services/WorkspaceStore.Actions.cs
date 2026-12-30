@@ -102,6 +102,7 @@ public sealed partial class WorkspaceStore
         U.Project = id;
         U.Node = id is null ? null : RootOf(id)?.Id;
         U.Task = U.File = U.Version = U.Compare = null;
+        Arrived();
         AfterSelect(id is null ? null : Blade.Features);
     }
 
@@ -111,6 +112,7 @@ public sealed partial class WorkspaceStore
         // A feature picked from elsewhere (a breadcrumb, "Open task") is shown: its parents are opened.
         foreach (var n in Chain(id).SkipLast(1)) U.Folded.Remove(n.Id);
         U.Task = U.File = U.Version = U.Compare = null;
+        Arrived();
         AfterSelect(id is null ? null : Blade.Tasks);
     }
 
@@ -122,6 +124,7 @@ public sealed partial class WorkspaceStore
             foreach (var t in TaskChain(picked).SkipLast(1)) U.TaskFolded.Remove(t.Id);
         U.File = Task(id) is { } task ? FilesOf(task).FirstOrDefault(r => r.Pending || InPeriod(r.Time))?.Path : null;
         U.Version = U.Compare = null;
+        Arrived();
         AfterSelect(id is null ? null : Blade.Changes);
     }
 
@@ -166,6 +169,7 @@ public sealed partial class WorkspaceStore
         U.File = file;
         U.Version = group;
         U.Compare = null;
+        Arrived();
         AfterSelect(Blade.Changes);
     }
 
@@ -431,6 +435,7 @@ public sealed partial class WorkspaceStore
         U.Folded = U.Folded.Select(Map).ToList();
         U.Checked = U.Checked.Select(Map).ToList();
         if (U.Node is not null) U.Node = Map(U.Node);
+        MovePlaces(Map);
         Commit();
     }
 
@@ -479,9 +484,10 @@ public sealed partial class WorkspaceStore
     /// Deletes a feature and its sub-features from ChangeGraph, with their tasks here. ChangeGraph keeps the changes, and
     /// refuses when that would leave recorded work in no release and no other feature.
     /// </summary>
-    public void AskDeleteNode()
+    /// <param name="what">The feature; by default the one picked in the tree.</param>
+    public void AskDeleteNode(FeatureNode? what = null)
     {
-        if (Node(U.Node) is not { Parent: not null } n || Sol(n.Project) is not { } s) return;
+        if ((what ?? Node(U.Node)) is not { Parent: not null } n || Sol(n.Project) is not { } s) return;
         var ids = Subtree(n.Id);
         if (_recording.Select(Task).Any(x => x is not null && ids.Contains(x.Node))) { Fail(InUse(n.Project)!); return; }
         var nt = D.Tasks.Count(t => ids.Contains(t.Node));
@@ -822,6 +828,7 @@ public sealed partial class WorkspaceStore
         else p.Remote = s.Remote;
         _solutions[p.Id] = s;
         D.Projects.Add(p);
+        _nodes = null;   // read before it was there
         Safely(() => Adopt(p, s), false);
         PForm = null;
         Busy = null;

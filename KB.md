@@ -194,6 +194,11 @@ What is kept where:
 |---|---|---|
 | One prompt for everything | Plain text goes to the agent, `/` runs a command, `!` runs an allowed command | type it |
 | Every click has a command | Clicking a button shows its command in the chat | automatic |
+| A place | The chat is in a project, a feature or a task, as a shell is in a folder. Its heading and its prompt say which, and each step of the path goes there. A task is the last step: `..` leaves it for its feature | `/cd`, `/task`, or click a step |
+| What a place shows | A task: everything. A feature: its tasks with their prompts, answers and what was recorded, the steps only counted; tasks further down as one line each. `main`: the questions with their answers, and the features' tasks as one line each. Clicking a task or a feature goes there | automatic |
+| Long histories | A feature or project starts with its latest 30 blocks | `/more` |
+| Commands stay where they were typed | Another place doesn't show them, and an answer that comes late goes to where its command was typed. From a level above, a command shows with the first line of its answer | `/clear` clears this place and those below it |
+| A draft for each place | What was typed and not sent waits there. ↑ still goes through everything typed | automatic |
 | Chaining | Runs commands in order and stops at the first that fails. A line is split only when every piece starts with `/` | `/cd /Banner; /tick; /publish` |
 | Answering | Questions can be answered by typing, also in a chain | `/yes`, `/no` |
 | The agent's commands | Pass through when a task is open. If both have a name, the agent's wins and `/spaice:<name>` reaches spaice's | `/compact` and others |
@@ -201,7 +206,7 @@ What is kept where:
 | History | Earlier lines, and a search through them | ↑ ↓, Ctrl+R |
 | Problem bar | What went wrong, sometimes with something to do about it | `/problem [fix or dismiss]` |
 
-All commands: `/help` `/cd` `/ls` `/project` `/feature` `/period` `/assign` `/task` `/new` `/plan` `/done` `/reopen` `/stop` `/discard` `/log` `/files` `/diff` `/version` `/compare` `/diffview` `/why` `/tick` `/untick` `/share` `/push` `/publish` `/release` `/yes` `/no` `/problem` `/peek` `/close` `/fold` `/unfold` `/chat` `/clear`
+All commands: `/help` `/cd` `/ls` `/project` `/feature` `/period` `/assign` `/task` `/new` `/plan` `/done` `/reopen` `/stop` `/discard` `/log` `/files` `/diff` `/version` `/compare` `/diffview` `/why` `/tick` `/untick` `/share` `/push` `/publish` `/release` `/yes` `/no` `/problem` `/peek` `/close` `/fold` `/unfold` `/chat` `/more` `/clear`
 
 ### 3.10 The window
 
@@ -211,7 +216,7 @@ All commands: `/help` `/cd` `/ls` `/project` `/feature` `/period` `/assign` `/ta
 | Resize | Drag a blade's edge, or use the arrow keys on it. Widths are remembered | drag |
 | Fold | Any blade folds to a strip. The last open one fills the space | `/fold`, `/unfold` |
 | Chat sizes | A strip, its own width, or the whole window | `/chat strip`, `partial`, `full` |
-| Chat under the tasks | The same conversation with its own prompt. It folds down to its heading | `/fold task-chat` |
+| Chat under the tasks | The picked task's conversation, with its own prompt. It folds down to its heading | `/fold task-chat` |
 | Text look | Inside the blades, controls are text: `[Rename]`, `[x]`, `(•) List  ( ) Tree`. The frames stay drawn | automatic |
 | Keyboard | Alt with the arrow keys moves a feature, F2 renames, Delete deletes after asking, Space marks a task as done, Esc stops | in the trees and the prompt |
 | Picks up where you left off | What was picked, folded and typed before is kept | automatic |
@@ -251,11 +256,11 @@ All commands: `/help` `/cd` `/ls` `/project` `/feature` `/period` `/assign` `/ta
 | 15 | Links ChangeGraph can't see are accepted, without extra warnings | Owner | Reflection, configuration and the like can't be followed. Link the features by hand if it matters |
 | 16 | `refs/cg/data` is always pushed | Owner | "Do not turn this off": a clone needs it |
 | 17 | spaice's copy of ChangeGraph carries three small changes of its own | Agreed | No console windows while signing in, describing a file while the folder is on another feature, and quicker recording in large projects |
-| 94 | Which files belong to a feature is only a label. Existing code isn't moved into feature branches | Agreed | It follows from decision 7. The label tells the agent where to look and shows how features relate |
-| 95 | Mapping is one run that only reads, given the files and types up front, and makes everything after one review | Agreed | Each part of the plan had been a run of its own, most of which answered "Already exists" |
-| 96 | Sub-features before new top-level ones; two levels, a third only where parts are really separate; at most eight at the top | Agreed | Proposals came out flat |
-| 97 | A proposed feature can be dragged anywhere. One that is made only changes its order | Agreed | Moving one that has work to another parent means moving its work too. That is for later |
-| 98 | Questions on `main` are allowed, and only read | Agreed | `main` used to refuse every prompt, so there was nowhere to ask about the project |
+| 97 | Which files belong to a feature is only a label. Existing code isn't moved into feature branches | Agreed | It follows from decision 7. The label tells the agent where to look and shows how features relate |
+| 98 | Mapping is one run that only reads, given the files and types up front, and makes everything after one review | Agreed | Each part of the plan had been a run of its own, most of which answered "Already exists" |
+| 99 | Sub-features before new top-level ones; two levels, a third only where parts are really separate; at most eight at the top | Agreed | Proposals came out flat |
+| 100 | A proposed feature can be dragged anywhere. One that is made only changes its order | Agreed | Moving one that has work to another parent means moving its work too. That is for later |
+| 101 | Questions on `main` are allowed, and only read | Agreed | `main` used to refuse every prompt, so there was nowhere to ask about the project |
 
 ### 4.2 Tasks
 
@@ -338,35 +343,38 @@ All commands: `/help` `/cd` `/ls` `/project` `/feature` `/period` `/assign` `/ta
 | 72 | List and Tree, and the diff's switches, are radio pairs | Owner | Both could be switched off at once |
 | 73 | A chat under the tasks as well, folding downwards | Owner | It had been taken out when the chat became a blade |
 | 74 | Every blade folds, and the chat has three sizes | Owner | |
+| 75 | The chat is always in a place (the project, a feature or a task) and shows that place and what is below it, the nearer the more | Owner | It showed the picked task only, with every command typed anywhere mixed in, unlike the blades. No tab per task and no tree in the chat: it stays one stream with one prompt, as a terminal is |
+| 76 | In a feature or project the work stays in the order it happened: going back to a task adds a block at the end | Agreed | Nothing already read moves, and the newest is always at the bottom |
+| 77 | The chat under the tasks shows the picked task only | Agreed | The Chat blade already shows the feature and the project |
 
 ### 4.7 The website
 
 | # | Decision | Who | Why, and what it replaced |
 |---|---|---|---|
-| 75 | One page on GitHub Pages, from the root of this repository | Owner | The first version, in a `docs` folder, was deleted |
-| 76 | The program is downloaded from GitHub releases, always as `spaice.exe` | Agreed | GitHub refuses files over 100 MB in a repository |
-| 77 | Sell the benefits, in plain words that don't sound written by AI | Owner | |
-| 78 | Work with any agent, and name no operating system | Owner | Agents are named only where it makes a difference |
-| 79 | Always dark | Owner | |
-| 80 | No invented quotes, numbers or customers | Agent | |
-| 81 | Section titles of the form "Reuse not Rebuild" | Owner | The one on commands is "Keys or Clicks", because both are fine |
-| 82 | Compare "Merge, then release" with "Pick features, then release", in git-flow diagrams | Owner | The right-hand one shows a buggy feature left out of the next release |
-| 83 | Say plainly that Codex and Antigravity support hasn't been proven | Agent | To come out once each has done a real task |
+| 78 | One page on GitHub Pages, from the root of this repository | Owner | The first version, in a `docs` folder, was deleted |
+| 79 | The program is downloaded from GitHub releases, always as `spaice.exe` | Agreed | GitHub refuses files over 100 MB in a repository |
+| 80 | Sell the benefits, in plain words that don't sound written by AI | Owner | |
+| 81 | Work with any agent, and name no operating system | Owner | Agents are named only where it makes a difference |
+| 82 | Always dark | Owner | |
+| 83 | No invented quotes, numbers or customers | Agent | |
+| 84 | Section titles of the form "Reuse not Rebuild" | Owner | The one on commands is "Keys or Clicks", because both are fine |
+| 85 | Compare "Merge, then release" with "Pick features, then release", in git-flow diagrams | Owner | The right-hand one shows a buggy feature left out of the next release |
+| 86 | Say plainly that Codex and Antigravity support hasn't been proven | Agent | To come out once each has done a real task |
 
 ### 4.8 How spaice is built and released
 
 | # | Decision | Who | Why, and what it replaced |
 |---|---|---|---|
-| 84 | Avalonia, with the interface written in Razor through Blazonia, and MarkView for Markdown | Owner | |
-| 85 | BlazorTextDiff for the diffs, with a renderer of our own | Owner | It draws web pages, so its comparison was kept and the drawing rewritten |
-| 86 | One self-contained program: no installer, no .NET needed | Agreed | |
-| 87 | Tests drive the real window without showing it, with a stand-in for the agent | Agent | The test with the real Claude Code runs only when asked, since it uses the account |
-| 88 | v2.0.0 rather than v1.5.0 for the new ChangeGraph | Agreed | Older projects can't be opened as they are |
-| 89 | Files end their lines with LF in every checkout | Agreed | Nine tests failed on a Windows checkout |
-| 90 | The libraries are in this repository as plain copies with our changes | Owner | They existed on one computer only, and a fresh clone didn't build |
-| 91 | `AGENTS.md` holds the rules; `CLAUDE.md`, `GEMINI.md` and Copilot's file lead to it | Owner | One place to keep current |
-| 92 | README, `AGENTS.md`, the website, the user guide and this file are brought up to date before every commit | Owner | |
-| 93 | `bin`, `obj` and `dist` are ignored | Owner | |
+| 87 | Avalonia, with the interface written in Razor through Blazonia, and MarkView for Markdown | Owner | |
+| 88 | BlazorTextDiff for the diffs, with a renderer of our own | Owner | It draws web pages, so its comparison was kept and the drawing rewritten |
+| 89 | One self-contained program: no installer, no .NET needed | Agreed | |
+| 90 | Tests drive the real window without showing it, with a stand-in for the agent | Agent | The test with the real Claude Code runs only when asked, since it uses the account |
+| 91 | v2.0.0 rather than v1.5.0 for the new ChangeGraph | Agreed | Older projects can't be opened as they are |
+| 92 | Files end their lines with LF in every checkout | Agreed | Nine tests failed on a Windows checkout |
+| 93 | The libraries are in this repository as plain copies with our changes | Owner | They existed on one computer only, and a fresh clone didn't build |
+| 94 | `AGENTS.md` holds the rules; `CLAUDE.md`, `GEMINI.md` and Copilot's file lead to it | Owner | One place to keep current |
+| 95 | README, `AGENTS.md`, the website, the user guide and this file are brought up to date before every commit | Owner | |
+| 96 | `bin`, `obj` and `dist` are ignored | Owner | |
 
 ---
 
@@ -424,6 +432,9 @@ All commands: `/help` `/cd` `/ls` `/project` `/feature` `/period` `/assign` `/ta
 **Tasks**
 - A task can still take a prompt while it has open sub-tasks. They then have to wait for it, and it can't be done until each of them is marked as done, even with nothing in it. They can be reopened afterwards.
 
+**The chat**
+- Commands and their answers aren't kept when spaice closes, nor are drafts. The conversations are.
+
 **Working together**
 - If someone still on v2.0.0 pushes, task names, replies and descriptions disappear from GitHub until someone on v2.1.0 pushes again.
 - In a clone, sub-tasks are ordinary tasks.
@@ -467,9 +478,9 @@ All commands: `/help` `/cd` `/ls` `/project` `/feature` `/period` `/assign` `/ta
 | In a project of 1,600 files, each prompt froze the window for 16 seconds, and a new task's first one hadn't started after four minutes | The brief searched all recorded changes again for every file. While something was being saved, nothing read was remembered either, and every prompt starts a save | The changes of all files are gathered in one pass, what is read during a save is kept until it ends, and the brief is put together away from the window |
 | Marking a task as done froze a project of 1,600 files for 5 seconds | It was done on the window's thread. The folder was checked three times, every file was read again, and the tree of every folder was written again and waited for on the disk | It runs in the background. The folder is checked once, and only what was edited is read and written. The fix is part of spaice's copy of ChangeGraph and has to be applied again when that is replaced |
 | With 200 tasks in a feature, the window hardly answered while the agent worked | Each step of the agent drew every task again and saved the whole data file | A step is drawn and saved a few times a second at most, and only the tasks that changed are drawn again |
-| Nine tests failed after switching branches | Git had changed the line endings | Decision 89 |
+| Nine tests failed after switching branches | Git had changed the line endings | Decision 92 |
 | A plan seemed to be waiting although its part was finished | It waited for notes to be saved | Decision 55 |
-| Three libraries were missing from the repository for a while | `external` was on the ignore list, so git skipped them without a word | Decision 90 |
+| Three libraries were missing from the repository for a while | `external` was on the ignore list, so git skipped them without a word | Decision 93 |
 
 ---
 

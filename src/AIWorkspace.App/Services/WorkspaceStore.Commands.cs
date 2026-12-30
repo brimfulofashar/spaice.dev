@@ -321,7 +321,7 @@ public sealed partial class WorkspaceStore
     {
         var (verb, rest) = Word(args);
         if (U.Project is not { } pid) { Err("Pick a project first: /cd <project>:"); return Done; }
-        var n = Node(U.Node);
+        var n = Here;
         switch (verb)
         {
             case "":
@@ -343,7 +343,7 @@ public sealed partial class WorkspaceStore
                 return Done;
             case "delete":
                 if (n is not { Parent: not null }) { Err(n is null ? "Pick a feature first: /cd <feature>" : $"/{n.Feature} holds the releases: it can't be deleted."); return Done; }
-                AskDeleteNode();
+                AskDeleteNode(n);
                 SayAnswer();
                 return Done;
             case "move":
@@ -371,7 +371,7 @@ public sealed partial class WorkspaceStore
         var words = SplitArgs(args);
         if (words.Count == 0)
         {
-            if (Node(U.Node) is not { } n) { Err("Pick a feature first: /cd <feature>"); return Done; }
+            if (Here is not { } n) { Err("Pick a feature first: /cd <feature>"); return Done; }
             var files = FilesUnder(n);
             Out(files.Count == 0 ? (n.IsTrunk ? "Every file belongs to a feature." : $"No files belong to /{n.Feature}. /assign <file or folder/> <feature> gives it some.")
                 : (n.IsTrunk ? $"{Plural(files.Count, "file belongs", "files belong")} to no feature:\n" : $"{Plural(files.Count, "file belongs", "files belong")} to /{n.Feature}:\n")
@@ -397,8 +397,8 @@ public sealed partial class WorkspaceStore
         else
         {
             FeatureNode? n;
-            if (a.Length == 0) n = Node(U.Node);
-            else n = ResolveFeature(pid, Node(U.Node), a, out var error) ?? Fail2(error);
+            if (a.Length == 0) n = Here;
+            else n = ResolveFeature(pid, Here, a, out var error) ?? Fail2(error);
             if (n is null) { if (a.Length == 0) Err("Pick a feature first, or name one: /tick /Banner"); return Done; }
             var all = Subtree(n.Id).All(U.Checked.Contains);
             if (all == tick) { Out($"/{n.Feature} is {(tick ? "ticked" : "not ticked")} already."); return Done; }
@@ -490,7 +490,7 @@ public sealed partial class WorkspaceStore
     public void EchoReplacing(string command)
     {
         var name = command.Split(' ')[0];
-        if (_shell.Count > 0 && _shell[^1] is { Who: "cmd" } last && last.Text.Split(' ')[0] == name) last.Text = command;
+        if (_shell.Count > 0 && _shell[^1] is { Who: "cmd" } last && last.At == Place && last.Text.Split(' ')[0] == name) last.Text = command;
         else Add("cmd", command);
         Changed?.Invoke();
     }

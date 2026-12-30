@@ -9,10 +9,26 @@
 | **Chat** | Talking to the agent and typing commands. It stays on the left |
 | **Projects** | Your projects |
 | **Features** | The picked project's features, with the boxes you tick to ship them |
-| **Tasks** | The picked feature's tasks, with the same chat underneath |
+| **Tasks** | The picked feature's tasks, with the picked task's chat underneath |
 | **Changes** | What the picked task changed or, with no task picked, the feature's files |
 
 They work from left to right: pick a project to see its features, a feature to see its tasks, and a task to see its changes. The path at the top of the window shows where you are. Click a part of it to go there.
+
+## What the chat shows
+
+The chat is always somewhere: in a project, a feature or a task. The path in its heading and the start of the chat box say where. What you type is about that place.
+
+| Where you are | What you see |
+|---|---|
+| In a task | Everything you and the agent said, and each step the agent took |
+| In a feature | Its tasks, in the order they were worked on, with your prompts and the agent's answers. Tasks in its sub-features take one line each |
+| In `main` | Your questions with their answers, and one line for each task in the project |
+
+- **Go into a task or a feature** by clicking its name in the chat.
+- **Go back up** by clicking a part of the path in the heading, or with `/cd ..`
+- **See older work** with the button at the top, or `/more`. A feature starts with its latest work.
+
+Commands stay where you typed them, so another feature's chat doesn't show them. If you leave something half typed, it waits for you there. The chat under the tasks only ever shows the picked task.
 
 ## Make room
 

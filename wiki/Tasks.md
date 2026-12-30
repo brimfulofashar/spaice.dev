@@ -16,7 +16,7 @@ If the work belongs in more than one feature, you get [a plan](Plans.md) to look
 
 ## Keep going
 
-While the task is picked, everything you type goes to it, and the agent remembers what was said before. To go back to an earlier task, click it, or type `/ls` and then `/task 2`.
+While the task is picked, everything you type goes to it, and the agent remembers what was said before. To go back to an earlier task, click it, or type `/ls` and then `/task 2`. To leave the task and see the whole feature's work in the chat, type `/cd ..`
 
 **To stop the agent,** press `Esc` in the chat, press **Stop**, or type `/stop`. What it had already changed stays in the folder.
 

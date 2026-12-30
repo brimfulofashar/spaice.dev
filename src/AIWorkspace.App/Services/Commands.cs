@@ -17,7 +17,7 @@ public static class SpaiceCommands
     [
         new("help", "[command]", "List the commands, or explain one", (s, a) => s.CmdHelp(a)),
         // where you are
-        new("cd", "[project:][/path | name | ..]", "Go to a feature (or a project); on its own, the root feature", (s, a) => s.CmdCd(a)),
+        new("cd", "[project:][/path | name | ..]", "Go to a feature (or a project); .. leaves an open task for its feature, or a feature for the one it is in; on its own, the root feature", (s, a) => s.CmdCd(a)),
         new("ls", "", "List the sub-features and the tasks of this feature", (s, a) => s.CmdLs(a)),
         new("project", "[<what> …]", "Show the project. new <name> [in <folder>], open <folder>, clone <url> <folder>, settings, rename <name>, remote <url | none>, agent <claude | codex | antigravity>, model <name | default>, effort <level | default>, allow|deny <command>, plan [<text>] (plan features for it), start [main] (where features start), remove; while adding or planning: describe <text>, suggest, keep|drop <feature>, move <feature> under|before|after <feature>, create [bare], back, cancel", (s, a) => s.CmdProject(a)),
         new("feature", "[new <name> | rename <name> | move <up | down | first | last | before|after <feature>> | delete]", "Show the feature, add a sub-feature, rename or delete it, or change its place among those beside it", (s, a) => s.CmdFeature(a)),
@@ -55,7 +55,8 @@ public static class SpaiceCommands
         new("fold", "<chat | projects | features | tasks | changes | files | task-chat>", "Fold a blade or the file column of Changes to a strip, or the chat under the tasks down to its heading", (s, a) => s.CmdFold(a, true)),
         new("unfold", "<chat | projects | features | tasks | changes | files | task-chat>", "Open what /fold folded", (s, a) => s.CmdFold(a, false)),
         new("chat", "<full | partial | strip>", "Give the Chat blade the whole width (the other blades fold), put it back beside them, or fold it", (s, a) => s.CmdChat(a)),
-        new("clear", "", "Clear the command lines from the stream", (s, a) => s.CmdClear(a)),
+        new("more", "", "Show more of what happened earlier in this feature or project", (s, a) => s.CmdMore(a)),
+        new("clear", "", "Clear the command lines from this place in the chat", (s, a) => s.CmdClear(a)),
     ];
 
     public static SpaiceCommand? Find(string name) => All.FirstOrDefault(c => c.Name == name);

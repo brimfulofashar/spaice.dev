@@ -21,7 +21,7 @@ Everything you can click, you can also type in the chat box. When you click some
 - **`;`** puts commands in a row: `/cd /Banner; /tick; /release v1.2`. They run in order. If one fails, the rest don't run.
 - **`/yes`** and **`/no`** answer a question. You can answer in the same line: `/feature delete; /yes`.
 
-![The chat box with three commands in a row](../images/chat-chain.png)
+![The chat in the Banner feature: its two tasks in short, the commands typed there, and three commands in a row in the box](../images/chat-chain.png)
 
 In the lists below, `< >` is something you fill in, `[ ]` is optional, and `|` means one or the other.
 
@@ -29,7 +29,7 @@ In the lists below, `< >` is something you fill in, `[ ]` is optional, and `|` m
 
 | Command | What it does |
 |---|---|
-| `/cd <feature>` | Goes to a feature: `/cd Close` for one under this one, `/cd /Banner/Close` from the top, `/cd ..` one up |
+| `/cd <feature>` | Goes to a feature: `/cd Close` for one under this one, `/cd /Banner/Close` from the top, `/cd ..` one up. With a task open, `/cd ..` leaves the task for its feature |
 | `/cd <project>:` | Goes to a project. `/cd shop:/Banner` goes to a feature in it |
 | `/ls` | Lists the features and tasks here, with numbers for the tasks |
 | `/period [all \| today \| yesterday \| 7d \| <day>..<day>]` | Shows only the work of some days, for example `/period 18 Dec..20 Dec` |
@@ -129,7 +129,8 @@ If nothing is ticked, `/publish` and `/release` tick the feature you're in and u
 | `/chat <full \| partial \| strip>` | The chat across the window, beside the other blades, or folded |
 | `/close <features \| tasks \| changes \| file>` | Closes a blade, or the open file |
 | `/problem [fix \| dismiss]` | Shows the message at the top, does what it offers, or hides it |
-| `/clear` | Removes the commands from the chat. The conversation stays |
+| `/more` | Shows more of what happened earlier in this feature or project |
+| `/clear` | Removes the commands typed in this feature or task, and those below it, from the chat. The conversation stays |
 
 A blade is `chat`, `projects`, `features`, `tasks` or `changes`.
 

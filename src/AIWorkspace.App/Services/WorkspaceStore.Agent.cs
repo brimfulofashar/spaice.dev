@@ -297,7 +297,7 @@ public sealed partial class WorkspaceStore
                 {
                     rec = new Recording { Group = result.Changes[0].Group, Time = Now, Reply = reply };
                     t.Recordings.Add(rec);
-                    Say(t, "note", $"Recorded {Plural(result.Changes.Count, "change")} to {Plural(files, "file")} in /{FeatureOf(t)}."
+                    Say(t, "note", RecordedNote + $"{Plural(result.Changes.Count, "change")} to {Plural(files, "file")} in /{FeatureOf(t)}."
                                    + (result.Linked.Count > 0 ? $" It uses other features' work: {string.Join("; ", result.Linked)}." : "")
                                    + (result.Clashes.Count > 0 ? $" Check these, they no longer fit together: {string.Join("; ", result.Clashes)}." : "")
                                    + (result.Drift.Count > 0 ? " " + string.Join(" ", result.Drift) : "")
