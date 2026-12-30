@@ -508,6 +508,7 @@ All commands: `/help` `/cd` `/ls` `/project` `/feature` `/period` `/assign` `/ta
 
 | What happened | Why | What changed |
 |---|---|---|
+| With Claude Code installed by npm on Windows, the agent worked without its brief, without the format its answer had to have, and without the task's earlier conversation | npm puts a `.cmd` file on PATH. Windows runs it with `cmd.exe`, which ends the command line at the first line break, and the brief has many | The program behind the file is started directly. A `.cmd` file of another kind isn't started at all when it would cut something off, and the message says why |
 | The slider jumped back while being dragged | The thumb's movements were added up twice | It follows the pointer directly |
 | Dragging the slider closed the app | One control was used in two places | The diff's heading is drawn anew each time |
 | A feature couldn't be deleted because of "2 changes" nobody could see | They had been recorded with `cg` | Outside recordings appear as tasks |

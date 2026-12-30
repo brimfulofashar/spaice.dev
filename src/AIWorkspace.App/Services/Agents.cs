@@ -144,7 +144,9 @@ public abstract class CliAgent : IAgent
         string? files = null;
         try
         {
-            var start = new ProcessStartInfo(program)
+            // What a .cmd file made by npm starts is started without it: see CommandShim.
+            var behind = CommandShim.IsScript(program) ? CommandShim.Behind(program, () => OnPath(["node.exe"])) : null;
+            var start = new ProcessStartInfo(behind?.Program ?? program)
             {
                 WorkingDirectory = request.Folder,
                 RedirectStandardInput = true,
@@ -156,13 +158,17 @@ public abstract class CliAgent : IAgent
                 StandardOutputEncoding = Encoding.UTF8,
                 StandardErrorEncoding = Encoding.UTF8,
             };
-            foreach (var a in CommandLine(request, (name, text) =>
+            var args = CommandLine(request, (name, text) =>
             {
                 files ??= Directory.CreateTempSubdirectory("spaice-").FullName;
                 var path = Path.Combine(files, name);
                 File.WriteAllText(path, text);
                 return path;
-            })) start.ArgumentList.Add(a);
+            });
+            // Cut off, it would work without knowing what was asked of it, or its session: better not at all.
+            if (behind is null && CommandShim.IsScript(program) && !CommandShim.CanTake(program, args))
+                return new(request.Session, null, $"{Name} wasn't started: {program} is a script that spaice doesn't know, and Windows would cut off what {Name} has to be told. Install {Name} with its own installer or with npm, so that spaice can start the program itself.");
+            foreach (var a in (behind?.First ?? []).Concat(args)) start.ArgumentList.Add(a);
             return await Run(start, program, request, onEvent, cancel);
         }
         finally
@@ -176,7 +182,7 @@ public abstract class CliAgent : IAgent
     {
         using var process = new Process { StartInfo = start };
         try { process.Start(); }
-        catch (Exception e) { return new(request.Session, null, $"{Name} could not be started ({program}): {e.Message}"); }
+        catch (Exception e) { return new(request.Session, null, $"{Name} could not be started ({start.FileName}): {e.Message}"); }
 
         var errors = process.StandardError.ReadToEndAsync(CancellationToken.None);
         var session = request.Session;
