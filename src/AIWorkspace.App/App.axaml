@@ -4,59 +4,143 @@
              RequestedThemeVariant="Default">
   <Application.Resources>
     <ResourceDictionary>
-      <!-- The prototype's palette, for the light and the dark theme. -->
+      <!-- The workspace's colours in its two modes. Both are soft: no surface is pure white or black, and no ink either,
+           yet every ink keeps 4.5:1 on whatever it is written on (ThemeTests). WsBg is behind the blades, WsBox the
+           lightest surface. The libraries' own colours follow, so that nothing in the window stands out. -->
       <ResourceDictionary.ThemeDictionaries>
         <ResourceDictionary x:Key="Light">
-          <SolidColorBrush x:Key="WsBg" Color="#e9e9ec" />
-          <SolidColorBrush x:Key="WsBlade" Color="#f5f5f5" />
-          <SolidColorBrush x:Key="WsBox" Color="#ffffff" />
-          <SolidColorBrush x:Key="WsInk" Color="#1b1f27" />
-          <SolidColorBrush x:Key="WsMuted" Color="#5f6672" />
-          <SolidColorBrush x:Key="WsLine" Color="#c9cbd1" />
-          <SolidColorBrush x:Key="WsSoft" Color="#e4e5e9" />
-          <SolidColorBrush x:Key="WsSel" Color="#e1d5e7" />
-          <SolidColorBrush x:Key="WsSelB" Color="#9673a6" />
-          <SolidColorBrush x:Key="WsAdd" Color="#e3f5e1" />
-          <SolidColorBrush x:Key="WsAddInk" Color="#1e6b2a" />
-          <SolidColorBrush x:Key="WsDel" Color="#fde4e1" />
-          <SolidColorBrush x:Key="WsDelInk" Color="#a3261c" />
-          <SolidColorBrush x:Key="WsMod" Color="#2f5fb3" />
-          <SolidColorBrush x:Key="WsModBg" Color="#dfe8f8" />
-          <SolidColorBrush x:Key="WsAcc" Color="#c46a00" />
-          <SolidColorBrush x:Key="WsScrim" Color="#66000000" />
+          <SolidColorBrush x:Key="WsBg" Color="#dcdde2" />
+          <SolidColorBrush x:Key="WsBlade" Color="#e9e9ed" />
+          <SolidColorBrush x:Key="WsBox" Color="#f1f1f4" />
+          <SolidColorBrush x:Key="WsInk" Color="#2b2e36" />
+          <SolidColorBrush x:Key="WsMuted" Color="#515763" />
+          <SolidColorBrush x:Key="WsLine" Color="#bfc1ca" />
+          <SolidColorBrush x:Key="WsSoft" Color="#dddee4" />
+          <SolidColorBrush x:Key="WsSel" Color="#dcd1e4" />
+          <SolidColorBrush x:Key="WsSelB" Color="#6e4f7f" />
+          <SolidColorBrush x:Key="WsFill" Color="#9f86ae" />
+          <SolidColorBrush x:Key="WsAdd" Color="#d6e6d6" />
+          <SolidColorBrush x:Key="WsAddInk" Color="#285c33" />
+          <SolidColorBrush x:Key="WsDel" Color="#efd9d6" />
+          <SolidColorBrush x:Key="WsDelInk" Color="#8f342b" />
+          <SolidColorBrush x:Key="WsMod" Color="#355488" />
+          <SolidColorBrush x:Key="WsModBg" Color="#d5deed" />
+          <SolidColorBrush x:Key="WsAcc" Color="#80470b" />
+          <SolidColorBrush x:Key="WsScrim" Color="#59202329" />
           <!-- Fluent's tree rows, in the workspace's colours -->
-          <SolidColorBrush x:Key="TreeViewItemBackgroundPointerOver" Color="#e4e5e9" />
-          <SolidColorBrush x:Key="TreeViewItemBackgroundSelected" Color="#e1d5e7" />
-          <SolidColorBrush x:Key="TreeViewItemBackgroundSelectedPointerOver" Color="#d8c8e0" />
-          <SolidColorBrush x:Key="TreeViewItemForegroundSelected" Color="#1b1f27" />
-          <SolidColorBrush x:Key="TreeViewItemForegroundSelectedPointerOver" Color="#1b1f27" />
+          <SolidColorBrush x:Key="TreeViewItemBackgroundPointerOver" Color="#dddee4" />
+          <SolidColorBrush x:Key="TreeViewItemBackgroundSelected" Color="#dcd1e4" />
+          <SolidColorBrush x:Key="TreeViewItemBackgroundSelectedPointerOver" Color="#d3c6dc" />
+          <SolidColorBrush x:Key="TreeViewItemForegroundSelected" Color="#2b2e36" />
+          <SolidColorBrush x:Key="TreeViewItemForegroundSelectedPointerOver" Color="#2b2e36" />
+          <!-- Where a dragged row would go, and the shadow under a menu -->
+          <BoxShadows x:Key="WsDropUnder">inset 0 0 0 2 #6e4f7f</BoxShadows>
+          <BoxShadows x:Key="WsDropBefore">inset 0 2 0 0 #6e4f7f</BoxShadows>
+          <BoxShadows x:Key="WsDropAfter">inset 0 -2 0 0 #6e4f7f</BoxShadows>
+          <BoxShadows x:Key="WsShadow">0 4 12 0 #33202329</BoxShadows>
           <!-- The range slider -->
-          <SolidColorBrush x:Key="WsTrack" Color="#c9cbd1" />
+          <SolidColorBrush x:Key="WsTrack" Color="#bfc1ca" />
+          <!-- The diff (BlazorTextDiff) -->
+          <SolidColorBrush x:Key="TextDiffBackground" Color="#f1f1f4" />
+          <SolidColorBrush x:Key="TextDiffSecondaryBackground" Color="#e9e9ed" />
+          <SolidColorBrush x:Key="TextDiffTertiaryBackground" Color="#dddee4" />
+          <SolidColorBrush x:Key="TextDiffBorder" Color="#bfc1ca" />
+          <SolidColorBrush x:Key="TextDiffForeground" Color="#2b2e36" />
+          <SolidColorBrush x:Key="TextDiffSecondaryForeground" Color="#515763" />
+          <SolidColorBrush x:Key="TextDiffMutedForeground" Color="#515763" />
+          <SolidColorBrush x:Key="TextDiffAccent" Color="#355488" />
+          <SolidColorBrush x:Key="TextDiffAdditionBackground" Color="#dbe9dc" />
+          <SolidColorBrush x:Key="TextDiffAdditionBorder" Color="#5a9a68" />
+          <SolidColorBrush x:Key="TextDiffAdditionHighlight" Color="#b0d4b7" />
+          <SolidColorBrush x:Key="TextDiffDeletionBackground" Color="#f1dedc" />
+          <SolidColorBrush x:Key="TextDiffDeletionBorder" Color="#c26a62" />
+          <SolidColorBrush x:Key="TextDiffDeletionHighlight" Color="#e5b8b3" />
+          <SolidColorBrush x:Key="TextDiffModificationBackground" Color="#efe6cf" />
+          <SolidColorBrush x:Key="TextDiffModificationBorder" Color="#b98538" />
+          <SolidColorBrush x:Key="TextDiffModificationHighlight" Color="#e3cb92" />
+          <!-- Markdown (MarkView) -->
+          <SolidColorBrush x:Key="MarkdownCodeBlockBackground" Color="#dddee4" />
+          <SolidColorBrush x:Key="MarkdownCodeBlockForeground" Color="#2b2e36" />
+          <SolidColorBrush x:Key="MarkdownCodeInlineForeground" Color="#8a3730" />
+          <SolidColorBrush x:Key="MarkdownCodeHeaderBackground" Color="#bfc1ca" />
+          <SolidColorBrush x:Key="MarkdownCodeHeaderForeground" Color="#2b2e36" />
+          <SolidColorBrush x:Key="MarkdownCodeLineNumberForeground" Color="#515763" />
+          <SolidColorBrush x:Key="MarkdownTableBorder" Color="#bfc1ca" />
+          <SolidColorBrush x:Key="MarkdownMarkedBackground" Color="#e6d896" />
+          <SolidColorBrush x:Key="MarkdownKbdBackground" Color="#dddee4" />
+          <SolidColorBrush x:Key="MarkdownKbdForeground" Color="#2b2e36" />
+          <SolidColorBrush x:Key="MarkdownImageFailedForeground" Color="#515763" />
+          <SolidColorBrush x:Key="MarkdownImageFailedBackground" Color="#dddee4" />
+          <SolidColorBrush x:Key="MarkdownAlertDefaultBackground" Color="#1a71717a" />
+          <SolidColorBrush x:Key="MarkdownAlertNoteBackground" Color="#1a2563eb" />
+          <SolidColorBrush x:Key="MarkdownAlertTipBackground" Color="#1a15803d" />
+          <SolidColorBrush x:Key="MarkdownAlertImportantBackground" Color="#1a9333ea" />
+          <SolidColorBrush x:Key="MarkdownAlertWarningBackground" Color="#1aa16207" />
+          <SolidColorBrush x:Key="MarkdownAlertCautionBackground" Color="#1ab91c1c" />
         </ResourceDictionary>
         <ResourceDictionary x:Key="Dark">
-          <SolidColorBrush x:Key="WsBg" Color="#0f1115" />
-          <SolidColorBrush x:Key="WsBlade" Color="#171a1f" />
-          <SolidColorBrush x:Key="WsBox" Color="#1f232a" />
-          <SolidColorBrush x:Key="WsInk" Color="#e6e9ee" />
-          <SolidColorBrush x:Key="WsMuted" Color="#9aa3b0" />
-          <SolidColorBrush x:Key="WsLine" Color="#333944" />
-          <SolidColorBrush x:Key="WsSoft" Color="#262b33" />
-          <SolidColorBrush x:Key="WsSel" Color="#3a2f44" />
-          <SolidColorBrush x:Key="WsSelB" Color="#b48fd0" />
-          <SolidColorBrush x:Key="WsAdd" Color="#1d3321" />
-          <SolidColorBrush x:Key="WsAddInk" Color="#8fd69a" />
-          <SolidColorBrush x:Key="WsDel" Color="#3d2023" />
-          <SolidColorBrush x:Key="WsDelInk" Color="#ff9c92" />
-          <SolidColorBrush x:Key="WsMod" Color="#8db4ff" />
-          <SolidColorBrush x:Key="WsModBg" Color="#1f2a40" />
-          <SolidColorBrush x:Key="WsAcc" Color="#ffa94d" />
-          <SolidColorBrush x:Key="WsScrim" Color="#99000000" />
-          <SolidColorBrush x:Key="TreeViewItemBackgroundPointerOver" Color="#262b33" />
-          <SolidColorBrush x:Key="TreeViewItemBackgroundSelected" Color="#3a2f44" />
-          <SolidColorBrush x:Key="TreeViewItemBackgroundSelectedPointerOver" Color="#45384f" />
-          <SolidColorBrush x:Key="TreeViewItemForegroundSelected" Color="#e6e9ee" />
-          <SolidColorBrush x:Key="TreeViewItemForegroundSelectedPointerOver" Color="#e6e9ee" />
-          <SolidColorBrush x:Key="WsTrack" Color="#333944" />
+          <SolidColorBrush x:Key="WsBg" Color="#1f2126" />
+          <SolidColorBrush x:Key="WsBlade" Color="#272a30" />
+          <SolidColorBrush x:Key="WsBox" Color="#30333b" />
+          <SolidColorBrush x:Key="WsInk" Color="#d6d9df" />
+          <SolidColorBrush x:Key="WsMuted" Color="#adb3be" />
+          <SolidColorBrush x:Key="WsLine" Color="#434853" />
+          <SolidColorBrush x:Key="WsSoft" Color="#353942" />
+          <SolidColorBrush x:Key="WsSel" Color="#463d52" />
+          <SolidColorBrush x:Key="WsSelB" Color="#bfa6d2" />
+          <SolidColorBrush x:Key="WsFill" Color="#86719a" />
+          <SolidColorBrush x:Key="WsAdd" Color="#2c3f32" />
+          <SolidColorBrush x:Key="WsAddInk" Color="#a0cea8" />
+          <SolidColorBrush x:Key="WsDel" Color="#4a3233" />
+          <SolidColorBrush x:Key="WsDelInk" Color="#e8aaa3" />
+          <SolidColorBrush x:Key="WsMod" Color="#a3bce8" />
+          <SolidColorBrush x:Key="WsModBg" Color="#303c52" />
+          <SolidColorBrush x:Key="WsAcc" Color="#dfae78" />
+          <SolidColorBrush x:Key="WsScrim" Color="#80131519" />
+          <!-- Fluent's tree rows, in the workspace's colours -->
+          <SolidColorBrush x:Key="TreeViewItemBackgroundPointerOver" Color="#353942" />
+          <SolidColorBrush x:Key="TreeViewItemBackgroundSelected" Color="#463d52" />
+          <SolidColorBrush x:Key="TreeViewItemBackgroundSelectedPointerOver" Color="#50465d" />
+          <SolidColorBrush x:Key="TreeViewItemForegroundSelected" Color="#d6d9df" />
+          <SolidColorBrush x:Key="TreeViewItemForegroundSelectedPointerOver" Color="#d6d9df" />
+          <!-- Where a dragged row would go, and the shadow under a menu -->
+          <BoxShadows x:Key="WsDropUnder">inset 0 0 0 2 #bfa6d2</BoxShadows>
+          <BoxShadows x:Key="WsDropBefore">inset 0 2 0 0 #bfa6d2</BoxShadows>
+          <BoxShadows x:Key="WsDropAfter">inset 0 -2 0 0 #bfa6d2</BoxShadows>
+          <BoxShadows x:Key="WsShadow">0 4 12 0 #66131519</BoxShadows>
+          <!-- The range slider -->
+          <SolidColorBrush x:Key="WsTrack" Color="#434853" />
+          <!-- The diff (BlazorTextDiff) -->
+          <SolidColorBrush x:Key="TextDiffBackground" Color="#30333b" />
+          <SolidColorBrush x:Key="TextDiffSecondaryBackground" Color="#272a30" />
+          <SolidColorBrush x:Key="TextDiffTertiaryBackground" Color="#353942" />
+          <SolidColorBrush x:Key="TextDiffBorder" Color="#434853" />
+          <SolidColorBrush x:Key="TextDiffForeground" Color="#d6d9df" />
+          <SolidColorBrush x:Key="TextDiffSecondaryForeground" Color="#adb3be" />
+          <SolidColorBrush x:Key="TextDiffMutedForeground" Color="#adb3be" />
+          <SolidColorBrush x:Key="TextDiffAccent" Color="#a3bce8" />
+          <SolidColorBrush x:Key="TextDiffAdditionBackground" Color="#2f4236" />
+          <SolidColorBrush x:Key="TextDiffAdditionBorder" Color="#6fae7d" />
+          <SolidColorBrush x:Key="TextDiffAdditionHighlight" Color="#3f5e48" />
+          <SolidColorBrush x:Key="TextDiffDeletionBackground" Color="#4a3436" />
+          <SolidColorBrush x:Key="TextDiffDeletionBorder" Color="#cf7d76" />
+          <SolidColorBrush x:Key="TextDiffDeletionHighlight" Color="#75494a" />
+          <SolidColorBrush x:Key="TextDiffModificationBackground" Color="#463d2a" />
+          <SolidColorBrush x:Key="TextDiffModificationBorder" Color="#d0a05c" />
+          <SolidColorBrush x:Key="TextDiffModificationHighlight" Color="#6b5a34" />
+          <!-- Markdown (MarkView) -->
+          <SolidColorBrush x:Key="MarkdownCodeBlockBackground" Color="#353942" />
+          <SolidColorBrush x:Key="MarkdownCodeBlockForeground" Color="#d6d9df" />
+          <SolidColorBrush x:Key="MarkdownCodeInlineForeground" Color="#e6b8a4" />
+          <SolidColorBrush x:Key="MarkdownCodeHeaderBackground" Color="#434853" />
+          <SolidColorBrush x:Key="MarkdownCodeHeaderForeground" Color="#d6d9df" />
+          <SolidColorBrush x:Key="MarkdownCodeLineNumberForeground" Color="#adb3be" />
+          <SolidColorBrush x:Key="MarkdownTableBorder" Color="#434853" />
+          <SolidColorBrush x:Key="MarkdownMarkedBackground" Color="#5c5120" />
+          <SolidColorBrush x:Key="MarkdownKbdBackground" Color="#353942" />
+          <SolidColorBrush x:Key="MarkdownKbdForeground" Color="#d6d9df" />
+          <SolidColorBrush x:Key="MarkdownImageFailedForeground" Color="#adb3be" />
+          <SolidColorBrush x:Key="MarkdownImageFailedBackground" Color="#353942" />
         </ResourceDictionary>
       </ResourceDictionary.ThemeDictionaries>
       <FontFamily x:Key="WsMono">Cascadia Mono, Consolas, Menlo, monospace</FontFamily>
@@ -70,11 +154,22 @@
   </Application.Resources>
 
   <Application.Styles>
-    <!-- Fluent's accent (selection, focus) in the workspace's purple, instead of Windows' blue -->
+    <!-- Fluent's own controls (text boxes, menus, drop-downs, hints) in the workspace's colours, and its accent (selection,
+         focus) in the workspace's purple, instead of Windows' blue -->
     <FluentTheme>
       <FluentTheme.Palettes>
-        <ColorPaletteResources x:Key="Light" Accent="#9673a6" />
-        <ColorPaletteResources x:Key="Dark" Accent="#b48fd0" />
+        <ColorPaletteResources x:Key="Light"
+                               Accent="#80608f" RegionColor="#e9e9ed" ErrorText="#8f342b" AltHigh="#f1f1f4"
+                               AltMediumHigh="#ccf1f1f4" AltMedium="#99f1f1f4" AltMediumLow="#66f1f1f4" AltLow="#33f1f1f4"
+                               BaseHigh="#2b2e36" BaseMediumHigh="#d92b2e36" BaseMedium="#bf2b2e36" BaseMediumLow="#802b2e36"
+                               BaseLow="#332b2e36" ChromeLow="#e9e9ed" ChromeMediumLow="#f1f1f4" ChromeMedium="#dddee4"
+                               ChromeHigh="#bfc1ca" ChromeDisabledHigh="#bfc1ca" ChromeGray="#515763" ChromeWhite="#f1f1f4" />
+        <ColorPaletteResources x:Key="Dark"
+                               Accent="#a98bbd" RegionColor="#272a30" ErrorText="#e8aaa3" AltHigh="#30333b"
+                               AltMediumHigh="#cc30333b" AltMedium="#9930333b" AltMediumLow="#6630333b" AltLow="#3330333b"
+                               BaseHigh="#d6d9df" BaseMediumHigh="#d9d6d9df" BaseMedium="#bfd6d9df" BaseMediumLow="#80d6d9df"
+                               BaseLow="#33d6d9df" ChromeLow="#272a30" ChromeMediumLow="#30333b" ChromeMedium="#353942"
+                               ChromeHigh="#5a606d" ChromeDisabledHigh="#434853" ChromeGray="#adb3be" ChromeBlackHigh="#1f2126" />
       </FluentTheme.Palettes>
     </FluentTheme>
     <StyleInclude Source="avares://MarkView.Avalonia/Themes/MarkdownTheme.axaml" />

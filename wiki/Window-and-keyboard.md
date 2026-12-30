@@ -53,6 +53,13 @@ When it's done, the line says so: `finished`, `answered`, `recorded`, `plan to r
 
 spaice remembers all of this for the next time, along with what you had open.
 
+## Light or dark
+
+spaice starts in the colours your system uses, light or dark.
+
+- **Switch** with the moon or sun at the top right of the window, or `/theme dark` and `/theme light`. spaice remembers your choice.
+- **Follow your system again** with `/theme system`.
+
 ## Shortcuts
 
 | Keys | What they do |

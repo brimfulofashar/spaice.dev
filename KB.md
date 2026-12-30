@@ -208,7 +208,7 @@ What is kept where:
 | History | Earlier lines, and a search through them | ↑ ↓, Ctrl+R |
 | Problem bar | What went wrong, sometimes with something to do about it | `/problem [fix or dismiss]` |
 
-All commands: `/help` `/cd` `/ls` `/project` `/feature` `/period` `/assign` `/task` `/new` `/plan` `/done` `/reopen` `/stop` `/discard` `/log` `/files` `/diff` `/version` `/compare` `/diffview` `/why` `/tick` `/untick` `/share` `/push` `/publish` `/release` `/yes` `/no` `/problem` `/peek` `/close` `/fold` `/unfold` `/chat` `/jobs` `/more` `/clear`
+All commands: `/help` `/cd` `/ls` `/project` `/feature` `/period` `/assign` `/task` `/new` `/plan` `/done` `/reopen` `/stop` `/discard` `/log` `/files` `/diff` `/version` `/compare` `/diffview` `/why` `/tick` `/untick` `/share` `/push` `/publish` `/release` `/yes` `/no` `/problem` `/peek` `/close` `/fold` `/unfold` `/chat` `/theme` `/jobs` `/more` `/clear`
 
 ### 3.10 The window
 
@@ -219,6 +219,7 @@ All commands: `/help` `/cd` `/ls` `/project` `/feature` `/period` `/assign` `/ta
 | Fold | Any blade folds to a strip. The last open one fills the space | `/fold`, `/unfold` |
 | Chat sizes | A strip, its own width, or the whole window | `/chat strip`, `partial`, `full` |
 | Chat under the tasks | The picked task's conversation, with its own prompt. It folds down to its heading | `/fold task-chat` |
+| Light and dark | The window follows the system's colours until light or dark is picked, which is then remembered. Both are soft: no pure white or black anywhere, the diff, the Markdown, menus and dialogs included, and all text stays easy to read | the sun or moon at the top right, `/theme light`, `dark`, `system` |
 | Text look | Inside the blades, controls are text: `[Rename]`, `[x]`, `(•) List  ( ) Tree`. The frames stay drawn | automatic |
 | Keyboard | Alt with the arrow keys moves a feature, F2 renames, Delete deletes after asking, Space marks a task as done, Esc stops | in the trees and the prompt |
 | Picks up where you left off | What was picked, folded and typed before is kept | automatic |
@@ -258,127 +259,130 @@ All commands: `/help` `/cd` `/ls` `/project` `/feature` `/period` `/assign` `/ta
 | 15 | Links ChangeGraph can't see are accepted, without extra warnings | Owner | Reflection, configuration and the like can't be followed. Link the features by hand if it matters |
 | 16 | `refs/cg/data` is always pushed | Owner | "Do not turn this off": a clone needs it |
 | 17 | spaice's copy of ChangeGraph carries three small changes of its own | Agreed | No console windows while signing in, describing a file while the folder is on another feature, and quicker recording in large projects |
-| 97 | Which files belong to a feature is only a label. Existing code isn't moved into feature branches | Agreed | It follows from decision 7. The label tells the agent where to look and shows how features relate |
-| 98 | Mapping is one run that only reads, given the files and types up front, and makes everything after one review | Agreed | Each part of the plan had been a run of its own, most of which answered "Already exists" |
-| 99 | Sub-features before new top-level ones; two levels, a third only where parts are really separate; at most eight at the top | Agreed | Proposals came out flat |
-| 100 | A proposed feature can be dragged anywhere. One that is made only changes its order | Agreed | Moving one that has work to another parent means moving its work too. That is for later |
-| 101 | Questions on `main` are allowed, and only read | Agreed | `main` used to refuse every prompt, so there was nowhere to ask about the project |
+| 18 | Which files belong to a feature is only a label. Existing code isn't moved into feature branches | Agreed | It follows from decision 7. The label tells the agent where to look and shows how features relate |
+| 19 | Mapping is one run that only reads, given the files and types up front, and makes everything after one review | Agreed | Each part of the plan had been a run of its own, most of which answered "Already exists" |
+| 20 | Sub-features before new top-level ones; two levels, a third only where parts are really separate; at most eight at the top | Agreed | Proposals came out flat |
+| 21 | A proposed feature can be dragged anywhere. One that is made only changes its order | Agreed | Moving one that has work to another parent means moving its work too. That is for later |
+| 22 | Questions on `main` are allowed, and only read | Agreed | `main` used to refuse every prompt, so there was nowhere to ask about the project |
 
 ### 4.2 Tasks
 
 | # | Decision | Who | Why, and what it replaced |
 |---|---|---|---|
-| 18 | The Conversation panel is a Tasks panel, and tasks have sub-tasks | Owner | |
-| 19 | A task is a set of prompts within one feature. Its changes are recorded when it is marked as done | Owner | |
-| 20 | A done task takes no prompts until it is marked as not done | Owner | Commands can still be typed there |
-| 21 | Reopening and finishing again adds a second recording | Owner | Recorded changes aren't edited |
-| 22 | A task can't be done while a sub-task is open | Agreed | |
-| 23 | Only one task may have unrecorded edits. This stays strict, also between a task and its sub-task. So a sub-task can't be added or reopened while a task above it has them | Owner | ChangeGraph records everything in the folder. "Keep it strict". An open sub-task there could take no prompt, and would keep the task above from being finished |
-| 24 | Done only records. Pushing, publishing and releasing are separate steps | Owner | Done used to push, and to publish the feature once all its tasks were done |
-| 25 | Work recorded outside spaice appears as done tasks | Agent | Changes nobody could see were stopping a feature from being deleted |
-| 26 | A new task is planned across the features before anything is made | Owner | A "hero" task had built its own button although a CallToAction feature existed |
-| 27 | The plan shows only when the work spreads | Agreed | A task that fits its feature shouldn't be held up |
-| 28 | Work in other features becomes linked tasks, built in order and recorded automatically | Agreed | Each part ends up in the feature it belongs in |
-| 29 | Reuse beats a new feature: stricter instructions, a same-name check, and "Put it in" | Owner | "This reduces reusability if new features are continuously being created" |
-| 30 | While a plan builds, its tasks can't be ticked or unticked | Agent | A part had been reopened in the middle of a build |
+| 23 | The Conversation panel is a Tasks panel, and tasks have sub-tasks | Owner | |
+| 24 | A task is a set of prompts within one feature. Its changes are recorded when it is marked as done | Owner | |
+| 25 | A done task takes no prompts until it is marked as not done | Owner | Commands can still be typed there |
+| 26 | Reopening and finishing again adds a second recording | Owner | Recorded changes aren't edited |
+| 27 | A task can't be done while a sub-task is open | Agreed | |
+| 28 | Only one task may have unrecorded edits. This stays strict, also between a task and its sub-task. So a sub-task can't be added or reopened while a task above it has them | Owner | ChangeGraph records everything in the folder. "Keep it strict". An open sub-task there could take no prompt, and would keep the task above from being finished |
+| 29 | Done only records. Pushing, publishing and releasing are separate steps | Owner | Done used to push, and to publish the feature once all its tasks were done |
+| 30 | Work recorded outside spaice appears as done tasks | Agent | Changes nobody could see were stopping a feature from being deleted |
+| 31 | A new task is planned across the features before anything is made | Owner | A "hero" task had built its own button although a CallToAction feature existed |
+| 32 | The plan shows only when the work spreads | Agreed | A task that fits its feature shouldn't be held up |
+| 33 | Work in other features becomes linked tasks, built in order and recorded automatically | Agreed | Each part ends up in the feature it belongs in |
+| 34 | Reuse beats a new feature: stricter instructions, a same-name check, and "Put it in" | Owner | "This reduces reusability if new features are continuously being created" |
+| 35 | While a plan builds, its tasks can't be ticked or unticked | Agent | A part had been reopened in the middle of a build |
 
 ### 4.3 The agent
 
 | # | Decision | Who | Why, and what it replaced |
 |---|---|---|---|
-| 31 | Drop the simulation and use Claude Code through its command line. The app starts empty | Owner | The prototype made random changes to sample projects |
-| 32 | The agent may edit files freely, but run only the commands on the project's list | Agreed | Nobody can answer a permission question in a non-interactive run |
-| 33 | Find `claude` on PATH, else use the copy inside the Claude desktop app | Owner | It wasn't on PATH |
-| 34 | Every prompt carries a brief of what is already known | Agreed | A new task made the agent learn the project again |
-| 35 | "About this file" is written automatically, and rewritten only when what the file does changes | Owner | It was a button at first. Files that came with the folder are described when a task first changes them |
-| 36 | Replies are kept short, and only the final one is shown as the answer | Owner | |
-| 37 | The agent's own slash commands go through to it. If both have a name, the agent's wins | Owner | "Can't agent native commands be passed through to the agent itself?" |
-| 38 | One adapter per agent | Owner | The agent had first recommended one shared protocol (ACP) |
-| 39 | Codex and Antigravity for now. Local models wait | Owner | See section 5 |
-| 40 | Agent, model and effort are set per project | Owner | Per feature or per task was discussed and not asked for |
-| 41 | A started task keeps its agent | Agent | No other agent can continue its conversation |
-| 42 | Slash commands go to Antigravity too, but not to Codex | Owner | Codex has them only on its interactive screen |
+| 36 | Drop the simulation and use Claude Code through its command line. The app starts empty | Owner | The prototype made random changes to sample projects |
+| 37 | The agent may edit files freely, but run only the commands on the project's list | Agreed | Nobody can answer a permission question in a non-interactive run |
+| 38 | Find `claude` on PATH, else use the copy inside the Claude desktop app | Owner | It wasn't on PATH |
+| 39 | Every prompt carries a brief of what is already known | Agreed | A new task made the agent learn the project again |
+| 40 | "About this file" is written automatically, and rewritten only when what the file does changes | Owner | It was a button at first. Files that came with the folder are described when a task first changes them |
+| 41 | Replies are kept short, and only the final one is shown as the answer | Owner | |
+| 42 | The agent's own slash commands go through to it. If both have a name, the agent's wins | Owner | "Can't agent native commands be passed through to the agent itself?" |
+| 43 | One adapter per agent | Owner | The agent had first recommended one shared protocol (ACP) |
+| 44 | Codex and Antigravity for now. Local models wait | Owner | See section 5 |
+| 45 | Agent, model and effort are set per project | Owner | Per feature or per task was discussed and not asked for |
+| 46 | A started task keeps its agent | Agent | No other agent can continue its conversation |
+| 47 | Slash commands go to Antigravity too, but not to Codex | Owner | Codex has them only on its interactive screen |
 
 ### 4.4 Releasing and GitHub
 
 | # | Decision | Who | Why, and what it replaced |
 |---|---|---|---|
-| 43 | Tick features to publish or release. What they use comes along and shows as half ticked | Owner | A missing piece shouldn't be found out after shipping |
-| 44 | You name a release yourself, and it goes to `main` with a tag of that name | Agreed | |
-| 45 | A release holds only the ticked features and what they depend on. Nothing comes from earlier releases | Owner | Each release used to build on the one before, so a feature that had shipped couldn't be taken out |
-| 46 | Only tagged releases are on `main`. Everything else is in a feature | Owner | Nothing is ever pulled from `main`. ChangeGraph would put releases on a branch called `latest` and treat `main` as a feature, so spaice moves `main` itself |
-| 47 | Ask before replacing commits on GitHub's `main` | Owner | Publishing used to be refused, with no way forward. The replaced commits also leave the branch's history |
-| 48 | Binary files are recorded and released like any other file | Owner | They were skipped without a word, so pages were released without their images |
-| 49 | Publishing never holds up the window, and shows how far it is | Owner | The window used to hang |
-| 50 | An optional "Build on" an earlier release, with `r0` as the default | Owner | For adding to a release or fixing an old one, without giving up decision 45 |
-| 51 | Two features that change the same thing stop the release until it is settled | Owner | Accepted as it is; the release box shows it beforehand |
+| 48 | Tick features to publish or release. What they use comes along and shows as half ticked | Owner | A missing piece shouldn't be found out after shipping |
+| 49 | You name a release yourself, and it goes to `main` with a tag of that name | Agreed | |
+| 50 | A release holds only the ticked features and what they depend on. Nothing comes from earlier releases | Owner | Each release used to build on the one before, so a feature that had shipped couldn't be taken out |
+| 51 | Only tagged releases are on `main`. Everything else is in a feature | Owner | Nothing is ever pulled from `main`. ChangeGraph would put releases on a branch called `latest` and treat `main` as a feature, so spaice moves `main` itself |
+| 52 | Ask before replacing commits on GitHub's `main` | Owner | Publishing used to be refused, with no way forward. The replaced commits also leave the branch's history |
+| 53 | Binary files are recorded and released like any other file | Owner | They were skipped without a word, so pages were released without their images |
+| 54 | Publishing never holds up the window, and shows how far it is | Owner | The window used to hang |
+| 55 | An optional "Build on" an earlier release, with `r0` as the default | Owner | For adding to a release or fixing an old one, without giving up decision 50 |
+| 56 | Two features that change the same thing stop the release until it is settled | Owner | Accepted as it is; the release box shows it beforehand |
 
 ### 4.5 What is kept, and privacy
 
 | # | Decision | Who | Why, and what it replaced |
 |---|---|---|---|
-| 52 | History has one entry per recording, not one per small change | Owner | |
-| 53 | ChangeGraph also keeps tasks, replies and file descriptions, so they travel with the project | Owner | They were only in the app's own file |
-| 54 | Names, replies and descriptions go with every push. Chats only when shared | Agent | A chat can hold anything, and can't be taken back once pushed |
-| 55 | Keeping these notes never holds up the agent, a plan or the screen. If it fails, the next push makes up for it | Agent | A plan's status had been waiting for it |
+| 57 | History has one entry per recording, not one per small change | Owner | |
+| 58 | ChangeGraph also keeps tasks, replies and file descriptions, so they travel with the project | Owner | They were only in the app's own file |
+| 59 | Names, replies and descriptions go with every push. Chats only when shared | Agent | A chat can hold anything, and can't be taken back once pushed |
+| 60 | Keeping these notes never holds up the agent, a plan or the screen. If it fails, the next push makes up for it | Agent | A plan's status had been waiting for it |
 
 ### 4.6 The window and the chat
 
 | # | Decision | Who | Why, and what it replaced |
 |---|---|---|---|
-| 56 | Blades: every panel is in the context of the one to its left | Owner | Taken from the Azure portal |
-| 57 | A period slider that greys out what is outside it | Owner | One range slider, not two stacked ones |
-| 58 | The Changes panel has a list, and a tree of the whole solution | Owner | |
-| 59 | Show what a file is for and why it changed, beside the diff | Owner | |
-| 60 | Real tree views, with keyboard support | Owner | They were hand-built rows |
-| 61 | Side-by-side and inline diffs | Owner | The library only had side by side |
-| 62 | The project form is a dialog, and popular commands are a tree in a flyout | Owner | Tick boxes in the form, then a row of buttons, took too much space |
-| 63 | Success is green, problems are red; all buttons are one height; all hints look alike | Owner | |
-| 64 | Keep the app a window, and make its chat a real prompt | Owner | Rather than a terminal app or an embedded terminal |
-| 65 | Everything you can click has a command, and clicks show theirs | Owner | So the chat can drive the whole app |
-| 66 | Chain with `;`, stopping at the first failure | Owner | Paths contain `/`, so a separator is needed. A failed `/cd` mustn't let the next command act on the wrong feature |
-| 67 | The chat is its own blade, pinned at the far left, before Projects | Owner | It drives the blades to its right, and stays in sight while they scroll |
-| 68 | Remove the prompt view | Owner | "Too much of the original design becomes hidden". The pinned chat does its job |
-| 69 | Changes, History and Context are one blade | Owner | Everything about a file is in one place |
-| 70 | Labels, the prompt and your own messages are monospaced. The agent's replies aren't | Agreed | Long prose reads better in a proportional font |
-| 71 | "Textify" what is inside the blades and keep their structure drawn | Owner | Rather than a terminal theme or a separate terminal app |
-| 72 | List and Tree, and the diff's switches, are radio pairs | Owner | Both could be switched off at once |
-| 73 | A chat under the tasks as well, folding downwards | Owner | It had been taken out when the chat became a blade |
-| 74 | Every blade folds, and the chat has three sizes | Owner | |
-| 75 | The chat is always in a place (the project, a feature or a task) and shows that place and what is below it, the nearer the more | Owner | It showed the picked task only, with every command typed anywhere mixed in, unlike the blades. No tab per task and no tree in the chat: it stays one stream with one prompt, as a terminal is |
-| 76 | In a feature or project the work stays in the order it happened: going back to a task adds a block at the end | Agreed | Nothing already read moves, and the newest is always at the bottom |
-| 77 | The chat under the tasks shows the picked task only | Agreed | The Chat blade already shows the feature and the project |
-| 78 | Work going on elsewhere is one line above the prompt, gone once you have been there | Agreed | As a shell reports its background jobs. How it goes comes first in the line, since a narrow chat cuts the end |
-| 79 | A plan's parts show under the task that started them | Agreed | Each is a task in its own feature, so the task's chat only said that they were made |
+| 61 | Blades: every panel is in the context of the one to its left | Owner | Taken from the Azure portal |
+| 62 | A period slider that greys out what is outside it | Owner | One range slider, not two stacked ones |
+| 63 | The Changes panel has a list, and a tree of the whole solution | Owner | |
+| 64 | Show what a file is for and why it changed, beside the diff | Owner | |
+| 65 | Real tree views, with keyboard support | Owner | They were hand-built rows |
+| 66 | Side-by-side and inline diffs | Owner | The library only had side by side |
+| 67 | The project form is a dialog, and popular commands are a tree in a flyout | Owner | Tick boxes in the form, then a row of buttons, took too much space |
+| 68 | Success is green, problems are red; all buttons are one height; all hints look alike | Owner | |
+| 69 | Keep the app a window, and make its chat a real prompt | Owner | Rather than a terminal app or an embedded terminal |
+| 70 | Everything you can click has a command, and clicks show theirs | Owner | So the chat can drive the whole app |
+| 71 | Chain with `;`, stopping at the first failure | Owner | Paths contain `/`, so a separator is needed. A failed `/cd` mustn't let the next command act on the wrong feature |
+| 72 | The chat is its own blade, pinned at the far left, before Projects | Owner | It drives the blades to its right, and stays in sight while they scroll |
+| 73 | Remove the prompt view | Owner | "Too much of the original design becomes hidden". The pinned chat does its job |
+| 74 | Changes, History and Context are one blade | Owner | Everything about a file is in one place |
+| 75 | Labels, the prompt and your own messages are monospaced. The agent's replies aren't | Agreed | Long prose reads better in a proportional font |
+| 76 | "Textify" what is inside the blades and keep their structure drawn | Owner | Rather than a terminal theme or a separate terminal app |
+| 77 | List and Tree, and the diff's switches, are radio pairs | Owner | Both could be switched off at once |
+| 78 | A chat under the tasks as well, folding downwards | Owner | It had been taken out when the chat became a blade |
+| 79 | Every blade folds, and the chat has three sizes | Owner | |
+| 80 | The chat is always in a place (the project, a feature or a task) and shows that place and what is below it, the nearer the more | Owner | It showed the picked task only, with every command typed anywhere mixed in, unlike the blades. No tab per task and no tree in the chat: it stays one stream with one prompt, as a terminal is |
+| 81 | In a feature or project the work stays in the order it happened: going back to a task adds a block at the end | Agreed | Nothing already read moves, and the newest is always at the bottom |
+| 82 | The chat under the tasks shows the picked task only | Agreed | The Chat blade already shows the feature and the project |
+| 83 | Work going on elsewhere is one line above the prompt, gone once you have been there | Agreed | As a shell reports its background jobs. How it goes comes first in the line, since a narrow chat cuts the end |
+| 84 | A plan's parts show under the task that started them | Agreed | Each is a task in its own feature, so the task's chat only said that they were made |
+| 85 | Light and dark both have soft tones: nothing is pure white or pure black | Owner | The light cards were pure white, and the dark background was almost black |
+| 86 | The window follows the system until the user picks light or dark | Agent | As before for whoever picks nothing. The button switches between the two; going back to the system's is a command |
+| 87 | What is picked is filled in, without a border, the same in every list | Owner | Projects and files had a border and the trees and History had none, for no reason but how each was built |
 
 ### 4.7 The website
 
 | # | Decision | Who | Why, and what it replaced |
 |---|---|---|---|
-| 80 | One page on GitHub Pages, from the root of this repository | Owner | The first version, in a `docs` folder, was deleted |
-| 81 | The program is downloaded from GitHub releases, always as `spaice.exe` | Agreed | GitHub refuses files over 100 MB in a repository |
-| 82 | Sell the benefits, in plain words that don't sound written by AI | Owner | |
-| 83 | Work with any agent, and name no operating system | Owner | Agents are named only where it makes a difference |
-| 84 | Always dark | Owner | |
-| 85 | No invented quotes, numbers or customers | Agent | |
-| 86 | Section titles of the form "Reuse not Rebuild" | Owner | The one on commands is "Keys or Clicks", because both are fine |
-| 87 | Compare "Merge, then release" with "Pick features, then release", in git-flow diagrams | Owner | The right-hand one shows a buggy feature left out of the next release |
-| 88 | Say plainly that Codex and Antigravity support hasn't been proven | Agent | To come out once each has done a real task |
+| 88 | One page on GitHub Pages, from the root of this repository | Owner | The first version, in a `docs` folder, was deleted |
+| 89 | The program is downloaded from GitHub releases, always as `spaice.exe` | Agreed | GitHub refuses files over 100 MB in a repository |
+| 90 | Sell the benefits, in plain words that don't sound written by AI | Owner | |
+| 91 | Work with any agent, and name no operating system | Owner | Agents are named only where it makes a difference |
+| 92 | Always dark | Owner | |
+| 93 | No invented quotes, numbers or customers | Agent | |
+| 94 | Section titles of the form "Reuse not Rebuild" | Owner | The one on commands is "Keys or Clicks", because both are fine |
+| 95 | Compare "Merge, then release" with "Pick features, then release", in git-flow diagrams | Owner | The right-hand one shows a buggy feature left out of the next release |
+| 96 | Say plainly that Codex and Antigravity support hasn't been proven | Agent | To come out once each has done a real task |
 
 ### 4.8 How spaice is built and released
 
 | # | Decision | Who | Why, and what it replaced |
 |---|---|---|---|
-| 89 | Avalonia, with the interface written in Razor through Blazonia, and MarkView for Markdown | Owner | |
-| 90 | BlazorTextDiff for the diffs, with a renderer of our own | Owner | It draws web pages, so its comparison was kept and the drawing rewritten |
-| 91 | One self-contained program: no installer, no .NET needed | Agreed | |
-| 92 | Tests drive the real window without showing it, with a stand-in for the agent | Agent | The test with the real Claude Code runs only when asked, since it uses the account |
-| 93 | v2.0.0 rather than v1.5.0 for the new ChangeGraph | Agreed | Older projects can't be opened as they are |
-| 94 | Files end their lines with LF in every checkout | Agreed | Nine tests failed on a Windows checkout |
-| 95 | The libraries are in this repository as plain copies with our changes | Owner | They existed on one computer only, and a fresh clone didn't build |
-| 96 | `AGENTS.md` holds the rules; `CLAUDE.md`, `GEMINI.md` and Copilot's file lead to it | Owner | One place to keep current |
-| 97 | README, `AGENTS.md`, the website, the user guide and this file are brought up to date before every commit | Owner | |
-| 98 | `bin`, `obj` and `dist` are ignored | Owner | |
+| 97 | Avalonia, with the interface written in Razor through Blazonia, and MarkView for Markdown | Owner | |
+| 98 | BlazorTextDiff for the diffs, with a renderer of our own | Owner | It draws web pages, so its comparison was kept and the drawing rewritten |
+| 99 | One self-contained program: no installer, no .NET needed | Agreed | |
+| 100 | Tests drive the real window without showing it, with a stand-in for the agent | Agent | The test with the real Claude Code runs only when asked, since it uses the account |
+| 101 | v2.0.0 rather than v1.5.0 for the new ChangeGraph | Agreed | Older projects can't be opened as they are |
+| 102 | Files end their lines with LF in every checkout | Agreed | Nine tests failed on a Windows checkout |
+| 103 | The libraries are in this repository as plain copies with our changes | Owner | They existed on one computer only, and a fresh clone didn't build |
+| 104 | `AGENTS.md` holds the rules; `CLAUDE.md`, `GEMINI.md` and Copilot's file lead to it | Owner | One place to keep current |
+| 105 | README, `AGENTS.md`, the website, the user guide and this file are brought up to date before every commit | Owner | |
+| 106 | `bin`, `obj` and `dist` are ignored | Owner | |
 
 ---
 
@@ -476,15 +480,15 @@ All commands: `/help` `/cd` `/ls` `/project` `/feature` `/period` `/assign` `/ta
 | Dragging the slider closed the app | One control was used in two places | The diff's heading is drawn anew each time |
 | A feature couldn't be deleted because of "2 changes" nobody could see | They had been recorded with `cg` | Outside recordings appear as tasks |
 | Every feature's branch held every file | A task in `main` had pulled in its sub-features' work, and every feature inherits from `main` | It was forbidden at first; now nothing is copied between features |
-| A feature that had shipped stayed in every later release | Releases were built on the release before | Decision 45 |
-| Released pages had no images | ChangeGraph skipped binary files | Decision 48 |
+| A feature that had shipped stayed in every later release | Releases were built on the release before | Decision 50 |
+| Released pages had no images | ChangeGraph skipped binary files | Decision 53 |
 | Black windows flashed during a push | Git, and later the sign-in helper, opened a console each time | Both start without a window. The fix is part of spaice's copy of ChangeGraph and has to be applied again when that is replaced |
 | In a project of 1,600 files, each prompt froze the window for 16 seconds, and a new task's first one hadn't started after four minutes | The brief searched all recorded changes again for every file. While something was being saved, nothing read was remembered either, and every prompt starts a save | The changes of all files are gathered in one pass, what is read during a save is kept until it ends, and the brief is put together away from the window |
 | Marking a task as done froze a project of 1,600 files for 5 seconds | It was done on the window's thread. The folder was checked three times, every file was read again, and the tree of every folder was written again and waited for on the disk | It runs in the background. The folder is checked once, and only what was edited is read and written. The fix is part of spaice's copy of ChangeGraph and has to be applied again when that is replaced |
 | With 200 tasks in a feature, the window hardly answered while the agent worked | Each step of the agent drew every task again and saved the whole data file | A step is drawn and saved a few times a second at most, and only the tasks that changed are drawn again |
-| Nine tests failed after switching branches | Git had changed the line endings | Decision 94 |
-| A plan seemed to be waiting although its part was finished | It waited for notes to be saved | Decision 55 |
-| Three libraries were missing from the repository for a while | `external` was on the ignore list, so git skipped them without a word | Decision 95 |
+| Nine tests failed after switching branches | Git had changed the line endings | Decision 102 |
+| A plan seemed to be waiting although its part was finished | It waited for notes to be saved | Decision 60 |
+| Three libraries were missing from the repository for a while | `external` was on the ignore list, so git skipped them without a word | Decision 103 |
 
 ---
 

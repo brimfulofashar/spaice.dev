@@ -5,6 +5,11 @@
     <DockPanel>
         <Border DockPanel.Dock="@AC.Dock.Top" Classes="topbar">
             <DockPanel>
+                @{
+                    var to = S.ShowsDark ? "light" : "dark";
+                }
+                <Button DockPanel.Dock="@AC.Dock.Right" Classes="x" VerticalAlignment="VerticalAlignment.Center" Margin="@(new A.Thickness(8, -4, 0, -4))" ToolTip.Tip="@($"Switch to {to} colours (/theme {to}). /theme system follows your system's")" AutomationProperties.Name="@($"Switch to {to}")"
+                        OnClick='() => { S.Echo("/theme " + to); S.SetTheme(to); }'><Icon Of="@(S.ShowsDark ? Icons.Sun : Icons.Moon)" Drawn="true" /></Button>
                 @if (S.Busy is { } busy)
                 {
                     <TextBlock DockPanel.Dock="@AC.Dock.Right" Classes="muted" Text="@busy" VerticalAlignment="VerticalAlignment.Center" />

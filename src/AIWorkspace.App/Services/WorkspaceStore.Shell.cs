@@ -308,6 +308,7 @@ public sealed partial class WorkspaceStore
             "close" => ["features", "tasks", "changes", "file"],
             "fold" or "unfold" => ["chat", "projects", "features", "tasks", "changes", "files", "task-chat"],
             "chat" => ["full", "partial", "strip"],
+            "theme" => ["light", "dark", "system"],
             "help" => SpaiceCommands.All.Select(c => c.Name),
             "task" => (Here is { } n ? D.Tasks.Where(t => t.Node == n.Id).OrderBy(t => t.Time).Select(t => t.Title) : []).Concat(["sub ", "rename ", "delete"]),
             _ => [],

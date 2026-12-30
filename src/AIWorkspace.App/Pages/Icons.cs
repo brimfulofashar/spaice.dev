@@ -9,6 +9,14 @@ namespace AIWorkspace.App.Pages;
 /// </summary>
 public static class Icons
 {
+    /// <summary>Light colours. This one and the moon are our own, drawn as lines of the same weight.</summary>
+    public static readonly Geometry Sun = Lines("M13.5 10 A3.5 3.5 0 1 1 6.5 10 A3.5 3.5 0 1 1 13.5 10 Z M10 2V3.6 M10 16.4V18 M2 10H3.6 M16.4 10H18 M4.35 4.35L5.45 5.45 M14.55 14.55L15.65 15.65 M4.35 15.65L5.45 14.55 M14.55 5.45L15.65 4.35");
+
+    /// <summary>Dark colours.</summary>
+    public static readonly Geometry Moon = Lines("M16.9 12.1 A7.2 7.2 0 1 1 7.9 3.1 A5.8 5.8 0 0 0 16.9 12.1 Z");
+
+    static Geometry Lines(string path) => Geometry.Parse(path).GetWidenedGeometry(new Pen(Brushes.Black, 1.1, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round));
+
     /// <summary>Add.</summary>
     public static readonly Geometry Add = StreamGeometry.Parse("M10 2.5C10.2761 2.5 10.5 2.72386 10.5 3V9.5H17C17.2761 9.5 17.5 9.72386 17.5 10C17.5 10.2761 17.2761 10.5 17 10.5H10.5V17C10.5 17.2761 10.2761 17.5 10 17.5C9.72386 17.5 9.5 17.2761 9.5 17V10.5H3C2.72386 10.5 2.5 10.2761 2.5 10C2.5 9.72386 2.72386 9.5 3 9.5H9.5V3C9.5 2.72386 9.72386 2.5 10 2.5Z");
 
