@@ -10,7 +10,7 @@
 <meta name="description" content="spaice keeps AI-built code organised, one feature at a time: work goes where it belongs, existing code gets reused, and every file keeps a note of why it changed. Free download.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700&family=Inter:ital,wght@0,400;0,500;0,600;0,700;1,400;1,700&family=Cascadia+Mono:wght@400;600&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light dark;
   --sky:light-dark(#4fb3e8,#14406a);--skySoft:light-dark(#e6f4fc,#0f2a44);--bg:light-dark(#ffffff,#0b1726);
@@ -59,20 +59,95 @@ nav .btn{min-height:40px;padding:0 18px;font-size:15px}
 .hero{background:linear-gradient(180deg,var(--skySoft),var(--bg) 92%);padding-bottom:clamp(40px,6vw,80px)}
 .hero h1 span{color:var(--accentInk)}
 .hero .lede{margin:22px 0 30px;color:var(--ink);opacity:.85;font-size:clamp(19px,2vw,23px)}
+.stage h2{font-size:clamp(28px,3.4vw,42px);margin:0 0 22px}
 .stage{position:relative;margin-top:clamp(40px,6vw,72px)}
 .window{border-radius:14px;overflow:hidden;background:#f4f4f4;border:1px solid var(--line);box-shadow:0 30px 80px rgba(16,34,58,.22),0 4px 14px rgba(16,34,58,.08)}
 .window .bar{display:flex;gap:7px;padding:11px 14px;background:light-dark(#e9edf1,#1a3350);border-bottom:1px solid light-dark(#d7dde3,#23405c)}
 .window .bar{position:relative}
+.shade{all:unset;box-sizing:border-box;position:absolute;z-index:2;right:8px;top:50%;translate:0 -50%;display:flex;align-items:center;gap:7px;height:26px;padding:0 10px;border-radius:8px;background:#23405c;color:#e8f1f8;font:500 13px/1 Inter,system-ui,sans-serif;cursor:pointer}
+.shade[hidden]{display:none}.shade:hover{background:#2f5274}.shade:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.shade svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+@media(max-width:560px){.shade{right:2px;padding:0 6px}.shade span{display:none}}
 .window .bar i{width:11px;height:11px;border-radius:50%;background:light-dark(#c9d1d9,#3b5a7a)}
-.window>img{display:block;width:100%;height:auto}
-.chip{position:absolute;display:flex;gap:12px;align-items:flex-start;max-width:300px;padding:13px 16px;border-radius:12px;background:var(--card);color:var(--ink);border:1px solid var(--line);box-shadow:0 14px 34px rgba(16,34,58,.2);font-size:14.5px;line-height:1.4}
-.chip b{display:block;font-family:Outfit,sans-serif;font-size:16px;margin-bottom:2px}
-.chip .dot{flex:none;width:30px;height:30px;border-radius:8px;display:grid;place-items:center;color:#fff;font:700 15px Outfit,sans-serif}
-.c1{left:37%;top:32%}.c1 .dot{background:#3a8fd0}
-.c2{left:-2%;top:57%}.c2 .dot{background:var(--accent)}
-.c3{right:-2%;bottom:-8%}.c3 .dot{background:#2f9e6e}
-@media(max-width:900px){.chip{position:static;max-width:none}.chips{display:grid;gap:10px;margin-top:16px}}
-@media(min-width:901px){.chips{display:contents}}
+/* the app's window, drawn at 1700 by 1000 and scaled to fit. Its colours are the app's own, light and dark (App.axaml) */
+.fit{container-type:inline-size;aspect-ratio:1700/1000;overflow:hidden;position:relative}
+.app{position:absolute;left:0;top:0;width:1700px;height:1000px;transform-origin:0 0;transform:scale(tan(atan2(100cqw,1700px)));user-select:none;
+  --c:802px;--p:34px;--f:34px;--t:34px;--x:760px;
+  --w-bg:#dcdde2;--w-blade:#e9e9ed;--w-box:#f1f1f4;--w-ink:#2b2e36;--w-mute:#515763;--w-line:#bfc1ca;--w-soft:#dddee4;--w-sel:#dcd1e4;--w-pur:#6e4f7f;--w-add:#dbe9dc;--w-green:#285c33;--w-red:#8f342b;--w-blue:#355488;--w-off:#a5a3b4;--w-fill:#9f86ae;--w-knob:#86719a;--w-head:#eeeef2;--w-gut:#cfe2d2;--w-edge:#5a9a68;
+  background:var(--w-bg);color:var(--w-ink);font:12px/14px "Cascadia Mono",Consolas,Menlo,monospace;text-align:left}
+.app.night{--w-bg:#1f2126;--w-blade:#272a30;--w-box:#30333b;--w-ink:#d6d9df;--w-mute:#adb3be;--w-line:#434853;--w-soft:#353942;--w-sel:#463d52;--w-pur:#bfa6d2;--w-add:#2f4236;--w-green:#a0cea8;--w-red:#e8aaa3;--w-blue:#a3bce8;--w-off:#6a6a74;--w-fill:#86719a;--w-knob:#9987aa;--w-head:#2e3039;--w-gut:#2f4236;--w-edge:#6fae7d}
+.night .moon,:not(.night)>.top .sun{display:none}
+.app b{font-weight:600}.app em{font-style:normal}.app small{font-size:11.5px}
+.app svg{width:14px;height:14px;flex:none;fill:none;stroke:currentColor;stroke-width:1.1}
+.app .defs{position:absolute;width:0;height:0}
+.app .off,.app .off :is(div,span,b){color:var(--w-off)}
+.app .on{background:var(--w-sel)}
+.app .top{display:flex;align-items:center;height:33px;padding:0 15px 0 10px;background:var(--w-blade);border-bottom:1px solid var(--w-line)}
+.app .top b{font-size:14px;margin-right:22px}.app .top svg{margin-left:auto;width:16px;height:16px}
+.app .row{display:flex;gap:6px;padding:6px}
+.app .bl{position:relative;flex:none;height:955px;border:1px solid var(--w-line);border-radius:6px;background:var(--w-blade);overflow:hidden}
+.app .chat{width:var(--c)}.app .projects{width:var(--p)}.app .features{width:var(--f)}.app .tasks{width:var(--t)}.app .changes{width:var(--x)}
+.app .strip{position:absolute;inset:0 auto 0 0;width:32px;display:flex;flex-direction:column;align-items:center;gap:15px;padding-top:13px;opacity:0}
+.app .strip span{writing-mode:vertical-rl;font:600 15px/18px "Cascadia Mono",Consolas,Menlo,monospace}
+.app .in{position:absolute;inset:0 auto 0 0;width:100%;display:flex;flex-direction:column}
+.app .chat .in{min-width:338px}.app .projects .in{width:208px}.app .features .in{width:238px}.app .tasks .in{width:288px}.app .changes .in{min-width:758px}
+.app :is(.projects,.features,.tasks) .strip{opacity:1}.app :is(.projects,.features,.tasks) .in{opacity:0}
+.app .hd{flex:none;padding:11px 12px 8px;border-bottom:1px solid var(--w-line)}
+.app .ti{display:flex;align-items:center;gap:12px;height:18px}.app .ti b{font-size:15px;margin-right:auto}.app .ti svg{color:var(--w-ink)}
+.app .su{margin-top:7px;color:var(--w-mute)}
+.app .pa{margin:4px 0 0 2px}.app .pa span{color:var(--w-pur)}.app .pa .k{color:var(--w-ink);display:inline-block}
+.app .btns{display:flex;flex-wrap:wrap;gap:0 12px;margin:3px 0 0 3px;color:var(--w-pur);font-size:11.5px;line-height:28px}
+.app .talk{flex:1;min-height:0;overflow:hidden;padding:4px 10px}
+.app .msg{padding-bottom:5px}.app .msg>div+div{margin-left:14px;font:13px/17px Inter,system-ui,sans-serif}.app .msg>.mo{font:13px/16px "Cascadia Mono",Consolas,Menlo,monospace!important}.app .msg>.to{font:11.5px/14px "Cascadia Mono",Consolas,Menlo,monospace!important;color:var(--w-mute)}
+.app .who{font-size:11.5px;line-height:16px;color:var(--w-mute)}.app .me .who{color:var(--w-pur)}
+.app .cm{margin:3px 0 6px 10px;color:var(--w-mute)}.app .ou{margin-left:10px;white-space:pre-wrap}
+.app .cd{margin:11px 0 11px 18px;font-size:12px;color:var(--w-mute);white-space:pre-wrap}.app .cd .ad{color:var(--w-green)}
+.app .ask{flex:none;height:237px;padding:8px;border-top:1px solid var(--w-line);display:flex;flex-direction:column;justify-content:flex-end}
+.app .chat .ask{height:auto;padding-bottom:50px}
+.app .sug{border:1px solid var(--w-line);border-radius:4px;padding:3px 8px 5px;margin-bottom:6px}.app .sug div{line-height:22px;padding-left:21px}.app .sug .hi{line-height:13px;padding:3px 0 0;color:var(--w-mute);font-size:11.5px}
+.app .at{color:var(--w-pur);font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-left:2px;line-height:14px}
+.app .pr{display:flex;align-items:flex-start;font-size:13px;line-height:15px;margin-top:5px;padding:0 4px 0 2px;white-space:pre}.app .pr span{color:var(--w-pur);flex:none;width:8px}.app .pr u{width:1px;height:15px;background:var(--w-ink);margin-left:3px}.app .pr b{margin-left:auto;color:var(--w-pur);font-weight:600;font-size:13px}
+.app .pr.off b{color:var(--w-off)}.app .pr div{flex:1;white-space:normal}
+.app .ro{margin:6px;padding:5px 7px;border-radius:3px;height:40px}.app .ro div{display:flex;justify-content:space-between;font-size:13px;line-height:16px}.app .ro small{color:var(--w-mute)}.app .ro em{font-size:12px}
+.app .tr{display:flex;align-items:center;height:26px;margin:0 3px;padding:0 9px 0 12px;font-size:14px;white-space:pre;border-radius:3px;flex:none}.app .tr svg{margin-right:7px}.app .tr em{margin-left:auto;font-size:11.5px;color:var(--w-mute)}.app .tr.sub{padding-left:50px}.app .tr em{letter-spacing:-.2px}.app .hd+.tr{margin-top:4px}
+.app .pe{margin-top:auto;height:121px;padding:12px;border-top:1px solid var(--w-line)}.app .pe>div:first-child{display:flex;gap:8px}.app .pe b{font-size:13px}.app .pe .off{margin-left:auto}.app .ba{height:34px;margin:12px 10px 0;background:var(--w-fill)}.app .tk{height:1px;margin:16px 10px 13px;background:var(--w-line);position:relative}.app .tk::before{content:"";position:absolute;left:-3px;top:-7px;width:7px;height:14px;background:var(--w-knob)}
+.app .ta{display:flex;gap:7px;margin:4px 3px 0;padding:5px 12px 4px 36px;font-size:14px;line-height:16px;border-radius:3px;flex:none}.app .ta b{white-space:pre}.app .ta b i{font-style:normal;color:var(--w-green)}.app .ta+.ta{margin-top:0}.app .ta s,.app .ta small{display:block;color:var(--w-mute)}
+.app .un{margin-top:auto;height:336px;display:flex;flex-direction:column;border-top:1px solid var(--w-line)}.app .uh{display:flex;justify-content:space-between;padding:9px 13px 8px 12px;border-bottom:1px solid var(--w-line)}.app .uh b{font-size:13px}.app .un .ask{height:95px;justify-content:flex-start}.app .end{display:flex;flex-direction:column;justify-content:flex-end}
+.app .se{margin:9px 0 6px 3px;color:var(--w-mute);white-space:pre}.app .se b{font-weight:400;color:var(--w-ink)}
+.app .bo{flex:1;min-height:0;display:flex}.app .fi{flex:none;width:250px;border-right:1px solid var(--w-line);padding:12px 4px}.app .fh{display:flex;justify-content:space-between;padding:0 6px;margin-bottom:11px}.app .fh b{font-size:13px}
+.app .fl{display:flex;align-items:center;height:25px;padding:0 7px;border-radius:3px}.app .fl b{width:16px;font-size:11.5px}.app .fl em,.app .ch em{margin-left:auto;font-size:11.5px;letter-spacing:-.4px}.app em>span:first-child{color:var(--w-green)}.app em>span:last-child{color:var(--w-red)}
+.app .A{color:var(--w-green)}.app .M{color:var(--w-blue)}
+.app .de{flex:1;padding:10px;overflow:hidden}.app .hs,.app .ca{border:1px solid var(--w-line);border-radius:6px;background:var(--w-box);margin-bottom:10px}.app .hs{padding:9px 10px;height:99px;color:var(--w-mute)}.app .hs>div:first-child{margin-bottom:6px}.app .hs>div>b:first-child{font-size:13px;color:var(--w-ink)}
+.app .ve{height:20px;line-height:20px;padding-left:4px;border-radius:3px;white-space:pre}.app .ve b.A,.app .ve b.M{font-size:11.5px!important}.app .ve b.A{color:var(--w-green)!important}.app .ve b.M{color:var(--w-blue)!important}.app .ve span{color:var(--w-ink);margin-left:6px}.app .ve small{font-size:11px;color:var(--w-pur)}
+.app .ca{border-radius:4px}.app .ch{display:flex;align-items:center;height:46px;padding:0 16px;font-size:14px;background:var(--w-head);border-bottom:1px solid var(--w-line);border-radius:4px 4px 0 0;white-space:nowrap}.app .ch i{margin:0 24px}.app .ch span{overflow:hidden;text-overflow:ellipsis}.app .ch em{padding-left:17px;margin-right:28px;flex:none}.app .ch>svg{margin-left:auto}.app .ch em+svg{margin-left:0}
+.app .cb{padding:20px 26px 26px}.app .vb{display:flex;height:32px;align-items:center;white-space:pre}.app .vb:first-child b{width:16px;font-size:11.5px}.app .vb span{margin-left:auto;display:flex;gap:8px;align-items:center}.app .vb small{font-size:12px;color:var(--w-mute)}.app .vb+.vb{padding-left:3px}
+.app .df{display:flex;height:230px;margin-top:4px;border:1px solid var(--w-line);border-radius:6px;overflow:hidden}.app .pn{flex:1 1 0;min-width:0;overflow:hidden}.app .pn>div{height:18.1px;line-height:18px;white-space:pre;padding-left:46px;position:relative}.app .pn em{position:absolute;inset:0 auto 0 0;width:36px;padding-right:13px;text-align:right;color:var(--w-mute);background:var(--w-blade);border-right:1px solid var(--w-line)}
+.app .pn .more{height:24px;line-height:24px;padding-left:9px;font-family:Inter,system-ui,sans-serif;color:var(--w-blue);background:var(--w-blade);box-shadow:0 1px var(--w-line),0 -1px var(--w-line)}.app .pn .ad{background:var(--w-add)}.app .pn .ad em{background:var(--w-gut);border-right:6px solid var(--w-edge)}.app .pn .no{background:var(--w-soft)}
+.app .md{font:13.5px/20px Inter,system-ui,sans-serif;margin:0 -10px -8px}.app .md>div+div{margin-top:12px}.app .md b{font-weight:700}.app .md .h{font-weight:700;font-size:24px;line-height:44px}.app .md .h+div{margin-top:5px}.app .md .li{padding-left:30px;margin-top:15px;position:relative}.app .md .li::before{content:"•";position:absolute;left:16px}
+
+/* the line over the window, on the chat's right edge: dragging it shares the window between the blades and the chat */
+.shot{position:relative}
+.split{position:absolute;top:0;bottom:0;left:47.71%;width:44px;margin-left:-22px;cursor:ew-resize;touch-action:pan-y;outline:0;-webkit-tap-highlight-color:transparent}
+.split[hidden]{display:none}
+.split::before{content:"";position:absolute;top:0;bottom:0;left:50%;width:4px;margin-left:-2px;background:var(--accent);box-shadow:0 0 0 1px rgba(11,23,38,.25),0 0 14px rgba(11,23,38,.35)}
+.split svg{position:absolute;top:50%;left:50%;width:44px;height:44px;margin:-22px;padding:10px;border-radius:50%;background:var(--accent);fill:none;stroke:#10223a;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;box-shadow:0 6px 20px rgba(11,23,38,.45)}
+.split:hover svg,.split:active svg{background:var(--accentHi)}
+.split:focus-visible svg{outline:3px solid #fff;outline-offset:2px}
+@media(max-width:560px){.split svg{width:36px;height:36px;margin:-18px;padding:8px}.split::before{width:3px}}
+/* one card for each view of the window: the one the line is nearest to is lit, and a click takes the line there */
+.views{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:22px}
+.view{position:relative;padding:18px 20px 20px;border-radius:14px;border:1px solid var(--line);color:var(--mute);font-size:15px;line-height:1.5;transition:background .25s,border-color .25s}
+.view h3{margin:0;font-size:18px}
+.view button{all:unset;display:flex;align-items:center;gap:12px;color:var(--ink);font:600 18px/1.3 Outfit,sans-serif;cursor:pointer}
+.view button::after{content:"";position:absolute;inset:0;border-radius:14px}   /* the whole card takes the click */
+.view .dot{flex:none;width:30px;height:30px;border-radius:8px;display:grid;place-items:center;border:1px solid var(--line);font-size:15px;font-weight:700;transition:background .25s}
+.view p{margin:12px 0 0;color:var(--ink)}
+.view ul{margin:10px 0 0;padding:0 0 0 18px;display:grid;gap:7px}.view li::marker{color:var(--accent)}
+.view:hover{border-color:var(--mute)}
+.view.on{background:var(--card);border-color:var(--accent)}.view.on .dot{background:var(--accent);border-color:var(--accent);color:#10223a}
+.view button:focus-visible::after{outline:3px solid var(--accent);outline-offset:3px}
+/* on a phone only the lit card shows its points, so that the window stays in sight */
+@media(max-width:900px){.views{grid-template-columns:1fr;gap:10px;margin-top:16px}.view{padding:13px 15px}.view p{margin-top:8px}.live .view:not(.on) :is(p,ul){display:none}}
 
 /* problem */
 .dark{background:#050c16;color:#e8f1f8;border-block:1px solid #1a3350}
@@ -212,14 +287,64 @@ footer a{color:#e8f1f8}
     <p class="fine">Free · A single file, no installer · Runs on your own AI account</p>
 
     <div class="stage">
-      <div class="window">
-        <div class="bar"><i></i><i></i><i></i></div>
-        <img src="images/hero.png" width="1700" height="1000" alt="The spaice window: the chat pinned on the left, showing everything said in the open task, then what /diff and /ls answered; typing /task offers the tasks' titles and sub, rename and delete. Beside it, the tree of features, the Banner tasks with the open task's chat under them, and the Changes blade with the files the task changed, index.html's versions, its diff and the reason it changed.">
+      <h2>Keys or Clicks</h2>
+      <div class="shot"><div class="window">
+        <div class="bar"><i></i><i></i><i></i><button type="button" class="shade" aria-label="Show the window in dark colours" hidden><svg aria-hidden="true"><use href="#w-moon"/></svg><span>Dark</span></button></div>
+        <!-- The app's window as HTML, 1700 by 1000 of the app's own pixels, made to match it (images/hero.png is the real one).
+             The line over it sets how wide the chat is; the blades beside it give up that much. -->
+        <div class="fit" role="img" aria-label="The spaice window. On the left is the chat of the open task: everything said in it, then what /diff and /ls answered, and the choices offered after /task. On the right are the files the task changed, with the history of index.html, its diff and the reason it changed. The projects, features and tasks are blades that fold and open between them."><div class="app" aria-hidden="true">
+<svg class="defs"><symbol id="w-fold" viewBox="0 0 14 14"><path d="M1.5 2.5h11v9h-11zM5 2.5v9M10.8 7H7M8.6 5.4 7 7l1.6 1.6"/></symbol><symbol id="w-open" viewBox="0 0 14 14"><path d="M1.5 2.5h11v9h-11zM5 2.5v9M7 7h3.8M9.2 5.4 10.8 7 9.2 8.6"/></symbol><symbol id="w-tray" viewBox="0 0 14 14"><path d="M2.5 1.5h9v11h-9zM2.5 9.5h9M7 3v4M5.4 5.4 7 7l1.6-1.6"/></symbol><symbol id="w-x" viewBox="0 0 14 14"><path d="m1.5 1.5 11 11M12.5 1.5l-11 11"/></symbol><symbol id="w-wide" viewBox="0 0 14 14"><path d="M7 3v8M5 7H1M2.6 5.4 1 7l1.6 1.6M9 7h4M11.4 5.4 13 7l-1.6 1.6"/></symbol><symbol id="w-down" viewBox="0 0 14 14"><path d="m1.5 4.5 5.5 5 5.5-5"/></symbol><symbol id="w-up" viewBox="0 0 14 14"><path d="m.5 9.5 6.5-6 6.5 6"/></symbol><symbol id="w-moon" viewBox="0 0 20 20"><path d="M16.9 12.1A7.2 7.2 0 1 1 7.9 3.1 5.8 5.8 0 0 0 16.9 12.1Z"/></symbol><symbol id="w-sun" viewBox="0 0 20 20"><path d="M13.5 10A3.5 3.5 0 1 1 6.5 10 3.5 3.5 0 1 1 13.5 10ZM10 2V3.6M10 16.4V18M2 10H3.6M16.4 10H18M4.35 4.35 5.45 5.45M14.55 14.55 15.65 15.65M4.35 15.65 5.45 14.55M14.55 5.45 15.65 4.35"/></symbol></svg>
+<div class="top"><b>AI Workspace</b>site › Banner › Add a banner to the home page › index.html<svg class="moon"><use href="#w-moon"/></svg><svg class="sun"><use href="#w-sun"/></svg></div>
+<div class="row">
+<div class="bl chat"><div class="strip"><svg><use href="#w-open"/></svg><span>Chat</span></div><div class="in"><div class="hd"><div class="ti"><b>Chat</b><svg class="wide"><use href="#w-wide"/></svg><svg><use href="#w-fold"/></svg></div><div class="su">Task · done</div><div class="pa"><span>site ›</span> <span>/Banner ›</span> <span class="k">Add a banner to the home page</span></div></div>
+<div class="talk"><div class="msg me"><div class="who">You · 30 Dec, 14:24</div><div class="mo">Add a banner to the home page</div></div><div class="msg "><div class="who">Claude Code used a tool · 30 Dec, 14:24</div><div class="to">Edit index.html</div></div><div class="msg "><div class="who">Claude Code · 30 Dec, 14:24</div><div>Added a gold banner above the heading, styled in css/banner.css.</div></div><div class="msg "><div class="who">Workspace · 30 Dec, 14:24</div><div><i>Recorded 3 changes to 2 files in /Banner.</i></div></div><div class="msg "><div class="who">Workspace · 30 Dec, 14:24</div><div><i>No GitHub repository is set for this project, so the recording stays in this folder.</i></div></div><div class="cm">› /diff index.html</div><div class="ou">index.html: +2 −0 · this task, 30 Dec, 14:24</div><div class="cd"><div>     &lt;title>Shop&lt;/title></div><div>     &lt;link rel="stylesheet" href="css/site.css"></div><div class="ad">+    &lt;link rel="stylesheet" href="css/banner.css"></div><div>   &lt;/head></div><div>   &lt;body></div><div class="ad">+    &lt;div class="banner">Half price on Fridays&lt;/div></div><div>     &lt;h1>Welcome&lt;/h1></div><div>     &lt;p>Fresh bread every morning.&lt;/p></div></div><div class="cm">› /ls</div><div class="ou">  1 ✓ Add a banner to the home page   ← open
+  2 ✓ Let visitors close the banner</div></div>
+<div class="ask"><div class="sug"><div>Add a banner to the home page</div><div>Let visitors close the banner</div><div>sub</div><div>rename</div><div>delete</div><div class="hi">↑ ↓ choose · Tab or Enter takes it · Esc hides the list</div></div><div class="at">site:/Banner › Add a banner to the home page ›</div><div class="pr"><span>›</span>/task <u></u><b>[Send ↵]</b></div></div></div></div>
+<div class="bl projects"><div class="strip"><svg><use href="#w-open"/></svg><span>Projects</span></div><div class="in"><div class="hd"><div class="ti"><b>Projects</b><svg><use href="#w-fold"/></svg></div><div class="su">1 solution</div><div class="btns"><span>[+ New]</span><span>[Open]</span><span>[↗ Clone]</span><span>[Settings]</span><span>[− Remove]</span></div></div><div class="ro on"><div><span>site</span><em>2</em></div><small>~/projects/site</small></div></div></div>
+<div class="bl features"><div class="strip"><svg><use href="#w-open"/></svg><span>Features</span></div><div class="in"><div class="hd"><div class="ti"><b>Features</b><svg><use href="#w-fold"/></svg><svg><use href="#w-x"/></svg></div><div class="su">In site</div><div class="btns"><span>[+ Sub-feature]</span><span>[Rename]</span><span>[Delete]</span></div></div>
+<div class="tr"><svg><use href="#w-down"/></svg><b>[ ]</b> main<em>2</em></div><div class="tr sub on"><b>[ ]</b> Banner<em>2 in folder</em></div>
+<div class="pe"><div><b>Period</b> All time <span class="off">[↺ All time]</span></div><div class="ba"></div><div class="tk"></div><div>30 Dec</div></div></div></div>
+<div class="bl tasks"><div class="strip"><svg><use href="#w-open"/></svg><span>Tasks</span></div><div class="in"><div class="hd"><div class="ti"><b>Tasks</b><svg><use href="#w-fold"/></svg><svg><use href="#w-x"/></svg></div><div class="su">In Banner</div><div class="btns"><span>[+ Task]</span><span>[+ Sub-task]</span><span class="off">[Push ↵]</span><span>[Rename]</span><span>[Delete]</span></div></div><div class="ta on"><b>[<i>x</i>]</b><div><s>Add a banner to the home page</s><small>30 Dec, 14:24</small></div></div><div class="ta"><b>[<i>x</i>]</b><div><s>Let visitors close the banner</s><small>30 Dec, 14:24</small></div></div>
+<div class="un"><div class="uh"><b>Chat</b><svg><use href="#w-tray"/></svg></div><div class="talk end"><div><div class="cd"><div>     &lt;title>Shop&lt;/title></div><div>     &lt;link rel="stylesheet" href="css/site.css"></div><div class="ad">+    &lt;link rel="stylesheet" href="css/banner.css"></div><div>   &lt;/head></div><div>   &lt;body></div><div class="ad">+    &lt;div class="banner">Half price on Fridays&lt;/div></div><div>     &lt;h1>Welcome&lt;/h1></div><div>     &lt;p>Fresh bread every morning.&lt;/p></div></div><div class="cm">› /ls</div><div class="ou">  1 ✓ Add a banner to the home page   ← open
+  2 ✓ Let visitors close the banner</div></div></div><div class="ask"><div class="at">site:/Banner › Add a banner to the home page ›</div><div class="pr off"><span>›</span><div>This task is done. Mark it as not done to add to it.</div><b>[Send ↵]</b></div></div></div></div></div>
+<div class="bl changes"><div class="strip"><svg><use href="#w-open"/></svg><span>Changes</span></div><div class="in"><div class="hd"><div class="ti"><b>Changes</b><svg><use href="#w-fold"/></svg><svg><use href="#w-x"/></svg></div><div class="su">Changed by Add a banner to the home page · index.html</div><div class="se">(•) <b>List</b> ( ) Tree</div></div>
+<div class="bo"><div class="fi"><div class="fh"><b>Files</b><svg><use href="#w-fold"/></svg></div><div class="fl"><b class="A">A</b>css/banner.css<em><span>+4</span> <span>−0</span></em></div><div class="fl on"><b class="M">M</b>index.html<em><span>+2</span> <span>−0</span></em></div></div>
+<div class="de"><div class="hs"><div><b>History</b> 3 versions, newest first</div><div class="ve">( ) <b class="M">M</b> <span>Let visitors close the banner</span></div><div class="ve on">(•) <b class="M">M</b> <span>Add a banner to the home page</span> <small>this task</small></div><div class="ve">( ) <b class="A">A</b> <span>The original file</span></div></div>
+<div class="ca"><div class="ch">Diff<i>·</i><span>This task, 30 Dec, 14:24 compared with the file before it</span><em><span>+2</span> <span>−0</span></em><svg><use href="#w-up"/></svg></div><div class="cb"><div class="vb"><b class="M">M</b>index.html<span>The version before it <svg><use href="#w-down"/></svg></span></div><div class="vb">(•) Side by side ( ) <small>Inline</small> &nbsp; (•) Changes ( ) <small>Whole file</small></div><div class="df"><div class="pn"><div class="more">··· &nbsp;Show 2 unchanged lines</div><div><em>3</em>&lt;head></div><div><em>4</em>  &lt;title>Shop&lt;/title></div><div><em>5</em>  &lt;link rel="stylesheet" href="css/site.css"></div><div class="no"><em></em></div><div><em>6</em>&lt;/head></div><div><em>7</em>&lt;body></div><div class="no"><em></em></div><div><em>8</em>  &lt;h1>Welcome&lt;/h1></div><div><em>9</em>  &lt;p>Fresh bread every morning.&lt;/p></div><div><em>10</em>  &lt;p>Open seven days a week.&lt;/p></div><div class="more">··· &nbsp;Show 12 unchanged lines</div></div><div class="pn"><div class="more">··· &nbsp;Show 2 unchanged lines</div><div><em>3</em>&lt;head></div><div><em>4</em>  &lt;title>Shop&lt;/title></div><div><em>5</em>  &lt;link rel="stylesheet" href="css/site.css"></div><div class="ad"><em>6</em>  &lt;link rel="stylesheet" href="css/banner.css"></div><div><em>7</em>&lt;/head></div><div><em>8</em>&lt;body></div><div class="ad"><em>9</em>  &lt;div class="banner">Half price on Fridays&lt;/div></div><div><em>10</em>  &lt;h1>Welcome&lt;/h1></div><div><em>11</em>  &lt;p>Fresh bread every morning.&lt;/p></div><div><em>12</em>  &lt;p>Open seven days a week.&lt;/p></div><div class="more">··· &nbsp;Show 12 unchanged lines</div></div></div></div></div>
+<div class="ca"><div class="ch">Why it changed<i>·</i><span>This task, 30 Dec, 14:24</span><svg><use href="#w-up"/></svg></div><div class="cb"><div class="md"><div class="h">Add a banner to the home page</div><div>Added a gold banner above the heading, styled in css/banner.css.</div><div><b>In this file</b></div><div class="li">Edit file index.html</div><div><i>Recorded in <b>/Banner</b> by you, 30 Dec, 14:24.</i></div></div></div></div>
+<div class="ca"><div class="ch">About this file<i>·</i><span>index.html</span><svg><use href="#w-up"/></svg></div><div class="cb"><div class="md"><div>The home page of the shop.</div></div></div></div></div></div></div></div>
+</div>
+        </div></div>
       </div>
-      <div class="chips">
-        <div class="chip c1"><span class="dot">1</span><div><b>Filed under Banner</b>Both banner tasks are kept in /Banner, marked done.</div></div>
-        <div class="chip c2"><span class="dot">2</span><div><b>Click it or key it</b>The chat stays on the left and every button has a command. Type <code>/task</code> and Tab offers the rest.</div></div>
-        <div class="chip c3"><span class="dot">3</span><div><b>The reason, in the agent's words</b>“Added a gold banner above the heading, styled in banner.css.”</div></div>
+      <div class="split" role="slider" tabindex="0" aria-label="Share the window between the blades and the chat" aria-valuemin="0" aria-valuemax="100" aria-valuenow="51" aria-valuetext="Just the chat and what changed" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6 3 12l6 6M15 6l6 6-6 6"/></svg></div></div>
+      <div class="views">
+        <div class="view">
+          <h3><button type="button" data-to="34"><span class="dot">1</span>See everything</button></h3>
+          <p>Your features, tasks and changes side by side, each change with the reason for it.</p>
+          <ul>
+            <li>Click a button and the chat shows its command, so you pick them up as you go.</li>
+            <li>Need more room? Fold any blade to a strip with a click or <code>/fold</code>.</li>
+            <li>Work in light or dark. spaice follows your system until you choose.</li>
+          </ul>
+        </div>
+        <div class="view on">
+          <h3><button type="button" data-to="802" aria-current="true"><span class="dot">2</span>Ask and check</button></h3>
+          <p>Chat on one side, what changed on the other.</p>
+          <ul>
+            <li>Plain text goes to the agent. Anything that starts with <code>/</code> is a command.</li>
+            <li>The chat follows you: open a task for its whole conversation, or a feature for what was asked and answered in each of its tasks.</li>
+            <li>Leave while the agent works, and a line above the prompt tells you how it's going.</li>
+          </ul>
+        </div>
+        <div class="view">
+          <h3><button type="button" data-to="1528"><span class="dot">3</span>Just type</button></h3>
+          <p>Do it all from the chat, without your hands leaving the keyboard.</p>
+          <ul>
+            <li>Put several commands on one line: <code>/cd /Banner; /tick; /release v1.2</code> goes to the feature, ticks it and releases it.</li>
+            <li>If one fails, the rest don't run, so a mistyped <code>/cd</code> never releases the wrong feature.</li>
+            <li>Tab completes commands, features and files, and ↑ brings back what you typed.</li>
+          </ul>
+        </div>
       </div>
     </div>
   </div>
@@ -238,28 +363,7 @@ footer a{color:#e8f1f8}
 
 <section class="band">
   <div class="wrap">
-    <article class="benefit" id="prompt">
-      <div class="copy">
-        <span class="kicker">Keys or Clicks</span>
-        <h2>Every click has a command</h2>
-        <p class="lede">Anything you can click, you can also type in the chat box, without your hands leaving the keyboard. The chat stays pinned on the left while the blades scroll beside it, so it's always there to drive them. Commands start with <code>/</code>, plain text goes to the agent, and whichever you use, the blades update alongside. Click a button and the chat shows the command it stands for, so you pick them up as you go. Once you know a few, put several on one line.</p>
-        <ul>
-          <li><span>The chat follows you. In a task it shows the whole conversation, in a feature what was asked and answered in each of its tasks, and at the top a line for every task in the project.</span></li>
-          <li><span>Leave a task while the agent works on it, and a line above the prompt tells you how it's going and when it's finished. Click it to go back.</span></li>
-          <li><span>Move around with <code>/cd</code> and <code>/ls</code>, then work on the open task with <code>/task sub</code>, <code>/task rename</code> or <code>/task delete</code>.</span></li>
-          <li><span>Chain commands with <code>;</code> and they run in order: <code>/cd /Banner; /tick; /release v1.2</code> goes to the feature, ticks it and releases it in one go.</span></li>
-          <li><span>If one command in a chain fails, the rest don't run, so a mistyped <code>/cd</code> never lets <code>/release</code> act on the wrong feature. A question can be answered in the same line: <code>/feature delete; /yes</code>.</span></li>
-          <li><span>Narrow everything to some days with <code>/period 7d</code> or <code>/period 18 Dec..20 Dec</code>, and set up a project with <code>/project new</code>.</span></li>
-          <li><span>The agent's own slash commands go to it if it takes them, and <code>!npm test</code> runs one of the project's allowed commands.</span></li>
-          <li><span>Tab completes commands, options, features and files. ↑ and ↓ bring back what you typed, <code>Ctrl+R</code> searches it, and <code>Alt+1</code> jumps back to the chat from anywhere.</span></li>
-          <li><span>Make the room you need: fold any blade to a strip with <code>/fold</code>, or send the chat across the whole window with <code>/chat full</code>. The open task's chat also sits under your tasks, and folds down when you want the space.</span></li>
-          <li><span>Work in light or dark, both in soft tones that are easy on the eyes. spaice follows your system, until you switch with one click or <code>/theme dark</code>.</span></li>
-        </ul>
-      </div>
-      <div class="frame"><button class="zoom" type="button" aria-label="Enlarge"><img src="images/chat-chain.png" width="680" height="855" alt="The chat in the Banner feature: its two tasks with what was asked, the agent's answer and what was recorded. Below them one line ran /ls and /files tree in order; another stopped at /cd /Nowhere, saying /untick all didn't run; and /cd /Banner; /tick; /release v1.2 is typed in the box."></button></div>
-    </article>
-
-    <article class="benefit flip">
+    <article class="benefit">
       <div class="copy">
         <span class="kicker">Reuse not Rebuild</span>
         <h2>It checks what you've already got first</h2>
@@ -274,7 +378,7 @@ footer a{color:#e8f1f8}
       <div class="frame"><button class="zoom" type="button" aria-label="Enlarge"><img src="images/task-plan.png" width="744" height="887" alt="A task's plan in the chat: an icon part in a new feature, a call-to-action part that uses it, and the hero task last, with [Cancel], [All in Hero] and [Go ahead]. Beside it, the features tree with Hero picked."></button></div>
     </article>
 
-    <article class="benefit">
+    <article class="benefit flip">
       <div class="copy">
         <span class="kicker">Remember not Rediscover</span>
         <h2>Every file remembers why it changed</h2>
@@ -291,7 +395,7 @@ footer a{color:#e8f1f8}
       <div class="frame"><button class="zoom" type="button" aria-label="Enlarge"><img src="images/file-history.png" width="1076" height="915" alt="The Changes blade: the task's files on the left, and for index.html its three versions, one per line, a diff adding a close button, and why it changed, with the task's title and the agent's summary."></button></div>
     </article>
 
-    <article class="benefit flip">
+    <article class="benefit">
       <div class="copy">
         <span class="kicker">Whole not Half</span>
         <h2>Ship a feature and what it depends on comes too</h2>
@@ -307,7 +411,7 @@ footer a{color:#e8f1f8}
       <div class="frame"><button class="zoom" type="button" aria-label="Enlarge"><img src="images/feature-uses.png" width="337" height="394" alt="A features tree with Hero ticked and the features it uses half ticked, ready to publish or release."></button></div>
     </article>
 
-    <article class="benefit">
+    <article class="benefit flip">
       <div class="copy">
         <span class="kicker">Structure not Sprawl</span>
         <h2>Start from a description instead of an empty folder</h2>
@@ -322,7 +426,7 @@ footer a{color:#e8f1f8}
       <div class="frame"><button class="zoom" type="button" aria-label="Enlarge"><img src="images/proposed-features.png" width="640" height="409" alt="Proposed features: Shop with Till under it, Site and Orders, each with a one-line purpose, how many files belong to it and what it uses."></button></div>
     </article>
 
-    <article class="benefit flip">
+    <article class="benefit">
       <div class="copy">
         <span class="kicker">Permission not Forgiveness</span>
         <h2>You choose the commands the agent may run</h2>
@@ -337,7 +441,7 @@ footer a{color:#e8f1f8}
       <div class="frame"><button class="zoom" type="button" aria-label="Enlarge"><img src="images/commands.png" width="640" height="642" alt="The commands the AI agent may run: a tree of .NET, Node, Python, Git and other commands, with dotnet build, dotnet test and git status ticked."></button></div>
     </article>
 
-    <article class="benefit">
+    <article class="benefit flip">
       <div class="copy">
         <span class="kicker">Choice not Lock-in</span>
         <h2>Pick the agent, the model and the effort for each project</h2>
@@ -483,6 +587,85 @@ footer a{color:#e8f1f8}
 
 <dialog class="lightbox" aria-label="Enlarged screenshot"><img alt=""></dialog>
 <script>
+// The window in the banner: the line over it is the chat's right edge, and the blades beside it give up what it takes,
+// Projects first, then Features, Tasks and Changes, as they fold in the app.
+(() => {
+  const app = document.querySelector('.app'), line = document.querySelector('.split'), stage = document.querySelector('.stage'), views = [...document.querySelectorAll('.view button')];
+  let chat = 802;
+  const stops = [
+    [34, 'Every blade open, the chat folded away'], [340, 'The chat beside your features, tasks and changes'],
+    [546, 'Features folded too'], [802, 'Just the chat and what changed'], [1528, 'The chat across the whole window']];
+  const blade = n => app.querySelector('.' + n), clamp = n => Math.min(1, Math.max(0, n));
+  const set = (name, prop, width, open) => {
+    const shown = (width - 34) / (open - 34);
+    app.style.setProperty(prop, width + 'px');
+    blade(name).querySelector('.in').style.opacity = clamp((shown - .1) / .3);
+    blade(name).querySelector('.strip').style.opacity = 1 - clamp(shown / .25);
+  };
+  const show = c => {
+    const first = clamp((c - 34) / 306);
+    set('chat', '--c', c, 340);
+    set('projects', '--p', 210 - 176 * first, 210);
+    set('features', '--f', 240 - Math.min(206, Math.max(0, c - 340)), 240);
+    set('tasks', '--t', 290 - Math.min(256, Math.max(0, c - 546)), 290);
+    set('changes', '--x', 890 - 130 * first - Math.max(0, c - 802), 760);
+    const nearest = (list, at) => list.reduce((a, b) => Math.abs(at(b) - c) < Math.abs(at(a) - c) ? b : a);
+    chat = c;
+    line.style.left = (c + 9) / 17 + '%';   // in the middle of the gap after the chat
+    line.setAttribute('aria-valuenow', Math.round((c - 34) / 14.94));
+    line.setAttribute('aria-valuetext', nearest(stops, s => s[0])[1]);
+    const lit = nearest(views, v => +v.dataset.to);
+    for (const v of views) {
+      v.closest('.view').classList.toggle('on', v === lit);
+      v === lit ? v.setAttribute('aria-current', 'true') : v.removeAttribute('aria-current');
+    }
+  };
+  let moving = 0;
+  const glide = to => {
+    cancelAnimationFrame(moving);
+    const from = chat, began = performance.now(), time = matchMedia('(prefers-reduced-motion:reduce)').matches ? 0 : 300 + Math.abs(to - from) * .5;
+    const step = now => {
+      const t = time ? clamp((now - began) / time) : 1;
+      show(from + (to - from) * (t < .5 ? 2 * t * t : 1 - 2 * (1 - t) * (1 - t)));
+      if (t < 1) moving = requestAnimationFrame(step);
+    };
+    moving = requestAnimationFrame(step);
+  };
+  // For browsers that can't work the scale out in the styles.
+  if (!CSS.supports('transform', 'scale(tan(atan2(1px,1px)))'))
+    new ResizeObserver(() => app.style.transform = `scale(${app.parentNode.clientWidth / 1700})`).observe(app.parentNode);
+  let grabbed = null;
+  line.addEventListener('pointerdown', e => {
+    if (e.button) return;
+    cancelAnimationFrame(moving);
+    line.setPointerCapture(e.pointerId);
+    grabbed = { x: e.clientX, chat };
+  });
+  line.addEventListener('pointermove', e => {
+    if (grabbed) show(Math.min(1528, Math.max(34, grabbed.chat + (e.clientX - grabbed.x) * 1700 / stage.clientWidth)));
+  });
+  for (const end of ['pointerup', 'pointercancel', 'lostpointercapture']) line.addEventListener(end, () => grabbed = null);
+  // The arrow keys go from one blade to the next, Home and End to the ends.
+  line.addEventListener('keydown', e => {
+    const next = { ArrowRight: () => stops.find(s => s[0] > chat + 1), ArrowUp: () => stops.find(s => s[0] > chat + 1), ArrowLeft: () => stops.findLast(s => s[0] < chat - 1),
+      ArrowDown: () => stops.findLast(s => s[0] < chat - 1), Home: () => stops[0], End: () => stops.at(-1) }[e.key];
+    if (!next) return;
+    e.preventDefault();
+    if (next()) glide(next()[0]);
+  });
+  for (const v of views) v.addEventListener('click', () => glide(+v.dataset.to));
+  line.hidden = false;
+  stage.classList.add('live');
+  // As the app's own button does, it names the colours a click gives.
+  const shade = document.querySelector('.shade');
+  shade.addEventListener('click', () => {
+    const to = app.classList.toggle('night') ? 'Light' : 'Dark';
+    shade.querySelector('span').textContent = to;
+    shade.querySelector('use').setAttribute('href', to === 'Dark' ? '#w-moon' : '#w-sun');
+    shade.setAttribute('aria-label', `Show the window in ${to.toLowerCase()} colours`);
+  });
+  shade.hidden = false;
+})();
 (() => {
   const box = document.querySelector('.lightbox'), big = box.querySelector('img');
   document.querySelectorAll('.zoom').forEach(b => b.addEventListener('click', () => {

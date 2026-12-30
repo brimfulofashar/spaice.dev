@@ -106,4 +106,5 @@ These are about the app and the projects people make with it, not about this rep
 
 - It speaks to users of any agent and any operating system: name an agent only where it makes a difference.
 - No made-up numbers, quotes or users.
+- The window in the banner is not a screenshot but HTML made to match the app (`.app` in `index.html`), so that dragging the line over it can fold the blades. When the app's look changes, change it there too, and compare it with a screenshot of the app at 1700 by 1000, in light and in dark (`.app.night`).
 - Look at it on a wide and a phone-sized window before committing.
