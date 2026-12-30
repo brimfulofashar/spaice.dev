@@ -41,11 +41,16 @@ public sealed class MainWindow : Window
         base.OnClosed(e);
     }
 
-    /// <summary>Waits for a recording under way: closed in the middle of it, the task wouldn't know of its recording.</summary>
+    /// <summary>
+    /// Stops a check, which would go on by itself, and waits for a recording under way: closed in the middle of it, the
+    /// task wouldn't know of its recording.
+    /// </summary>
     protected override async void OnClosing(WindowClosingEventArgs e)
     {
         base.OnClosing(e);
-        if (e.Cancel || App.Store.Recording is { IsCompleted: true }) return;
+        if (e.Cancel) return;
+        App.Store.StopChecks();
+        if (App.Store.Recording is { IsCompleted: true }) return;
         e.Cancel = true;
         await App.Store.Recording;
         Close();

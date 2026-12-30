@@ -40,7 +40,8 @@ public sealed partial class WorkspaceStore
                 if (PForm is { } open) { Out(FormStatus(open)); return; }
                 if (p is null) { Out(D.Projects.Count == 0 ? "No projects yet: /project new <name>, /project open <folder> or /project clone <url> <folder>." : "No project is picked: /cd <project>:"); return; }
                 Out($"{p.Name}:  {p.Folder}\nGitHub: {p.Remote ?? "none (/project remote <url>)"}\nAgent: {AgentLine(p)}\nAllowed commands: " + (p.Commands.Count > 0 ? string.Join(", ", p.Commands) : "none (/project allow <command>)")
-                    + (p.Copies.Count > 0 ? "\nCopied to each task's folder: " + string.Join(", ", p.Copies) : "") + (p.Prepare.Count > 0 ? "\nRun in each task's new folder: " + string.Join(", ", p.Prepare) : ""));
+                    + (p.Copies.Count > 0 ? "\nCopied to each task's folder: " + string.Join(", ", p.Copies) : "") + (p.Prepare.Count > 0 ? "\nRun in each task's new folder: " + string.Join(", ", p.Prepare) : "")
+                    + (p.Checks.Count > 0 ? "\nChecked after each recorded task with: " + string.Join(", ", p.Checks) : ""));
                 return;
 
             case "new":
@@ -159,16 +160,22 @@ public sealed partial class WorkspaceStore
                 Out("Allowed commands: " + (p.Commands.Count > 0 ? string.Join(", ", p.Commands) : "none"));
                 return;
 
-            case "copy" or "prepare":
+            case "copy" or "prepare" or "check":
             {
                 if (p is null) { Err("Pick a project first."); return; }
-                var list = verb == "copy" ? p.Copies : p.Prepare;
+                var list = verb switch { "copy" => p.Copies, "prepare" => p.Prepare, _ => p.Checks.ToList() };
                 var (stop, what) = Word(rest);
                 var off = stop.Equals("not", StringComparison.OrdinalIgnoreCase);
                 if (off) rest = what;
-                if (verb == "prepare" && rest.Length > 0 && !off && CommandProblem(rest) is { } no) { Err(Cap(no)); return; }
+                if (verb != "copy" && rest.Length > 0 && !off && CommandProblem(rest) is { } no) { Err(Cap(no)); return; }
                 if (off) list.RemoveAll(c => c.Equals(rest, StringComparison.OrdinalIgnoreCase));
                 else if (rest.Length > 0 && !list.Contains(rest)) list.Add(rest);
+                if (verb == "check")
+                {
+                    SetChecks(p, list);
+                    Out(list.Count > 0 ? $"Checked after each recorded task with: {string.Join(", ", list)}. /check checks this feature now." : "Features aren't checked: /project check <command>, e.g. /project check dotnet test");
+                    return;
+                }
                 Out((verb == "copy" ? "Copied to each task's folder: " : "Run in each task's new folder: ")
                     + (list.Count > 0 ? string.Join(", ", list) : verb == "copy" ? "nothing (/project copy <file or folder>, for one git ignores)" : "nothing (/project prepare <command>)"));
                 return;
@@ -309,7 +316,7 @@ public sealed partial class WorkspaceStore
                 var commands = f.Commands.Split('\n').Select(c => c.Trim()).Where(c => c.Length > 0).Distinct().ToList();
                 foreach (var c in commands.Where(c => !p.Commands.Contains(c))) Add("cmd", "/project allow " + c);
                 foreach (var c in p.Commands.Where(c => !commands.Contains(c))) Add("cmd", "/project deny " + c);
-                foreach (var (verb, text, had) in new[] { ("copy", f.Copies, p.Copies), ("prepare", f.Prepare, p.Prepare) })
+                foreach (var (verb, text, had) in new[] { ("copy", f.Copies, p.Copies), ("prepare", f.Prepare, p.Prepare), ("check", f.Checks, p.Checks) })
                 {
                     var lines = CommandCatalog.Lines(text).Distinct().ToList();
                     foreach (var c in lines.Except(had)) Add("cmd", $"/project {verb} {c}");
@@ -350,7 +357,8 @@ public sealed partial class WorkspaceStore
                 if (n is null) { Err("No feature is picked: /cd <feature>"); return Done; }
                 var purpose = Proj(pid)?.Purposes.GetValueOrDefault(n.Feature);
                 Out($"/{n.Feature}" + (purpose is { Length: > 0 } ? $"\n{purpose}" : "")
-                    + $"\n{Plural(Kids(n.Id).Count(), "sub-feature")}, {Plural(D.Tasks.Count(t => t.Node == n.Id), "task")}");
+                    + $"\n{Plural(Kids(n.Id).Count(), "sub-feature")}, {Plural(D.Tasks.Count(t => t.Node == n.Id), "task")}"
+                    + (Proj(pid) is { } its && CheckText(its, n.Feature) is { } check ? "\n" + check : ""));
                 return Done;
             case "new":
                 if (rest.Length == 0) { Err("/feature new <name>"); return Done; }

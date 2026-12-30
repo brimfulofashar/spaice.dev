@@ -19,6 +19,11 @@
                 var node = N;
                 <Button Classes="ghost" ToolTip.Tip="@($"Put /{N.Feature}'s files in the solution folder, which has those of /{shown.Head} now (/folder show)")" AutomationProperties.Name="Show in folder" IsEnabled="@(S.Busy is null)" OnClick='() => { S.Echo("/folder show"); return S.ShowInFolder(node); }'><Icon Of="Icons.Folder" Drawn="true" /></Button>
             }
+            @if (N.Parent is not null && P is { Checks.Count: > 0 })
+            {
+                <Button Classes="ghost" ToolTip.Tip="@($"Check /{N.Feature} with everything recorded in it: {string.Join(", ", P.Checks)} (/check)")" AutomationProperties.Name="Check" IsEnabled="@(S.CheckOf(P, N.Feature) is not (CheckState.Running or CheckState.Waiting))"
+                        OnClick='() => S.Click("/check")'><Icon Of="Icons.Check" Drawn="true" /></Button>
+            }
             @if (N.Parent is not null)
             {
                 <Button Classes="ghost" ToolTip.Tip="Rename the picked feature (F2)" OnClick="() => S.BeginEdit(new InlineEdit('n', false, nid))"><Icon Of="Icons.Rename" Text="Rename" /></Button>
@@ -320,6 +325,12 @@
                 @if (S.Sol(n.Project)?.Head == n.Feature)
                 {
                     <TextBlock DockPanel.Dock="@AC.Dock.Right" Classes="head" Text="in folder" ToolTip.Tip="The solution folder holds this feature's files" />
+                }
+                @if (S.Proj(n.Project) is { Checks.Count: > 0 } its && S.CheckText(its, n.Feature) is { } check)
+                {
+                    var state = S.CheckOf(its, n.Feature);
+                    <TextBlock DockPanel.Dock="@AC.Dock.Right" Classes="@(state == CheckState.Failed ? "head warn" : "head")" ToolTip.Tip="@check"
+                               Text="@(state switch { CheckState.Running => "checking", CheckState.Waiting => "to check", CheckState.Failed => "fails", _ => "passes" })" />
                 }
                 @if (dep is { } d)
                 {

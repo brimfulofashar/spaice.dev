@@ -29,6 +29,10 @@ public sealed class Project
     [JsonPropertyName("copies")] public List<string> Copies { get; set; } = [];
     /// <summary>Commands run in each task's new folder before the agent starts, such as "npm install".</summary>
     [JsonPropertyName("prepare")] public List<string> Prepare { get; set; } = [];
+    /// <summary>Commands that have to pass with everything recorded in a feature, such as "dotnet test": run after each task that is recorded.</summary>
+    [JsonPropertyName("checks")] public List<string> Checks { get; set; } = [];
+    /// <summary>How each feature's last check went (feature path → result).</summary>
+    [JsonPropertyName("checked")] public Dictionary<string, FeatureCheck> Checked { get; set; } = [];
     /// <summary>The coding agent new tasks work with, by its id (see <see cref="Services.Agents"/>); null for Claude Code.</summary>
     [JsonPropertyName("agent")] public string? Agent { get; set; }
     /// <summary>The model and effort chosen for each agent, by its id: kept when another is picked, for the tasks that carry on with it.</summary>
@@ -54,6 +58,24 @@ public sealed class Project
     /// tasks here, by group: so one whose task was deleted doesn't come back.
     /// </summary>
     [JsonPropertyName("adopted")] public List<string> Adopted { get; set; } = [];
+}
+
+/// <summary>How the check of a feature went last, and what was recorded in it since it passed.</summary>
+public sealed class FeatureCheck
+{
+    /// <summary>The newest commit of the feature then; null while it hasn't been checked.</summary>
+    [JsonPropertyName("commit")] public string? Commit { get; set; }
+    [JsonPropertyName("t")] public long Time { get; set; }
+    /// <summary>The commands it was checked with, one per line.</summary>
+    [JsonPropertyName("with")] public string With { get; set; } = "";
+    /// <summary>The command that didn't pass; null when all did.</summary>
+    [JsonPropertyName("failed")] public string? Failed { get; set; }
+    /// <summary>What that command ended with; null when it couldn't be started.</summary>
+    [JsonPropertyName("code")] public int? Code { get; set; }
+    /// <summary>The end of what that command said.</summary>
+    [JsonPropertyName("said")] public string? Said { get; set; }
+    /// <summary>The tasks recorded since it last passed, oldest first.</summary>
+    [JsonPropertyName("tasks")] public List<string> Tasks { get; set; } = [];
 }
 
 /// <summary>How a project uses an agent. Null leaves it to the agent's own default.</summary>

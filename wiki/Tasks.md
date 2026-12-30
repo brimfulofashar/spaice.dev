@@ -52,7 +52,19 @@ A task you started with an older version of spaice still works in your project's
 
 Say one task made the banner blue and another made it red. The first one you finish is recorded. When you finish the second, spaice sees the clash and records nothing yet. That task's agent gets both versions and puts them together. Look at the result in **Changes**, ask for something else if you don't like it, then mark the task as done again.
 
-Changes in different places of the same file are put together without asking. That doesn't prove they work together, so try the feature after you've finished tasks that ran side by side.
+Changes in different places of the same file are put together without asking. That doesn't prove they work together, so have your build or tests [run after each task](Projects.md#have-every-feature-checked), or try the feature yourself.
+
+### When the check fails
+
+If your project has check commands, they run on the feature each time you mark a task as done. You can carry on meanwhile. The feature is marked **checking**, then **passes** or **fails**.
+
+When it fails, your task stays recorded. Its chat shows the end of what the command said, and you choose:
+
+- **Ask the agent to fix it,** with the button or `/check fix`. The last task you finished opens again, and its agent gets what the command said. Look at what it did, then mark the task as done again: that checks the feature once more.
+- **Check again,** or type `/check`, if the cause was outside the code, such as a server that wasn't running.
+- **Leave it for now.** Nothing is held up. The mark stays until the feature passes.
+
+A long check can be stopped with `/check stop`.
 
 ## Split a task up
 

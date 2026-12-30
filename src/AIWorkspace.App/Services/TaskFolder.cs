@@ -61,6 +61,11 @@ public sealed class TaskFolder : IWorkFolder
     public static TaskFolder? Open(string folder, string gitDir, string commit)
         => File.Exists(GitFile(folder)) && Directory.Exists(LinkOf(gitDir, folder)) ? new(folder, LinkOf(gitDir, folder), commit) : null;
 
+    /// <summary>A folder that nothing is kept of elsewhere, as it was left: at the commit the repository has for it. Null when it isn't there.</summary>
+    public static TaskFolder? Reopen(string folder, string gitDir)
+        => Path.Combine(LinkOf(gitDir, folder), "HEAD") is var head && File.Exists(head) && File.ReadAllText(head).Trim() is { Length: >= 40 } commit && commit.All(char.IsAsciiHexDigit)
+            ? Open(folder, gitDir, commit) : null;
+
     /// <summary>Makes the folder with the files of a commit.</summary>
     public static TaskFolder Make(string folder, string gitDir, string commit)
     {
@@ -256,6 +261,14 @@ public sealed class TaskFolder : IWorkFolder
     /// </summary>
     public List<string> Copy(string from, IEnumerable<string> what)
     {
+        var problems = Copy(from, Folder, what);
+        lock (_gate) _look = null;
+        return problems;
+    }
+
+    /// <summary>Copies files and folders that git ignores from the solution folder into another; returns those that couldn't be, with why.</summary>
+    public static List<string> Copy(string from, string into, IEnumerable<string> what)
+    {
         var problems = new List<string>();
         foreach (var name in what)
         {
@@ -265,15 +278,14 @@ public sealed class TaskFolder : IWorkFolder
                 || inside.Split(Path.DirectorySeparatorChar)[0].Equals(".git", StringComparison.OrdinalIgnoreCase)) { problems.Add($"{name} (not in the solution folder)"); continue; }
             try
             {
-                if (File.Exists(path)) CopyFile(path, Path.Combine(Folder, inside));
+                if (File.Exists(path)) CopyFile(path, Path.Combine(into, inside));
                 else if (Directory.Exists(path))
                     foreach (var file in Directory.EnumerateFiles(path, "*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint }))
-                        CopyFile(file, Path.Combine(Folder, Path.GetRelativePath(from, file)));
+                        CopyFile(file, Path.Combine(into, Path.GetRelativePath(from, file)));
                 else problems.Add($"{name} (not there)");
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { problems.Add($"{name} ({e.Message})"); }
         }
-        lock (_gate) _look = null;
         return problems;
 
         static void CopyFile(string file, string to)

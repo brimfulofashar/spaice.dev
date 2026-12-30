@@ -86,6 +86,7 @@ public sealed partial class WorkspaceStore
         p.Files = Mapped(p.Files);
         p.Links = Mapped(p.Links).ToDictionary(x => x.Key, x => x.Value.Select(Map).OfType<string>().ToList());
         p.Order = p.Order.Select(Map).OfType<string>().ToList();
+        MoveChecks(p, Map);
         _owners.Remove(p.Id);
     }
 

@@ -162,16 +162,50 @@ public sealed partial class WorkspaceStore
     private static async Task<string?> RunQuietly(string folder, string line, CancellationToken cancel)
     {
         if (CommandProblem(line) is { } not) return not;
+        var (code, said) = await RunToEnd(folder, line, cancel);
+        var last = said.FindLast(l => !string.IsNullOrWhiteSpace(l))?.Trim();
+        return cancel.IsCancellationRequested || code == 0 ? null : code is null ? last : $"it ended with code {code}{(last is null ? "" : $" ({OneLine(last, 200)})")}.";
+    }
+
+    /// <summary>The most lines kept of what a command says: its last ones.</summary>
+    private const int SaidMost = 200;
+
+    /// <summary>
+    /// Runs one plain command to its end, or until it is stopped, with all it started. Returns what it ended with (null
+    /// when it couldn't be started: why is what it said then) and the end of what it said.
+    /// </summary>
+    /// <param name="unattended">Whether to tell it that nobody watches: test runners that would wait for changes run once then.</param>
+    private static async Task<(int? Code, List<string> Said)> RunToEnd(string folder, string line, CancellationToken cancel, bool unattended = false)
+    {
         var args = SplitArgs(line);
-        var start = new ProcessStartInfo(Locate(args[0])) { WorkingDirectory = folder, RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true, UseShellExecute = false, CreateNoWindow = true };
+        if (args.Count == 0) return (null, ["there is no command."]);
+        var start = new ProcessStartInfo(LocateIn(folder, args[0])) { WorkingDirectory = folder, RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true, UseShellExecute = false, CreateNoWindow = true };
         foreach (var a in args.Skip(1)) start.ArgumentList.Add(a);
-        using var process = new Process { StartInfo = start };
-        string? last = null;
-        void Said(object _, DataReceivedEventArgs e) { if (!string.IsNullOrWhiteSpace(e.Data)) last = e.Data.Trim(); }
+        if (unattended)
+        {
+            start.Environment["CI"] = "true";
+            // Told so, .NET's own command waits for its usage statistics to be sent: some ten seconds each time.
+            start.Environment["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1";
+            // .NET builds leave helpers behind for the next one, which keep the folder from being removed.
+            start.Environment["MSBUILDDISABLENODEREUSE"] = "1";
+        }
+        using var process = new Process { StartInfo = start, EnableRaisingEvents = true };
+        var said = new Queue<string>();
+        void Said(object _, DataReceivedEventArgs e)
+        {
+            if (e.Data is null) return;
+            lock (said)
+            {
+                said.Enqueue(e.Data);
+                if (said.Count > SaidMost) said.Dequeue();
+            }
+        }
+        var gone = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         process.OutputDataReceived += Said;
         process.ErrorDataReceived += Said;
+        process.Exited += (_, _) => gone.TrySetResult();
         try { process.Start(); }
-        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) { return e.Message; }
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) { return (null, [e.Message]); }
         process.StandardInput.Close();
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
@@ -180,8 +214,10 @@ public sealed partial class WorkspaceStore
             try { process.Kill(entireProcessTree: true); }
             catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) { }
         });
-        await process.WaitForExitAsync(CancellationToken.None);
-        return cancel.IsCancellationRequested || process.ExitCode == 0 ? null : $"it ended with code {process.ExitCode}{(last is null ? "" : $" ({OneLine(last, 200)})")}.";
+        await gone.Task;
+        // The rest of what it said. Not for ever: a program it left running may hold on to the output.
+        await System.Threading.Tasks.Task.WhenAny(process.WaitForExitAsync(CancellationToken.None), System.Threading.Tasks.Task.Delay(3000, CancellationToken.None));
+        lock (said) return (process.ExitCode, [.. said]);
     }
 
     /// <summary>Why a line isn't one plain command, or null when it is.</summary>
@@ -272,6 +308,7 @@ public sealed partial class WorkspaceStore
     {
         foreach (var t in D.Tasks.Where(t => t is { Done: true, Base: not null })) DropFolder(t);
         _ = LookAtAll(D.Tasks.Where(t => t.Base is not null).ToList());
+        TidyCheckFolders();
         var root = Path.Combine(DataFolder, "tasks");
         if (!Directory.Exists(root)) return;
         var kept = D.Tasks.Where(t => t.Base is not null).Select(FolderPath).ToHashSet(StringComparer.OrdinalIgnoreCase);

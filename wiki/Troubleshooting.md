@@ -46,6 +46,18 @@ The agent didn't finish putting two versions together. Press the button in the m
 
 The task's folder has only what is recorded. [Say what else it needs](Projects.md#get-each-tasks-folder-ready) in the project's settings, or run a command there with `!`, for example `!npm install`, while the task is open.
 
+### "… doesn't pass in /…" after a task is done
+
+The project's check failed with that task recorded. Your work is safe. [Here's what you can do](Tasks.md#when-the-check-fails).
+
+### "… can't be run in /…"
+
+spaice couldn't start one of the project's check commands. Look for a typing mistake in the project's settings, and try the command in a terminal. If you installed the program just now, restart spaice.
+
+### A check never ends
+
+It may be waiting for something, such as a program that keeps running until you close it. Type `/check stop`, and use a command that ends by itself.
+
 ### "The agent is working on this task"
 
 Wait until it's finished, or type `/stop`. To start something else meanwhile, type `/new`.

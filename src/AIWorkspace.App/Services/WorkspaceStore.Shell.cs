@@ -171,6 +171,9 @@ public sealed partial class WorkspaceStore
         return Prompt(text);
     }
 
+    /// <summary>Runs a command that a click stands for, as if it had been typed.</summary>
+    public Task Click(string command) => SubmitOne(command) ?? Done;
+
     private async Task Finish(SpaiceCommand command, string args)
     {
         try { await command.Run(this, args); }
@@ -294,9 +297,10 @@ public sealed partial class WorkspaceStore
             "jobs" => [.. _jobs.Select(j => j.Number.ToString()), "clear", "most "],
             "folder" => ["open", "show"],
             "stop" => ["all"],
+            "check" => ["show", "fix", "stop"],
             "plan" => ["go", "here", "cancel", "next", "move ", "open"],
             "project" => ["new ", "open ", "clone ", "settings", "rename ", "remote ", .. Agents.All.Select(a => "agent " + a.Id), "model default", .. AgentOf(Proj(U.Project)).Models.Select(m => "model " + m),
-                "effort default", .. AgentOf(Proj(U.Project)).Efforts.Select(x => "effort " + x), "allow ", "deny ", "copy ", "copy not ", "prepare ", "prepare not ", "remove", "plan", "start", "start main", "describe ", "suggest", .. PlannedOptions(arg), "create", "create bare", "back", "cancel"],
+                "effort default", .. AgentOf(Proj(U.Project)).Efforts.Select(x => "effort " + x), "allow ", "deny ", "copy ", "copy not ", "prepare ", "prepare not ", "check ", "check not ", "remove", "plan", "start", "start main", "describe ", "suggest", .. PlannedOptions(arg), "create", "create bare", "back", "cancel"],
             "feature" => ["new ", "rename ", "move up", "move down", "move first", "move last", "move before ", "move after ", "delete"],
             "assign" when arg.IndexOf(' ') is > 0 and var file => CdOptions("/").Where(o => !o.EndsWith(':')).Append("none").Select(o => $"{arg[..file]} {o}"),
             "assign" => Safely(() => Sol(U.Project)?.StartFiles(), null) ?? [],
@@ -734,7 +738,8 @@ public sealed partial class WorkspaceStore
         var all = args.Trim().Equals("all", StringComparison.OrdinalIgnoreCase);
         var keys = !all && Task(U.Task) is { } t && _running.ContainsKey(t.Id) ? [t.Id]
             : _running.Keys.Where(k => Task(k) is { } x && ProjectOf(x) == U.Project).ToList();
-        if (keys.Count == 0) { Out("Nothing is running."); return Done; }
+        var checking = (all || keys.Count == 0) && U.Project is { } here && StopChecks(here);
+        if (keys.Count == 0) { Out(checking ? "The check is stopped." : "Nothing is running."); return Done; }
         if (keys.Count > 1 && !all)
         {
             Err($"{Plural(keys.Count, "agent")} are at work here: open the task to stop (/jobs lists them), or /stop all.");
@@ -930,7 +935,7 @@ public sealed partial class WorkspaceStore
 
     private async Task RunProcess(string folder, List<string> args, CancellationTokenSource cancel)
     {
-        var start = new ProcessStartInfo(Locate(args[0]))
+        var start = new ProcessStartInfo(LocateIn(folder, args[0]))
         {
             WorkingDirectory = folder,
             RedirectStandardOutput = true,
@@ -1014,13 +1019,25 @@ public sealed partial class WorkspaceStore
         return args;
     }
 
+    /// <summary>A program's full path: one given with folders, such as "./gradlew", is in the folder the command runs in, as in a shell.</summary>
+    private static string LocateIn(string folder, string program)
+    {
+        if (Path.IsPathRooted(program) || !program.Contains('/') && !program.Contains('\\')) return Locate(program);
+        var path = Path.GetFullPath(Path.Combine(folder, program));
+        // On Windows, "gradlew" beside "gradlew.bat" is the script for other systems.
+        return Extensions.Select(e => path + e).FirstOrDefault(File.Exists) ?? path;
+    }
+
+    /// <summary>What a program's file may end with.</summary>
+    private static string[] Extensions => OperatingSystem.IsWindows()
+        ? (Environment.GetEnvironmentVariable("PATHEXT") ?? ".EXE;.CMD;.BAT").Split(';', StringSplitOptions.RemoveEmptyEntries)
+        : [""];
+
     /// <summary>A program's full path from PATH (with PATHEXT on Windows, so "npm" finds npm.cmd); else the name.</summary>
     private static string Locate(string program)
     {
         if (Path.IsPathRooted(program) || program.Contains('/') || program.Contains('\\')) return program;
-        var exts = OperatingSystem.IsWindows()
-            ? (Environment.GetEnvironmentVariable("PATHEXT") ?? ".EXE;.CMD;.BAT").Split(';', StringSplitOptions.RemoveEmptyEntries)
-            : [""];
+        var exts = Extensions;
         foreach (var dir in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
             foreach (var ext in exts)
             {

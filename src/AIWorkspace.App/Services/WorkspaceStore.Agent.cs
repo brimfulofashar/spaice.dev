@@ -99,7 +99,8 @@ public sealed partial class WorkspaceStore
     /// Sends a prompt as <see cref="Send"/> does, and returns the agent's run; or null when the prompt was not sent
     /// (the reason is shown as the problem), so the chat keeps what was typed.
     /// </summary>
-    public Task? Start(string? text)
+    /// <param name="note">For a prompt that is the app's own: what the chat shows instead of it.</param>
+    public Task? Start(string? text, string? note = null)
     {
         text = text?.Trim();
         if (string.IsNullOrEmpty(text)) return null;
@@ -126,7 +127,8 @@ public sealed partial class WorkspaceStore
             U.Task = task.Id;
             U.File = U.Version = U.Compare = null;
         }
-        return Begin(task, p, s, text, plan: isNew);
+        if (note is not null) Say(task, "note", note);
+        return Begin(task, p, s, text, plan: isNew, silent: note is not null);
     }
 
     /// <summary>Has the task's agent work on a prompt. A new task is planned first: where its work belongs among the features (see <see cref="PlanThenRun"/>).</summary>
@@ -383,6 +385,7 @@ public sealed partial class WorkspaceStore
         JobEnds(t, rec is null ? null : JobEnd.Recorded);
         if (U.Task == id) U.Version = U.Compare = null;
         Commit();
+        if (rec is not null) CheckAfter(t, p);
 
         if (rec is not null && p.Remote is null)
         {

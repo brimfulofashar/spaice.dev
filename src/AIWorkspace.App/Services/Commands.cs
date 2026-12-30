@@ -19,7 +19,7 @@ public static class SpaiceCommands
         // where you are
         new("cd", "[project:][/path | name | ..]", "Go to a feature (or a project); .. leaves an open task for its feature, or a feature for the one it is in; on its own, the root feature", (s, a) => s.CmdCd(a)),
         new("ls", "", "List the sub-features and the tasks of this feature", (s, a) => s.CmdLs(a)),
-        new("project", "[<what> …]", "Show the project. new <name> [in <folder>], open <folder>, clone <url> <folder>, settings, rename <name>, remote <url | none>, agent <claude | codex | antigravity>, model <name | default>, effort <level | default>, allow|deny <command>, copy [not] <file> (into each task's folder, for one git ignores), prepare [not] <command> (run in each new one), plan [<text>] (plan features for it), start [main] (where features start), remove; while adding or planning: describe <text>, suggest, keep|drop <feature>, move <feature> under|before|after <feature>, create [bare], back, cancel", (s, a) => s.CmdProject(a)),
+        new("project", "[<what> …]", "Show the project. new <name> [in <folder>], open <folder>, clone <url> <folder>, settings, rename <name>, remote <url | none>, agent <claude | codex | antigravity>, model <name | default>, effort <level | default>, allow|deny <command>, copy [not] <file> (into each task's folder, for one git ignores), prepare [not] <command> (run in each new one), check [not] <command> (has to pass after each recorded task), plan [<text>] (plan features for it), start [main] (where features start), remove; while adding or planning: describe <text>, suggest, keep|drop <feature>, move <feature> under|before|after <feature>, create [bare], back, cancel", (s, a) => s.CmdProject(a)),
         new("feature", "[new <name> | rename <name> | move <up | down | first | last | before|after <feature>> | delete]", "Show the feature, add a sub-feature, rename or delete it, or change its place among those beside it", (s, a) => s.CmdFeature(a)),
         new("assign", "[<file or folder/> <feature | none>]", "List the files that belong to this feature, or say which feature a file or folder belongs to", (s, a) => s.CmdAssign(a)),
         new("period", "[all | today | <n>d | <day>[..<day>]]", "Show only the work of some days (the Period slider)", (s, a) => s.CmdPeriod(a)),
@@ -29,7 +29,8 @@ public static class SpaiceCommands
         new("plan", "[go | here | cancel | next | move <n> <feature> | open]", "Show the task's plan, or answer it", (s, a) => s.CmdPlan(a)),
         new("done", "", "Mark the task as done: records its edits into the feature", (s, a) => s.CmdDone(a)),
         new("reopen", "", "Mark the task as not done, to give it more prompts", (s, a) => s.CmdReopen(a)),
-        new("stop", "[all]", "Stop this task's agent, or the command that's running; all stops every agent in the project", (s, a) => s.CmdStop(a)),
+        new("stop", "[all]", "Stop this task's agent, or the command or check that's running; all stops every agent in the project, and its checks", (s, a) => s.CmdStop(a)),
+        new("check", "[show | fix | stop]", "Run the project's check commands on this feature with everything recorded in it, as after each task; show says how it went last, fix has the agent make it pass", (s, a) => s.CmdCheck(a)),
         new("discard", "", "Throw away the task's edits not recorded yet, or those in the solution folder (asks first)", (s, a) => s.CmdDiscard(a)),
         new("folder", "[open | show]", "Say where the task's files and the solution folder are; open opens that folder; show puts this feature's files in the solution folder", (s, a) => s.CmdFolder(a)),
         // files
