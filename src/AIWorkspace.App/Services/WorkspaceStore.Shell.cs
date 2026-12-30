@@ -291,6 +291,7 @@ public sealed partial class WorkspaceStore
             "cd" => CdOptions(arg),
             "log" or "diff" or "why" => (Changes()?.Rows.Select(r => r.Path) ?? []),
             "peek" => Enum.GetValues<Blade>().Select(b => b.ToString().ToLowerInvariant()),
+            "jobs" => [.. _jobs.Select(j => j.Number.ToString()), "clear"],
             "plan" => ["go", "here", "cancel", "next", "move ", "open"],
             "project" => ["new ", "open ", "clone ", "settings", "rename ", "remote ", .. Agents.All.Select(a => "agent " + a.Id), "model default", .. AgentOf(Proj(U.Project)).Models.Select(m => "model " + m),
                 "effort default", .. AgentOf(Proj(U.Project)).Efforts.Select(x => "effort " + x), "allow ", "deny ", "remove", "plan", "start", "start main", "describe ", "suggest", .. PlannedOptions(arg), "create", "create bare", "back", "cancel"],
@@ -854,9 +855,9 @@ public sealed partial class WorkspaceStore
     internal Task CmdClear(string args)
     {
         var at = Place;
-        var tasks = at.Task is { } id ? TaskSubtree(id).ToHashSet(StringComparer.Ordinal) : null;
+        var tasks = at.Task is not null ? Below(at) : null;
         var nodes = tasks is null ? Depths(at.Node) : [];
-        _shell.RemoveAll(l => l.At == at || (tasks is not null ? l.At.Task is { } t && tasks.Contains(t) : l.At.Node is { } n && nodes.ContainsKey(n)));
+        _shell.RemoveAll(l => l.At == at || (tasks is not null ? l.At.Task is { } t && tasks.ContainsKey(t) : l.At.Node is { } n && nodes.ContainsKey(n)));
         return Done;
     }
 

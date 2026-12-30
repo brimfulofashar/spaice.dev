@@ -517,6 +517,11 @@
   <Style Selector="Button.goto.task"><Setter Property="Margin" Value="0,4,0,0" /></Style>
   <Style Selector="Button.goto.task TextBlock.t"><Setter Property="Foreground" Value="{DynamicResource WsInk}" /></Style>
   <Style Selector="Button.goto.task TextBlock.meta"><Setter Property="Foreground" Value="{DynamicResource WsMuted}" /><Setter Property="Margin" Value="29,0,0,0" /></Style>
+  <!-- what goes on elsewhere, above the prompt -->
+  <Style Selector="DockPanel.job"><Setter Property="Margin" Value="0,0,0,4" /></Style>
+  <Style Selector="DockPanel.job Button.goto TextBlock"><Setter Property="Foreground" Value="{DynamicResource WsInk}" /></Style>
+  <Style Selector="DockPanel.job Button.goto.going TextBlock"><Setter Property="Foreground" Value="{DynamicResource WsMuted}" /></Style>
+  <Style Selector="DockPanel.job Button.goto.bad TextBlock"><Setter Property="Foreground" Value="{DynamicResource WsDelInk}" /></Style>
   <!-- what was asked and answered in a task, from a level above -->
   <Style Selector="StackPanel.short"><Setter Property="Margin" Value="31,0,0,4" /></Style>
   <Style Selector="StackPanel.short TextBlock"><Setter Property="FontSize" Value="12.5" /></Style>

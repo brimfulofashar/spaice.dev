@@ -47,7 +47,17 @@ public sealed class FakeAgent : IAgent
     /// <summary>Makes the runs fail with this message.</summary>
     public string? Error { get; set; }
 
-    public Task<AgentResult> RunAsync(AgentRequest request, Action<AgentEvent> onEvent, CancellationToken cancel)
+    /// <summary>When set, the next runs don't finish until it does, as a real agent's take a while.</summary>
+    public TaskCompletionSource? Hold { get; set; }
+
+    public async Task<AgentResult> RunAsync(AgentRequest request, Action<AgentEvent> onEvent, CancellationToken cancel)
+    {
+        var result = await Answer(request, onEvent);
+        if (Hold is { } hold) await Task.WhenAny(hold.Task, Task.Delay(Timeout.Infinite, cancel));
+        return result;
+    }
+
+    private Task<AgentResult> Answer(AgentRequest request, Action<AgentEvent> onEvent)
     {
         Requests.Add(request);
         if (request.Schema == WorkspaceStore.PlanSchema) return Task.FromResult(new AgentResult(null, Plans.TryDequeue(out var next) ? next : Plan, Error));

@@ -142,6 +142,7 @@ public sealed partial class WorkspaceStore
         p.Editing = task.Id;
         var cancel = new CancellationTokenSource();
         _running[task.Id] = cancel;
+        JobStarts(task);
         Problem = null;
         Commit();
         // A new task is planned first: where its work belongs among the features (see PlanThenRun).
@@ -203,6 +204,7 @@ public sealed partial class WorkspaceStore
         if (!s.IsDirty && p.Editing == task.Id) p.Editing = null;
         // Show the first file it changed, if nothing was picked.
         if (U.Task == task.Id && U.File is null) U.File = FilesOf(task).FirstOrDefault()?.Path;
+        JobEnds(task, stopped ? null : result.Error is null ? JobEnd.Finished : JobEnd.Problem);
         Commit();
         KeepTask(p, s, task);
         return result.Error is null && !stopped;
@@ -288,6 +290,7 @@ public sealed partial class WorkspaceStore
             var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             Recording = System.Threading.Tasks.Task.WhenAll(Recording, finished.Task);
             _recording.Add(id);
+            JobStarts(t);
             try
             {
                 Commit();
@@ -308,6 +311,7 @@ public sealed partial class WorkspaceStore
             {
                 _recording.Remove(id);
                 Say(t, "error", "Not recorded: " + ex.Message);
+                JobEnds(t, JobEnd.Problem);
                 Fail(ex.Message);
                 return;
             }
@@ -319,6 +323,7 @@ public sealed partial class WorkspaceStore
             p.Editing = null;
         }
         t.Done = true;
+        JobEnds(t, rec is null ? null : JobEnd.Recorded);
         if (U.Task == id) U.Version = U.Compare = null;
         Commit();
 

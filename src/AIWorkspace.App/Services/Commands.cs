@@ -55,6 +55,7 @@ public static class SpaiceCommands
         new("fold", "<chat | projects | features | tasks | changes | files | task-chat>", "Fold a blade or the file column of Changes to a strip, or the chat under the tasks down to its heading", (s, a) => s.CmdFold(a, true)),
         new("unfold", "<chat | projects | features | tasks | changes | files | task-chat>", "Open what /fold folded", (s, a) => s.CmdFold(a, false)),
         new("chat", "<full | partial | strip>", "Give the Chat blade the whole width (the other blades fold), put it back beside them, or fold it", (s, a) => s.CmdChat(a)),
+        new("jobs", "[<number> | clear]", "List what is going on, and what ended while you were elsewhere; with a number, go to it; clear drops the ended ones", (s, a) => s.CmdJobs(a)),
         new("more", "", "Show more of what happened earlier in this feature or project", (s, a) => s.CmdMore(a)),
         new("clear", "", "Clear the command lines from this place in the chat", (s, a) => s.CmdClear(a)),
     ];

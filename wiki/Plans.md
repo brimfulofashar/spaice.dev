@@ -30,6 +30,10 @@ A part without a description of work only makes the feature: what it's about is 
 
 Each part becomes a task in its own feature. They run one after the other, and each is marked as done when the agent has finished it. The task you started comes last and stays open, so you can look at the result and carry on.
 
+The chat of the task you started shows all the parts, with the agent's answer and what was recorded in each. Click a part to go to its own task.
+
+You can go and do something else in the meantime. [A line above the chat box](Window-and-keyboard.md#work-going-on-elsewhere) says which part is being built.
+
 You can't mark the plan's tasks as done or not done yourself while it builds.
 
 ## If it gets stuck

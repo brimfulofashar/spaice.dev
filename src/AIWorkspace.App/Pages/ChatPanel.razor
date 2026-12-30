@@ -12,11 +12,30 @@
     var command = draft.TrimStart().StartsWith('/') || draft.TrimStart().StartsWith('!');
     var suggestions = Shown(draft);
     var running = T is not null && S.Running.Contains(T.Id);
+    var jobs = S.JobsElsewhere();
+    _jobs = jobs.Count > 0;
 }
 <Border Classes="chat">
     <DockPanel>
         <Border DockPanel.Dock="@AC.Dock.Bottom" Classes="cin">
             <DockPanel>
+                @if (jobs.Count > 0)
+                {
+                    @* What goes on elsewhere, as a shell reports its background jobs. *@
+                    var job = jobs[0];
+                    <DockPanel DockPanel.Dock="@AC.Dock.Top" Classes="job">
+                        @if (job.End is not null)
+                        {
+                            <Button DockPanel.Dock="@AC.Dock.Right" Classes="ghost" ToolTip.Tip="Drop the reports of what ended (/jobs clear)" AutomationProperties.Name="Drop the reports" OnClick='() => Jobs("clear")'><Icon Of="Icons.Dismiss" /></Button>
+                        }
+                        @if (jobs.Count > 1)
+                        {
+                            <Button DockPanel.Dock="@AC.Dock.Right" Classes="ghost" ToolTip.Tip="List them all (/jobs)" OnClick='() => Jobs("")'><TextBlock Text="@($"{jobs.Count - 1} more")" /></Button>
+                        }
+                        <Button Classes="@("goto" + (job.End is null ? " going" : job.End is JobEnd.Problem ? " bad" : ""))" VerticalAlignment="VerticalAlignment.Center" ToolTip.Tip="@($"{S.JobText(job)}. Click to go there (/jobs {job.Number})")"
+                                OnClick="() => Jobs(job.Number.ToString())"><TextBlock Text="@($"[{job.Number}] {S.JobText(job)}")" /></Button>
+                    </DockPanel>
+                }
                 @if (suggestions.Count > 0)
                 {
                     <Border DockPanel.Dock="@AC.Dock.Top" Classes="suggest">
@@ -176,6 +195,8 @@
     Place _place;
     (int, long, int) _stamp;
     (Place, (int, long, int))? _shown;
+    /// <summary>Whether the line about work elsewhere shows, now and when the page was last drawn.</summary>
+    bool _jobs, _jobsShown;
     // Going through the history: the entry shown (-1: none), what was typed before, the Ctrl+R term, the text last put in the box.
     int _hist = -1;
     string? _stash, _search, _set;
@@ -232,15 +253,16 @@
             var files = b.Depth > 1 && b.Newest ? S.FileCount(t) : 0;
             var about = string.Join(" · ", new[]
             {
+                b.IsPart ? "part in /" + FeatureOf(t) : null,
                 b.Newest ? S.StateOf(t) : null,
                 b.Depth > 1 && b.Prompts > 0 ? Plural(b.Prompts, "prompt") : null,
                 files > 0 ? Plural(files, "file") : null,
                 b.Depth == 1 && b.Steps > 0 ? Plural(b.Steps, "step") : null,
                 When(b.Time),
             }.OfType<string>());
-            <Button Classes="@("goto task" + outside)" ToolTip.Tip="@($"Go to this {Kind(t)}, to see all of it (/task {t.Title})")" OnClick='() => { S.Echo("/task " + S.Task(id)?.Title); S.SelectTask(id); }'>
+            <Button Classes="@("goto task" + outside)" ToolTip.Tip="@($"Go to this {Kind(t)}, to see all of it ({S.GoToCommand(t)})")" OnClick="() => Go(id)">
                 <StackPanel>
-                    <TextBlock Classes="t" TextWrapping="TextWrapping.Wrap" Text="@($"[{(t.Done ? "x" : " ")}] {(t.Parent is null ? "" : "↳ ")}{t.Title}")" />
+                    <TextBlock Classes="t" TextWrapping="TextWrapping.Wrap" Text="@($"[{(t.Done ? "x" : " ")}] {(t.Parent is null && !b.IsPart ? "" : "↳ ")}{t.Title}")" />
                     <TextBlock Classes="meta" Text="@about" />
                 </StackPanel>
             </Button>
@@ -263,6 +285,19 @@
             }
         </StackPanel>
     };
+
+    void Jobs(string args)
+    {
+        S.Echo(("/jobs " + args).TrimEnd());
+        S.CmdJobs(args);
+    }
+
+    void Go(string id)
+    {
+        if (S.Task(id) is not { } t) return;
+        S.Echo(S.GoToCommand(t));
+        S.GoTo(t);
+    }
 
     /// <summary>How many lines of a prompt or an answer show from a level above: the rest is in its task.</summary>
     const int ShortLines = 6;
@@ -496,10 +531,13 @@
         }
         // Show the newest line in another place, and when something was added at the end.
         var shown = (_place, _stamp);
-        if (shown != _shown)
+        var sv = _messages?.NativeControl;
+        // The line about work elsewhere takes its room from the messages: at their end, stay there.
+        var pushed = _jobs != _jobsShown && sv is not null && sv.Offset.Y + sv.Viewport.Height >= sv.Extent.Height - 8;
+        _jobsShown = _jobs;
+        if (shown != _shown || pushed)
         {
             _shown = shown;
-            var sv = _messages?.NativeControl;
             Avalonia.Threading.Dispatcher.UIThread.Post(() => sv?.ScrollToEnd(), Avalonia.Threading.DispatcherPriority.Background);
         }
     }

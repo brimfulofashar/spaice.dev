@@ -30,6 +30,20 @@ The chat is always somewhere: in a project, a feature or a task. The path in its
 
 Commands stay where you typed them, so another feature's chat doesn't show them. If you leave something half typed, it waits for you there. The chat under the tasks only ever shows the picked task.
 
+### Work going on elsewhere
+
+You don't have to wait for the agent. Go somewhere else, and a line above the chat box tells you how it's getting on:
+
+```text
+[1] working: Add a banner in /Banner
+```
+
+When it's done, the line says so: `finished`, `answered`, `recorded`, `plan to review` or `problem`.
+
+- **Go there** by clicking the line, or with `/jobs 1`. Once you've been there, the line goes away.
+- **See them all** with `/jobs`, if there are several.
+- **Drop the ones that ended** with **×**, or `/jobs clear`.
+
 ## Make room
 
 - **Resize a blade** by dragging its right edge.
