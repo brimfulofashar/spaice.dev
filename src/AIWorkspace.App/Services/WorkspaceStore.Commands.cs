@@ -39,7 +39,8 @@ public sealed partial class WorkspaceStore
             case "":
                 if (PForm is { } open) { Out(FormStatus(open)); return; }
                 if (p is null) { Out(D.Projects.Count == 0 ? "No projects yet: /project new <name>, /project open <folder> or /project clone <url> <folder>." : "No project is picked: /cd <project>:"); return; }
-                Out($"{p.Name}:  {p.Folder}\nGitHub: {p.Remote ?? "none (/project remote <url>)"}\nAgent: {AgentLine(p)}\nAllowed commands: " + (p.Commands.Count > 0 ? string.Join(", ", p.Commands) : "none (/project allow <command>)"));
+                Out($"{p.Name}:  {p.Folder}\nGitHub: {p.Remote ?? "none (/project remote <url>)"}\nAgent: {AgentLine(p)}\nAllowed commands: " + (p.Commands.Count > 0 ? string.Join(", ", p.Commands) : "none (/project allow <command>)")
+                    + (p.Copies.Count > 0 ? "\nCopied to each task's folder: " + string.Join(", ", p.Copies) : "") + (p.Prepare.Count > 0 ? "\nRun in each task's new folder: " + string.Join(", ", p.Prepare) : ""));
                 return;
 
             case "new":
@@ -157,6 +158,21 @@ public sealed partial class WorkspaceStore
                 if (verb == "deny") p.Commands.RemoveAll(c => c.Equals(rest, StringComparison.OrdinalIgnoreCase));
                 Out("Allowed commands: " + (p.Commands.Count > 0 ? string.Join(", ", p.Commands) : "none"));
                 return;
+
+            case "copy" or "prepare":
+            {
+                if (p is null) { Err("Pick a project first."); return; }
+                var list = verb == "copy" ? p.Copies : p.Prepare;
+                var (stop, what) = Word(rest);
+                var off = stop.Equals("not", StringComparison.OrdinalIgnoreCase);
+                if (off) rest = what;
+                if (verb == "prepare" && rest.Length > 0 && !off && CommandProblem(rest) is { } no) { Err(Cap(no)); return; }
+                if (off) list.RemoveAll(c => c.Equals(rest, StringComparison.OrdinalIgnoreCase));
+                else if (rest.Length > 0 && !list.Contains(rest)) list.Add(rest);
+                Out((verb == "copy" ? "Copied to each task's folder: " : "Run in each task's new folder: ")
+                    + (list.Count > 0 ? string.Join(", ", list) : verb == "copy" ? "nothing (/project copy <file or folder>, for one git ignores)" : "nothing (/project prepare <command>)"));
+                return;
+            }
 
             case "remove":
                 if (p is null) { Err("Pick a project first."); return; }
@@ -293,6 +309,12 @@ public sealed partial class WorkspaceStore
                 var commands = f.Commands.Split('\n').Select(c => c.Trim()).Where(c => c.Length > 0).Distinct().ToList();
                 foreach (var c in commands.Where(c => !p.Commands.Contains(c))) Add("cmd", "/project allow " + c);
                 foreach (var c in p.Commands.Where(c => !commands.Contains(c))) Add("cmd", "/project deny " + c);
+                foreach (var (verb, text, had) in new[] { ("copy", f.Copies, p.Copies), ("prepare", f.Prepare, p.Prepare) })
+                {
+                    var lines = CommandCatalog.Lines(text).Distinct().ToList();
+                    foreach (var c in lines.Except(had)) Add("cmd", $"/project {verb} {c}");
+                    foreach (var c in had.Except(lines)) Add("cmd", $"/project {verb} not {c}");
+                }
                 break;
         }
     }
@@ -508,9 +530,16 @@ public sealed partial class WorkspaceStore
     internal Task CmdDiscard(string args)
     {
         if (Proj(U.Project) is not { } p) { Err("Pick a project first."); return Done; }
-        if (!IsRunningIn(p.Id) && InUse(p.Id) is { } use) { Err(use); return Done; }
-        if (Sol(p.Id) is not { IsDirty: true }) { Out("There are no edits waiting to be recorded."); return Done; }
-        if (IsRunningIn(p.Id)) { Err("The agent is working in this project. /stop it first."); return Done; }
+        if (Task(U.Task) is { } t && TaskSubtree(t.Id).Select(Task).OfType<WorkTask>().Any(x => x.Own && (HasEdits(x) || IsBusy(x))))
+        {
+            if (TaskSubtree(t.Id).Select(Task).OfType<WorkTask>().Any(IsBusy)) { Err("The agent is working on this task. /stop it first."); return Done; }
+            AskDiscardEdits(t);
+            SayAnswer();
+            return Done;
+        }
+        if (IsRunningIn(p.Id)) { Err("An agent is working in the solution folder. /stop it first."); return Done; }
+        if (InUse(p.Id) is { } use) { Err(use); return Done; }
+        if (Sol(p.Id) is not { IsDirty: true }) { Out("There are no edits waiting to be recorded here."); return Done; }
         AskDiscardEdits(p.Id);
         SayAnswer();
         return Done;

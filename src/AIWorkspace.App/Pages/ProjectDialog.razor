@@ -141,6 +141,23 @@
                          AsyncPopulator="Suggestions" FilterMode="AC.AutoCompleteFilterMode.None" TextSelector="(typed, picked) => CommandCatalog.Complete(typed, picked)"
                          MinimumPrefixLength="1" MaxDropDownHeight="220" @ref="_commands"
                          ToolTip.Tip="One command per line. Suggestions follow the line you're typing: pick one with the arrow keys and Enter, or the mouse." />
+        @if (f.Mode == "settings")
+        {
+            <Grid ColumnDefinitions="@("*,*")" ColumnSpacing="10" Margin="@(new A.Thickness(0, 6, 0, 0))">
+                <StackPanel Grid.Column="0" Spacing="2">
+                    <TextBlock Classes="label" Margin="@(new A.Thickness(0))" Text="Copy into each task's folder" />
+                    <TextBox Classes="inline" Text="@f.Copies" TextChanged='v => f.Copies = v ?? ""' AcceptsReturn="true" MinHeight="48" MaxHeight="90" AutomationProperties.Name="Copy into each task's folder"
+                             PlaceholderText="One per line, e.g. .env"
+                             ToolTip.Tip="Each task works in its own copy of the files, which has only what is recorded. Name the files and folders git ignores that the agent needs there too (/project copy)." />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Spacing="2">
+                    <TextBlock Classes="label" Margin="@(new A.Thickness(0))" Text="Run in each new folder" />
+                    <TextBox Classes="inline" Text="@f.Prepare" TextChanged='v => f.Prepare = v ?? ""' AcceptsReturn="true" MinHeight="48" MaxHeight="90" AutomationProperties.Name="Run in each new folder"
+                             PlaceholderText="One per line, e.g. npm install"
+                             ToolTip.Tip="Commands run in a task's folder when it is made, before the agent starts, with your permissions (/project prepare)." />
+                </StackPanel>
+            </Grid>
+        }
         <StackPanel Orientation="Orientation.Horizontal" Spacing="6" HorizontalAlignment="HorizontalAlignment.Right" Margin="@(new A.Thickness(0, 14, 0, 0))">
             <Button Classes="ghost" IsCancel="true" OnClick='() => { S.Echo("/project cancel"); S.CancelProjectForm(); }' ToolTip.Tip="Close without changing anything (Esc)"><Icon Of="Icons.Dismiss" Text="Cancel" /></Button>
             <Button Classes="primary" OnClick="() => { S.EchoProjectForm(); S.SaveProjectForm(); }" IsEnabled="@(S.Busy is null)"><Icon Of="Icons.Save" Text="@(f.Mode switch { "new" => "Next", "open" => "Open", "clone" => "Clone", _ => "Save" })" /></Button>

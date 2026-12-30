@@ -160,7 +160,7 @@ public sealed partial class GitRepo
 
     /// <summary>Makes HEAD say another branch, and nothing else.</summary>
     private void PointHead(string branch)
-        => Guard(() => _repo.UpdateReferences(new[] { new GitReferenceUpdate("HEAD", _repo.FindReference("HEAD")!.Value, new GitReferenceValue(Heads + branch)) }, Me, "switch to " + branch));
+        => Guard(() => Patiently(() => _repo.UpdateReferences(new[] { new GitReferenceUpdate("HEAD", _repo.FindReference("HEAD")!.Value, new GitReferenceValue(Heads + branch)) }, Me, "switch to " + branch)));
 
     /// <summary>Whether git takes this as the name of a branch.</summary>
     public static bool IsBranchName(string name) => RefName.IsValid(Heads + name) && !name.StartsWith('-') && name != "HEAD";
@@ -172,7 +172,7 @@ public sealed partial class GitRepo
     /// <summary>Writes a setting of this repository.</summary>
     public void Set(string section, string name, string value, string? within = null)
     {
-        if (Setting(section, name, within) != value) Guard(() => _repo.SetConfigValues(section, within, name, new[] { value }));
+        if (Setting(section, name, within) != value) Guard(() => Patiently(() => _repo.SetConfigValues(section, within, name, new[] { value })));
     }
 
     /// <summary>The user.name that git would put on a commit.</summary>
@@ -419,8 +419,9 @@ public sealed partial class GitRepo
     /// Makes the folder hold another commit, on a branch. A file that no longer holds what <paramref name="from"/> has was
     /// saved by someone in the meantime: it is left as it is, and its path returned.
     /// </summary>
+    /// <param name="branch">Null leaves the folder on no branch, at the commit.</param>
     /// <param name="from">The commit the folder holds now.</param>
-    public List<string> Show(string branch, string? from, string to, bool careful)
+    public List<string> Show(string? branch, string? from, string to, bool careful)
     {
         _repo = Guard(() => Repository.Open(WorkDir!, _options));
         var (old, next) = (from != null ? FilesOf(from) : new GitFiles(), FilesOf(to));
@@ -430,8 +431,8 @@ public sealed partial class GitRepo
         var theirs = careful ? differ.Where(p => !Guard(() => disk.Is(p, old.Get(p)) || disk.Is(p, next.Get(p)))).ToList() : new List<string>();
         // What goes is looked at before the index is replaced.
         var gone = differ.Where(p => !next.ContainsKey(p) && !theirs.Contains(p)).ToList();
-        PointHead(branch);
-        Guard(() => _repo.MixedReset(ObjectId.Parse(to), Me));
+        if (branch != null) PointHead(branch);
+        Guard(() => Patiently(() => _repo.MixedReset(ObjectId.Parse(to), Me)));
         foreach (var path in gone) Remove(path);
         var write = differ.Where(p => next.ContainsKey(p) && !theirs.Contains(p) && next.ModeOf(p) != (int)GitFileMode.GitLink).ToList();
         if (write.Count > 0)
@@ -470,9 +471,9 @@ public sealed partial class GitRepo
     {
         var files = FilesOf(commit);
         var edited = Changes().Keys.ToList();
-        Guard(() => _repo.MixedReset(ObjectId.Parse(commit), Me));
+        Guard(() => Patiently(() => _repo.MixedReset(ObjectId.Parse(commit), Me)));
         foreach (var path in edited.Where(p => !files.ContainsKey(p))) Remove(path);
-        foreach (var path in edited.Where(p => files.ModeOf(p) is not (null or GitFiles.Repository))) Guard(() => _repo.Restore(new GitPath(path), expectedOrigin: Origin));
+        foreach (var path in edited.Where(p => files.ModeOf(p) is not (null or GitFiles.Repository))) Guard(() => Patiently(() => _repo.Restore(new GitPath(path), expectedOrigin: Origin)));
     }
 
     private string? Origin => _repo.FindRemote("origin")?.FetchUrls.FirstOrDefault();
@@ -495,8 +496,8 @@ public sealed partial class GitRepo
     {
         // The library does not know all that is to be ignored, so it is told which files to take.
         if (paths == null && _ignores != null) paths = Changes().Keys;
-        if (paths == null) Guard(() => _repo.StageAll());
-        else Guard(() => _repo.Stage(paths.Select(p => new GitPath(p)).ToList()));
+        if (paths == null) Guard(() => Patiently(() => _repo.StageAll()));
+        else Guard(() => Patiently(() => _repo.Stage(paths.Select(p => new GitPath(p)).ToList())));
         // Only what is new is looked at: the commit that is checked out has been there all along.
         return Guard(() => HeadCommit is { } head ? _repo.WriteIndexTree(ObjectId.Parse(head)) : _repo.WriteIndexTree()).ToString();
     }

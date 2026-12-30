@@ -18,7 +18,7 @@ If the work belongs in more than one feature, you get [a plan](Plans.md) to look
 
 While the task is picked, everything you type goes to it, and the agent remembers what was said before. To go back to an earlier task, click it, or type `/ls` and then `/task 2`. To leave the task and see the whole feature's work in the chat, type `/cd ..`
 
-**To stop the agent,** press `Esc` in the chat, press **Stop**, or type `/stop`. What it had already changed stays in the folder.
+**To stop the agent,** press `Esc` in the chat, press **Stop**, or type `/stop`. What it had already changed stays in the task's folder. If several agents are at work and none of their tasks is open, `/stop all` stops them all.
 
 ## Finish a task
 
@@ -31,14 +31,28 @@ It doesn't send anything to GitHub.
 
 **Need to change something after all?** Click the box again or type `/reopen`, then carry on. When you finish it a second time, that becomes a second recording.
 
-## One task at a time
+## Several tasks at once
 
-Only one task in a project can have edits that aren't recorded yet, and one agent works in a project at a time. If you send a prompt to another task, spaice tells you which one is in the way. Then either:
+You don't have to wait for the agent. Press **Task**, or go to another feature, and send the next prompt: both agents work side by side, even in the same feature.
 
-- **finish it**, with `/done`, or
-- **throw its edits away**, with **Discard edits** in the Changes blade or `/discard`. The files go back to how they were. This can't be undone.
+Each task has its own copy of the files, away from your project's folder. You see its edits in spaice, and they reach your folder once the task is done, if your folder [shows that feature](Features.md#which-feature-is-in-my-folder).
 
-If you changed files yourself, those changes are recorded with the task you're working on.
+![Tasks in one feature: three being worked on, one waiting for its turn, and one whose agent has put two versions together](../images/agents-together.png)
+
+- **To try a task's edits before you finish it,** press **Open folder** in the Changes blade, or type `/folder open`.
+- **To throw them away,** press **Discard edits** or type `/discard`. This can't be undone.
+- **Three agents work at once.** Further prompts wait for their turn. `/jobs most 5` changes the number. Every agent uses your account, so more of them use it up faster.
+- **If the agent needs files that git ignores,** such as `.env` or `node_modules`, [tell the project so](Projects.md#get-each-tasks-folder-ready).
+
+If you changed files in your project's folder yourself, the next task you start in that feature takes your changes along and records them with its own.
+
+A task you started with an older version of spaice still works in your project's folder until you finish it.
+
+### When two tasks change the same thing
+
+Say one task made the banner blue and another made it red. The first one you finish is recorded. When you finish the second, spaice sees the clash and records nothing yet. That task's agent gets both versions and puts them together. Look at the result in **Changes**, ask for something else if you don't like it, then mark the task as done again.
+
+Changes in different places of the same file are put together without asking. That doesn't prove they work together, so try the feature after you've finished tasks that ran side by side.
 
 ## Split a task up
 
@@ -61,7 +75,9 @@ Deleting a task takes it and its sub-tasks off the list. What they recorded stay
 
 | Note | Meaning |
 |---|---|
-| edits not recorded yet | This is the task with unfinished edits |
+| edits not recorded yet | It has edits that aren't finished |
+| its folder is being made | Its copy of the files is being made ready |
+| waits for its turn | As many agents as may are at work. It starts by itself |
 | not pushed | It's recorded here, but not on GitHub yet |
 | 2 recordings | It was reopened and finished again |
 | 1/3 sub-tasks done | Two sub-tasks are still open |

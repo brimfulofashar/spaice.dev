@@ -5,7 +5,7 @@ using ChangeGraph.Storage;
 
 namespace AIWorkspace.App.Services;
 
-// Tasks at work: prompts go to the agent in the solution folder; completing a task records its edits into the
+// Tasks at work: prompts go to the agent in the task's own folder; completing a task records its edits into the
 // task's feature with ChangeGraph and pushes them; once every task of a feature is done, the feature is published.
 public sealed partial class WorkspaceStore
 {
@@ -45,8 +45,14 @@ public sealed partial class WorkspaceStore
     /// <summary>Something slow the app is doing, such as cloning or pushing, shown in the top bar.</summary>
     public string? Busy { get; private set; }
 
-    /// <summary>Whether the agent is working in the project's folder.</summary>
-    public bool IsRunningIn(string projectId) => _running.Keys.Any(k => Task(k) is { } t && ProjectOf(t) == projectId);
+    /// <summary>Whether an agent is working in the solution folder itself: for a task begun before tasks had folders of their own.</summary>
+    public bool IsRunningIn(string projectId) => _running.Keys.Any(k => Task(k) is { Own: false } t && ProjectOf(t) == projectId && !IsQuestion(t));
+
+    /// <summary>What goes on in a project that its features have to be left alone for, for a message; null when nothing does.</summary>
+    private string? AtWork(string projectId, Func<WorkTask, bool>? among = null)
+        => D.Tasks.Find(t => ProjectOf(t) == projectId && !IsQuestion(t) && IsBusy(t) && among?.Invoke(t) != false) is not { } t ? null
+            : _recording.Contains(t.Id) ? $"“{t.Title}” is being recorded. Wait a moment for it to finish."
+            : $"{AgentOf(t).Name} is working on “{t.Title}”. Wait for it to finish, or stop it.";
 
     /// <summary>The tasks whose edits are being recorded, in the background: some seconds in a large project.</summary>
     private readonly HashSet<string> _recording = new(StringComparer.Ordinal);
@@ -57,16 +63,20 @@ public sealed partial class WorkspaceStore
     public Task Recording { get; private set; } = System.Threading.Tasks.Task.CompletedTask;
 
     /// <summary>
-    /// Whether the project's folder is in use, by the agent or by a recording: nothing else may change its files then.
+    /// Whether the solution folder is in use, by an agent or by a recording: nothing else may change its files then. Tasks
+    /// in folders of their own don't use it.
     /// </summary>
     public bool IsInUse(string projectId) => InUse(projectId) is not null;
 
-    /// <summary>What uses the project's folder now, for a message; null when nothing does.</summary>
+    /// <summary>What uses the solution folder now, for a message; null when nothing does.</summary>
     private string? InUse(string projectId)
-        => IsRunningIn(projectId) ? "The agent is already working in this solution. Wait for it to finish, or stop it."
-            : Making && PForm?.ProjectId == projectId ? "The project's features are being made. Wait a moment for it to finish."
+        => IsRunningIn(projectId) ? "An agent is already working in the solution folder. Wait for it to finish, or stop it."
+            : Shaping(projectId) ?? (_recording.Select(Task).OfType<WorkTask>().FirstOrDefault(t => !t.Own && ProjectOf(t) == projectId) is { } t ? $"“{t.Title}” is being recorded. Wait a moment for it to finish." : null);
+
+    /// <summary>Whether the project's features are being planned or made, for a message; null when they aren't.</summary>
+    private string? Shaping(string projectId)
+        => Making && PForm?.ProjectId == projectId ? "The project's features are being made. Wait a moment for it to finish."
             : Planning && PForm?.ProjectId == projectId ? "The agent is planning this project's features. Wait for it to finish, or cancel it."
-            : _recording.Select(Task).OfType<WorkTask>().FirstOrDefault(t => ProjectOf(t) == projectId) is { } t ? $"“{t.Title}” is being recorded. Wait a moment for it to finish."
             : null;
 
     /// <summary>The key of the agent describing a recording's files.</summary>
@@ -79,9 +89,9 @@ public sealed partial class WorkspaceStore
     public void ClearTask() => SelectTask(null);
 
     /// <summary>
-    /// Sends a prompt to the agent for the picked task, or starts a task with it (its first line becomes the title).
-    /// The solution folder is switched to the task's feature first. Only one task at a time may have edits that are
-    /// not recorded yet: those are recorded when that task is marked as done.
+    /// Sends a prompt to the agent for the picked task, or starts a task with it (its first line becomes the title). The
+    /// agent works in the task's own folder, beside those of other tasks; what it did is recorded when the task is marked
+    /// as done.
     /// </summary>
     public Task Send(string? text) => Start(text) ?? System.Threading.Tasks.Task.CompletedTask;
 
@@ -95,58 +105,82 @@ public sealed partial class WorkspaceStore
         if (string.IsNullOrEmpty(text)) return null;
         if (Node(U.Node) is not { } n) return null;
         if (Proj(n.Project) is not { } p || Sol(p.Id) is not { } s) { Fail(ProjectProblem(n.Project) ?? "The project can't be opened."); return null; }
-        if (Task(U.Task) is { Done: true }) return null;
-        if (Task(U.Task) is { Plan: not null }) { Fail("Review this task's plan first: go ahead, do it all here, or cancel it."); return null; }
-        if (Task(U.Task) is { Queued: not null }) { Fail("This task waits for its turn in the plan."); return null; }
-        if (InUse(p.Id) is { } use) { Fail(use); return null; }
+        var task = Task(U.Task);
+        if (task is { Done: true }) return null;
+        if (task is { Plan: not null }) { Fail("Review this task's plan first: go ahead, do it all here, or cancel it."); return null; }
+        if (task is { Queued: not null }) { Fail("This task waits for its turn in the plan."); return null; }
+        if (task is not null && _recording.Contains(task.Id)) { Fail(AtWork(p.Id, x => x == task)!); return null; }
+        if (task is not null && _running.ContainsKey(task.Id)) { Fail($"{AgentOf(task).Name} is already working on this task. Wait for it to finish, or stop it."); return null; }
+        if (Shaping(p.Id) is { } shaping) { Fail(shaping); return null; }
         // main takes no work: what is typed there is a question about the project.
-        if (Task(U.Task) is { } picked ? IsQuestion(picked) : n.IsTrunk) return Question(Task(U.Task), n, p, s, text);
+        if (task is not null ? IsQuestion(task) : n.IsTrunk) return Question(task, n, p, s, text);
+        if (task is not null && InPlace(task)) return StartInPlace(task, p, s, text);
+        if (task is not null && BusyInChain(task)) return null;
 
         s.Touch();
-        // The edits not recorded yet belong to another task: only one task at a time may have them.
-        if (p.Editing is { } editing && !s.IsDirty) p.Editing = null;
-        var task = Task(U.Task);
-        if (p.Editing is { } other && other != task?.Id && Task(other) is { } owner)
-        {
-            Fail($"“{owner.Title}” has edits not recorded yet. Mark it as done to record them, or discard them, before prompting another task.",
-                "Open that task", () => { SelectNode(owner.Node); SelectTask(owner.Id); });
-            return null;
-        }
-        var feature = task is null ? n.Feature : FeatureOf(task);
-        if (s.Head != feature)
-        {
-            if (s.IsDirty && !s.CanCarryTo(feature))
-            {
-                Fail($"The folder has edits not recorded yet in /{s.Head}. Discard them, or record them by finishing their task, before working in /{feature}.",
-                    "Discard edits…", () => AskDiscardEdits(p.Id));
-                return null;
-            }
-            try { s.Switch(feature); }
-            catch (CgException ex) { Fail(ex.Message); return null; }
-        }
-
         StretchPeriodToNow();
         var isNew = task is null;
         if (task is null)
         {
-            var title = text.Split('\n')[0].Trim();
-            if (title.Length > 80) title = title[..77].TrimEnd() + "…";
-            task = new WorkTask { Id = NewId("t-"), Node = n.Id, Title = title, Time = Now };
-            D.Tasks.Add(task);
+            D.Tasks.Add(task = new WorkTask { Id = NewId("t-"), Node = n.Id, Title = TitleOf(text), Time = Now });
             U.Task = task.Id;
             U.File = U.Version = U.Compare = null;
         }
-        if (s.IsDirty && p.Editing is null)
-            Say(task, "note", $"The folder already had edits not recorded yet ({string.Join(", ", s.DirtyFiles().Take(5))}); they'll be recorded with this task.");
-        Say(task, "you", text);
-        p.Editing = task.Id;
+        return Begin(task, p, s, text, plan: isNew);
+    }
+
+    /// <summary>Has the task's agent work on a prompt. A new task is planned first: where its work belongs among the features (see <see cref="PlanThenRun"/>).</summary>
+    /// <param name="silent">Whether the prompt is the app's own, which the chat doesn't show as said by the user.</param>
+    private Task<bool> Begin(WorkTask task, Project p, Solution s, string text, bool plan = false, bool silent = false)
+    {
+        if (!InPlace(task)) task.Own = true;
+        if (!silent) Say(task, "you", text);
         var cancel = new CancellationTokenSource();
         _running[task.Id] = cancel;
         JobStarts(task);
         Problem = null;
         Commit();
-        // A new task is planned first: where its work belongs among the features (see PlanThenRun).
-        return isNew ? PlanThenRun(task, p, s, text, cancel) : Run(task, p, s, text, cancel);
+        return plan ? PlanThenRun(task, p, s, text, cancel) : Run(task, p, s, text, cancel);
+    }
+
+    /// <summary>
+    /// Sends a prompt of a task that works in the solution folder, since it was begun before tasks had folders of their
+    /// own. The folder is switched to its feature first, and only one such task at a time may have edits not recorded yet.
+    /// </summary>
+    private Task? StartInPlace(WorkTask task, Project p, Solution s, string text)
+    {
+        if (InUse(p.Id) is { } use) { Fail(use); return null; }
+        if (!FolderIsFree(task, p, s)) return null;
+        StretchPeriodToNow();
+        if (s.IsDirty && p.Editing is null)
+            Say(task, "note", $"The folder already had edits not recorded yet ({string.Join(", ", s.DirtyFiles().Take(5))}); they'll be recorded with this task.");
+        p.Editing = task.Id;
+        return Begin(task, p, s, text);
+    }
+
+    /// <summary>Whether a task may use the solution folder, which then holds its feature; says why when it may not.</summary>
+    private bool FolderIsFree(WorkTask task, Project p, Solution s)
+    {
+        s.Touch();
+        // The edits not recorded yet belong to another task: only one task at a time may have them.
+        if (p.Editing is not null && !s.IsDirty) p.Editing = null;
+        if (p.Editing is { } other && other != task.Id && Task(other) is { } owner)
+        {
+            Fail($"“{owner.Title}” has edits not recorded yet in the solution folder, where this task works too. Mark it as done to record them, or discard them, first.",
+                "Open that task", () => { SelectNode(owner.Node); SelectTask(owner.Id); });
+            return false;
+        }
+        var feature = FeatureOf(task);
+        if (s.Head == feature) return true;
+        if (s.IsDirty && !s.CanCarryTo(feature))
+        {
+            Fail($"The solution folder has edits not recorded yet in /{s.Head}. Discard them, or record them by finishing their task, before working in /{feature}.",
+                "Discard edits…", () => AskDiscardEdits(p.Id));
+            return false;
+        }
+        try { s.Switch(feature); }
+        catch (CgException ex) { Fail(ex.Message); return false; }
+        return true;
     }
 
     /// <summary>Has the agent work on a prompt of the task; returns whether it finished without a problem (or being stopped).</summary>
@@ -174,9 +208,10 @@ public sealed partial class WorkspaceStore
         AgentResult result;
         try
         {
-            var copy = await CopyWithUses(task, p, s);
+            if (await Turn(task, cancel.Token)) await Prepare(task, p, s, cancel.Token);
+            var copy = cancel.IsCancellationRequested ? null : await CopyWithUses(task, p, s);
             var brief = await System.Threading.Tasks.Task.Run(PrepareBrief(task, copy));
-            var request = new AgentRequest(p.Folder, text, task.Session, p.Commands, AgentMode.Edit, System: brief, Read: copy);
+            var request = new AgentRequest(WorkFolder(task), text, task.Session, p.Commands, AgentMode.Edit, System: brief, Read: copy);
             result = cancel.IsCancellationRequested ? new AgentResult(task.Session, null, "Stopped.") : await Ask(agent, p, request, OnEvent, cancel.Token);
         }
         catch (Exception ex)
@@ -186,9 +221,12 @@ public sealed partial class WorkspaceStore
 
         var stopped = cancel.IsCancellationRequested;
         // What the agent changed is looked up before the window shows it, and not on its thread.
-        try { await System.Threading.Tasks.Task.Run(s.LookAgain); }
-        catch (Exception) { /* what reads it next says so; the task has to end either way */ }
+        if (task.Own) await LookAt(task);
+        else
+            try { await System.Threading.Tasks.Task.Run(s.LookAgain); }
+            catch (Exception) { /* what reads it next says so; the task has to end either way */ }
         _running.Remove(task.Id);
+        EndTurn(task);
         cancel.Dispose();
         // A first prompt that failed before it did anything (it isn't signed in, say) doesn't tie the task to the agent.
         if (fresh && !did && result is { Error: not null, Reply: null }) task.Session = task.Agent = null;
@@ -201,7 +239,7 @@ public sealed partial class WorkspaceStore
             else Say(task, "claude", reply);
         }
         if (result.Error is { } error) Say(task, "error", error);
-        if (!s.IsDirty && p.Editing == task.Id) p.Editing = null;
+        if (p.Editing == task.Id && !s.IsDirty) p.Editing = null;
         // Show the first file it changed, if nothing was picked.
         if (U.Task == task.Id && U.File is null) U.File = FilesOf(task).FirstOrDefault()?.Path;
         JobEnds(task, stopped ? null : result.Error is null ? JobEnd.Finished : JobEnd.Problem);
@@ -211,7 +249,7 @@ public sealed partial class WorkspaceStore
     }
 
     /// <summary>Where the copies for agents to read go: beside the app's own data, outside every project.</summary>
-    private string CopyFolder(string projectId) => Path.Combine(Path.GetDirectoryName(Path.GetFullPath(_file))!, "reading", projectId.Replace(':', '-'));
+    private string CopyFolder(string projectId, string of) => Path.Combine(DataFolder, "reading", $"{projectId}-{of.Replace('/', '+')}".Replace(':', '-'));
 
     /// <summary>
     /// The folder holds only the task's feature and those it is in, not the code of the features it uses. When it uses
@@ -220,7 +258,8 @@ public sealed partial class WorkspaceStore
     private async Task<string?> CopyWithUses(WorkTask t, Project p, Solution s)
     {
         if (Safely(() => AllUses(s, FeatureOf(t)).Count, 0) == 0) return null;
-        var folder = CopyFolder(p.Id);
+        // One for each feature: tasks in several may be at work.
+        var folder = CopyFolder(p.Id, FeatureOf(t));
         try
         {
             await System.Threading.Tasks.Task.Run(() => s.Export(folder, FeatureOf(t)));
@@ -281,10 +320,19 @@ public sealed partial class WorkspaceStore
         if (p is null || s is null) { Fail(ProjectProblem(ProjectOf(t)) ?? "The project can't be opened."); return; }
 
         Recording? rec = null;
-        if (p.Editing == id)
+        var folder = FolderOf(t);
+        if (t.Base is not null && folder is null)
         {
+            var lost = t.Edited;
+            DropFolder(t);
+            Commit();
+            if (lost) { Fail("This task's folder is not there any more, and the edits in it that weren't recorded are gone with it. Prompt the task again to redo them, or mark it as done as it is."); return; }
+        }
+        if (folder is not null || p.Editing == id)
+        {
+            List<string> clashing = [];
             // Not on the window's thread: checking and recording a large project takes some seconds. Until it is done,
-            // the folder's files are left alone (IsInUse), and so is this task.
+            // the task's files are left alone, and so is the task.
             var (notes, reply) = (NotesOf(t, start: true)!, t.Reply);
             // Asynchronously: whoever waits goes on once the task has its recording and is saved.
             var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -294,8 +342,11 @@ public sealed partial class WorkspaceStore
             try
             {
                 Commit();
-                var recorded = await System.Threading.Tasks.Task.Run(() => s.Record(notes, reply));
+                var follow = MayFollow(t);
+                var recorded = await System.Threading.Tasks.Task.Run(() => folder is null ? s.Record(notes, reply) : s.RecordFrom(folder, notes, reply, follow));
                 if (recorded?.Id is { } cg && t.Cg != cg) (t.Cg, t.CgTitle) = (cg, notes.Title);
+                clashing = recorded?.Clashing ?? [];
+                if (folder is not null) (t.Base, t.Edited) = (folder.Commit, clashing.Count > 0);
                 if (recorded is { Files: var files, Result: { Changes.Count: > 0 } result })
                 {
                     rec = new Recording { Group = result.Changes[0].Group, Time = Now, Reply = reply };
@@ -304,6 +355,7 @@ public sealed partial class WorkspaceStore
                                    + (result.Linked.Count > 0 ? $" It uses other features' work: {string.Join("; ", result.Linked)}." : "")
                                    + (result.Clashes.Count > 0 ? $" Check these, they no longer fit together: {string.Join("; ", result.Clashes)}." : "")
                                    + (result.Drift.Count > 0 ? " " + string.Join(" ", result.Drift) : "")
+                                   + (folder is not null && s.Head != FeatureOf(t) ? $" The solution folder has the files of /{s.Head}: /folder show puts these there." : "")
                                    + (p.Remote is not null ? " Push the task to send it to GitHub." : ""));
                 }
             }
@@ -312,7 +364,11 @@ public sealed partial class WorkspaceStore
                 _recording.Remove(id);
                 Say(t, "error", "Not recorded: " + ex.Message);
                 JobEnds(t, JobEnd.Problem);
-                Fail(ex.Message);
+                if (Safely(() => folder?.Marked() ?? [], []) is { Count: > 0 } marked)
+                    Fail($"{ex.Message} Prompt {AgentOf(t).Name} to put them together, or do it in the task's folder, then mark the task as done again.",
+                        $"Ask {AgentOf(t).Name}", () => { if (!IsBusy(t) && !t.Done) _ = AskToCombine(t, p, s, marked); });
+                else if (folder is not null && s.Head == FeatureOf(t) && Safely(() => s.IsDirty, false)) Fail(ex.Message, "Discard them…", () => AskDiscardEdits(p.Id));
+                else Fail(ex.Message);
                 return;
             }
             finally
@@ -320,7 +376,8 @@ public sealed partial class WorkspaceStore
                 _recording.Remove(id);
                 finished.SetResult();
             }
-            p.Editing = null;
+            if (folder is null) p.Editing = null;
+            if (clashing.Count > 0) { await PutTogether(t, p, s, clashing); return; }
         }
         t.Done = true;
         JobEnds(t, rec is null ? null : JobEnd.Recorded);
@@ -337,6 +394,12 @@ public sealed partial class WorkspaceStore
         {
             await DescribeRecording(t, p, s, rec);
             KeepTask(p, s, t);
+        }
+        // Its folder was needed until now: the agent finds their conversation only there. Reopened meanwhile, it keeps it.
+        if (t is { Done: true, Base: not null } && !IsBusy(t))
+        {
+            DropFolder(t);
+            Commit();
         }
         // A part of a plan that waited for this goes on with the next part.
         if (t.PartOf is { } whole && !_building.Contains(whole) && Task(whole) is { } w && CanContinuePlan(w)) await ContinuePlan(whole);
@@ -386,7 +449,7 @@ public sealed partial class WorkspaceStore
         AgentResult result;
         try
         {
-            result = await Ask(agent, p, new AgentRequest(p.Folder, prompt.ToString(), t.Session, [], AgentMode.ReadOnly,
+            result = await Ask(agent, p, new AgentRequest(WorkFolder(t), prompt.ToString(), t.Session, [], AgentMode.ReadOnly,
                 Fork: t.Session is not null, Schema: AboutSchema), _ => { }, cancel.Token);
         }
         catch (Exception ex)
@@ -441,7 +504,8 @@ public sealed partial class WorkspaceStore
         var s = Sol(ProjectOf(t));
         var project = D.Tasks.Where(x => x.Recordings.Count > 0 && ProjectOf(x) == ProjectOf(t)).ToList();
         var top = new StringBuilder();
-        top.AppendLine($"You are working on the task “{t.Title}” in the feature /{feature} of this solution. The folder holds that feature's own files, on the solution's original code.");
+        top.AppendLine($"You are working on the task “{t.Title}” in the feature /{feature} of this solution. The folder holds that feature's own files, on the solution's original code."
+                       + (t.Own ? " It is a copy for this task alone: work only in it. Other tasks may be at work in copies of their own, and what each did is put together when it is recorded." : ""));
         if (t.Parent is not null && Task(t.Parent) is { } parent) top.AppendLine($"It is a sub-task of “{parent.Title}”.");
         if (t.PartOf is not null && Task(t.PartOf) is { } whole)
         {

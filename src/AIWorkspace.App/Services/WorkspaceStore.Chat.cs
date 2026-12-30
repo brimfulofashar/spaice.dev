@@ -76,10 +76,10 @@ public sealed partial class WorkspaceStore
         var running = _running.ContainsKey(t.Id);
         var states = new[]
         {
-            IsPlanning(t.Id) ? "planning" : running ? AgentOf(t).Name + " is working" : null,
+            IsWaiting(t.Id) ? "waits for its turn" : IsPreparing(t.Id) ? "its folder is being made" : IsPlanning(t.Id) ? "planning" : running ? AgentOf(t).Name + " is working" : null,
             t.Plan is not null ? "plan to review" : null,
             t is { Queued: not null, Done: false } && t.Plan is null && !running ? "waits for its turn in the plan" : null,
-            IsRecording(t.Id) ? "being recorded" : Proj(ProjectOf(t))?.Editing == t.Id ? "edits not recorded yet" : null,
+            IsRecording(t.Id) ? "being recorded" : HasEdits(t) ? "edits not recorded yet" : null,
         }.OfType<string>().ToList();
         return states.Count == 0 ? null : string.Join(" · ", states);
     }

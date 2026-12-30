@@ -127,15 +127,15 @@ public class LargeProjectTests
             const string why = "“Restyle the banner” is being recorded. Wait a moment for it to finish.";
             Assert.Null(store.Start("Make it green"));
             Assert.Equal(why, store.Problem?.Text);
-            store.ClearTask();
-            Assert.Null(store.Start("Something new"));
             Assert.Equal(why, store.PromptBlocked());
+            store.ClearTask();
+            Assert.Null(store.PromptBlocked());   // another task may start beside it
             store.SelectTask(task.Id);
             store.DismissProblem();
             store.AskDeleteTask();
             Assert.Null(store.Confirm);
             Assert.Equal(why, store.Problem?.Text);
-            store.AskDiscardEdits(app.Project.Id);
+            store.AskDiscardEdits(task);
             Assert.Null(store.Confirm);
             Assert.True(store.ToggleDone(task.Id).IsCompleted);   // ticked twice
             Assert.False(task.Done);

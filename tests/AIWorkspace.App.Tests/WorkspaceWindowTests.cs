@@ -450,8 +450,9 @@ public class WorkspaceWindowTests
         var png = new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0x0D, 0x49, 0x48, 0x44, 0x52 };
         app.Prompt("Add the logo", () =>
         {
-            Directory.CreateDirectory(Path.Combine(app.Folder, "img"));
-            File.WriteAllBytes(Path.Combine(app.Folder, "img", "logo.png"), png);
+            var folder = app.FolderOf(app.Store.Task(app.Store.U.Task)!);
+            Directory.CreateDirectory(Path.Combine(folder, "img"));
+            File.WriteAllBytes(Path.Combine(folder, "img", "logo.png"), png);
             app.Write("index.html", app.Read("index.html").Replace("<h1>Welcome</h1>", "<img src=\"img/logo.png\"><h1>Welcome</h1>"));
         });
 
@@ -532,7 +533,7 @@ public class WorkspaceWindowTests
     }
 
     [AvaloniaFact]
-    public void A_prompt_runs_Claude_Code_in_the_folder_and_the_task_lists_the_files_it_changed()
+    public void A_prompt_runs_Claude_Code_in_the_tasks_folder_and_the_task_lists_the_files_it_changed()
     {
         using var app = new AppHarness();
         app.Store.SelectNode(app.BannerNode);
@@ -545,7 +546,9 @@ public class WorkspaceWindowTests
         app.WaitForAgent();
 
         var request = app.Agent.Prompts[^1];
-        Assert.Equal(app.Folder, request.Folder);
+        Assert.Equal(app.FolderOf(app.Store.Task(app.Store.U.Task)!), request.Folder);
+        Assert.NotEqual(app.Folder, request.Folder);
+        Assert.Contains("a copy for this task alone", request.System);
         Assert.Equal("Make the banner blue", request.Prompt);
         Assert.Null(request.Session);
         Assert.Equal(["dotnet build", "npm test"], request.Commands);
@@ -562,7 +565,8 @@ public class WorkspaceWindowTests
         Assert.Equal(app.BannerNode, task.Node);
         Assert.Equal("session-3", task.Session);
         Assert.Equal(["you", "tool", "claude"], task.Messages.Select(m => m.Who));
-        Assert.Equal(task.Id, app.Project.Editing);
+        Assert.True(app.Store.HasEdits(task));
+        Assert.Contains("gold", app.Read("css/banner.css"));   // the solution folder has what is recorded
         Assert.Equal("", box.Text);
 
         // The file it changed is listed, not recorded yet, and its History starts with the edit.
@@ -684,20 +688,24 @@ public class WorkspaceWindowTests
     }
 
     [AvaloniaFact]
-    public void Only_one_task_at_a_time_may_have_edits_not_recorded()
+    public void A_task_and_its_sub_task_take_turns_and_a_refused_prompt_stays_in_the_box()
     {
         using var app = new AppHarness();
         app.Store.SelectNode(app.BannerNode);
-        app.Prompt("Make the banner blue", () => app.Write("css/banner.css", ".banner { background: navy; }\n"));
+        app.Prompt("Make the banner blue", () => { });
         var blue = app.Store.U.Task!;
+        app.Store.BeginEdit(new InlineEdit('t', true, Parent: blue));
+        app.Store.CommitEdit("Add a footer");
+        var sub = app.Store.U.Task!;
+        app.Store.SelectTask(blue);
+        app.Prompt("Darker", () => app.Write("css/banner.css", ".banner { background: black; }\n"));
 
-        app.Store.ClearTask();
+        app.Store.SelectTask(sub);
         var asked = app.Agent.Prompts.Count;
         app.Prompt("Add a footer", () => app.Write("footer.html", "<footer></footer>\n"));
 
         Assert.Equal(asked, app.Agent.Prompts.Count);
-        Assert.StartsWith("“Make the banner blue” has edits not recorded yet.", app.Store.Problem?.Text);
-        Assert.Equal(blue, app.Project.Editing);
+        Assert.StartsWith("“Make the banner blue”, which this is a sub-task of, has edits not recorded yet.", app.Store.Problem?.Text);
 
         // Sent from the chat, the refused prompt stays in the box.
         app.Pump();
@@ -709,8 +717,7 @@ public class WorkspaceWindowTests
         Assert.Equal(asked, app.Agent.Prompts.Count);
         app.Screenshot("17-one-task-at-a-time");
 
-        // Once that task is done its edits are recorded, and the next task may prompt.
-        app.Done(blue);
+        // Another task may prompt beside it.
         app.Store.DismissProblem();
         app.Store.ClearTask();
         app.Prompt("Add a footer", () => app.Write("footer.html", "<footer></footer>\n"));
@@ -718,23 +725,26 @@ public class WorkspaceWindowTests
     }
 
     [AvaloniaFact]
-    public void A_task_moves_the_folder_to_its_feature_and_refuses_while_the_folder_has_other_edits()
+    public void A_recorded_task_moves_the_folder_to_its_feature_unless_the_folder_has_edits()
     {
         using var app = new AppHarness();
         var s = app.Store.Sol(app.Project.Id)!;
         app.NewFeature("Heading", app.RootNode);
         app.Prompt("Fix the typo in the heading", () => app.Write("index.html", AppHarness.IndexHtml.Replace("Welcome", "Welcome!")));
 
+        Assert.Equal("Banner", s.Head);
+        app.Done(app.Store.U.Task!);
         Assert.Equal("Heading", s.Head);
         Assert.DoesNotContain("banner", app.Read("index.html"));   // a feature beside Banner doesn't have the banner
-        app.Done(app.Store.U.Task!);
 
         app.Store.SelectNode(app.BannerNode);
         app.Write("notes.txt", "edited by hand\n");
         app.Store.ClearTask();
-        app.Prompt("Anything", () => { });
-        Assert.StartsWith("The folder has edits not recorded yet in /Heading.", app.Store.Problem?.Text);
+        app.Prompt("Anything", () => app.Write("any.txt", "thing\n"));
+        app.Done(app.Store.U.Task!);
+        Assert.Contains("any.txt", s.FilesOf("Banner"));
         Assert.Equal("Heading", s.Head);
+        Assert.Equal("edited by hand\n", app.Read("notes.txt"));
     }
 
     [AvaloniaFact]
@@ -758,7 +768,7 @@ public class WorkspaceWindowTests
         app.Store.DismissProblem();
         app.Store.SelectTask(sub);
         app.Prompt("Turn it off for reduced motion", () => app.Write("css/motion.css", "@media (prefers-reduced-motion) { .banner { animation: none; } }\n"));
-        Assert.StartsWith("“Animate the banner” has edits not recorded yet.", app.Store.Problem?.Text);
+        Assert.StartsWith("“Animate the banner”, which this is a sub-task of, has edits not recorded yet.", app.Store.Problem?.Text);
 
         // Done with nothing of its own, the sub-task lets the parent finish and record.
         app.Done(sub);

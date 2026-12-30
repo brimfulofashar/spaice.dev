@@ -41,21 +41,8 @@ public sealed partial class Repository
                 }
                 try { Learn(tip, feature); }
                 catch (CannotRead e) { throw new CgException($"What {from} has of /{feature} cannot be read: {e.Message}"); }
-                var (here, there) = (StandsFor(mine.Tip), StandsFor(tip));
-                var both = Combine(here, there);
-                var all = Whole(both);
-                // What was there when the two parted, and one of them has no more, was taken out on purpose.
-                if (Git.Split(mine.Tip, tip) is { } split && Store.KnowsCommit(split))
-                {
-                    var had = Whole(StandsFor(split));
-                    var release = Store.GetRelease(both.Base).ChangeSet.ToHashSet();
-                    var gone = had.Except(Whole(here)).Union(had.Except(Whole(there))).Where(c => all.Contains(c) && !release.Contains(c)).ToHashSet();
-                    all.ExceptWith(gone);
-                    // Unless something new needs it.
-                    var back = Closure(all.SelectMany(c => Store.GetChange(c).DependencyIds.Where(gone.Contains)), all, c => c.DependencyIds.Where(gone.Contains)).ToList();
-                    kept.AddRange(back.Select(c => Store.GetChange(c).Summary));
-                    all.UnionWith(back);
-                }
+                var here = StandsFor(mine.Tip);
+                var (release, all) = BothOf(here, StandsFor(tip), Git.Split(mine.Tip, tip), kept);
 
                 var f = Store.GetFeature(feature);
                 var parents = new HashSet<string>();
@@ -66,8 +53,8 @@ public sealed partial class Repository
                 }
                 else
                 {
-                    f.BaseRelease = both.Base;
-                    parents.UnionWith(Store.GetRelease(both.Base).ChangeSet);
+                    f.BaseRelease = release;
+                    parents.UnionWith(Store.GetRelease(release).ChangeSet);
                 }
                 var own = all.Where(c => !parents.Contains(c)).ToHashSet();
                 f.Changes = f.Changes.Where(own.Contains).Concat(own.Except(f.Changes).Select(Store.GetChange).OrderBy(c => c.Time).ThenBy(c => c.Id, StringComparer.Ordinal).Select(c => c.Id)).ToList();
@@ -81,6 +68,27 @@ public sealed partial class Repository
             });
         }
         finally { _joining = null; }
+    }
+
+    /// <summary>The release and all changes of two lines of history, without those that one of them has taken out since they parted.</summary>
+    /// <param name="kept">Gets what was taken out and is needed all the same.</param>
+    private (string Base, HashSet<string> All) BothOf((string Base, HashSet<string> Changes) here, (string Base, HashSet<string> Changes) there, string? split, List<string> kept)
+    {
+        var both = Combine(here, there);
+        var all = Whole(both);
+        // What was there when the two parted, and one of them has no more, was taken out on purpose.
+        if (split != null && Store.KnowsCommit(split))
+        {
+            var had = Whole(StandsFor(split));
+            var release = Store.GetRelease(both.Base).ChangeSet.ToHashSet();
+            var gone = had.Except(Whole(here)).Union(had.Except(Whole(there))).Where(c => all.Contains(c) && !release.Contains(c)).ToHashSet();
+            all.ExceptWith(gone);
+            // Unless something new needs it.
+            var back = Closure(all.SelectMany(c => Store.GetChange(c).DependencyIds.Where(gone.Contains)), all, c => c.DependencyIds.Where(gone.Contains)).ToList();
+            kept.AddRange(back.Select(c => Store.GetChange(c).Summary));
+            all.UnionWith(back);
+        }
+        return (both.Base, all);
     }
 
     /// <summary>What another repository has of the features here that is not in them: feature → its commit there. A feature comes after the one it is part of.</summary>

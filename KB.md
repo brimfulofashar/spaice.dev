@@ -71,7 +71,7 @@ What each release brought is in the [notes of the releases](https://github.com/b
 | Ask about the project | A prompt on `main` is a question: the agent only reads. Its answer can lead on to **Plan features…** | type it on `main` |
 | Start from a newer `main` | When `main` has moved on and no feature has work, all of them can start from there. Otherwise spaice only says so | `/project start [main]` |
 | Create without features | Starts with only `main` | `/project create bare` |
-| Settings | Name, GitHub repository, agent with model and effort, and the allowed commands | `/project settings`, `rename`, `remote <url or none>` |
+| Settings | Name, GitHub repository, agent with model and effort, the allowed commands, and what each task's folder needs beyond what is recorded: ignored files to copy in, commands to run in a new one | `/project settings`, `rename`, `remote <url or none>`, `copy [not] <file>`, `prepare [not] <command>` |
 | Remove | Takes the project off the list and leaves the folder alone. Opening it again brings its recorded tasks back | `/project remove` |
 
 Folder names are checked against Windows' rules by spaice itself, because .NET's own list lets `:` through.
@@ -96,7 +96,7 @@ Folder names are checked against Windows' rules by spaice itself, because .NET's
 | Safe deletion | The confirmation names the recordings that are in no release and no other feature, since they would go too | asks first |
 | Purpose | One sentence on what the feature is for. It shows as a hint and goes into the brief | `/feature` |
 | Uses and used by | ↗ ↙ ⇅ mark the features that depend on the picked one, or the other way round. Links come from recorded work, from the original code that belongs to the features, from a task's plan, or by hand | shown in the tree |
-| "in folder" | Marks the feature whose files are in the solution folder now | shown in the tree |
+| "in folder" | Marks the feature whose files are in the solution folder now. A button puts the picked feature there | `/folder show` |
 | Tick boxes | Choose features to publish or release. Ticking one ticks those under it. Half ticked (`[~]`) means only part of it is ticked, or the ticked ones build on it | `/tick`, `/untick [feature or all]` |
 | Period | A range slider under a histogram of each day's activity. Outside the period, tasks and messages are grey and changes are hidden with a count. Sending a prompt stretches it to today | `/period all`, `today`, `yesterday`, `7d`, `18 Dec..20 Dec` |
 
@@ -109,9 +109,12 @@ Folder names are checked against Windows' rules by spaice itself, because .NET's
 | Open, rename, delete | By number from `/ls`, or by the start of the title. Deleting keeps what was recorded in the feature | `/task <number or title>`, `rename`, `delete` |
 | Done | Records the edits in the feature, with the title as the reason and the agent's final reply. It sends nothing to GitHub | `/done`, or Space in the tree |
 | Reopen | A done task takes no prompts until it is marked as not done. Finishing it again adds a second recording | `/reopen` |
-| Discard edits | Throws away the edits not recorded yet | `/discard`, asks first |
-| Stop | Ends the agent's run, or a running `!command` | `/stop`, Esc |
-| One task at a time | Only one task per project may have unrecorded edits, and only one agent runs in a project | enforced |
+| Discard edits | Throws away the task's edits not recorded yet, or, in a feature, those made by hand in the solution folder | `/discard`, asks first |
+| Stop | Ends the agent's run, or a running `!command` | `/stop [all]`, Esc |
+| A folder per task | Each task works in its own copy of its feature's files, beside the app's data. It survives a restart and is removed when the task is done or deleted. The edits reach the feature, and the solution folder if it shows that feature, when the task is done | `/folder [open]`, **Open folder** |
+| Several at once | Tasks run side by side, in one feature or several. Three agents work at once unless you change it; further prompts wait their turn. A task and its sub-tasks take turns | `/jobs most <n>` |
+| Sorting out clashes | Work in different places is put together. When two tasks changed the same place, the second isn't recorded: its agent gets both versions, puts them together, and the task stays open for you to look at | mark it as done again |
+| Edits by hand | What you changed in the solution folder goes along with the first task you start in the feature it shows | automatic |
 | Work recorded elsewhere | Recordings made with `cg` or on another computer show up as done tasks. Each is taken in once, so one you delete stays deleted | automatic |
 
 ### 3.5 Planning a task
@@ -208,7 +211,7 @@ What is kept where:
 | History | Earlier lines, and a search through them | ↑ ↓, Ctrl+R |
 | Problem bar | What went wrong, sometimes with something to do about it | `/problem [fix or dismiss]` |
 
-All commands: `/help` `/cd` `/ls` `/project` `/feature` `/period` `/assign` `/task` `/new` `/plan` `/done` `/reopen` `/stop` `/discard` `/log` `/files` `/diff` `/version` `/compare` `/diffview` `/why` `/tick` `/untick` `/share` `/push` `/publish` `/release` `/yes` `/no` `/problem` `/peek` `/close` `/fold` `/unfold` `/chat` `/theme` `/jobs` `/more` `/clear`
+All commands: `/help` `/cd` `/ls` `/project` `/feature` `/period` `/assign` `/task` `/new` `/plan` `/done` `/reopen` `/stop` `/discard` `/log` `/files` `/diff` `/version` `/compare` `/diffview` `/why` `/tick` `/untick` `/share` `/push` `/publish` `/release` `/yes` `/no` `/problem` `/peek` `/close` `/fold` `/unfold` `/chat` `/theme` `/jobs` `/folder` `/more` `/clear`
 
 ### 3.10 The window
 
@@ -244,7 +247,7 @@ All commands: `/help` `/cd` `/ls` `/project` `/feature` `/period` `/assign` `/ta
 |---|---|---|---|
 | 1 | Features are long-lived branches in a tree. No short-lived branches | Owner | The agent had suggested a separate feature registry with short-lived task branches |
 | 2 | ChangeGraph records the features, as a library inside the app. spaice never runs `git` or `cg` | Owner | Git has no idea of a feature or a task. Nothing extra has to be installed |
-| 3 | The solution folder holds one feature at a time, and follows the task being worked on | Owner | It is how ChangeGraph works. To be looked at again if tasks have to run side by side |
+| 3 | The solution folder holds one feature at a time, and is the user's: agents work in folders of their own | Owner | Tasks have to run side by side. A finished task's feature is put there when nothing else is going on |
 | 4 | Feature names follow ChangeGraph's rule, checked while typing | Owner | Names become branch names |
 | 5 | The tree's root is `main` | Owner | The root was briefly named after the project |
 | 6 | Feature names aren't folder names: files go where the code's own layout puts them | Agreed | The agent had copied the feature path into folders |
@@ -258,7 +261,7 @@ All commands: `/help` `/cd` `/ls` `/project` `/feature` `/period` `/assign` `/ta
 | 14 | A feature may use one that is under it | Owner | This used to be refused, because pulled work then leaked into every feature. Now features are linked and nothing is copied |
 | 15 | Links ChangeGraph can't see are accepted, without extra warnings | Owner | Reflection, configuration and the like can't be followed. Link the features by hand if it matters |
 | 16 | `refs/cg/data` is always pushed | Owner | "Do not turn this off": a clone needs it |
-| 17 | spaice's copy of ChangeGraph carries three small changes of its own | Agreed | No console windows while signing in, describing a file while the folder is on another feature, and quicker recording in large projects |
+| 17 | spaice's copy of ChangeGraph carries five changes of its own | Agreed | No console windows while signing in, describing a file while the folder is on another feature, quicker recording in large projects, recording work done in another folder, and folders that wait for each other's git lock |
 | 18 | Which files belong to a feature is only a label. Existing code isn't moved into feature branches | Agreed | It follows from decision 7. The label tells the agent where to look and shows how features relate |
 | 19 | Mapping is one run that only reads, given the files and types up front, and makes everything after one review | Agreed | Each part of the plan had been a run of its own, most of which answered "Already exists" |
 | 20 | Sub-features before new top-level ones; two levels, a third only where parts are really separate; at most eight at the top | Agreed | Proposals came out flat |
@@ -274,7 +277,8 @@ All commands: `/help` `/cd` `/ls` `/project` `/feature` `/period` `/assign` `/ta
 | 25 | A done task takes no prompts until it is marked as not done | Owner | Commands can still be typed there |
 | 26 | Reopening and finishing again adds a second recording | Owner | Recorded changes aren't edited |
 | 27 | A task can't be done while a sub-task is open | Agreed | |
-| 28 | Only one task may have unrecorded edits. This stays strict, also between a task and its sub-task. So a sub-task can't be added or reopened while a task above it has them | Owner | ChangeGraph records everything in the folder. "Keep it strict". An open sub-task there could take no prompt, and would keep the task above from being finished |
+| 28 | One task per folder, and a folder per task. Between a task and its sub-tasks, still only one may have unrecorded edits, so a sub-task can't be added or reopened while a task above it has them | Owner | Several agents can work at once. A sub-task builds on what the task above did, so it would work without those edits, and would keep the task above from being finished |
+| 28a | When two tasks clash, the second one's own agent puts them together, and the user looks at the result before it is recorded | Owner | It knows what its work was for. Nothing is recorded that nobody has seen |
 | 29 | Done only records. Pushing, publishing and releasing are separate steps | Owner | Done used to push, and to publish the feature once all its tasks were done |
 | 30 | Work recorded outside spaice appears as done tasks | Agent | Changes nobody could see were stopping a feature from being deleted |
 | 31 | A new task is planned across the features before anything is made | Owner | A "hero" task had built its own button although a CallToAction feature existed |
@@ -431,7 +435,9 @@ All commands: `/help` `/cd` `/ls` `/project` `/feature` `/period` `/assign` `/ta
 - In a long Codex or Antigravity task, the agent isn't told about work recorded or features linked since the task began.
 - The brief holds at most 16,000 characters. In a feature with many tasks, the older ones are named by their title only, and the oldest are left out. The rules, what the files are for and the newest work always fit.
 - An agent is told not to change the copy it reads from; for Claude Code and Antigravity nothing enforces that.
-- One agent works in a project at a time, because all its tasks share one folder.
+- Agents working side by side use up the account's allowance faster. They don't talk to each other or hand work over.
+- A task's folder has only what is recorded. What git ignores has to be named in the project's settings.
+- Two tasks that change different places can still break each other, for example by both adding a method of one name. Nothing builds or tests the result.
 
 **Features and releases**
 - ChangeGraph can miss a link it can't see in the code: reflection, configuration, ids shared between files.
@@ -465,7 +471,7 @@ All commands: `/help` `/cd` `/ls` `/project` `/feature` `/period` `/assign` `/ta
 **To decide**
 - **Moving a made feature to another parent.** Agreed as the next step after rearranging the proposal and the order. A feature with work needs its work moved along.
 - **Every agent's brief, kept current.** Tell Codex and Antigravity about work recorded since a long task began. Suggested, not started.
-- **A folder per task**, so that several agents can work at once. It depends on how well ChangeGraph supports it.
+- **Next steps for working side by side.** Building and testing after tasks are put together; a role for each feature's agent, with work handed from one to another; one list of all running tasks, with a warning when two change the same file; the parts of a plan at once. Agreed as steps after the folder per task, not started.
 - **Fetching others' commits and undoing a deletion inside spaice**, so that nobody needs `cg`. The library can do both.
 - **A real task with Codex and with Antigravity**, after which the caution on the website can go.
 - **`/peek`** is named after the removed prompt view; `/show` would say better what it does.

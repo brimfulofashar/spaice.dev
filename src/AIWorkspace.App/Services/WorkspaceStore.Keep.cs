@@ -40,7 +40,8 @@ public sealed partial class WorkspaceStore
         {
             var notes = (only is not null ? [only] : D.Tasks.Where(t => ProjectOf(t) == p.Id).ToList()).Select(t => NotesOf(t, start)).OfType<TaskNotes>().ToList();
             if (notes.Count == 0) return null;
-            var kept = await System.Threading.Tasks.Task.Run(() => s.Keep(notes, start));
+            // What is recorded with cg in the solution folder is only for a task that works there.
+            var kept = await System.Threading.Tasks.Task.Run(() => s.Keep(notes, start && only is not { Own: true }));
             foreach (var k in kept)
                 if (Task(k.Key) is { } t)
                 {

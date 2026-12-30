@@ -19,7 +19,7 @@ public static class SpaiceCommands
         // where you are
         new("cd", "[project:][/path | name | ..]", "Go to a feature (or a project); .. leaves an open task for its feature, or a feature for the one it is in; on its own, the root feature", (s, a) => s.CmdCd(a)),
         new("ls", "", "List the sub-features and the tasks of this feature", (s, a) => s.CmdLs(a)),
-        new("project", "[<what> …]", "Show the project. new <name> [in <folder>], open <folder>, clone <url> <folder>, settings, rename <name>, remote <url | none>, agent <claude | codex | antigravity>, model <name | default>, effort <level | default>, allow|deny <command>, plan [<text>] (plan features for it), start [main] (where features start), remove; while adding or planning: describe <text>, suggest, keep|drop <feature>, move <feature> under|before|after <feature>, create [bare], back, cancel", (s, a) => s.CmdProject(a)),
+        new("project", "[<what> …]", "Show the project. new <name> [in <folder>], open <folder>, clone <url> <folder>, settings, rename <name>, remote <url | none>, agent <claude | codex | antigravity>, model <name | default>, effort <level | default>, allow|deny <command>, copy [not] <file> (into each task's folder, for one git ignores), prepare [not] <command> (run in each new one), plan [<text>] (plan features for it), start [main] (where features start), remove; while adding or planning: describe <text>, suggest, keep|drop <feature>, move <feature> under|before|after <feature>, create [bare], back, cancel", (s, a) => s.CmdProject(a)),
         new("feature", "[new <name> | rename <name> | move <up | down | first | last | before|after <feature>> | delete]", "Show the feature, add a sub-feature, rename or delete it, or change its place among those beside it", (s, a) => s.CmdFeature(a)),
         new("assign", "[<file or folder/> <feature | none>]", "List the files that belong to this feature, or say which feature a file or folder belongs to", (s, a) => s.CmdAssign(a)),
         new("period", "[all | today | <n>d | <day>[..<day>]]", "Show only the work of some days (the Period slider)", (s, a) => s.CmdPeriod(a)),
@@ -29,8 +29,9 @@ public static class SpaiceCommands
         new("plan", "[go | here | cancel | next | move <n> <feature> | open]", "Show the task's plan, or answer it", (s, a) => s.CmdPlan(a)),
         new("done", "", "Mark the task as done: records its edits into the feature", (s, a) => s.CmdDone(a)),
         new("reopen", "", "Mark the task as not done, to give it more prompts", (s, a) => s.CmdReopen(a)),
-        new("stop", "", "Stop the agent, or the command that's running", (s, a) => s.CmdStop(a)),
-        new("discard", "", "Throw away the edits not recorded yet (asks first)", (s, a) => s.CmdDiscard(a)),
+        new("stop", "[all]", "Stop this task's agent, or the command that's running; all stops every agent in the project", (s, a) => s.CmdStop(a)),
+        new("discard", "", "Throw away the task's edits not recorded yet, or those in the solution folder (asks first)", (s, a) => s.CmdDiscard(a)),
+        new("folder", "[open | show]", "Say where the task's files and the solution folder are; open opens that folder; show puts this feature's files in the solution folder", (s, a) => s.CmdFolder(a)),
         // files
         new("log", "[file | number]", "List the files the task changed; with a file, its versions", (s, a) => s.CmdLog(a)),
         new("files", "[list | tree]", "Show the changed files as a list, or the whole solution as a tree", (s, a) => s.CmdFiles(a)),
@@ -56,7 +57,7 @@ public static class SpaiceCommands
         new("unfold", "<chat | projects | features | tasks | changes | files | task-chat>", "Open what /fold folded", (s, a) => s.CmdFold(a, false)),
         new("chat", "<full | partial | strip>", "Give the Chat blade the whole width (the other blades fold), put it back beside them, or fold it", (s, a) => s.CmdChat(a)),
         new("theme", "[light | dark | system]", "Show the window in light or dark colours, or in those of the system", (s, a) => s.CmdTheme(a)),
-        new("jobs", "[<number> | clear]", "List what is going on, and what ended while you were elsewhere; with a number, go to it; clear drops the ended ones", (s, a) => s.CmdJobs(a)),
+        new("jobs", "[<number> | clear | most <n>]", "List what is going on, and what ended while you were elsewhere; with a number, go to it; clear drops the ended ones; most says how many agents may work at once", (s, a) => s.CmdJobs(a)),
         new("more", "", "Show more of what happened earlier in this feature or project", (s, a) => s.CmdMore(a)),
         new("clear", "", "Clear the command lines from this place in the chat", (s, a) => s.CmdClear(a)),
     ];

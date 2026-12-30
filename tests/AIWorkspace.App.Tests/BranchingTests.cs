@@ -73,8 +73,9 @@ public class BranchingTests
         app.Write("notes.txt", "written by hand\n");
         app.NewFeature("Notes", app.RootNode);
         app.Prompt("Tidy the notes", () => app.Write("notes.txt", "tidied\n"));
-        Assert.Equal("Notes", app.Store.Sol(app.Project.Id)!.Head);
+        Assert.False(File.Exists(Path.Combine(app.Folder, "notes.txt")));   // it went to the task's folder
         app.Done(app.Store.U.Task!);
+        Assert.Equal("Notes", app.Store.Sol(app.Project.Id)!.Head);
         Assert.Contains("notes.txt", Files(app.Folder, "Notes"));
         Assert.DoesNotContain("notes.txt", Files(app.Folder, "main"));
         Assert.Equal("", AppHarness.Git(app.Folder, "status", "--porcelain").Trim());

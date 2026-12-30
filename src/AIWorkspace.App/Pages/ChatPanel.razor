@@ -141,7 +141,15 @@
                         <Button Classes="ghost" HorizontalAlignment="HorizontalAlignment.Left" OnClick='() => { S.Echo("/project plan"); S.BeginProjectForm("plan"); }'
                                 ToolTip.Tip="@($"Have {S.AgentOf(T).Name} propose features, going on from this conversation, for you to review (/project plan)")"><Icon Of="Icons.Send" Text="Plan features…" /></Button>
                     }
-                    if (S.IsPlanning(T.Id))
+                    if (S.IsWaiting(T.Id))
+                    {
+                        <TextBlock Classes="meta" TextWrapping="TextWrapping.Wrap" Text="@($"Waits for another agent to finish: {Plural(S.U.AtOnce, "agent")} may work at once (/jobs most <n>). Esc or /stop takes it back.")" />
+                    }
+                    else if (S.IsPreparing(T.Id))
+                    {
+                        <TextBlock Classes="meta" Text="Making this task's folder ready…" />
+                    }
+                    else if (S.IsPlanning(T.Id))
                     {
                         <TextBlock Classes="meta" Text="@(S.CurrentAgent.Name + " is planning where this work goes among the features…")" />
                     }
@@ -404,7 +412,7 @@
             : t is { Plan: not null } ? "Review the plan above first."
             : t is { Queued: not null } ? "This task waits for its turn in the plan."
             : t is not null && S.IsRecording(t.Id) ? $"This {Kind(t)} is being recorded…"
-            : n is { } node && S.IsRunningIn(node.Project) ? "The agent is working in this solution…"
+            : t is not null && S.Running.Contains(t.Id) ? "The agent is working on this task…"
             : t is not null && S.IsQuestion(t) ? "Ask something else about the project… (Enter sends)"
             : t is not null ? $"Add to this {Kind(t)}… (Enter sends, Shift+Enter for a new line)"
             : n is { IsTrunk: false } ? "Describe a new task…"

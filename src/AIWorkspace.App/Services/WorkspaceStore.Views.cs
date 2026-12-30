@@ -42,14 +42,6 @@ public sealed partial class WorkspaceStore
         catch (Exception e) when (e is CgException or IOException or UnauthorizedAccessException) { return fallback; }
     }
 
-    /// <summary>Whether the picked project's unrecorded edits are the task's (or a sub-task's).</summary>
-    private bool HasPending(WorkTask t, out Solution? sol)
-    {
-        sol = Sol(ProjectOf(t));
-        return sol is not null && Proj(ProjectOf(t))?.Editing is { } editing && TaskSubtree(t.Id).Contains(editing)
-               && sol.Head == FeatureOf(t) && sol.IsDirty;
-    }
-
     /// <summary>The files a task and its sub-tasks changed: recorded, and not recorded yet.</summary>
     private List<FileRow> FilesOf(WorkTask t) => Safely(() => ReadFilesOf(t), []);
 
@@ -61,10 +53,10 @@ public sealed partial class WorkspaceStore
             foreach (var r in x.Recordings)
                 foreach (var (path, act) in s.ActsOf(s.Group(r.Group)))
                     rows[path] = new FileRow(path, rows.TryGetValue(path, out var was) && was.Act == "A" && act != "D" ? "A" : act, x.Id, r.Time, false);
-        if (HasPending(t, out _))
-            foreach (var (path, act) in s.PendingActs())
-                rows[path] = new FileRow(path, rows.TryGetValue(path, out var was) && was.Act == "A" && act != "D" ? "A" : act,
-                    Proj(ProjectOf(t))!.Editing!, Now, true);
+        foreach (var (x, folder) in PendingOf(t))
+            foreach (var (path, act) in folder.PendingActs())
+                if (!(rows.TryGetValue(path, out var was) && was.Pending))
+                    rows[path] = new FileRow(path, was is { Act: "A" } && act != "D" ? "A" : act, x.Id, Now, true);
         return rows.Values.OrderBy(r => r.Path, StringComparer.Ordinal).ToList();
     }
 
@@ -75,8 +67,8 @@ public sealed partial class WorkspaceStore
     {
         if (Sol(ProjectOf(t)) is not { } s) return [];
         var files = s.FilesOf(FeatureOf(t)).ToHashSet(StringComparer.Ordinal);
-        if (HasPending(t, out _))
-            foreach (var (path, act) in s.PendingActs()) if (act == "A") files.Add(path);
+        foreach (var (_, folder) in PendingOf(t))
+            foreach (var (path, act) in folder.PendingActs()) if (act == "A") files.Add(path);
         return files;
     }
 
@@ -95,10 +87,10 @@ public sealed partial class WorkspaceStore
     {
         if (Sol(ProjectOf(t)) is not { } s) return (null, null);
         var recorded = RecordedChanges(t).Where(c => s.PathsOf(c).Contains(path)).OrderBy(c => c.Time).ToList();
-        var pending = HasPending(t, out _) && s.DirtyFiles().Contains(path);
+        var pending = PendingIn(t, path)?.Folder;
         string? before = recorded.Count > 0 ? s.TextAt(s.SetAt(recorded[0], including: false), path)
-            : pending ? s.TextAt(s.SetOf(s.Head), path) : null;
-        string? after = pending ? s.DiskText(path)
+            : pending?.BaseText(path);
+        string? after = pending is not null ? pending.DiskText(path)
             : recorded.Count > 0 ? s.TextAt(s.SetAt(recorded[^1], including: true), path) : null;
         return (before, after);
     }
@@ -124,8 +116,8 @@ public sealed partial class WorkspaceStore
         if (U.File is not { } path || t is null && Node(U.Node) is null || Sol(t is null ? U.Project : ProjectOf(t)) is not { } s) return null;
         var subs = t is null ? [] : TaskSubtree(t.Id).ToHashSet();
         var all = new List<FileVersion>();
-        if (t is not null && FilesOf(t).Find(r => r.Path == path) is { Pending: true })
-            all.Add(new FileVersion(Pending, s.PendingActs().GetValueOrDefault(path, "M"), Now, Proj(ProjectOf(t))!.Editing, "Edits not recorded yet", s.Head));
+        if (t is not null && PendingIn(t, path) is var (by, folder))
+            all.Add(new FileVersion(Pending, folder.PendingActs().GetValueOrDefault(path, "M"), Now, by.Id, "Edits not recorded yet", FeatureOf(by)));
         foreach (var g in RecordingsOfFile(s, path))
         {
             var first = g.Changes[0];
@@ -165,7 +157,7 @@ public sealed partial class WorkspaceStore
     private (string? Before, string? After) ReadTextsOf(FileVersion v)
     {
         if (U.File is not { } path || Sol(Task(U.Task) is { } t ? ProjectOf(t) : U.Project) is not { } s) return (null, null);
-        if (v.Id == Pending) return (s.TextAt(s.SetOf(s.Head), path), s.DiskText(path));
+        if (v.Id == Pending) return Task(U.Task) is { } its && PendingIn(its, path) is var (_, folder) ? (folder.BaseText(path), folder.DiskText(path)) : (null, null);
         var cs = ChangesOf(s, v, path);
         if (cs.Count == 0) return (null, null);
         return (s.TextAt(s.SetAt(cs[0], including: false), path), s.TextAt(s.SetAt(cs[^1], including: true), path));
@@ -173,7 +165,7 @@ public sealed partial class WorkspaceStore
 
     /// <summary>The changes a version's file is built from: everything its feature had when it was made.</summary>
     private HashSet<string> SetAfter(Solution s, FileVersion v, string path)
-        => v.Id == Pending ? s.SetOf(s.Head) : ChangesOf(s, v, path) is [.., var last] ? s.SetAt(last, including: true) : [];
+        => v.Id == Pending ? s.SetOf(v.Feature ?? s.Head) : ChangesOf(s, v, path) is [.., var last] ? s.SetAt(last, including: true) : [];
 
     /// <summary>ChangeGraph's origin for the files it found when the repository was made (release r0).</summary>
     private const string Imported = "(import)";

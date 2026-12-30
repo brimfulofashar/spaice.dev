@@ -67,6 +67,8 @@ Pick the project, then press **Settings** or type `/project settings`.
 | GitHub repository | Where your work is pushed and released to. Leave it empty to keep everything on your computer | `/project remote https://github.com/owner/bakery.git` |
 | Coding agent, Model, Effort | Who does the work, and how hard it thinks. See [Choosing an agent](Choosing-an-agent.md) | `/project agent codex` |
 | Commands the agent may run | One per line. See below | `/project allow npm test` |
+| Copy into each task's folder | Files that git ignores and the agent needs, such as `.env`. See below | `/project copy .env` |
+| Run in each new folder | Commands that get a new folder ready, such as `npm install` | `/project prepare npm install` |
 
 ## Decide what the agent may run
 
@@ -83,6 +85,15 @@ Each line allows that command with anything after it: `npm test` also allows `np
 How firmly the list holds depends on the agent. [Choosing an agent](Choosing-an-agent.md#what-the-agent-may-run) explains it.
 
 You can run the allowed commands yourself too: type `!npm test` in the chat.
+
+## Get each task's folder ready
+
+Each task works in [its own copy of your files](Tasks.md#several-tasks-at-once). That copy has everything that is recorded, but not what git ignores: settings with passwords in `.env`, or downloaded packages in `node_modules`. If your project can't be built or tested without them, say so in its settings:
+
+- **Copy into each task's folder**: files or folders to copy from your project's folder, one per line. The agent can read them.
+- **Run in each new folder**: commands to run before the agent starts, one per line. They run on your computer as if you had typed them.
+
+If one of them doesn't work, the task's chat says why, and the agent carries on.
 
 ## Remove a project
 

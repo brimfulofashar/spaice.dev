@@ -38,7 +38,7 @@ Support for Codex and Antigravity follows their published documentation. Try the
 Every agent may change the files in the project's folder. What else it can do depends on the agent:
 
 - **Claude Code** refuses any command that isn't on [the project's list](Projects.md#decide-what-the-agent-may-run).
-- **Codex** works in its own sandbox: its commands can change files only in the project's folder, and can't use the network. Downloading packages may fail because of that.
+- **Codex** works in its own sandbox: its commands can change files only in the task's folder, and can't use the network. Downloading packages may fail because of that.
 - **Antigravity** runs the commands on the list with simple arguments, and refuses others unless your own settings for it allow them.
 
 Nobody can answer the agent's permission questions while it works, so a command that isn't allowed is simply refused. If the agent tells you it couldn't run something, add the command in the settings and ask again.

@@ -34,16 +34,35 @@ public sealed partial class WorkspaceStore
         "never in folders named after features.";
 
     /// <summary>Plans a new task, then starts it in its feature, or leaves the plan for approval when it spreads.</summary>
-    private async Task PlanThenRun(WorkTask task, Project p, Solution s, string text, CancellationTokenSource cancel)
+    private async Task<bool> PlanThenRun(WorkTask task, Project p, Solution s, string text, CancellationTokenSource cancel)
     {
         _planning.Add(task.Id);
         Commit();
         var agent = AgentOf(task);
+        void Ends()
+        {
+            _planning.Remove(task.Id);
+            _running.Remove(task.Id);
+            EndTurn(task);
+            cancel.Dispose();
+        }
+        try
+        {
+            if (await Turn(task, cancel.Token)) await Prepare(task, p, s, cancel.Token);
+        }
+        catch (Exception ex) when (IsTrouble(ex))
+        {
+            Ends();
+            Say(task, "error", ex.Message);
+            JobEnds(task, JobEnd.Problem);
+            Commit();
+            return false;
+        }
         AgentResult result;
         try
         {
-            var request = new AgentRequest(p.Folder, TaskPlanPrompt(task, p, s, text), null, [], AgentMode.ReadOnly, Schema: TaskPlanSchema);
-            result = await Ask(agent, p, request, _ => { }, cancel.Token);
+            var request = new AgentRequest(WorkFolder(task), TaskPlanPrompt(task, p, s, text), null, [], AgentMode.ReadOnly, Schema: TaskPlanSchema);
+            result = cancel.IsCancellationRequested ? new AgentResult(null, null, "Stopped.") : await Ask(agent, p, request, _ => { }, cancel.Token);
         }
         catch (Exception ex)
         {
@@ -52,13 +71,11 @@ public sealed partial class WorkspaceStore
         _planning.Remove(task.Id);
         if (cancel.IsCancellationRequested)
         {
-            _running.Remove(task.Id);
-            cancel.Dispose();
-            if (p.Editing == task.Id) p.Editing = null;
+            Ends();
             Say(task, "note", "Stopped while planning: nothing was made. Send a prompt to work on it here.");
             JobEnds(task, null);
             Commit();
-            return;
+            return false;
         }
         var feature = FeatureOf(task);
         var parts = result.Error is null ? Safely(() => ParseTaskPlan(result.Reply, feature, s.WorkFeatures().Select(f => f.Name).ToHashSet(StringComparer.Ordinal), s.Trunk), null) : null;
@@ -66,17 +83,15 @@ public sealed partial class WorkspaceStore
             Say(task, "note", $"{agent.Name} couldn't plan where this work goes ({result.Error ?? "its answer had no plan"}), so it works on it all in /{feature}.");
         else if (Spreads(parts))
         {
-            _running.Remove(task.Id);
-            cancel.Dispose();
-            if (p.Editing == task.Id) p.Editing = null;
+            Ends();
             task.Plan = parts;
             task.Queued = text;
             Say(task, "note", $"This work spreads beyond /{feature}. Review where {agent.Name} suggests each part goes: nothing is made until you go ahead.");
             JobEnds(task, JobEnd.Plan);
             Commit();
-            return;
+            return false;
         }
-        await Run(task, p, s, text, cancel);
+        return await Run(task, p, s, text, cancel);
     }
 
     /// <summary>Whether a plan does more than work in the task's own feature: other parts, new features, or features to use.</summary>
@@ -239,7 +254,7 @@ public sealed partial class WorkspaceStore
     public async Task ApproveTaskPlan(string id)
     {
         if (Task(id) is not { Plan: { } plan } t || Proj(ProjectOf(t)) is not { } p || Sol(p.Id) is not { } s) return;
-        if (InUse(p.Id) is { } use) { Fail(use); return; }
+        if (Shaping(p.Id) is { } use) { Fail(use); return; }
         var made = plan.Where(x => x.New).ToList();
         if (made.Count > 0)
         {
@@ -344,7 +359,7 @@ public sealed partial class WorkspaceStore
 
     /// <summary>Whether a task's approved plan can go on: its next part is waiting for its turn, and nothing is running or building.</summary>
     public bool CanContinuePlan(WorkTask t)
-        => !_building.Contains(t.Id) && !IsInUse(ProjectOf(t)) && (NextPart(t) is { Queued: not null } || t.Parts is not null && NextPart(t) is null && t.Queued is not null);
+        => !_building.Contains(t.Id) && Shaping(ProjectOf(t)) is null && !IsBusy(t) && (NextPart(t) is not { } part || !IsBusy(part)) && (NextPart(t) is { Queued: not null } || t.Parts is not null && NextPart(t) is null && t.Queued is not null);
 
     /// <summary>
     /// Where a task's plan is, for its chat: the part being built, the next one, or the part that has to be marked as
@@ -412,32 +427,24 @@ public sealed partial class WorkspaceStore
         => used != feature && !feature.StartsWith(used + "/", StringComparison.Ordinal);
 
     /// <summary>
-    /// Sends a task's queued prompt: the feature is linked to those it uses, the folder goes to it, and the agent works.
+    /// Sends a task's queued prompt: the feature is linked to those it uses, and the agent works in the task's folder.
     /// Returns whether it finished without a problem.
     /// </summary>
     private async Task<bool> RunQueued(WorkTask t, Project p, Solution s)
     {
         if (t.Queued is not { } text) return false;
-        if (InUse(p.Id) is { } use) { Fail(use); return false; }
-        s.Touch();
-        if (p.Editing is { } editing && !s.IsDirty) p.Editing = null;
+        if (Shaping(p.Id) is { } shaping) { Fail(shaping); return false; }
+        if (InPlace(t))
+        {
+            if (InUse(p.Id) is { } use) { Fail(use); return false; }
+            if (!FolderIsFree(t, p, s)) return false;
+            p.Editing = t.Id;
+        }
+        else if (BusyInChain(t)) return false;
         var feature = FeatureOf(t);
-        if (p.Editing is { } other && other != t.Id && Task(other) is { } owner)
-        {
-            Fail($"“{owner.Title}” has edits not recorded yet. Mark it as done to record them, or discard them, first.",
-                "Open that task", () => { SelectNode(owner.Node); SelectTask(owner.Id); });
-            return false;
-        }
-        if (s.Head != feature && s.IsDirty && !s.CanCarryTo(feature))
-        {
-            Fail($"The folder has edits not recorded yet in /{s.Head}. Discard them, or record them by finishing their task, first.",
-                "Discard edits…", () => AskDiscardEdits(p.Id));
-            return false;
-        }
         List<string> linked;
         try
         {
-            if (s.Head != feature) s.Switch(feature);
             linked = s.Link(feature, t.Uses.Where(u => s.HasFeature(u) && Usable(feature, u)));
         }
         catch (CgException ex)
@@ -449,14 +456,7 @@ public sealed partial class WorkspaceStore
         }
         if (linked.Count > 0) Say(t, "note", $"/{feature} uses {string.Join(", ", linked.Select(f => "/" + f))} from now on: their work stays in their own features, and goes along when /{feature} is published or released.");
         t.Queued = null;
-        if (t.PartOf is not null || !t.Messages.Any(m => m.Who == "you")) Say(t, "you", text);
-        p.Editing = t.Id;
-        var cancel = new CancellationTokenSource();
-        _running[t.Id] = cancel;
-        JobStarts(t);
-        Problem = null;
-        Commit();
-        return await Run(t, p, s, text, cancel);
+        return await Begin(t, p, s, text, silent: t.PartOf is null && t.Messages.Any(m => m.Who == "you"));
     }
 
     /// <summary>A task's title from what it is to do: its first line, cut short.</summary>

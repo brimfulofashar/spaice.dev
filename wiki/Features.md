@@ -52,7 +52,9 @@ spaice finds these links by reading the code, so it can miss one that isn't visi
 
 ## Which feature is in my folder?
 
-Your project's folder shows one feature at a time, marked **in folder**. spaice switches it when you send a prompt in another feature. While a feature is in the folder, the folder has only that feature's work, on top of the original code and its parent's. So a feature that uses another may not build on its own. That's expected: the pieces come together in a release.
+Your project's folder shows one feature at a time, marked **in folder**. Agents don't work in it: each task has [a folder of its own](Tasks.md#several-tasks-at-once). When you finish a task and nothing else is going on in the project, your folder goes to that task's feature. To put another feature there, click it and press the folder button above the features, or type `/folder show`. If you have changed files there yourself, it stays as it is.
+
+While a feature is in the folder, the folder has only that feature's work, on top of the original code and its parent's. So a feature that uses another may not build on its own. That's expected: the pieces come together in a release.
 
 ## Look at a few days only
 

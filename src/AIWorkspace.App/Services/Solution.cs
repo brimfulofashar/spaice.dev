@@ -17,7 +17,7 @@ namespace AIWorkspace.App.Services;
 /// Calls into the repository are serialised (a push can run in the background), and what the blades read is cached until
 /// <see cref="Touch"/>, because ChangeGraph puts a file together from its changes on every call.
 /// </summary>
-public sealed partial class Solution
+public sealed partial class Solution : IWorkFolder
 {
     /// <summary>Held by whatever changes the repository, for as long as it takes (a publish waits on the network).</summary>
     private readonly object _gate = new();
@@ -385,6 +385,9 @@ public sealed partial class Solution
     public string? DiskText(string path)
         => Look().Files is var disk && disk.ContainsKey(path) ? disk[path] : null;
 
+    /// <summary>A file as the feature in the folder has it, before the edits not recorded yet.</summary>
+    public string? BaseText(string path) => TextAt(SetOf(Head), path);
+
     /// <summary>What the unrecorded edits do to each file: A (new), M (edited) or D (deleted).</summary>
     public Dictionary<string, string> PendingActs()
         => Cached("pendingActs", r =>
@@ -397,15 +400,16 @@ public sealed partial class Solution
     public static bool IsBinary(string? text) => text is not null && Whole.Is(text);
 
     /// <summary>The size of the binary file a line stands for, or null when it isn't in the repository or the folder.</summary>
-    public long? BinarySize(string text, string path)
+    /// <param name="folder">Where to look for one that isn't recorded yet.</param>
+    public long? BinarySize(string text, string path, IWorkFolder folder)
     {
         if (Whole.Read(text) is not { } file) return null;
         var size = Cached("size:" + file.Id, r =>
         {
             try { if (r.Git.Has(file.Id)) return (long)r.Git.Blob(file.Id).Length; }
             catch (CgException) { /* not recorded yet */ }
-            var disk = Path.Combine(Folder, path);
-            return DiskText(path) == text && File.Exists(disk) ? new FileInfo(disk).Length : -1L;
+            var disk = Path.Combine(folder.Folder, path);
+            return folder.DiskText(path) == text && File.Exists(disk) ? new FileInfo(disk).Length : -1L;
         });
         return size < 0 ? null : size;
     }

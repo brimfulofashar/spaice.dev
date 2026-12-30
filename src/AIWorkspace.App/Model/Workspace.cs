@@ -25,6 +25,10 @@ public sealed class Project
     [JsonPropertyName("remote")] public string? Remote { get; set; }
     /// <summary>Shell commands the agent may run in this solution, such as "dotnet build" (each allows that command with any arguments).</summary>
     [JsonPropertyName("cmds")] public List<string> Commands { get; set; } = [];
+    /// <summary>Files and folders git ignores that each task's folder gets a copy of, such as ".env": a new folder has only what is recorded.</summary>
+    [JsonPropertyName("copies")] public List<string> Copies { get; set; } = [];
+    /// <summary>Commands run in each task's new folder before the agent starts, such as "npm install".</summary>
+    [JsonPropertyName("prepare")] public List<string> Prepare { get; set; } = [];
     /// <summary>The coding agent new tasks work with, by its id (see <see cref="Services.Agents"/>); null for Claude Code.</summary>
     [JsonPropertyName("agent")] public string? Agent { get; set; }
     /// <summary>The model and effort chosen for each agent, by its id: kept when another is picked, for the tasks that carry on with it.</summary>
@@ -40,7 +44,10 @@ public sealed class Project
     [JsonPropertyName("links")] public Dictionary<string, List<string>> Links { get; set; } = [];
     /// <summary>The features in the order the user arranged them; others follow, by name. It counts among features under the same parent.</summary>
     [JsonPropertyName("order")] public List<string> Order { get; set; } = [];
-    /// <summary>The task whose prompts made the edits not recorded yet. Only one task at a time may have them.</summary>
+    /// <summary>
+    /// The task that works in the solution folder itself and whose prompts made the edits not recorded yet there: only one
+    /// that was begun before tasks had folders of their own (see <see cref="WorkTask.Own"/>).
+    /// </summary>
     [JsonPropertyName("editing")] public string? Editing { get; set; }
     /// <summary>
     /// Recordings made outside this app (with the cg command line, or on another computer) that were turned into done
@@ -90,6 +97,15 @@ public sealed class WorkTask
     [JsonPropertyName("session")] public string? Session { get; set; }
     /// <summary>The agent whose session it is, by its id: only it can continue it. Null with a session is Claude Code (the only one there was).</summary>
     [JsonPropertyName("agent")] public string? Agent { get; set; }
+    /// <summary>
+    /// Whether it works in a folder of its own. A task begun before there were such folders stays in the solution folder:
+    /// an agent finds a conversation again only in the folder it was held in.
+    /// </summary>
+    [JsonPropertyName("own")] public bool Own { get; set; }
+    /// <summary>The commit of its feature that its folder's edits are made on; null while it has no folder.</summary>
+    [JsonPropertyName("base")] public string? Base { get; set; }
+    /// <summary>Whether its folder had edits not recorded yet when it was last looked at.</summary>
+    [JsonPropertyName("edited")] public bool Edited { get; set; }
     /// <summary>The agent's final reply to the latest prompt.</summary>
     [JsonPropertyName("reply")] public string? Reply { get; set; }
     /// <summary>Where the agent proposes the new task's work goes, when it spreads beyond its feature: waiting for approval.</summary>
@@ -171,6 +187,8 @@ public sealed class UiState
     [JsonPropertyName("checked")] public List<string> Checked { get; set; } = [];
     [JsonPropertyName("tfold")] public List<string> TaskFolded { get; set; } = [];
     [JsonPropertyName("full")] public bool WholeFile { get; set; }
+    /// <summary>How many agents may work at once; further prompts wait for their turn.</summary>
+    [JsonPropertyName("atOnce")] public int AtOnce { get; set; } = 3;
     /// <summary>Blades the user resized: title → width.</summary>
     [JsonPropertyName("widths")] public Dictionary<string, double> Widths { get; set; } = [];
     /// <summary>Blades folded to a strip, by title.</summary>
