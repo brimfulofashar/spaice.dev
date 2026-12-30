@@ -25,6 +25,7 @@ public sealed partial class WorkspaceStore
         Say(task, "you", text);
         var cancel = new CancellationTokenSource();
         _running[task.Id] = cancel;
+        JobStarts(task);
         Problem = null;
         Commit();
         return Answer(task, p, s, text, cancel);
@@ -60,6 +61,7 @@ public sealed partial class WorkspaceStore
         {
             result = new AgentResult(task.Session, null, ex.Message);
         }
+        var stopped = cancel.IsCancellationRequested;
         _running.Remove(task.Id);
         cancel.Dispose();
         if (fresh && result is { Error: not null, Reply: null }) task.Session = task.Agent = null;
@@ -71,6 +73,7 @@ public sealed partial class WorkspaceStore
             else Say(task, "claude", reply);
         }
         if (result.Error is { } error) Say(task, "error", error);
+        JobEnds(task, stopped ? null : result.Error is null ? JobEnd.Answered : JobEnd.Problem);
         Commit();
     }
 

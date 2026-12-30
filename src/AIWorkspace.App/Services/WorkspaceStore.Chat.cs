@@ -28,6 +28,8 @@ public sealed class ChatBlock
     public int Depth { get; init; }
     /// <summary>The feature to name above it ("/Site/Guide"), when it is another than the block's above; else null.</summary>
     public string? Feature { get; internal set; }
+    /// <summary>It shows under the task whose plan it is a part of, not under its own feature.</summary>
+    public bool IsPart { get; init; }
     public List<ChatEntry> Entries { get; } = [];
     /// <summary>How many of the agent's steps are left out.</summary>
     public int Steps { get; internal set; }
@@ -108,20 +110,7 @@ public sealed partial class WorkspaceStore
         var own = Task(at.Task);
         // How far below the chat's place each feature is: only the place itself, when a task is open.
         var depths = own is null ? Depths(at.Node) : [];
-        var tasks = new Dictionary<string, (WorkTask Task, int Depth)>(StringComparer.Ordinal);
-        if (own is not null) AddBelow(D.Tasks.ToLookup(t => t.Parent), own, 0);
-        else if (!taskOnly)
-        {
-            var ids = D.Tasks.Where(t => depths.ContainsKey(t.Node)).ToDictionary(t => t.Id, StringComparer.Ordinal);
-            var kids = ids.Values.ToLookup(t => t.Parent is { } parent && ids.ContainsKey(parent) ? parent : null);
-            foreach (var t in kids[null]) AddBelow(kids, t, depths[t.Node] + 1);
-        }
-
-        void AddBelow(ILookup<string?, WorkTask> kids, WorkTask t, int depth)
-        {
-            if (!tasks.TryAdd(t.Id, (t, depth))) return;
-            foreach (var kid in kids[t.Id]) AddBelow(kids, kid, depth + 1);
-        }
+        var tasks = own is null && taskOnly ? [] : Below(at);
 
         int? DepthOf(Place place)
             => place == at ? 0
@@ -131,7 +120,7 @@ public sealed partial class WorkspaceStore
         // On a tie the prompt's line comes first, then the order they were added in.
         var all = new List<(long Time, int Kind, int Order, ChatEntry Entry, WorkTask? Task, string? Node, int Depth, int Steps)>();
         AddLines();
-        foreach (var (t, depth) in tasks.Values) AddMessages(t, depth);
+        foreach (var (t, depth, _) in tasks.Values) AddMessages(t, depth);
         all.Sort((a, b) => a.Time != b.Time ? a.Time.CompareTo(b.Time) : a.Kind != b.Kind ? a.Kind.CompareTo(b.Kind) : a.Order.CompareTo(b.Order));
 
         void Put(int kind, long time, ChatEntry entry, WorkTask? task, string? node, int depth, int steps = 0)
@@ -177,8 +166,8 @@ public sealed partial class WorkspaceStore
                 else if (m.Who is "step" or "tool") steps++;
             }
             if (depth == 0) return;
-            // A task nobody prompted here: recorded elsewhere, or not started.
-            if (all.Count == before) Put(1, Math.Max(t.Time, t.Messages.FirstOrDefault()?.Time ?? 0), new(new Message { Who = "none", Time = t.Time }, null), t, t.Node, depth);
+            // A task nobody prompted here: recorded elsewhere, or not started. One that waits for its turn in a plan comes last.
+            if (all.Count == before) Put(1, t.Queued is not null ? long.MaxValue : Math.Max(t.Time, t.Messages.FirstOrDefault()?.Time ?? 0), new(new Message { Who = "none", Time = t.Time }, null), t, t.Node, depth);
             else if (steps > 0) all[^1] = all[^1] with { Steps = all[^1].Steps + steps };   // what it is doing now
         }
 
@@ -187,14 +176,14 @@ public sealed partial class WorkspaceStore
         {
             var block = blocks.Count > 0 ? blocks[^1] : null;
             if (block is null || block.Task != x.Task || block.Node != x.Node || block.Depth != x.Depth)
-                blocks.Add(block = new ChatBlock { Task = x.Task, Node = x.Node, Depth = x.Depth });
+                blocks.Add(block = new ChatBlock { Task = x.Task, Node = x.Node, Depth = x.Depth, IsPart = x.Task is { } part && tasks[part.Id].IsPart });
             if (x.Entry.Message?.Who != "none") block.Entries.Add(x.Entry);
             if (x.Entry.Message?.Who == "you") block.Prompts++;
             block.Steps += x.Steps;
-            block.Time = x.Time;
+            block.Time = x.Time == long.MaxValue ? x.Entry.Time : x.Time;
         }
 
-        var last = all.Count > 0 ? all[^1] : default;
+        var last = all.FindLast(x => x.Time < long.MaxValue);
         var stamp = (all.Count, last.Time, last.Entry is null ? 0 : (last.Entry.Message?.Text ?? last.Entry.Line!.Text).Length);
         var earlier = own is not null ? 0 : Math.Max(0, blocks.Count - BlocksShown - (_more.At == at ? _more.Blocks : 0));
         if (earlier > 0) blocks.RemoveRange(0, earlier);
@@ -202,7 +191,7 @@ public sealed partial class WorkspaceStore
         var feature = at.Node;
         foreach (var b in blocks)
         {
-            if (b.Node == feature) continue;
+            if (b.Node == feature || b.IsPart) continue;
             feature = b.Node;
             if (b.Entries is [{ Line: { Moved: true, Who: "cmd" } }, ..]) continue;   // the command that led there says where
             b.Feature = "/" + Node(b.Node)?.Feature;
@@ -210,6 +199,34 @@ public sealed partial class WorkspaceStore
         var seen = new HashSet<string>(StringComparer.Ordinal);
         for (var i = blocks.Count - 1; i >= 0; i--) blocks[i].Newest = blocks[i].Task is { } t && seen.Add(t.Id);
         return new(blocks, earlier, stamp);
+    }
+
+    /// <summary>
+    /// The tasks a place shows, with how far below it each one is: the open task with its sub-tasks, or the tasks of the
+    /// feature and those under it. The parts of a task's plan are under that task too, though each is in a feature of its own.
+    /// </summary>
+    private Dictionary<string, (WorkTask Task, int Depth, bool IsPart)> Below(Place at)
+    {
+        var tasks = new Dictionary<string, (WorkTask Task, int Depth, bool IsPart)>(StringComparer.Ordinal);
+        var kids = D.Tasks.Where(t => t.Parent is not null).ToLookup(t => t.Parent!, StringComparer.Ordinal);
+        if (Task(at.Task) is { } own) Add(own, 0, false);
+        else
+        {
+            var depths = Depths(at.Node);
+            foreach (var t in D.Tasks)
+                if (depths.TryGetValue(t.Node, out var depth) && !(Task(t.Parent) is { } parent && depths.ContainsKey(parent.Node))) Add(t, depth + 1, false);
+        }
+        // A part in the place's own feature is a task of that feature like any other.
+        foreach (var part in D.Tasks.Where(t => t.PartOf is not null && t.Node != at.Node))
+            if (tasks.TryGetValue(part.PartOf!, out var whole)) Add(part, whole.Depth + 1, true);
+        return tasks;
+
+        void Add(WorkTask t, int depth, bool isPart)
+        {
+            if (tasks.TryGetValue(t.Id, out var was) && (was.IsPart || !isPart)) return;
+            tasks[t.Id] = (t, was.Task is null ? depth : Math.Min(was.Depth, depth), isPart);
+            foreach (var kid in kids[t.Id]) Add(kid, depth + 1, isPart);
+        }
     }
 
     private static bool IsRecorded(Message m) => m.Who == "note" && m.Text.StartsWith(RecordedNote, StringComparison.Ordinal);
@@ -261,6 +278,7 @@ public sealed partial class WorkspaceStore
     /// </summary>
     private void Arrived()
     {
+        SeeJobs();
         var to = Place;
         if (_run.Value is { } run)
         {

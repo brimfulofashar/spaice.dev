@@ -129,6 +129,7 @@ If nothing is ticked, `/publish` and `/release` tick the feature you're in and u
 | `/chat <full \| partial \| strip>` | The chat across the window, beside the other blades, or folded |
 | `/close <features \| tasks \| changes \| file>` | Closes a blade, or the open file |
 | `/problem [fix \| dismiss]` | Shows the message at the top, does what it offers, or hides it |
+| `/jobs [<number> \| clear]` | Lists the work going on elsewhere and what ended there. With a number, goes to it. `clear` drops the ones that ended |
 | `/more` | Shows more of what happened earlier in this feature or project |
 | `/clear` | Removes the commands typed in this feature or task, and those below it, from the chat. The conversation stays |
 

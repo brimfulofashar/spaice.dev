@@ -124,6 +124,7 @@ Folder names are checked against Windows' rules by spaice itself, because .NET's
 | Same name, same feature | A proposed new feature named like an existing one becomes that one | automatic |
 | Nothing to build | A part whose code is there already only makes the feature and says which files are its own. No agent run is started for it | automatic |
 | Linked tasks | Each part is a task in its own feature, built in order and recorded when the agent finishes it. The original task comes last and stays open | automatic |
+| Parts under their task | The task's chat shows each part where it was built, with what was asked, answered and recorded, and the parts still to come. From the task's feature they are a line each, under the task | automatic |
 | Stuck part | The plan waits if a part fails, is stopped or is reopened. Marking that part as done resumes it | `/plan next`, `/plan open` |
 
 Only new tasks are planned. Later prompts to a task, and sub-tasks, aren't.
@@ -199,6 +200,7 @@ What is kept where:
 | Long histories | A feature or project starts with its latest 30 blocks | `/more` |
 | Commands stay where they were typed | Another place doesn't show them, and an answer that comes late goes to where its command was typed. From a level above, a command shows with the first line of its answer | `/clear` clears this place and those below it |
 | A draft for each place | What was typed and not sent waits there. ↑ still goes through everything typed | automatic |
+| Work elsewhere | One line above the prompt says what goes on where you aren't, and how it ended: planning, working, recording, building part 2 of 3, finished, answered, recorded, a plan to review, a plan that waits, a problem. What ended comes first, with how many more there are. It goes away once you have been there. What you stopped yourself isn't reported, and neither is what the chat shows already | click it, or `/jobs`, `/jobs <number>`, `/jobs clear` |
 | Chaining | Runs commands in order and stops at the first that fails. A line is split only when every piece starts with `/` | `/cd /Banner; /tick; /publish` |
 | Answering | Questions can be answered by typing, also in a chain | `/yes`, `/no` |
 | The agent's commands | Pass through when a task is open. If both have a name, the agent's wins and `/spaice:<name>` reaches spaice's | `/compact` and others |
@@ -206,7 +208,7 @@ What is kept where:
 | History | Earlier lines, and a search through them | ↑ ↓, Ctrl+R |
 | Problem bar | What went wrong, sometimes with something to do about it | `/problem [fix or dismiss]` |
 
-All commands: `/help` `/cd` `/ls` `/project` `/feature` `/period` `/assign` `/task` `/new` `/plan` `/done` `/reopen` `/stop` `/discard` `/log` `/files` `/diff` `/version` `/compare` `/diffview` `/why` `/tick` `/untick` `/share` `/push` `/publish` `/release` `/yes` `/no` `/problem` `/peek` `/close` `/fold` `/unfold` `/chat` `/more` `/clear`
+All commands: `/help` `/cd` `/ls` `/project` `/feature` `/period` `/assign` `/task` `/new` `/plan` `/done` `/reopen` `/stop` `/discard` `/log` `/files` `/diff` `/version` `/compare` `/diffview` `/why` `/tick` `/untick` `/share` `/push` `/publish` `/release` `/yes` `/no` `/problem` `/peek` `/close` `/fold` `/unfold` `/chat` `/jobs` `/more` `/clear`
 
 ### 3.10 The window
 
@@ -346,35 +348,37 @@ All commands: `/help` `/cd` `/ls` `/project` `/feature` `/period` `/assign` `/ta
 | 75 | The chat is always in a place (the project, a feature or a task) and shows that place and what is below it, the nearer the more | Owner | It showed the picked task only, with every command typed anywhere mixed in, unlike the blades. No tab per task and no tree in the chat: it stays one stream with one prompt, as a terminal is |
 | 76 | In a feature or project the work stays in the order it happened: going back to a task adds a block at the end | Agreed | Nothing already read moves, and the newest is always at the bottom |
 | 77 | The chat under the tasks shows the picked task only | Agreed | The Chat blade already shows the feature and the project |
+| 78 | Work going on elsewhere is one line above the prompt, gone once you have been there | Agreed | As a shell reports its background jobs. How it goes comes first in the line, since a narrow chat cuts the end |
+| 79 | A plan's parts show under the task that started them | Agreed | Each is a task in its own feature, so the task's chat only said that they were made |
 
 ### 4.7 The website
 
 | # | Decision | Who | Why, and what it replaced |
 |---|---|---|---|
-| 78 | One page on GitHub Pages, from the root of this repository | Owner | The first version, in a `docs` folder, was deleted |
-| 79 | The program is downloaded from GitHub releases, always as `spaice.exe` | Agreed | GitHub refuses files over 100 MB in a repository |
-| 80 | Sell the benefits, in plain words that don't sound written by AI | Owner | |
-| 81 | Work with any agent, and name no operating system | Owner | Agents are named only where it makes a difference |
-| 82 | Always dark | Owner | |
-| 83 | No invented quotes, numbers or customers | Agent | |
-| 84 | Section titles of the form "Reuse not Rebuild" | Owner | The one on commands is "Keys or Clicks", because both are fine |
-| 85 | Compare "Merge, then release" with "Pick features, then release", in git-flow diagrams | Owner | The right-hand one shows a buggy feature left out of the next release |
-| 86 | Say plainly that Codex and Antigravity support hasn't been proven | Agent | To come out once each has done a real task |
+| 80 | One page on GitHub Pages, from the root of this repository | Owner | The first version, in a `docs` folder, was deleted |
+| 81 | The program is downloaded from GitHub releases, always as `spaice.exe` | Agreed | GitHub refuses files over 100 MB in a repository |
+| 82 | Sell the benefits, in plain words that don't sound written by AI | Owner | |
+| 83 | Work with any agent, and name no operating system | Owner | Agents are named only where it makes a difference |
+| 84 | Always dark | Owner | |
+| 85 | No invented quotes, numbers or customers | Agent | |
+| 86 | Section titles of the form "Reuse not Rebuild" | Owner | The one on commands is "Keys or Clicks", because both are fine |
+| 87 | Compare "Merge, then release" with "Pick features, then release", in git-flow diagrams | Owner | The right-hand one shows a buggy feature left out of the next release |
+| 88 | Say plainly that Codex and Antigravity support hasn't been proven | Agent | To come out once each has done a real task |
 
 ### 4.8 How spaice is built and released
 
 | # | Decision | Who | Why, and what it replaced |
 |---|---|---|---|
-| 87 | Avalonia, with the interface written in Razor through Blazonia, and MarkView for Markdown | Owner | |
-| 88 | BlazorTextDiff for the diffs, with a renderer of our own | Owner | It draws web pages, so its comparison was kept and the drawing rewritten |
-| 89 | One self-contained program: no installer, no .NET needed | Agreed | |
-| 90 | Tests drive the real window without showing it, with a stand-in for the agent | Agent | The test with the real Claude Code runs only when asked, since it uses the account |
-| 91 | v2.0.0 rather than v1.5.0 for the new ChangeGraph | Agreed | Older projects can't be opened as they are |
-| 92 | Files end their lines with LF in every checkout | Agreed | Nine tests failed on a Windows checkout |
-| 93 | The libraries are in this repository as plain copies with our changes | Owner | They existed on one computer only, and a fresh clone didn't build |
-| 94 | `AGENTS.md` holds the rules; `CLAUDE.md`, `GEMINI.md` and Copilot's file lead to it | Owner | One place to keep current |
-| 95 | README, `AGENTS.md`, the website, the user guide and this file are brought up to date before every commit | Owner | |
-| 96 | `bin`, `obj` and `dist` are ignored | Owner | |
+| 89 | Avalonia, with the interface written in Razor through Blazonia, and MarkView for Markdown | Owner | |
+| 90 | BlazorTextDiff for the diffs, with a renderer of our own | Owner | It draws web pages, so its comparison was kept and the drawing rewritten |
+| 91 | One self-contained program: no installer, no .NET needed | Agreed | |
+| 92 | Tests drive the real window without showing it, with a stand-in for the agent | Agent | The test with the real Claude Code runs only when asked, since it uses the account |
+| 93 | v2.0.0 rather than v1.5.0 for the new ChangeGraph | Agreed | Older projects can't be opened as they are |
+| 94 | Files end their lines with LF in every checkout | Agreed | Nine tests failed on a Windows checkout |
+| 95 | The libraries are in this repository as plain copies with our changes | Owner | They existed on one computer only, and a fresh clone didn't build |
+| 96 | `AGENTS.md` holds the rules; `CLAUDE.md`, `GEMINI.md` and Copilot's file lead to it | Owner | One place to keep current |
+| 97 | README, `AGENTS.md`, the website, the user guide and this file are brought up to date before every commit | Owner | |
+| 98 | `bin`, `obj` and `dist` are ignored | Owner | |
 
 ---
 
@@ -433,7 +437,7 @@ All commands: `/help` `/cd` `/ls` `/project` `/feature` `/period` `/assign` `/ta
 - A task can still take a prompt while it has open sub-tasks. They then have to wait for it, and it can't be done until each of them is marked as done, even with nothing in it. They can be reopened afterwards.
 
 **The chat**
-- Commands and their answers aren't kept when spaice closes, nor are drafts. The conversations are.
+- Commands and their answers aren't kept when spaice closes, nor are drafts and the reports of work elsewhere. The conversations are.
 
 **Working together**
 - If someone still on v2.0.0 pushes, task names, replies and descriptions disappear from GitHub until someone on v2.1.0 pushes again.
@@ -478,9 +482,9 @@ All commands: `/help` `/cd` `/ls` `/project` `/feature` `/period` `/assign` `/ta
 | In a project of 1,600 files, each prompt froze the window for 16 seconds, and a new task's first one hadn't started after four minutes | The brief searched all recorded changes again for every file. While something was being saved, nothing read was remembered either, and every prompt starts a save | The changes of all files are gathered in one pass, what is read during a save is kept until it ends, and the brief is put together away from the window |
 | Marking a task as done froze a project of 1,600 files for 5 seconds | It was done on the window's thread. The folder was checked three times, every file was read again, and the tree of every folder was written again and waited for on the disk | It runs in the background. The folder is checked once, and only what was edited is read and written. The fix is part of spaice's copy of ChangeGraph and has to be applied again when that is replaced |
 | With 200 tasks in a feature, the window hardly answered while the agent worked | Each step of the agent drew every task again and saved the whole data file | A step is drawn and saved a few times a second at most, and only the tasks that changed are drawn again |
-| Nine tests failed after switching branches | Git had changed the line endings | Decision 92 |
+| Nine tests failed after switching branches | Git had changed the line endings | Decision 94 |
 | A plan seemed to be waiting although its part was finished | It waited for notes to be saved | Decision 55 |
-| Three libraries were missing from the repository for a while | `external` was on the ignore list, so git skipped them without a word | Decision 93 |
+| Three libraries were missing from the repository for a while | `external` was on the ignore list, so git skipped them without a word | Decision 95 |
 
 ---
 

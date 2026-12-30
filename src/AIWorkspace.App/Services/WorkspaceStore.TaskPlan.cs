@@ -56,6 +56,7 @@ public sealed partial class WorkspaceStore
             cancel.Dispose();
             if (p.Editing == task.Id) p.Editing = null;
             Say(task, "note", "Stopped while planning: nothing was made. Send a prompt to work on it here.");
+            JobEnds(task, null);
             Commit();
             return;
         }
@@ -71,6 +72,7 @@ public sealed partial class WorkspaceStore
             task.Plan = parts;
             task.Queued = text;
             Say(task, "note", $"This work spreads beyond /{feature}. Review where {agent.Name} suggests each part goes: nothing is made until you go ahead.");
+            JobEnds(task, JobEnd.Plan);
             Commit();
             return;
         }
@@ -376,6 +378,7 @@ public sealed partial class WorkspaceStore
     {
         if (Task(id) is not { Parts: { } parts } t || Proj(ProjectOf(t)) is not { } p || Sol(p.Id) is not { } s) return;
         if (!_building.Add(t.Id)) return;   // already going
+        JobStarts(t);
         try
         {
             foreach (var x in parts)
@@ -395,6 +398,8 @@ public sealed partial class WorkspaceStore
         finally
         {
             _building.Remove(t.Id);
+            // The task's own turn has told how it ended; before that, the plan stopped at a part.
+            if (_jobs.Exists(j => j.Task == t.Id && j.End is null)) JobEnds(t, PlanStatus(t) is null ? null : JobEnd.Waiting);
             Commit();
         }
     }
@@ -448,6 +453,7 @@ public sealed partial class WorkspaceStore
         p.Editing = t.Id;
         var cancel = new CancellationTokenSource();
         _running[t.Id] = cancel;
+        JobStarts(t);
         Problem = null;
         Commit();
         return await Run(t, p, s, text, cancel);
