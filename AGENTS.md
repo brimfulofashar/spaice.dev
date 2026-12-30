@@ -47,7 +47,7 @@ dotnet publish src/AIWorkspace.App -c Release -o <a new folder>
 | `src/AIWorkspace.App/Model/Workspace.cs` | What the app saves: projects, tasks, messages, recordings |
 | `src/AIWorkspace.App/Services/WorkspaceStore*.cs` | Everything the user can do, one partial class split by subject |
 | `src/AIWorkspace.App/Services/Solution*.cs` | One project's ChangeGraph repository. Only this and the store talk to ChangeGraph |
-| `src/AIWorkspace.App/Services/Agents.cs` | The agents; `ClaudeCode.cs`, `Codex.cs` and `Antigravity.cs` each run one |
+| `src/AIWorkspace.App/Services/Agents.cs` | The agents; `ClaudeCode.cs`, `Codex.cs` and `Antigravity.cs` each run one, and `CommandShim.cs` finds the program behind a `.cmd` file from npm |
 | `src/AIWorkspace.App/Services/Commands.cs` | The slash commands |
 | `src/AIWorkspace.App/Pages` | The Razor components, one per blade |
 | `src/AIWorkspace.App/Controls` | Avalonia controls. Their components in `generated` are generated: don't edit those |

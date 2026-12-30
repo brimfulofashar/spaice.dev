@@ -14,6 +14,10 @@ Install it, run it once in a terminal to sign in, then close spaice and open it 
 
 Run it in a terminal and sign in, then send your prompt again. Being signed in to the Claude desktop app isn't enough for Claude Code: the message shows the exact program to run. Type `/login` there.
 
+### "… is a script that spaice doesn't know"
+
+On Windows, spaice found a `.cmd` file for the agent that wasn't made by npm, such as one you or your company wrote. Windows would cut off part of what the agent has to be told, so spaice doesn't start it. Install the agent with its own installer or with npm, and make sure that copy comes first on PATH. Then close spaice and open it again.
+
 ### The agent couldn't run a command
 
 The command isn't on the project's list. If you want to allow it, add it in the project's **Settings** or with `/project allow <command>`, then ask again.

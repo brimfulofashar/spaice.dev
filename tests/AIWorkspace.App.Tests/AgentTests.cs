@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using AIWorkspace.App.Model;
@@ -264,6 +266,103 @@ public class AgentTests
             Assert.Equal("Reconnecting", (await Run("echo {\"type\":\"error\",\"message\":\"Reconnecting\"}\r\nexit /b 1", [])).Error);
             Assert.Equal("Bad option", (await Run("echo Bad option>&2\r\nexit /b 2", [])).Error);
             Assert.Equal("Script stopped with exit code 3.", (await Run("exit /b 3", [])).Error);
+        }
+        finally { Directory.Delete(dir, recursive: true); }
+    }
+
+    // ---------- a program that npm installed ----------
+
+    /// <summary>The .cmd files as npm's cmd-shim and pnpm write them, up to the line that starts the program.</summary>
+    private const string Npm = "@ECHO off\r\nGOTO start\r\n:find_dp0\r\nSET dp0=%~dp0\r\nEXIT /b\r\n:start\r\nSETLOCAL\r\nCALL :find_dp0\r\n";
+    private const string NpmNode = Npm + "\r\nIF EXIST \"%dp0%\\node.exe\" (\r\n  SET \"_prog=%dp0%\\node.exe\"\r\n) ELSE (\r\n  SET \"_prog=node\"\r\n  SET PATHEXT=%PATHEXT:;.JS;=;%\r\n)\r\n\r\nendLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & ";
+
+    [Theory]
+    [InlineData(Npm + "\"%dp0%\\pkg\\run.exe\"   %*\r\n", "pkg/run.exe", "")]
+    [InlineData(NpmNode + "\"%_prog%\"  \"%dp0%\\pkg\\cli.js\" %*\r\n", "NODE", "pkg/cli.js")]
+    [InlineData(NpmNode + "\"%_prog%\" --no-warnings --max-old-space-size=4096 \"%dp0%\\pkg\\cli.js\" %*\r\n", "NODE", "--no-warnings --max-old-space-size=4096 pkg/cli.js")]
+    [InlineData("@SETLOCAL\r\n@IF EXIST \"%~dp0\\node.exe\" (\r\n  \"%~dp0\\node.exe\"  \"%~dp0\\pkg\\cli.js\" %*\r\n) ELSE (\r\n  @SET PATHEXT=%PATHEXT:;.JS;=;%\r\n  node  \"%~dp0\\pkg\\cli.js\" %*\r\n)\r\n", "NODE", "pkg/cli.js")]
+    [InlineData(Npm + "\"%dp0%\\pkg\\gone.exe\"   %*\r\n", null, "")]
+    [InlineData(Npm + "\"%dp0%\\pkg\\cli.js\"   %*\r\n", null, "")]
+    [InlineData("@echo off\r\nset KEY=1\r\n\"C:\\tools\\run.exe\" %*\r\n", null, "")]
+    [InlineData("@echo off\r\necho hello\r\n", null, "")]
+    public void The_program_behind_a_script_that_npm_wrote_is_found(string text, string? program, string first)
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "npm writes .cmd files on Windows only.");
+        var dir = Directory.CreateTempSubdirectory("spaice-test-").FullName;
+        try
+        {
+            string In(string path) => Path.GetFullPath(Path.Combine(dir, path));
+            Directory.CreateDirectory(In("pkg"));
+            File.WriteAllText(In("pkg/run.exe"), "");
+            File.WriteAllText(In("pkg/cli.js"), "");
+            File.WriteAllText(In("agent.cmd"), text);
+            var found = CommandShim.Behind(In("agent.cmd"), () => "NODE");
+            Assert.Equal(program is null or "NODE" ? program : In(program), found?.Program);
+            Assert.Equal(first.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(x => x.StartsWith("pkg", StringComparison.Ordinal) ? In(x) : x), found?.First ?? []);
+
+            // Node.js beside the file goes first, as it does there.
+            File.WriteAllText(In("node.exe"), "");
+            if (program == "NODE") Assert.Equal(In("node.exe"), CommandShim.Behind(In("agent.cmd"), () => "NODE")?.Program);
+        }
+        finally { Directory.Delete(dir, recursive: true); }
+    }
+
+    /// <summary>An agent that is told everything on its command line, as Claude Code is.</summary>
+    private sealed class ToldAgent(string script) : CliAgent
+    {
+        protected override string Name => "Script";
+        protected override string NotFound => "Not found.";
+        protected override string? FindProgram() => script;
+        protected override List<string> CommandLine(AgentRequest request, Func<string, string, string> file) => ClaudeCodeAgent.Arguments(request);
+        protected override Func<string, IEnumerable<AgentEvent>> Reader() => line => [new AgentEvent("result", line)];
+    }
+
+    /// <summary>Makes a program that writes what it was given to told.txt beside it, with the compiler that comes with Windows.</summary>
+    private static async Task MakeProgram(string path)
+    {
+        var compiler = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Microsoft.NET", "Framework64", "v4.0.30319", "csc.exe");
+        Assert.SkipUnless(File.Exists(compiler), "There is no csc.exe.");
+        var source = Path.ChangeExtension(path, ".cs");
+        File.WriteAllText(source, """
+            using System; using System.IO; using System.Linq; using System.Text;
+            class P { static void Main(string[] args) {
+                File.WriteAllLines(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "told.txt"), args.Select(a => Convert.ToBase64String(Encoding.UTF8.GetBytes(a))));
+                Console.WriteLine("ok"); } }
+            """);
+        var start = new ProcessStartInfo(compiler) { CreateNoWindow = true, RedirectStandardOutput = true };
+        foreach (var a in new[] { "-nologo", "-out:" + path, source }) start.ArgumentList.Add(a);
+        using var p = Process.Start(start)!;
+        var said = await p.StandardOutput.ReadToEndAsync(TestContext.Current.CancellationToken);
+        await p.WaitForExitAsync(TestContext.Current.CancellationToken);
+        Assert.True(p.ExitCode == 0, said);
+    }
+
+    [Fact]
+    public async Task What_an_agent_is_told_reaches_a_program_that_npm_installed_whole()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "npm writes .cmd files on Windows only.");
+        var dir = Directory.CreateTempSubdirectory("spaice-test-").FullName;
+        try
+        {
+            var told = Path.Combine(dir, "told.txt");
+            var brief = "The task's feature: \"Hero\" & more | 100% <b>\n\n" + string.Join("\n", Enumerable.Range(1, 400).Select(i => $"- Line {i} of the work recorded so far."));
+            Assert.True(brief.Length > 10_000);
+            var request = new AgentRequest(dir, "Do it", "s-1", [], AgentMode.Edit, System: brief, Schema: """{"type":"object"}""");
+            var script = Path.Combine(dir, "agent.cmd");
+
+            // One it doesn't know isn't started with half of it.
+            File.WriteAllText(script, "@echo off\r\necho started>\"%~dp0told.txt\"\r\n");
+            var refused = await new ToldAgent(script).RunAsync(request, _ => { }, TestContext.Current.CancellationToken);
+            Assert.Contains("would cut off", refused.Error);
+            Assert.Equal("s-1", refused.Session);
+            Assert.False(File.Exists(told));
+
+            // The same with a program behind it: every argument arrives as it was given.
+            await MakeProgram(Path.Combine(dir, "echo.exe"));
+            File.WriteAllText(script, Npm + "\"%dp0%\\echo.exe\"   %*\r\n");
+            var ran = await new ToldAgent(script).RunAsync(request, _ => { }, TestContext.Current.CancellationToken);
+            Assert.Null(ran.Error);
+            Assert.Equal(ClaudeCodeAgent.Arguments(request), File.ReadAllLines(told).Select(l => Encoding.UTF8.GetString(Convert.FromBase64String(l))));
         }
         finally { Directory.Delete(dir, recursive: true); }
     }
