@@ -30,10 +30,10 @@
 
     protected override bool ShouldRender() => Row != _drawn;
 
-    /// <summary>The done box: the open task's shows as /done or /reopen in the stream.</summary>
+    /// <summary>The done box: it shows as /done or /reopen in the task's chat.</summary>
     Task Tick()
     {
-        if (Row.Id == S.U.Task) S.Echo(Row.Done ? "/reopen" : "/done");
+        S.Echo(Row.Done ? "/reopen" : "/done", S.Task(Row.Id));
         return S.ToggleDone(Row.Id);
     }
 }

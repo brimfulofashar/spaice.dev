@@ -100,10 +100,7 @@ else
         {
             t.Parent is null && t.Node != Node.Id ? S.Node(t.Node)?.Name : null,
             t.PartOf is not null && S.Task(t.PartOf) is { } whole ? $"part of “{whole.Title}”" : null,
-            S.IsPlanning(id) ? "planning" : running ? S.AgentOf(t).Name + " is working" : null,
-            t.Plan is not null ? "plan to review" : null,
-            t is { Queued: not null, Done: false } && t.Plan is null && !running ? "waits for its turn in the plan" : null,
-            recording ? "being recorded" : S.Proj(ProjectOf(t))?.Editing == id ? "edits not recorded yet" : null,
+            S.StateOf(t),
             recs > 1 ? $"{recs} recordings" : null,
             S.NotPushed(t) ? "not pushed" : null,
             kids.Count > 0 ? $"{kids.Count(k => k.Done)}/{kids.Count} sub-tasks done" : null,

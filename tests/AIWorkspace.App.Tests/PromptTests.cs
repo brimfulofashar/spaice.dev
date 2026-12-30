@@ -56,6 +56,8 @@ public class PromptTests
         app.Wait(app.Store.Submit("/task add a")!);   // or by the start of its title
         Assert.Equal(app.Banner.Id, app.Store.U.Task);
 
+        app.Wait(app.Store.Submit("/cd ..")!);   // out of the task, then out of its feature
+        Assert.Equal((app.BannerNode, null), (app.Store.U.Node, app.Store.U.Task));
         app.Wait(app.Store.Submit("/cd ..")!);
         Assert.Equal(app.RootNode, app.Store.U.Node);
         app.Wait(app.Store.Submit("/cd Nowhere")!);
@@ -65,7 +67,7 @@ public class PromptTests
 
         // What was typed shows in the stream, as a shell would.
         app.Pump();
-        Assert.NotEmpty(app.Texts("› /cd banner"));
+        Assert.NotEmpty(app.Texts("› /cd Nowhere"));
         Assert.Equal(["/cd /", "/cd banner", "/ls", "/task 2", "/task add a", "/cd ..", "/cd Nowhere"], app.Store.U.History);
     }
 

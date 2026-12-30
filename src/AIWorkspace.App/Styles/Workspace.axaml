@@ -500,6 +500,33 @@
   <Style Selector="Border.msg.note TextBlock.body"><Setter Property="FontStyle" Value="Italic" /></Style>
   <Style Selector="Border.msg TextBlock.body"><Setter Property="TextWrapping" Value="Wrap" /><Setter Property="FontSize" Value="13" /></Style>
 
+  <!-- a place in the chat, to go to: a step of the path in its head, a feature, or a task with how it is doing under it -->
+  <Style Selector="Button.goto">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="CornerRadius" Value="3" />
+    <Setter Property="Padding" Value="2,0" />
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="HorizontalAlignment" Value="Left" />
+    <Setter Property="HorizontalContentAlignment" Value="Left" />
+  </Style>
+  <Style Selector="Button.goto TextBlock"><Setter Property="Foreground" Value="{DynamicResource WsSelB}" /><Setter Property="TextTrimming" Value="CharacterEllipsis" /></Style>
+  <Style Selector="TextBlock.here"><Setter Property="FontSize" Value="12" /><Setter Property="VerticalAlignment" Value="Center" /><Setter Property="TextTrimming" Value="CharacterEllipsis" /></Style>
+  <Style Selector="Button.goto.place"><Setter Property="Margin" Value="0,8,0,0" /><Setter Property="FontWeight" Value="SemiBold" /></Style>
+  <Style Selector="Button.goto.task"><Setter Property="Margin" Value="0,4,0,0" /></Style>
+  <Style Selector="Button.goto.task TextBlock.t"><Setter Property="Foreground" Value="{DynamicResource WsInk}" /></Style>
+  <Style Selector="Button.goto.task TextBlock.meta"><Setter Property="Foreground" Value="{DynamicResource WsMuted}" /><Setter Property="Margin" Value="29,0,0,0" /></Style>
+  <!-- what was asked and answered in a task, from a level above -->
+  <Style Selector="StackPanel.short"><Setter Property="Margin" Value="31,0,0,4" /></Style>
+  <Style Selector="StackPanel.short TextBlock"><Setter Property="FontSize" Value="12.5" /></Style>
+  <Style Selector="StackPanel.short TextBlock.who"><Setter Property="FontSize" Value="11.5" /><Setter Property="Foreground" Value="{DynamicResource WsMuted}" /><Setter Property="Margin" Value="0,1,0,0" /></Style>
+  <Style Selector="StackPanel.short TextBlock.who.you"><Setter Property="Foreground" Value="{DynamicResource WsSelB}" /></Style>
+  <Style Selector="StackPanel.short TextBlock.said.claude"><Setter Property="FontFamily" Value="{DynamicResource ContentControlThemeFontFamily}" /></Style>
+  <Style Selector="StackPanel.short TextBlock.said.note"><Setter Property="FontSize" Value="11.5" /><Setter Property="Margin" Value="0" /><Setter Property="Foreground" Value="{DynamicResource WsMuted}" /></Style>
+  <Style Selector="StackPanel.short TextBlock.who.error, StackPanel.short TextBlock.said.error, StackPanel.short TextBlock.ran.err"><Setter Property="Foreground" Value="{DynamicResource WsDelInk}" /></Style>
+  <Style Selector="StackPanel.short TextBlock.ran"><Setter Property="FontSize" Value="11.5" /><Setter Property="Foreground" Value="{DynamicResource WsMuted}" /></Style>
+
   <!-- period slider -->
   <Style Selector="Border.timeline">
     <Setter Property="BorderBrush" Value="{DynamicResource WsLine}" />

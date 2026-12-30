@@ -39,7 +39,7 @@ public sealed partial class WorkspaceStore
             var note = new Message
             {
                 Who = "note", Time = time,
-                Text = $"Recorded {(task is null ? "outside this app" : "for this task")}{(first.Author is { Length: > 0 } a ? " by " + a : "")}, into /{first.Origin}: " +
+                Text = RecordedNote + $"{(task is null ? "outside this app" : "for this task")}{(first.Author is { Length: > 0 } a ? " by " + a : "")}, into /{first.Origin}: " +
                        $"{Plural(files.Count, "file")} ({string.Join(", ", files.Take(5))}{(files.Count > 5 ? ", …" : "")})."
                        // The chat has the reply already, where there is one.
                        + (recording.Reply is { } what && chat.Count == 0 ? $"\n\n{what}{(said!.By is { } by ? $"\n({by})" : "")}" : ""),

@@ -16,6 +16,10 @@ public sealed class ShellLine
     public string Who { get; init; } = "out";
     public string Text { get; set; } = "";
     public long Time { get; init; }
+    /// <summary>Where it was typed or clicked; for a command that took the user elsewhere, where it took them.</summary>
+    public Place At { get; internal set; }
+    /// <summary>It is of a command that took the user to another place.</summary>
+    public bool Moved { get; internal set; }
 }
 
 /// <summary>A completion offered while typing a command: what Tab puts in the box, and where the command comes from.</summary>
@@ -35,20 +39,20 @@ public sealed partial class WorkspaceStore
     /// <summary>The prompt's lines in the stream, oldest first.</summary>
     public IReadOnlyList<ShellLine> Shell => _shell;
 
-    /// <summary>What is typed and not sent yet in each prompt: the Chat blade's and the one under the tasks. Kept here, so folding a chat keeps it.</summary>
-    public Dictionary<string, string> Drafts { get; } = [];
-
     /// <summary>The "!" command that's running, if any.</summary>
     public string? CommandRunning { get; private set; }
 
-    /// <summary>Where the prompt is, as a shell would show it: "Shop:/Banner".</summary>
+    /// <summary>Where the prompt is, as a shell would show it: "Shop:/Banner", or in a task "Shop:/Banner › Add a banner".</summary>
     public string PromptPath
-        => (Proj(U.Project)?.Name ?? "spaice") + ":" + (Node(U.Node) is { } n ? "/" + n.Feature : "");
+        => (Proj(U.Project)?.Name ?? "spaice") + ":" + (Here is { } n ? "/" + n.Feature : "")
+           + (Task(U.Task) is { } t ? string.Concat(TaskChain(t).Select(x => " › " + OneLine(x.Title, 40))) : "");
 
     /// <summary>A command that a click ran, shown in the stream as if it had been typed.</summary>
-    public void Echo(string command)
+    /// <param name="at">The task it is about, when that isn't the one the chat is in.</param>
+    public void Echo(string command, WorkTask? at = null)
     {
-        Add("cmd", command);
+        var line = Add("cmd", command);
+        if (at is not null) line.At = PlaceOf(at);
         Commit();
     }
 
@@ -62,10 +66,16 @@ public sealed partial class WorkspaceStore
     /// <summary>How many errors the prompt has shown: a chain stops when a command adds one.</summary>
     private int _errors;
 
-    private void Add(string who, string text)
+    /// <summary>Puts a line in the chat: in the place of the command that runs, else where the user is.</summary>
+    private ShellLine Add(string who, string text)
     {
-        _shell.Add(new ShellLine { Who = who, Text = text.Replace("\r\n", "\n"), Time = Now });
+        var run = _run.Value;
+        var line = new ShellLine { Who = who, Text = text.Replace("\r\n", "\n"), Time = Now, At = run?.At ?? Place, Moved = run?.Moved ?? false };
+        run?.Lines.Add(line);
+        if (run is null && who == "cmd") _clicked = line;
+        _shell.Add(line);
         if (_shell.Count > ShellMax) _shell.RemoveRange(0, _shell.Count - ShellMax);
+        return line;
     }
 
     /// <summary>
@@ -125,8 +135,16 @@ public sealed partial class WorkspaceStore
         }
     }
 
-    /// <summary>Runs one command, "!" command or prompt, as typed.</summary>
+    /// <summary>Runs one command, "!" command or prompt, as typed: its lines belong to where it is typed.</summary>
     private Task? SubmitOne(string text)
+    {
+        var before = _run.Value;
+        _run.Value = new CommandRun { At = Place };
+        try { return RunOne(text); }
+        finally { _run.Value = before; }
+    }
+
+    private Task? RunOne(string text)
     {
         if (text[0] == '!')
         {
@@ -290,7 +308,7 @@ public sealed partial class WorkspaceStore
             "fold" or "unfold" => ["chat", "projects", "features", "tasks", "changes", "files", "task-chat"],
             "chat" => ["full", "partial", "strip"],
             "help" => SpaiceCommands.All.Select(c => c.Name),
-            "task" => (Node(U.Node) is { } n ? D.Tasks.Where(t => t.Node == n.Id).OrderBy(t => t.Time).Select(t => t.Title) : []).Concat(["sub ", "rename ", "delete"]),
+            "task" => (Here is { } n ? D.Tasks.Where(t => t.Node == n.Id).OrderBy(t => t.Time).Select(t => t.Title) : []).Concat(["sub ", "rename ", "delete"]),
             _ => [],
         };
         list.AddRange(options.Where(o => o.StartsWith(arg, StringComparison.OrdinalIgnoreCase)).Distinct().Take(40)
@@ -325,11 +343,11 @@ public sealed partial class WorkspaceStore
         var pid = U.Project;
         if (arg.StartsWith('/'))
             return Nodes().Values.Where(n => n.Project == pid).Select(n => "/" + n.Feature + "/").Order(StringComparer.OrdinalIgnoreCase);
-        var here = Node(U.Node) ?? RootOf(pid);
+        var here = Here ?? RootOf(pid);
         var slash = arg.LastIndexOf('/');
         var from = here;
-        if (slash >= 0 && here is not null)
-            from = ResolveFeature(pid!, here, arg[..slash], out _);
+        if (slash >= 0 && here is not null && LeaveTasks(arg[..slash]).Way is { Length: > 0 } way)
+            from = ResolveFeature(pid!, here, way, out _);
         var prefix = slash >= 0 ? arg[..(slash + 1)] : "";
         var kids = from is null ? [] : Kids(from.Id).Select(k => prefix + k.Name + "/");
         return kids.Concat(slash < 0 ? D.Projects.Select(p => p.Name + ":").Append("..") : []);
@@ -415,11 +433,39 @@ public sealed partial class WorkspaceStore
             Err("Pick a project first: /cd <project>:" + (D.Projects.Count > 0 ? "  (" + string.Join(", ", D.Projects.Select(x => x.Name + ":")) + ")" : ""));
             return Done;
         }
-        var target = ResolveFeature(pid, pid == U.Project ? Node(U.Node) : null, arg, out var error);
+        if (pid == U.Project && Task(U.Task) is { } open)
+        {
+            var (task, rest) = LeaveTasks(arg);
+            if (rest == ".") return Done;
+            if (rest.Length == 0 && arg.Length > 0)
+            {
+                if (task is not null) SelectTask(task.Id);
+                else SelectNode(open.Node);
+                return Done;
+            }
+            arg = rest;
+        }
+        var target = ResolveFeature(pid, pid == U.Project ? Here : null, arg, out var error);
         if (target is null) { Err(error); return Done; }
         if (pid != U.Project) SelectProject(pid);
-        if (target.Id != U.Node) SelectNode(target.Id);
+        // To the feature an open task is in, too: that leaves the task.
+        if (target.Id != U.Node || U.Task is not null) SelectNode(target.Id);
         return Done;
+    }
+
+    /// <summary>
+    /// An open task is the last step of the path, so each ".." a path starts with first leaves a task: for the task it is
+    /// under, or for its feature (null). Returns that and the rest of the path.
+    /// </summary>
+    private (WorkTask? Task, string Way) LeaveTasks(string path)
+    {
+        var task = Task(U.Task);
+        while (task is not null && (path == ".." || path.StartsWith("../", StringComparison.Ordinal)))
+        {
+            path = path.Length > 3 ? path[3..] : "";
+            task = Task(task.Parent);
+        }
+        return (task, path);
     }
 
     /// <summary>
@@ -468,7 +514,7 @@ public sealed partial class WorkspaceStore
             Out(D.Projects.Count == 0 ? "No projects yet." : string.Join("\n", D.Projects.Select(p => $"  {p.Name}:")));
             return Done;
         }
-        if (Node(U.Node) is not { } n)
+        if (Here is not { } n)
         {
             Out(string.Join("\n", TopNodes(U.Project).Select(x => $"  {x.Name}/")));
             return Done;
@@ -533,8 +579,9 @@ public sealed partial class WorkspaceStore
 
     internal Task CmdNew(string args)
     {
-        if (Node(U.Node) is not { Feature.Length: > 0 } n) { Err("Pick a feature first: /cd <feature>"); return Done; }
-        ClearTask();
+        if (Here is not { Feature.Length: > 0 } n) { Err("Pick a feature first: /cd <feature>"); return Done; }
+        if (n.Id != U.Node) SelectNode(n.Id);
+        else ClearTask();
         Out($"Your next prompt starts a new task in /{n.Feature}.");
         return Done;
     }
@@ -713,7 +760,7 @@ public sealed partial class WorkspaceStore
     {
         if (U.Project is not { } pid) { Err("Pick a project first."); return false; }
         if (Selection(pid).Checked.Count > 0) return true;
-        if (Node(U.Node) is not { Feature.Length: > 0 } n) { Err("Tick features in the Features blade, or /cd to one."); return false; }
+        if (Here is not { Feature.Length: > 0 } n) { Err("Tick features in the Features blade, or /cd to one."); return false; }
         ToggleCheck(n.Id);
         return true;
     }
@@ -803,9 +850,22 @@ public sealed partial class WorkspaceStore
         return Done;
     }
 
+    /// <summary>/clear: takes away the command lines this place shows. Those of other places, and what was said, stay.</summary>
     internal Task CmdClear(string args)
     {
-        _shell.Clear();
+        var at = Place;
+        var tasks = at.Task is { } id ? TaskSubtree(id).ToHashSet(StringComparer.Ordinal) : null;
+        var nodes = tasks is null ? Depths(at.Node) : [];
+        _shell.RemoveAll(l => l.At == at || (tasks is not null ? l.At.Task is { } t && tasks.Contains(t) : l.At.Node is { } n && nodes.ContainsKey(n)));
+        return Done;
+    }
+
+    /// <summary>/more: shows earlier blocks. It leaves no line of its own, which would take the chat back to its end.</summary>
+    internal Task CmdMore(string args)
+    {
+        if (Chat().Earlier == 0) { Out("There's nothing earlier here."); return Done; }
+        if (_run.Value is { } run) _shell.RemoveAll(run.Lines.Contains);
+        ShowEarlier();
         return Done;
     }
 
@@ -856,8 +916,7 @@ public sealed partial class WorkspaceStore
             CreateNoWindow = true,
         };
         foreach (var a in args.Skip(1)) start.ArgumentList.Add(a);
-        var output = new ShellLine { Who = "out", Time = Now };
-        _shell.Add(output);
+        var output = Add("out", "");
         var queue = new ConcurrentQueue<string>();
         using var process = new Process { StartInfo = start };
         process.OutputDataReceived += (_, e) => { if (e.Data is not null) queue.Enqueue(e.Data); };
@@ -898,7 +957,7 @@ public sealed partial class WorkspaceStore
             }
             var end = cancel.IsCancellationRequested ? "Stopped." : process.ExitCode != 0 ? $"Exited with code {process.ExitCode}." : lines == 0 ? "Done (no output)." : "";
             if (end.Length > 0) output.Text = (output.Text.Length > 0 ? output.Text + "\n" : "") + end;
-            if (process.ExitCode != 0 && !cancel.IsCancellationRequested) _shell.Add(new ShellLine { Who = "err", Text = end, Time = Now });
+            if (process.ExitCode != 0 && !cancel.IsCancellationRequested) Add("err", end);
         }
         finally
         {

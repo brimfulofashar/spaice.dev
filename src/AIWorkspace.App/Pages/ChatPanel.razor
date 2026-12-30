@@ -1,6 +1,10 @@
 @using System.Collections.Immutable
-@* The chat and the prompt, in the Chat blade pinned at the left and under the tasks: the same conversation, each with its own prompt. Plain text goes to the agent, /commands to spaice (or the agent's own), !commands run allowed commands. *@
+@* The chat and the prompt, in the Chat blade pinned at the left and under the tasks, each with its own prompt. Plain text goes to the agent, /commands to spaice (or the agent's own), !commands run allowed commands.
+   It is always in a place, as a shell is in a folder: what happened there shows in full, what happened a level below shows as prompts and answers, and anything deeper as a line (see WorkspaceStore.Chat). *@
 @{
+    Enter();
+    var view = S.Chat(TaskOnly);
+    _stamp = view.Stamp;
     var N = S.Node(S.U.Node);
     var T = S.Task(S.U.Task);
     var canChat = S.PromptBlocked() is null;
@@ -53,15 +57,31 @@
         </Border>
         <ScrollViewer @ref="_messages">
             <StackPanel Margin="@(new A.Thickness(10, 4))" Spacing="6">
-                @if (T is null)
+                @if (view.Earlier > 0)
+                {
+                    <Button Classes="ghost" HorizontalAlignment="HorizontalAlignment.Left" OnClick="S.ShowEarlier" ToolTip.Tip="Show more of what happened here before (/more)"><TextBlock Text="@($"{view.Earlier} earlier")" /></Button>
+                }
+                @if (T is null && (TaskOnly || !view.Blocks.Any(b => b.Task is not null)))
                 {
                     <TextBlock Classes="empty" Text="@(N is { IsTrunk: false } ? $"Type what needs doing, for example “Add a banner to the home page”. Sending it starts a task in {N.Name}, and {S.CurrentAgent.Name} makes the changes in the solution folder. Mark the task as done to record them in the feature." : N is not null ? $"Ask {S.CurrentAgent.Name} about the project, for example “How do orders reach the kitchen?” or “Which features does it have?”. It reads the code and answers; nothing changes. /{N.Feature} holds the releases: pick a feature to start work in it." : "Pick a feature first, or type /cd to go to one. /help lists the commands.")" />
                 }
-                else if (T.Messages.Count == 0)
+                else if (T is { Messages.Count: 0 })
                 {
                     <TextBlock Classes="empty" Text="@($"No prompts yet. What you send goes to {S.CurrentAgent.Name}, which changes the solution's files for this task.")" />
                 }
-                @foreach (var (m, line) in Stream(T))
+                @foreach (var block in view.Blocks)
+                {
+                if (block.Feature is { } place)
+                {
+                    var node = block.Node;
+                    <Button Classes="goto place" ToolTip.Tip="@($"Go to this feature (/cd {place})")" OnClick='() => { S.Echo("/cd " + place); S.SelectNode(node); }'><TextBlock Text="@place" /></Button>
+                }
+                if (block.Depth > 0)
+                {
+                    @Short(block)
+                    continue;
+                }
+                foreach (var (m, line, _) in block.Entries)
                 {
                     if (m is not null)
                     {
@@ -93,6 +113,7 @@
                         @* "res", not "out": that class greys out what falls outside the period. *@
                         <SelectableTextBlock Classes="@(line.Who == "err" ? "sh err" : "sh res")" TextWrapping="TextWrapping.Wrap" Text="@line.Text" />
                     }
+                }
                 }
                 @if (T is not null)
                 {
@@ -152,8 +173,9 @@
     Blazonia.Components.TextBox? _input;
     Blazonia.Components.ScrollViewer? _messages;
     bool _keysHooked;
-    string? _shownTask;
-    long _shown = -1;
+    Place _place;
+    (int, long, int) _stamp;
+    (Place, (int, long, int))? _shown;
     // Going through the history: the entry shown (-1: none), what was typed before, the Ctrl+R term, the text last put in the box.
     int _hist = -1;
     string? _stash, _search, _set;
@@ -179,23 +201,76 @@
     /// <summary>Which chat this is: each keeps what is typed in it.</summary>
     [Parameter] public string Name { get; set; } = "Chat";
 
+    /// <summary>Shows only the picked task, not the features' or the project's work: the chat under the tasks.</summary>
+    [Parameter] public bool TaskOnly { get; set; }
+
     string Draft
     {
-        get => S.Drafts.GetValueOrDefault(Name, "");
-        set => S.Drafts[Name] = value;
+        get => S.DraftOf(Name);
+        set => S.KeepDraft(Name, value);
     }
 
-    /// <summary>The task's messages and the prompt's lines, in the order they came; on a tie the prompt's line first.</summary>
-    IEnumerable<(Message? M, ShellLine? L)> Stream(WorkTask? t)
+    /// <summary>In another place the box holds that place's draft: going through the history or a list doesn't go on there.</summary>
+    void Enter()
     {
-        var ms = t?.Messages ?? [];
-        var ls = S.Shell;
-        int i = 0, j = 0;
-        while (i < ms.Count || j < ls.Count)
+        if (_place == S.Place) return;
+        _place = S.Place;
+        _hist = _pick = -1;
+        _search = _stash = _hidden = null;
+    }
+
+    /// <summary>
+    /// What happened below this place, in short: a task's title, then a level down its prompts and answers, and deeper
+    /// only how much there is. Picking the title goes to the task, where all of it is.
+    /// </summary>
+    RenderFragment Short(ChatBlock b) => __builder =>
+    {
+        var outside = S.InPeriod(b.Time) ? "" : " out";
+        if (b.Task is { } t)
         {
-            if (j >= ls.Count || i < ms.Count && ms[i].Time < ls[j].Time) yield return (ms[i++], null);
-            else yield return (null, ls[j++]);
+            var id = t.Id;
+            var files = b.Depth > 1 && b.Newest ? S.FileCount(t) : 0;
+            var about = string.Join(" · ", new[]
+            {
+                b.Newest ? S.StateOf(t) : null,
+                b.Depth > 1 && b.Prompts > 0 ? Plural(b.Prompts, "prompt") : null,
+                files > 0 ? Plural(files, "file") : null,
+                b.Depth == 1 && b.Steps > 0 ? Plural(b.Steps, "step") : null,
+                When(b.Time),
+            }.OfType<string>());
+            <Button Classes="@("goto task" + outside)" ToolTip.Tip="@($"Go to this {Kind(t)}, to see all of it (/task {t.Title})")" OnClick='() => { S.Echo("/task " + S.Task(id)?.Title); S.SelectTask(id); }'>
+                <StackPanel>
+                    <TextBlock Classes="t" TextWrapping="TextWrapping.Wrap" Text="@($"[{(t.Done ? "x" : " ")}] {(t.Parent is null ? "" : "↳ ")}{t.Title}")" />
+                    <TextBlock Classes="meta" Text="@about" />
+                </StackPanel>
+            </Button>
         }
+        if (b.Depth > 1 || b.Entries.Count == 0) return;
+        <StackPanel Classes="@("short" + outside)" Spacing="3">
+            @foreach (var (m, line, answer) in b.Entries)
+            {
+                if (m is not null)
+                {
+                    <Grid ColumnDefinitions="@("52,*")">
+                        <TextBlock Classes="@("who " + m.Who)" Text="@(m.Who switch { "you" => "you", "claude" => "agent", "error" => "problem", _ => "" })" />
+                        <TextBlock Grid.Column="1" Classes="@("said " + m.Who)" TextWrapping="TextWrapping.Wrap" TextTrimming="TextTrimming.CharacterEllipsis" MaxLines="@ShortLines" Text="@m.Text.Trim()" />
+                    </Grid>
+                }
+                else if (line is not null)
+                {
+                    <TextBlock Classes="@(answer?.Who == "err" ? "ran err" : "ran")" TextTrimming="TextTrimming.CharacterEllipsis" Text="@($"› {line.Text}   {FirstLine(answer?.Text)}")" />
+                }
+            }
+        </StackPanel>
+    };
+
+    /// <summary>How many lines of a prompt or an answer show from a level above: the rest is in its task.</summary>
+    const int ShortLines = 6;
+
+    static string FirstLine(string? text)
+    {
+        var lines = (text ?? "").Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        return lines.Length == 0 ? "" : lines[0] + (lines.Length > 1 ? " …" : "");
     }
 
     public sealed record PlaceOption(string Feature, string Text)
@@ -419,12 +494,10 @@
             _keysHooked = true;
             box.AddHandler(AI.InputElement.KeyDownEvent, (_, e) => Key(box, e), Avalonia.Interactivity.RoutingStrategies.Tunnel);
         }
-        // Show the newest line when the task, its messages or the prompt's lines change.
-        var t = S.Task(S.U.Task);
-        var shown = (t?.Messages.Count ?? 0) * 1_000_003L + S.Shell.Count * 1_009L + (S.Shell.Count > 0 ? S.Shell[^1].Text.Length : 0);
-        if (t?.Id != _shownTask || shown != _shown)
+        // Show the newest line in another place, and when something was added at the end.
+        var shown = (_place, _stamp);
+        if (shown != _shown)
         {
-            _shownTask = t?.Id;
             _shown = shown;
             var sv = _messages?.NativeControl;
             Avalonia.Threading.Dispatcher.UIThread.Post(() => sv?.ScrollToEnd(), Avalonia.Threading.DispatcherPriority.Background);

@@ -71,6 +71,7 @@ These are about the app and the projects people make with it, not about this rep
 - **Nothing goes to GitHub on its own**, and nothing there is replaced without asking.
 - **Task names, final replies and file descriptions go along with every push. Chats don't**, unless the user shares one. Never send a prompt or a chat along without that.
 - **Everything the user can click has a slash command.**
+- **Everything in the chat belongs to a place:** a project, a feature or a task (`WorkspaceStore.Chat.cs`). A command that acts on "this feature" uses `Here`, not `U.Node`: the open task can be in a feature below the one picked in the tree. What takes the user elsewhere calls `Arrived`.
 - **The window never waits for slow work.** Git, ChangeGraph and the agent run in the background, and an agent's run doesn't wait for bookkeeping. A project can have thousands of files, so gather what is needed about them in one pass and never search the history file by file. A feature can have hundreds of tasks: `TaskTree` and `TaskRow` are drawn again only when `TaskRow.Shown` differs, so whatever a row shows has to be in it. For what an agent sends while it works, use `CommitSoon`, not `Commit`.
 - **A project's folder is left alone while it is in use.** Before anything that changes its files or the task they belong to, ask `IsInUse`: the agent may be working, or a task being recorded in the background.
 - **Work with any of the agents.** What only one of them can do belongs in its adapter.
