@@ -32,7 +32,7 @@ public sealed partial class WorkspaceStore
     public bool HasEdits(WorkTask t) => t.Own ? t is { Base: not null, Edited: true } : Proj(ProjectOf(t))?.Editing == t.Id;
 
     /// <summary>Whether something is going on for a task that needs its files left alone.</summary>
-    private bool IsBusy(WorkTask t) => _running.ContainsKey(t.Id) || _recording.Contains(t.Id);
+    private bool IsBusy(WorkTask t) => _running.ContainsKey(t.Id) || _recording.Contains(t.Id) || MakerOf(t) is not null;
 
     /// <summary>The folder a task's files are in: its own, or the solution's.</summary>
     public string WorkFolder(WorkTask t) => t is { Own: true, Base: not null } ? FolderPath(t) : Proj(ProjectOf(t))?.Folder ?? "";
@@ -124,7 +124,7 @@ public sealed partial class WorkspaceStore
     private async Task Prepare(WorkTask t, Project p, Solution s, CancellationToken cancel)
     {
         if (!t.Own || cancel.IsCancellationRequested) return;
-        var (feature, path, had, free) = (FeatureOf(t), FolderPath(t), FolderOf(t), p.Editing is null);
+        var (feature, path, had, free) = (FeatureOf(t), FolderPath(t), FolderOf(t), p.Editing is null && t.AskedBy is null);
         if (t.Base is not null && had is null)
             Say(t, "note", "This task's folder was not there any more, so it is made anew." + (t.Edited ? " The edits in it that weren't recorded are gone with it." : ""));
         _preparing.Add(t.Id);
@@ -339,6 +339,7 @@ public sealed partial class WorkspaceStore
                 }
                 catch (Exception ex) when (IsTrouble(ex)) { Fail(ex.Message); return; }
             Commit();
+            NextAsked(ProjectOf(t));
         }, "Discard");
     }
 

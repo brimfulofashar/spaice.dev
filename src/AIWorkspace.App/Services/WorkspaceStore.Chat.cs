@@ -28,7 +28,7 @@ public sealed class ChatBlock
     public int Depth { get; init; }
     /// <summary>The feature to name above it ("/Site/Guide"), when it is another than the block's above; else null.</summary>
     public string? Feature { get; internal set; }
-    /// <summary>It shows under the task whose plan it is a part of, not under its own feature.</summary>
+    /// <summary>It shows under the task whose plan it is a part of, or that asked for it, not under its own feature.</summary>
     public bool IsPart { get; init; }
     public List<ChatEntry> Entries { get; } = [];
     /// <summary>How many of the agent's steps are left out.</summary>
@@ -76,9 +76,11 @@ public sealed partial class WorkspaceStore
         var running = _running.ContainsKey(t.Id);
         var states = new[]
         {
-            IsWaiting(t.Id) ? "waits for its turn" : IsPreparing(t.Id) ? "its folder is being made" : IsPlanning(t.Id) ? "planning" : running ? AgentOf(t).Name + " is working" : null,
+            IsWaiting(t.Id) ? "waits for its turn" : IsPreparing(t.Id) ? "its folder is being made" : IsPlanning(t.Id) ? "planning" : running ? AgentOf(t).Name + " is working" : MakerOf(t) is not null ? AgentOf(t).Name + " is making it" : null,
+            HandOverOf(t) is { } asked ? (asked.Asks ? "needs an answer about /" : "waits for a change in /") + FeatureOf(asked.Task) : null,
             t.Plan is not null ? "plan to review" : null,
-            t is { Queued: not null, Done: false } && t.Plan is null && !running ? "waits for its turn in the plan" : null,
+            t is { Queued: not null, Done: false } && t.Plan is null && !running ? t.AskedBy is null ? "waits for its turn in the plan" : "not begun yet" : null,
+            StraysOf(t).Count > 0 ? "changed other features' files" : null,
             IsRecording(t.Id) ? "being recorded" : HasEdits(t) ? "edits not recorded yet" : null,
         }.OfType<string>().ToList();
         return states.Count == 0 ? null : string.Join(" · ", states);
@@ -204,7 +206,7 @@ public sealed partial class WorkspaceStore
 
     /// <summary>
     /// The tasks a place shows, with how far below it each one is: the open task with its sub-tasks, or the tasks of the
-    /// feature and those under it. The parts of a task's plan are under that task too, though each is in a feature of its own.
+    /// feature and those under it. The parts of a task's plan, and what it asked for in other features, are under that task too.
     /// </summary>
     private Dictionary<string, (WorkTask Task, int Depth, bool IsPart)> Below(Place at)
     {
@@ -218,8 +220,8 @@ public sealed partial class WorkspaceStore
                 if (depths.TryGetValue(t.Node, out var depth) && !(Task(t.Parent) is { } parent && depths.ContainsKey(parent.Node))) Add(t, depth + 1, false);
         }
         // A part in the place's own feature is a task of that feature like any other.
-        foreach (var part in D.Tasks.Where(t => t.PartOf is not null && t.Node != at.Node))
-            if (tasks.TryGetValue(part.PartOf!, out var whole)) Add(part, whole.Depth + 1, true);
+        foreach (var part in D.Tasks.Where(t => (t.PartOf ?? t.AskedBy) is not null && t.Node != at.Node))
+            if (tasks.TryGetValue((part.PartOf ?? part.AskedBy)!, out var whole)) Add(part, whole.Depth + 1, true);
         return tasks;
 
         void Add(WorkTask t, int depth, bool isPart)

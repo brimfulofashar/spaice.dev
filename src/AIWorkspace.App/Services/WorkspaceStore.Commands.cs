@@ -357,6 +357,7 @@ public sealed partial class WorkspaceStore
                 if (n is null) { Err("No feature is picked: /cd <feature>"); return Done; }
                 var purpose = Proj(pid)?.Purposes.GetValueOrDefault(n.Feature);
                 Out($"/{n.Feature}" + (purpose is { Length: > 0 } ? $"\n{purpose}" : "")
+                    + (Proj(pid) is { } in_ && !n.IsTrunk ? $"\n{RoleLine(in_, n.Feature)}" + (in_.Roles.GetValueOrDefault(n.Feature)?.Notes.Count is > 0 and var many ? $"\n{Plural(many, "note")} (/feature note)" : "") : "")
                     + $"\n{Plural(Kids(n.Id).Count(), "sub-feature")}, {Plural(D.Tasks.Count(t => t.Node == n.Id), "task")}"
                     + (Proj(pid) is { } its && CheckText(its, n.Feature) is { } check ? "\n" + check : ""));
                 return Done;
@@ -388,8 +389,11 @@ public sealed partial class WorkspaceStore
                 Out("In this order: " + string.Join(", ", Kids(above).Select(k => k.Name)));
                 return Done;
             }
+            case "role" or "agent" or "model" or "effort" or "purpose" or "note" or "notes":
+                CmdRole(verb, rest);
+                return Done;
             default:
-                Err("/feature [new <name> | rename <name> | move <up | down | first | last | before <feature> | after <feature>> | delete]");
+                Err("/feature [new <name> | rename <name> | move <up | down | first | last | before <feature> | after <feature>> | role | agent <name> | model <name> | effort <level> | purpose <text> | note [not] <text> | delete]");
                 return Done;
         }
     }

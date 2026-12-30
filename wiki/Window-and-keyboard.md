@@ -38,7 +38,7 @@ You don't have to wait for the agent. Go somewhere else, [start another task](Ta
 [1] working: Add a banner in /Banner
 ```
 
-A prompt that has to wait for another agent says `waiting for its turn`. When it's done, the line says so: `finished`, `answered`, `recorded`, `plan to review` or `problem`.
+A prompt that has to wait for another agent says `waiting for its turn`, and a task that needs another feature says `waiting for a change in /Prices`, or `needs an answer about /Prices` when you have to choose. When it's done, the line says so: `finished`, `answered`, `recorded`, `plan to review` or `problem`.
 
 - **Go there** by clicking the line, or with `/jobs 1`. Once you've been there, the line goes away.
 - **See them all** with `/jobs`, if there are several.

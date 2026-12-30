@@ -48,6 +48,31 @@ If you changed files in your project's folder yourself, the next task you start 
 
 A task you started with an older version of spaice still works in your project's folder until you finish it.
 
+### When an agent needs another feature
+
+Say the agent working on the basket needs the prices rounded, and that code belongs to **Prices**. It doesn't change it on the side. It asks, and the change becomes a small task in **Prices**, recorded there. What happens next depends on **Prices**:
+
+| In the other feature | What happens |
+|---|---|
+| Nobody is working there | The same agent makes the change itself, in a copy of that feature's files, then goes on with its own task |
+| An agent is working there | The request waits until that agent has finished. The change is then made there, and the first agent goes on by itself |
+| There are edits you haven't recorded, and nobody is working | You choose: **Go ahead** beside them, or **Wait** until you've marked that task as done |
+
+![A task that needs a change in another feature, with the buttons Go ahead, Wait, Do it here and Leave it](../images/agents-handover.png)
+
+You can also press **Do it here** to have the change made in the task's own feature, or **Leave it** and say yourself how to go on. The same answers work as commands: `/handover go`, `wait`, `here` and `drop`. `/handover` alone says what the task is waiting for.
+
+The basket then uses **Prices**, so **Prices** comes along when you release it. You still mark the basket's own task as done yourself.
+
+If agents keep asking for more, or two tasks would wait for each other, spaice stops and asks you.
+
+### When a task changed another feature's files
+
+An agent can forget to ask. If a task changed files that mainly [belong to another feature](Features.md#see-which-files-belong-to-a-feature), spaice tells you when you mark it as done, and records nothing yet:
+
+- **Move to /Prices** records those edits in that feature, and the rest here. Or type `/done move`.
+- **Record them here** keeps everything in this feature. Or type `/done here`.
+
 ### When two tasks change the same thing
 
 Say one task made the banner blue and another made it red. The first one you finish is recorded. When you finish the second, spaice sees the clash and records nothing yet. That task's agent gets both versions and puts them together. Look at the result in **Changes**, ask for something else if you don't like it, then mark the task as done again.

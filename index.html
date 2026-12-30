@@ -172,6 +172,8 @@ nav .btn{min-height:40px;padding:0 18px;font-size:15px}
 .frame{border-radius:16px;padding:clamp(18px,3vw,40px);background:var(--skySoft);display:flex;justify-content:center}
 .frame img{border-radius:10px;border:1px solid var(--line);box-shadow:0 18px 44px rgba(16,34,58,.18);max-height:600px;width:auto}
 .benefit.flip{grid-template-columns:minmax(0,7fr) minmax(0,5fr)}
+.frame.map{align-items:center}
+.frame.map svg{width:100%;max-width:520px;height:auto;display:block}
 .frame.pair{padding:clamp(14px,1.6vw,20px)}
 .pair{gap:16px;align-items:flex-start}
 .pair figure{margin:0;flex:var(--a) 1 0;min-width:0;display:grid;gap:10px}
@@ -426,7 +428,23 @@ footer a{color:#e8f1f8}
       <div class="frame"><button class="zoom" type="button" aria-label="Enlarge"><img src="images/proposed-features.png" width="640" height="409" alt="Proposed features: Shop with Till under it, Site and Orders, each with a one-line purpose, how many files belong to it and what it uses."></button></div>
     </article>
 
-    <article class="benefit">
+    <article class="benefit" id="map">
+      <div class="copy">
+        <span class="kicker">Mapped not Guessed</span>
+        <h2>See how your code fits together before you change it</h2>
+        <p class="lede">spaice works out a map of your code: what's in each file, and which files use which. It reads the code itself, on your computer, so making the map doesn't use an agent or any of your allowance.</p>
+        <ul>
+          <li><span>Pick a feature and arrows mark what it uses and what uses it, so you can see what a change might affect before you ask for it.</span></li>
+          <li><span>When you bring in a project you already have, the agent gets a list of your files and the types in them. It can suggest features from that instead of opening everything to find its way around.</span></li>
+          <li><span>When a task uses another feature's work, spaice links the two as it records the task. That's how a release knows what else has to go with it.</span></li>
+          <li><span>If a file is under the wrong feature, choose another one beside the file or type <code>/assign src/Till.cs Shop</code>, and the links are worked out again.</span></li>
+          <li><span>It reads 23 languages, and counts a link only when the code makes it clear. It can miss one that isn't in the code, such as a class named in a settings file.</span></li>
+        </ul>
+      </div>
+      <div class="frame map"><svg viewBox="0 0 400 372" role="img" aria-label="A map of some code. The Site feature has Menu.cs and Basket.cs, Orders has Order.cs and Phone.cs, and Shop has Bread.cs and Till.cs. Menu.cs uses Bread.cs, and Basket.cs and Order.cs use Till.cs. So when you pick Shop, spaice marks Site and Orders as depending on it."><rect x="16" y="12" width="176" height="84" rx="12" fill="#10253c" stroke="#4fb3e8" stroke-width="2"/><text x="30" y="37" font-size="15" font-weight="700" fill="#4fb3e8" font-family="Inter,sans-serif">Site</text><rect x="208" y="12" width="176" height="84" rx="12" fill="#10253c" stroke="#5cc99a" stroke-width="2"/><text x="222" y="37" font-size="15" font-weight="700" fill="#5cc99a" font-family="Inter,sans-serif">Orders</text><rect x="26" y="54" width="75" height="30" rx="7" fill="#1c3854"/><text x="63.5" y="74" text-anchor="middle" font-size="13.5" fill="#e8f1f8" font-family="Inter,sans-serif">Menu.cs</text><rect x="107" y="54" width="75" height="30" rx="7" fill="#1c3854"/><text x="144.5" y="74" text-anchor="middle" font-size="13.5" fill="#e8f1f8" font-family="Inter,sans-serif">Basket.cs</text><rect x="218" y="54" width="75" height="30" rx="7" fill="#1c3854"/><text x="255.5" y="74" text-anchor="middle" font-size="13.5" fill="#e8f1f8" font-family="Inter,sans-serif">Order.cs</text><rect x="299" y="54" width="75" height="30" rx="7" fill="#1c3854"/><text x="336.5" y="74" text-anchor="middle" font-size="13.5" fill="#e8f1f8" font-family="Inter,sans-serif">Phone.cs</text><rect x="112" y="196" width="176" height="84" rx="12" fill="#10253c" stroke="#b48cf2" stroke-width="2"/><text x="126" y="265" font-size="15" font-weight="700" fill="#b48cf2" font-family="Inter,sans-serif">Shop</text><rect x="122" y="208" width="75" height="30" rx="7" fill="#1c3854"/><text x="159.5" y="228" text-anchor="middle" font-size="13.5" fill="#e8f1f8" font-family="Inter,sans-serif">Bread.cs</text><rect x="203" y="208" width="75" height="30" rx="7" fill="#1c3854"/><text x="240.5" y="228" text-anchor="middle" font-size="13.5" fill="#e8f1f8" font-family="Inter,sans-serif">Till.cs</text><path d="M63.5 84C63.5 146 159.5 146 159.5 205" fill="none" stroke="#ff9a4d" stroke-width="2.4" stroke-linecap="round"/><path d="M153.5 198l6 8 6-8" fill="none" stroke="#ff9a4d" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M144.5 84C144.5 146 232 146 232 205" fill="none" stroke="#ff9a4d" stroke-width="2.4" stroke-linecap="round"/><path d="M226 198l6 8 6-8" fill="none" stroke="#ff9a4d" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M255.5 84C255.5 146 249 146 249 205" fill="none" stroke="#ff9a4d" stroke-width="2.4" stroke-linecap="round"/><path d="M243 198l6 8 6-8" fill="none" stroke="#ff9a4d" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M16 304H384" stroke="#2b4a68" stroke-width="1.5"/><text x="16" y="332" font-size="14" fill="#a9bccd" font-family="Inter,sans-serif">When you pick Shop:</text><text x="16" y="358" font-size="15" font-family="Inter,sans-serif" fill="#e8f1f8"><tspan fill="#ff9a4d" font-weight="700">↙</tspan> Site and <tspan fill="#ff9a4d" font-weight="700">↙</tspan> Orders depend on it</text></svg></div>
+    </article>
+
+    <article class="benefit flip">
       <div class="copy">
         <span class="kicker">Permission not Forgiveness</span>
         <h2>You choose the commands the agent may run</h2>
@@ -440,7 +458,7 @@ footer a{color:#e8f1f8}
       <div class="frame"><button class="zoom" type="button" aria-label="Enlarge"><img src="images/commands.png" width="640" height="642" alt="The commands the AI agent may run: a tree of .NET, Node, Python, Git and other commands, with dotnet build, dotnet test and git status ticked."></button></div>
     </article>
 
-    <article class="benefit flip">
+    <article class="benefit">
       <div class="copy">
         <span class="kicker">Choice not Lock-in</span>
         <h2>Pick the agent, the model and the effort for each project</h2>
@@ -454,7 +472,7 @@ footer a{color:#e8f1f8}
       <div class="frame"><button class="zoom" type="button" aria-label="Enlarge"><img src="images/agent-settings.png" width="640" height="507" alt="Project settings with drop-downs for the coding agent, model and effort. The agent list is open, showing Claude Code, Codex and Antigravity."></button></div>
     </article>
 
-    <article class="benefit" id="agents">
+    <article class="benefit flip" id="agents">
       <div class="copy">
         <span class="kicker">Overlap not Overwrite</span>
         <h2>Put several agents to work at the same time</h2>
@@ -465,6 +483,8 @@ footer a{color:#e8f1f8}
           <li><span>When you mark a task as done, its work is added to whatever the feature has by then. Changes in different places are combined for you.</span></li>
           <li><span>If two tasks changed the same lines, nothing is recorded yet. The second task's agent gets both versions and puts them together, and you check the result before you mark it as done again.</span></li>
           <li><span>Work that combines without trouble can still break something. Give spaice your build or test command and it runs after every task you finish. If it fails, you see why, and one click asks the agent to fix it.</span></li>
+          <li><span>If an agent needs a change in another feature, it asks for it, and the change is recorded in the feature it belongs to. When another agent is at work there, the request waits for it to finish, and the first one then carries on by itself. You can see every request and answer in the chat.</span></li>
+          <li><span>Each feature can have its own agent, model and notes, so whoever works there next knows what the last one found out.</span></li>
           <li><span>In the chat, <code>/jobs</code> lists the work going on elsewhere, <code>/jobs most 5</code> lets five agents work at once, and <code>/folder open</code> opens a task's copy of the files.</span></li>
         </ul>
       </div>
@@ -521,6 +541,7 @@ footer a{color:#e8f1f8}
         <ul>
           <li>A fresh session has to read through the code again to get its bearings</li>
           <li>You end up with two components doing the same job</li>
+          <li>You find out what else a change affects after you've made it</li>
           <li>A day's work turns up as one big diff</li>
           <li>The reason for a change is in a chat you've since closed</li>
           <li>A release is whatever has been merged into main so far</li>
@@ -531,6 +552,7 @@ footer a{color:#e8f1f8}
         <ul>
           <li>Each request comes with a summary of what the feature already has</li>
           <li>Work goes into the feature that ought to own it</li>
+          <li>You can see which features use the one you're about to change</li>
           <li>Each task is recorded separately, in its own feature</li>
           <li>Every version of a file keeps a note of why it changed</li>
           <li>A release is the features you pick, and what they depend on</li>
@@ -574,12 +596,12 @@ footer a{color:#e8f1f8}
       <details><summary>Which AI agents can I use?</summary><p>Claude Code, Codex and Antigravity. You choose one for each project, along with its model and effort. Codex and Antigravity support is new: it's built from their published documentation and hasn't been proven on real projects yet, so try it on something small first.</p></details>
       <details><summary>Does it matter which agent I choose?</summary><p>The features, tasks, recordings and releases work the same way. The differences are in what the agents allow. Claude Code refuses commands that aren't on your list. So does Antigravity, unless your own Antigravity settings allow them. Codex can't be held to a list, so it's told yours and relies on its own sandbox, where commands can only change files in the task's folder and can't use the network. Slash commands go to Claude Code and Antigravity, but not to Codex.</p></details>
       <details><summary>What do I need to run it?</summary><p>A supported AI coding agent that's signed in on your computer. For Claude Code, that means <code>claude</code> on your PATH, or the copy the Claude desktop app keeps (run it once in a terminal and type <code>/login</code>). For Codex or Antigravity, install its command-line tool and run <code>codex</code> or <code>agy</code> once in a terminal to sign in. If you want to push to GitHub, you'll also need git set up with your GitHub credentials.</p></details>
-      <details><summary>Can several agents work at the same time?</summary><p>Yes, on one feature or on several, and three at once unless you change the number. Each task works in its own copy of your files. If two of them change the same lines, you check the combined result before it's recorded, and your own build or tests can run after every task. There's more on this under <a href="#agents">Overlap not Overwrite</a>.</p></details>
+      <details><summary>Can several agents work at the same time?</summary><p>Yes, on one feature or on several, and three at once unless you change the number. Each task works in its own copy of your files. If two of them change the same lines, you check the combined result before it's recorded, and your own build or tests can run after every task. An agent that needs a change in another feature asks for it there instead of making it on the side. There's more on this under <a href="#agents">Overlap not Overwrite</a>.</p></details>
       <details><summary>Will it use my AI subscription?</summary><p>Yes. spaice runs the agent's own command-line tool, so usage counts against your account exactly as it would if you ran the agent in a terminal yourself. Several tasks at once use it up faster.</p></details>
       <details><summary>Where does my code go?</summary><p>spaice runs locally and keeps its own data on your machine. Your code is sent wherever your AI agent sends it, and to GitHub when you push, publish or release. Your tasks' names, the agent's summary of each change and what each file is for go along with it. Your chats stay on your computer unless you choose to share one.</p></details>
       <details><summary>What's ChangeGraph?</summary><p>It's what spaice uses on top of git. It records changes by feature, and keeps track of which changes depend on which and what each one was for. Your features are ordinary git branches and your releases are ordinary tags, so the rest of your team can carry on using git.</p></details>
       <details><summary>I'd rather work in a terminal. Is this for me?</summary><p>It should suit you. Everything you can click has a command you can type in the chat, which stays pinned on the left: <code>/cd</code> and <code>/ls</code> to move around, <code>/task</code>, <code>/period</code> and <code>/project</code> to manage work, <code>/diff</code> and <code>/why</code> to read changes. Plain text goes to the agent, and so do its own slash commands if it takes them. <code>/help</code> lists them all. spaice isn't a terminal itself, so a command that only works on the agent's interactive screen won't do anything useful here.</p></details>
-      <details><summary>Can I use it on an existing project?</summary><p>Yes. Open the folder and describe what's in it, and the agent will suggest features based on the code that's there. Changes recorded outside spaice get picked up as well.</p></details>
+      <details><summary>Can I use it on an existing project?</summary><p>Yes. Open the folder and describe what's in it, and the agent will suggest features based on the code that's there. spaice maps the code first, so you can also see which features use each other (see <a href="#map">Mapped not Guessed</a>). Changes recorded outside spaice get picked up as well.</p></details>
     </div>
   </div>
 </section>

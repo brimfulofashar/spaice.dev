@@ -72,7 +72,15 @@ Features start from the code there was when you first opened the project. See [W
 
 ### I can't type in a task
 
-It's done. Type `/reopen` to carry on with it, or `/new` to start another one. If it waits for an answer to a plan, [answer that first](Plans.md#answer-it).
+It's done. Type `/reopen` to carry on with it, or `/new` to start another one. If it waits for an answer to a plan, [answer that first](Plans.md#answer-it). If it waits for a change in another feature, `/handover` says how far that is, and `/handover drop` goes on without it.
+
+### A task waits for another feature and nothing happens
+
+Type `/handover` in it. If the change there is waiting for you, the text says why: the agent was stopped or had a problem, or two versions had to be put together. Type `/handover open`, look at that task and mark it as done. The first task then goes on by itself. After you've closed and opened spaice, nothing that waited starts again until you press **Go ahead**.
+
+### "… is another file in /… by now"
+
+Somebody has changed the file in the other feature since your task began, so your edits can't be moved there as they are. Type `/done here` to record them with your task, or ask the agent for the change in that feature.
 
 ### A file lists more changes than were made
 

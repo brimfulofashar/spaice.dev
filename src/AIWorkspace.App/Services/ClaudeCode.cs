@@ -68,7 +68,8 @@ public sealed class ClaudeCodeAgent : CliAgent
             args.AddRange(["--permission-mode", "dontAsk", "--allowedTools", "Read Glob Grep"]);
             if (!request.Keep) args.Add("--no-session-persistence");
         }
-        if (request.Read is { Length: > 0 } read) args.AddRange(["--add-dir", read]);
+        // It may read what is in these, and in the mode that accepts edits change it: reading only keeps to the tools above.
+        if (request.Others.Count > 0) args.AddRange(["--add-dir", .. request.Others]);
         if (request.Model is { Length: > 0 } model) args.AddRange(["--model", model]);
         if (request.Effort is { Length: > 0 } effort) args.AddRange(["--effort", effort]);
         if (request.System is { Length: > 0 } system) args.AddRange(["--append-system-prompt", system]);

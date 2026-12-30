@@ -32,6 +32,8 @@ public sealed class CodexAgent : CliAgent
         var edit = request.Mode == AgentMode.Edit;
         // The folder is a ChangeGraph repository, not always a git one. Values after -c that aren't TOML are taken as text.
         var args = new List<string> { "exec", "--json", "--skip-git-repo-check", "--sandbox", edit ? "workspace-write" : "read-only", "-c", "approval_policy=never" };
+        // Its sandbox lets it read everywhere, but change files only in its own folder and those named here.
+        if (edit && request.Also is { Length: > 0 } also) args.AddRange(["--add-dir", also]);
         if (request.Model is { Length: > 0 } model) args.AddRange(["--model", model]);
         if (request.Effort is { Length: > 0 } effort) args.AddRange(["-c", "model_reasoning_effort=" + effort]);
         if (schemaFile is not null) args.AddRange(["--output-schema", schemaFile]);

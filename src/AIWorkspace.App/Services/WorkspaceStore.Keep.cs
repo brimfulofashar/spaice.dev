@@ -22,7 +22,7 @@ public sealed partial class WorkspaceStore
         var own = t.Recordings.Where(r => !p.Adopted.Contains(r.Group)).ToList();
         if (!start && t.Session is null && own.Count == 0 && t.Cg is null) return null;
         var agent = AgentOf(t);
-        var by = agent.Name + (p.AgentSetups.GetValueOrDefault(agent.Id)?.Model is { Length: > 0 } model ? $" ({model})" : "");
+        var by = agent.Name + (SetupOf(p, FeatureOf(t), agent).Model is { Length: > 0 } model ? $" ({model})" : "");
         var title = Solution.TitleOf(t.Title);
         return new TaskNotes(t.Id, t.Cg, title, t.Cg is not null && title != t.CgTitle, FeatureOf(t), agent.Name, by,
             own.Select(r => new WorkNotes(r.Group, r.Time, r.Reply, new Dictionary<string, string>(r.About))).ToList(), t.CgChat,

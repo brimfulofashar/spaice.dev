@@ -17,9 +17,14 @@ public enum AgentMode { Edit, ReadOnly }
 /// <param name="Model">The model to use; null for the agent's own default.</param>
 /// <param name="Effort">How hard it thinks ("low", "high"…); null for the agent's own default.</param>
 /// <param name="Read">Another folder it may read.</param>
+/// <param name="Also">Another folder it may change files in, when it may in its own.</param>
 /// <param name="Keep">Keep the session of a run that only reads, so that a later one can continue it; one that edits is always kept.</param>
 public sealed record AgentRequest(string Folder, string Prompt, string? Session, IReadOnlyList<string> Commands, AgentMode Mode,
-    string? System = null, bool Fork = false, string? Schema = null, string? Model = null, string? Effort = null, string? Read = null, bool Keep = false);
+    string? System = null, bool Fork = false, string? Schema = null, string? Model = null, string? Effort = null, string? Read = null, bool Keep = false, string? Also = null)
+{
+    /// <summary>The folders besides its own that it is told of: the one to read, and the one it may change too.</summary>
+    public IReadOnlyList<string> Others => new[] { Read, Mode == AgentMode.Edit ? Also : null }.Where(x => x is { Length: > 0 }).ToList()!;
+}
 
 /// <summary>
 /// Something the agent did while it worked: "session" (its id), "text" (what it said), "tool" (a tool it used) or
@@ -209,12 +214,13 @@ public abstract class CliAgent : IAgent
     }
 
     /// <summary>The text with paths in the folder starting there: the folder of a task has a long path that says nothing.</summary>
-    public static string Within(string folder, string text)
+    /// <param name="as">What to put in its place: nothing, for the folder it works in.</param>
+    public static string Within(string folder, string text, string @as = "")
     {
         var root = Path.TrimEndingDirectorySeparator(folder);
         var how = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         foreach (var r in new[] { root, root.Replace('\\', '/') }.Distinct())
-            text = text.Replace(r + "\\", "", how).Replace(r + "/", "", how);
+            text = text.Replace(r + "\\", @as, how).Replace(r + "/", @as, how);
         return text;
     }
 

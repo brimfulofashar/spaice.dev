@@ -214,11 +214,19 @@ public sealed partial class WorkspaceStore
         if (Node(U.Node) is not { } n) return U.Project is null ? "Pick a project first: /cd <project>:" : "Pick a feature first: /cd <feature>";
         if (t is { Done: true }) return $"This {(t.Parent is null ? "task" : "sub-task")} is done. /reopen it to add to it, or /new to start another.";
         if (t is { Plan: not null }) return "Review the plan first: /plan go, /plan here or /plan cancel.";
-        if (t is { Queued: not null }) return "This task waits for its turn in the plan.";
+        if (t is { Queued: not null }) return QueuedText(t);
+        if (t is not null && WaitsFor(t) is { } waited) return HandingText(waited);
+        if (t is not null && MakerOf(t) is not null) return AtWork(n.Project, x => x == t);
         if (t is not null && _running.ContainsKey(t.Id)) return "The agent is working on this task. Wait for it, or /stop it; /new starts another task beside it.";
         if (t is not null && _recording.Contains(t.Id)) return AtWork(n.Project, x => x == t);
         return t is not null && InPlace(t) ? InUse(n.Project) : Shaping(n.Project);
     }
+
+    private static string QueuedText(WorkTask t)
+        => t.AskedBy is null ? "This task waits for its turn in the plan." : "This change hasn't been begun yet: the task that asked for it says what it waits for.";
+
+    private static string HandingText(WorkTask waited)
+        => $"This task waits for a change in /{FeatureOf(waited)}. /handover says how far it is; /handover drop goes on without it.";
 
     /// <summary>The slash commands of the agent in use, as far as they're known: those kept are Claude Code's, the one that lists them.</summary>
     private IReadOnlyList<string> AgentCommands => !CurrentAgent.SlashCommands ? [] : CurrentAgent.OfferedCommands ?? U.AgentCommands;
@@ -298,10 +306,13 @@ public sealed partial class WorkspaceStore
             "folder" => ["open", "show"],
             "stop" => ["all"],
             "check" => ["show", "fix", "stop"],
+            "handover" => ["go", "wait", "here", "open", "drop"],
+            "done" => ["here", "move"],
             "plan" => ["go", "here", "cancel", "next", "move ", "open"],
             "project" => ["new ", "open ", "clone ", "settings", "rename ", "remote ", .. Agents.All.Select(a => "agent " + a.Id), "model default", .. AgentOf(Proj(U.Project)).Models.Select(m => "model " + m),
                 "effort default", .. AgentOf(Proj(U.Project)).Efforts.Select(x => "effort " + x), "allow ", "deny ", "copy ", "copy not ", "prepare ", "prepare not ", "check ", "check not ", "remove", "plan", "start", "start main", "describe ", "suggest", .. PlannedOptions(arg), "create", "create bare", "back", "cancel"],
-            "feature" => ["new ", "rename ", "move up", "move down", "move first", "move last", "move before ", "move after ", "delete"],
+            "feature" => ["new ", "rename ", "move up", "move down", "move first", "move last", "move before ", "move after ", "delete", "role", "agent default", .. Agents.All.Select(a => "agent " + a.Id), "model default", .. CurrentAgent.Models.Select(m => "model " + m),
+                "effort default", .. CurrentAgent.Efforts.Select(x => "effort " + x), "purpose ", "note ", "note not "],
             "assign" when arg.IndexOf(' ') is > 0 and var file => CdOptions("/").Where(o => !o.EndsWith(':')).Append("none").Select(o => $"{arg[..file]} {o}"),
             "assign" => Safely(() => Sol(U.Project)?.StartFiles(), null) ?? [],
             "tick" or "untick" => CdOptions(arg).Where(o => !o.EndsWith(':')).Concat(command == "untick" ? ["all"] : []),
@@ -711,7 +722,9 @@ public sealed partial class WorkspaceStore
     {
         if (Task(U.Task) is not { } t) { Err("Open a task first."); return; }
         if (t.Done) { Out("It's done already. /reopen gives it more prompts."); return; }
-        await ToggleDone(t.Id);
+        var where = args.Trim().ToLowerInvariant();
+        if (where is not ("" or "here" or "move")) { Err("/done [here | move]: here records edits to other features' files with this task, move records them in those features."); return; }
+        await ToggleDone(t.Id, where.Length > 0 ? where : null);
     }
 
     internal async Task CmdReopen(string args)
@@ -736,6 +749,14 @@ public sealed partial class WorkspaceStore
             return Done;
         }
         var all = args.Trim().Equals("all", StringComparison.OrdinalIgnoreCase);
+        // A task that waits for another feature isn't at work itself: what it waits for is stopped, or not begun at all.
+        if (!all && Task(U.Task) is { } waiting && WaitsFor(waiting) is { } waited)
+        {
+            if (!_running.ContainsKey(waited.Id)) { HandOverDrop(waiting.Id); return Done; }
+            Stop(waited.Id);
+            Out($"Stopping the work on “{waited.Title}” in /{FeatureOf(waited)}.");
+            return Done;
+        }
         var keys = !all && Task(U.Task) is { } t && _running.ContainsKey(t.Id) ? [t.Id]
             : _running.Keys.Where(k => Task(k) is { } x && ProjectOf(x) == U.Project).ToList();
         var checking = (all || keys.Count == 0) && U.Project is { } here && StopChecks(here);

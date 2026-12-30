@@ -100,6 +100,7 @@ else
         {
             t.Parent is null && t.Node != Node.Id ? S.Node(t.Node)?.Name : null,
             t.PartOf is not null && S.Task(t.PartOf) is { } whole ? $"part of “{whole.Title}”" : null,
+            t.AskedBy is not null && S.Task(t.AskedBy) is { } asker ? $"asked for by “{asker.Title}”" : null,
             S.StateOf(t),
             recs > 1 ? $"{recs} recordings" : null,
             S.NotPushed(t) ? "not pushed" : null,

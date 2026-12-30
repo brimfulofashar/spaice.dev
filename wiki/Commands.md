@@ -66,10 +66,14 @@ In the lists below, `< >` is something you fill in, `[ ]` is optional, and `|` m
 
 | Command | What it does |
 |---|---|
-| `/feature` | Shows what the feature is for |
+| `/feature` | Shows what the feature is for, and who works in it |
 | `/feature new <name>` | Adds a feature under this one |
 | `/feature rename <name>` | Renames it |
 | `/feature move <up \| down \| first \| last>` | Changes its place among the features beside it. Also `before <feature>` and `after <feature>` |
+| `/feature role` | Opens [its role](Features.md#give-a-feature-a-role): agent, model, effort, what it's for and notes |
+| `/feature agent <name>`, `/feature model <name>`, `/feature effort <level>` | Sets one of them for new work in the feature. `default` goes back to what the feature above it or the project has |
+| `/feature purpose <text \| none>` | Says what the feature is for |
+| `/feature note [<text>]` | Lists the notes for whoever works there, or adds one. `/feature note not <number>` takes one away |
 | `/assign` | Lists the files that belong to this feature |
 | `/assign <file or folder/> <feature \| none>` | Says which feature a file or folder belongs to |
 | `/feature delete` | Deletes it, after asking |
@@ -83,6 +87,8 @@ In the lists below, `< >` is something you fill in, `[ ]` is optional, and `|` m
 | `/task sub <title>` | Adds a sub-task |
 | `/task rename <title>`, `/task delete` | Renames or deletes the open task |
 | `/done`, `/reopen` | Marks the task as done or not done |
+| `/done <move \| here>` | When a task [changed another feature's files](Tasks.md#when-a-task-changed-another-features-files): `move` records those there, `here` with this task |
+| `/handover [go \| wait \| here \| open \| drop]` | Shows the [change in another feature](Tasks.md#when-an-agent-needs-another-feature) a task waits for, or answers it. `go` makes it now, `wait` waits for the edits there, `here` makes it in this feature, `open` goes to it, `drop` goes on without it |
 | `/stop [all]` | Stops this task's agent, or a `!` command or check. `all` stops every agent in the project, and its checks |
 | `/check [show \| fix \| stop]` | Runs the project's check commands on this feature now. `show` says how it went last, `fix` asks the agent to make it pass, `stop` stops it |
 | `/discard` | Throws away the task's edits not recorded yet, after asking. In a feature, those you made in the project's folder |
