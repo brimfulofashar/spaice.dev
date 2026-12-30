@@ -82,7 +82,7 @@
                 }
                 @if (T is null && (TaskOnly || !view.Blocks.Any(b => b.Task is not null)))
                 {
-                    <TextBlock Classes="empty" Text="@(N is { IsTrunk: false } ? $"Type what needs doing, for example “Add a banner to the home page”. Sending it starts a task in {N.Name}, and {S.CurrentAgent.Name} makes the changes in the solution folder. Mark the task as done to record them in the feature." : N is not null ? $"Ask {S.CurrentAgent.Name} about the project, for example “How do orders reach the kitchen?” or “Which features does it have?”. It reads the code and answers; nothing changes. /{N.Feature} holds the releases: pick a feature to start work in it." : "Pick a feature first, or type /cd to go to one. /help lists the commands.")" />
+                    <TextBlock Classes="empty" Text="@(N is { IsTrunk: false } ? $"Type what needs doing, for example “Add a banner to the home page”. Sending it starts a task in {N.Name}, and {S.CurrentAgent.Name} makes the changes in the task's own folder. Mark the task as done to record them in the feature." : N is not null ? $"Ask {S.CurrentAgent.Name} about the project, for example “How do orders reach the kitchen?” or “Which features does it have?”. It reads the code and answers; nothing changes. /{N.Feature} holds the releases: pick a feature to start work in it." : "Pick a feature first, or type /cd to go to one. /help lists the commands.")" />
                 }
                 else if (T is { Messages.Count: 0 })
                 {

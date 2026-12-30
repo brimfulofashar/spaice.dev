@@ -42,6 +42,16 @@ public class AgentTests
     }
 
     [Fact]
+    public void What_an_agent_did_names_files_from_the_folder_it_works_in()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "tasks", "t-1");
+        Assert.Equal(Path.Combine("Edit css", "site.css"), CliAgent.Within(folder, "Edit " + Path.Combine(folder, "css", "site.css")));
+        Assert.Equal("Bash: cat a.css b.css", CliAgent.Within(folder, $"Bash: cat {folder.Replace('\\', '/')}/a.css {folder.Replace('\\', '/')}/b.css"));
+        var beside = "Read " + Path.Combine(folder + "2", "a.css");
+        Assert.Equal(beside, CliAgent.Within(folder, beside));   // another folder keeps its path
+    }
+
+    [Fact]
     public void Codex_output_gives_the_session_what_it_did_and_said_and_why_it_failed()
     {
         static AgentEvent[] Read(string line) => CodexAgent.Parse(line).ToArray();
