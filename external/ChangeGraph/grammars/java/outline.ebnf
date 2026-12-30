@@ -275,7 +275,7 @@ TextBlock
          ::= '"""' ( [^"\] | '\' . | '"' [^"] | '""' [^"] )* '"""'
 
 Character
-         ::= "'" ( [^'\#xA] | '\' [^#xA]+ ) "'"
+         ::= "'" ( [^'\#xA] | '\' [^#xA] [^'#xA]* ) "'"
 
 Token    ::= Identifier | NonSealed | Number | String | TextBlock | Character | Punctuator
 

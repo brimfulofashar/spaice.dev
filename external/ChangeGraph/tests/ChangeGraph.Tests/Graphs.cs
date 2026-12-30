@@ -43,7 +43,7 @@ internal static class GraphCheck
         return sb.ToString();
     }
 
-    public sealed class Tally { public int Edits, Updated, Followed, Full, Recorded, Reached, OfFiles; public Dictionary<string, int> Why = new(); public string? Wrong; }
+    public sealed class Tally { public int Edits, Updated, Followed, Full, Recorded, Again, Reached, OfFiles; public Dictionary<string, int> Why = new(), WhyAgain = new(); public string? Wrong; }
 
     /// <param name="files">Path → text.</param>
     public static Tally Run(Dictionary<string, string> files, int edits, Random rng, string folder, bool simple)
@@ -105,6 +105,8 @@ internal static class GraphCheck
             if (again.How != "saved") tally.Wrong ??= "it was not saved";
             tally.Wrong ??= Differ("recording", TellOf(CodeMap.Of(now, Languages, only), only), TellOf(other.Map("record", now, now.IdOf, Languages, null, only), only));
             if (other.How != "full") tally.Recorded++;
+            tally.Again += Math.Max(0, graph.Tries - 1) + Math.Max(0, other.Tries - 1);
+            if (other.Tries > 1) tally.WhyAgain[other.WhyAgain] = tally.WhyAgain.GetValueOrDefault(other.WhyAgain) + 1;
             if (other.Why.Contains("Exception")) tally.Wrong ??= other.Why;
             if (tally.Wrong != null) break;
             // Mistakes would add up to code that nothing can be found in.
@@ -116,7 +118,11 @@ internal static class GraphCheck
     private static string Difference(string a, string b)
     {
         var (x, y) = (a.Split('\n'), b.Split('\n'));
-        return string.Join("\n", x.Except(y).Take(6).Select(l => "- " + l).Concat(y.Except(x).Take(6).Select(l => "+ " + l)));
+        var lines = string.Join("\n", x.Except(y).Take(6).Select(l => "- " + l).Concat(y.Except(x).Take(6).Select(l => "+ " + l)));
+        if (lines.Length > 0 || a == b) return lines;
+        // The same lines, but in another order or another number of times.
+        var i = Enumerable.Range(0, Math.Min(x.Length, y.Length)).FirstOrDefault(k => x[k] != y[k], Math.Min(x.Length, y.Length));
+        return $"{x.Length} lines, now {y.Length}; line {i}:\n- {x.ElementAtOrDefault(i)}\n+ {y.ElementAtOrDefault(i)}";
     }
 
     /// <summary>One small change of the kind people make, or of the kind nobody does.</summary>
@@ -178,7 +184,7 @@ internal static class GraphCheck
         var seed = args.Length > 2 ? int.Parse(args[2]) : Environment.TickCount;
         using var folder = new Tests.TempFolder("cggraph-");
         var t = Run(files, args.Length > 1 ? int.Parse(args[1]) : 100, new Random(seed), folder.Path, simple: args.Contains("simple"));
-        Console.WriteLine($"seed {seed}: {files.Count} files, {t.Edits} edits, {t.Updated} updated, {t.Followed} followed (to {t.Reached} of {t.OfFiles} files), {t.Full} in full, {t.Recorded} recordings not in full: {string.Join("; ", t.Why.OrderByDescending(w => w.Value).Select(w => $"{w.Value} {w.Key}"))}");
+        Console.WriteLine($"seed {seed}: {files.Count} files, {t.Edits} edits, {t.Updated} updated, {t.Followed} followed (to {t.Reached} of {t.OfFiles} files), {t.Full} in full, {t.Recorded} recordings not in full, {t.Again} tries in vain ({string.Join("; ", t.WhyAgain.Select(w => w.Value + " " + w.Key))}): {string.Join("; ", t.Why.OrderByDescending(w => w.Value).Select(w => $"{w.Value} {w.Key}"))}");
         if (t.Wrong != null) Console.WriteLine("WRONG " + t.Wrong);
         return t.Wrong == null ? 0 : 1;
     }

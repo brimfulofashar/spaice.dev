@@ -239,7 +239,7 @@ RawString
          ::= [bc]? 'r' '#'* '"' .* '"' '#'* <?scanner raw-string prefix=r,br,cr?>
 
 Character
-         ::= 'b'? "'" ( [^'\#xA] | '\' [^']+ ) "'"
+         ::= 'b'? "'" ( [^'\#xA] | '\' [^#xA] [^'#xA]* ) "'"
 
 Token    ::= Identifier | Lifetime | Number | String | RawString | Character | Punctuator
 

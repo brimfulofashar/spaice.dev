@@ -242,7 +242,7 @@ MultilineString
          ::= '"""' .* '"""' <?scanner interpolated open=""" close=""" escape=none hole=${...} multiline=yes?>
 
 Character
-         ::= "'" ( [^'\#xA] | '\' [^#xA]+ ) "'"
+         ::= "'" ( [^'\#xA] | '\' [^#xA] [^'#xA]* ) "'"
 
 /** Virtual tokens made by the layout rule. */
 INDENT   ::= <?scanner virtual?>
