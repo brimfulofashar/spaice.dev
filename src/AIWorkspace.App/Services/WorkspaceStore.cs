@@ -37,6 +37,7 @@ public sealed partial class WorkspaceStore
         // anything is drawn (see Adopt).
         foreach (var p in D.Projects.ToList()) Sol(p.Id);
         TidyFolders();
+        PauseHandOvers();
     }
 
     public Workspace D { get; private set; }

@@ -255,6 +255,34 @@ public sealed class TaskFolder : IWorkFolder
         }
     }
 
+    /// <summary>Hands edits over to another task's folder, where the files are as they were here before: they are in that one afterwards, and no longer in this.</summary>
+    public void Give(TaskFolder to, IReadOnlyCollection<string> files)
+    {
+        lock (to._gate)
+        {
+            foreach (var path in files) Put(Path.Combine(Folder, path), Path.Combine(to.Folder, path));
+            to._look = null;
+            // Only what has arrived may go here.
+            foreach (var path in files)
+                if (to.DiskText(path) != DiskText(path)) throw new CgException($"{path} couldn't be moved to the other task's folder.");
+        }
+        lock (_gate)
+        {
+            var was = Look().Base;
+            foreach (var path in files)
+                if (was.Get(path)?.Read is { } read) File.WriteAllBytes(Path.Combine(Folder, path), read());
+                else File.Delete(Path.Combine(Folder, path));
+            _look = null;
+        }
+
+        static void Put(string from, string at)
+        {
+            if (!File.Exists(from)) { File.Delete(at); return; }
+            Directory.CreateDirectory(Path.GetDirectoryName(at)!);
+            File.Copy(from, at, overwrite: true);
+        }
+    }
+
     /// <summary>
     /// Copies files and folders that git ignores, such as .env, from the solution folder: they are in no commit. Returns
     /// those that couldn't be copied, with why.

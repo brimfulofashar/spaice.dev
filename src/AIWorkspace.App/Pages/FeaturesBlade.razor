@@ -26,6 +26,8 @@
             }
             @if (N.Parent is not null)
             {
+                <Button Classes="ghost" ToolTip.Tip="@($"Who works in /{N.Feature}, what it is for, and notes for them (/feature role). Now: {(P is null ? "" : RoleLine(P, N.Feature))}")" AutomationProperties.Name="Role" IsEnabled="@(S.Sol(N.Project) is not null)"
+                        OnClick='() => { S.Echo("/feature role"); S.BeginRole(N); }'><Icon Of="Icons.Edit" Text="Role…" /></Button>
                 <Button Classes="ghost" ToolTip.Tip="Rename the picked feature (F2)" OnClick="() => S.BeginEdit(new InlineEdit('n', false, nid))"><Icon Of="Icons.Rename" Text="Rename" /></Button>
                 <Button Classes="ghost" ToolTip.Tip="Delete the picked feature, its sub-features and tasks; ChangeGraph keeps the recorded changes (Delete; asks first)" OnClick='() => { S.Echo("/feature delete"); S.AskDeleteNode(); }'><Icon Of="Icons.Delete" Text="Delete" /></Button>
             }

@@ -83,6 +83,7 @@ public sealed partial class WorkspaceStore
         string? Map(string f) => f == from ? to : f.StartsWith(from + "/", StringComparison.Ordinal) ? to is null ? null : to + f[from.Length..] : f;
         Dictionary<string, T> Mapped<T>(Dictionary<string, T> was) => was.Where(x => Map(x.Key) is not null).ToDictionary(x => Map(x.Key)!, x => x.Value);
         p.Purposes = Mapped(p.Purposes);
+        p.Roles = Mapped(p.Roles);
         p.Files = Mapped(p.Files);
         p.Links = Mapped(p.Links).ToDictionary(x => x.Key, x => x.Value.Select(Map).OfType<string>().ToList());
         p.Order = p.Order.Select(Map).OfType<string>().ToList();

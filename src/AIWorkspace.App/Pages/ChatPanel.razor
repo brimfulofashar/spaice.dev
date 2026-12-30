@@ -15,7 +15,9 @@
     var jobs = S.JobsElsewhere();
     var failing = S.FailingHere();
     var checking = failing is null ? S.CheckingHere() : null;
-    _foot = (jobs.Count > 0, failing?.Check.Time, checking);
+    var handing = T is null ? null : S.HandOverOf(T);
+    var strays = T is null ? [] : S.StraysOf(T);
+    _foot = (jobs.Count > 0, failing?.Check.Time, checking, handing?.Text, strays.Count);
 }
 <Border Classes="chat">
     <DockPanel>
@@ -189,10 +191,30 @@
                         </Border>
                     }
                 }
+                @if (T is not null && handing is not null)
+                {
+                    @HandOver(T, handing)
+                }
+                @if (T is not null && strays.Count > 0)
+                {
+                    var tid = T.Id;
+                    var places = strays.Select(x => "/" + x.Feature).Distinct().ToList();
+                    <Border Classes="planstatus">
+                        <StackPanel Spacing="6">
+                            <TextBlock TextWrapping="TextWrapping.Wrap" Text="@StrayText(T, strays)" />
+                            <WrapPanel>
+                                <Button Classes="primary" OnClick='() => { S.Echo("/done move"); return S.ToggleDone(tid, "move"); }'
+                                        ToolTip.Tip="@($"Record these edits in {string.Join(" and ", places)}, and the rest of the task here (/done move)")"><Icon Of="Icons.Check" Text="@(places.Count == 1 ? "Move to " + places[0] : "Move them there")" /></Button>
+                                <Button Classes="ghost" OnClick='() => { S.Echo("/done here"); return S.ToggleDone(tid, "here"); }'
+                                        ToolTip.Tip="@($"Record all of it in /{FeatureOf(T)} (/done here)")"><TextBlock Text="Record them here" /></Button>
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
+                }
                 @if (failing is var (its, feature, check))
                 {
                     var project = its.Id;
-                    var by = (S.FixerOf(its, feature) is { } fixer ? S.AgentOf(fixer) : WorkspaceStore.AgentOf(its)).Name;
+                    var by = (S.FixerOf(its, feature) is { } fixer ? S.AgentOf(fixer) : WorkspaceStore.AgentOf(its, feature)).Name;
                     <Border Classes="planstatus">
                         <StackPanel Spacing="6">
                             <TextBlock Classes="warn" TextWrapping="TextWrapping.Wrap" Text="@S.CheckText(its, feature)" />
@@ -228,8 +250,8 @@
     Place _place;
     (int, long, int) _stamp;
     (Place, (int, long, int))? _shown;
-    /// <summary>What shows around the messages, now and when the page was last drawn: the line about work elsewhere, and how the feature's check goes.</summary>
-    (bool Jobs, long? Failed, string? Checking) _foot, _footShown;
+    /// <summary>What shows around the messages, now and when the page was last drawn: the line about work elsewhere, how the feature's check goes, and what the task needs an answer about.</summary>
+    (bool Jobs, long? Failed, string? Checking, string? Handing, int Strays) _foot, _footShown;
     // Going through the history: the entry shown (-1: none), what was typed before, the Ctrl+R term, the text last put in the box.
     int _hist = -1;
     string? _stash, _search, _set;
@@ -286,7 +308,7 @@
             var files = b.Depth > 1 && b.Newest ? S.FileCount(t) : 0;
             var about = string.Join(" · ", new[]
             {
-                b.IsPart ? "part in /" + FeatureOf(t) : null,
+                b.IsPart ? (t.PartOf is null ? "asked for in /" : "part in /") + FeatureOf(t) : null,
                 b.Newest ? S.StateOf(t) : null,
                 b.Depth > 1 && b.Prompts > 0 ? Plural(b.Prompts, "prompt") : null,
                 files > 0 ? Plural(files, "file") : null,
@@ -370,6 +392,40 @@
         S.MovePart(taskId, from, o.Feature);
     }
 
+    /// <summary>The change in another feature that the task waits for, with what the user can say about it.</summary>
+    RenderFragment HandOver(WorkTask t, HandOverStatus status) => __builder =>
+    {
+        var id = t.Id;
+        var other = status.Task;
+        var there = "/" + FeatureOf(other);
+        var by = S.AgentOf(t).Name;
+        <Border Classes="planstatus">
+            <StackPanel Spacing="6">
+                <TextBlock TextWrapping="TextWrapping.Wrap" Text="@status.Text" />
+                <WrapPanel>
+                    @if (!status.Begun)
+                    {
+                        <Button Classes="@(status.Asks ? "primary" : "ghost")" OnClick='() => { S.Echo("/handover go"); return S.HandOverGo(id); }'
+                                ToolTip.Tip="@($"{by} makes the change now, in a folder with the files of {there}; it is recorded there (/handover go)")"><Icon Of="Icons.Send" Text="Go ahead" /></Button>
+                        @if (status.CanWait)
+                        {
+                            <Button Classes="ghost" OnClick='() => { S.Echo("/handover wait"); S.HandOverWait(id); }'
+                                    ToolTip.Tip="@($"Hold it until the edits in {there} are recorded; then it goes on by itself (/handover wait)")"><TextBlock Text="Wait" /></Button>
+                        }
+                        <Button Classes="ghost" OnClick='() => { S.Echo("/handover here"); return S.HandOverHere(id); }'
+                                ToolTip.Tip="@($"{by} makes the change in this task, recorded in /{FeatureOf(t)} (/handover here)")"><TextBlock Text="Do it here" /></Button>
+                    }
+                    else
+                    {
+                        <Button Classes="ghost" OnClick='() => { S.Echo("/handover open"); S.GoTo(other); }' ToolTip.Tip="@($"Go to that task, in {there} (/handover open)")"><Icon Of="Icons.Open" Text="Open that task" /></Button>
+                    }
+                    <Button Classes="ghost" OnClick='() => { S.Echo("/handover drop"); S.HandOverDrop(id); }'
+                            ToolTip.Tip="@((status.Begun ? "Don't wait for it: it stays a task of its own" : "Leave the change out") + ", and say yourself how this task goes on (/handover drop)")"><Icon Of="Icons.Dismiss" Text="@(status.Begun ? "Don't wait" : "Leave it")" /></Button>
+                </WrapPanel>
+            </StackPanel>
+        </Border>
+    };
+
     /// <summary>Where the agent suggests a new task's work goes, in build order, with Go ahead, All here and Cancel.</summary>
     RenderFragment PlanCard(WorkTask t, List<PlanPart> plan) => __builder =>
     {
@@ -435,7 +491,8 @@
     string Placeholder(FeatureNode? n, WorkTask? t)
         => t is { Done: true } ? $"This {Kind(t)} is done. Mark it as not done to add to it."
             : t is { Plan: not null } ? "Review the plan above first."
-            : t is { Queued: not null } ? "This task waits for its turn in the plan."
+            : t is { Queued: not null } ? (t.AskedBy is null ? "This task waits for its turn in the plan." : "This change hasn't been begun yet.")
+            : t is not null && S.IsHanding(t) ? "Waits for a change in another feature: see above."
             : t is not null && S.IsRecording(t.Id) ? $"This {Kind(t)} is being recorded…"
             : t is not null && S.Running.Contains(t.Id) ? "The agent is working on this task…"
             : t is not null && S.IsQuestion(t) ? "Ask something else about the project… (Enter sends)"

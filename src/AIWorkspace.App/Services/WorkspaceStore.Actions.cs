@@ -602,8 +602,20 @@ public sealed partial class WorkspaceStore
     private void RemoveTasks(List<string> ids)
     {
         var s = ids.ToHashSet();
+        // What a task only asked for goes with it; what was begun stays.
+        s.UnionWith(D.Tasks.Where(t => t is { AskedBy: { } by, Queued: not null } && s.Contains(by)).Select(t => t.Id).ToList());
+        var projects = D.Tasks.Where(t => s.Contains(t.Id)).Select(ProjectOf).Distinct().ToList();
         foreach (var t in D.Tasks.Where(t => s.Contains(t.Id))) DropFolder(t);
+        foreach (var t in D.Tasks.Where(t => t.Handing is { } h && s.Contains(h.Task) && !s.Contains(t.Id)).ToList())
+        {
+            var waited = !t.Handing!.Self;
+            t.Handing = null;
+            if (!waited) continue;
+            Say(t, "note", "The task with the change this one waited for was deleted. Say how to go on.");
+            JobEnds(t, null);
+        }
         D.Tasks.RemoveAll(t => s.Contains(t.Id));
+        foreach (var p in projects.Where(p => Proj(p) is not null)) NextAsked(p);
     }
 
     // ---------- projects ----------

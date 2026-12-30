@@ -62,7 +62,7 @@ public sealed partial class WorkspaceStore
         try
         {
             var request = new AgentRequest(WorkFolder(task), TaskPlanPrompt(task, p, s, text), null, [], AgentMode.ReadOnly, Schema: TaskPlanSchema);
-            result = cancel.IsCancellationRequested ? new AgentResult(null, null, "Stopped.") : await Ask(agent, p, request, _ => { }, cancel.Token);
+            result = cancel.IsCancellationRequested ? new AgentResult(null, null, "Stopped.") : await Ask(agent, p, request, _ => { }, cancel.Token, FeatureOf(task));
         }
         catch (Exception ex)
         {
@@ -379,6 +379,8 @@ public sealed partial class WorkspaceStore
                 : $"Recording part {n} of {tasks.Count}, “{next.Title}”, in /{FeatureOf(next)}…", null);
         }
         if (next is null) return t.Queued is not null ? ("The parts are built: this task is next.", null) : null;
+        if (IsHanding(next)) return ($"“{next.Title}” in /{FeatureOf(next)} waits for a change in another feature. The plan goes on when it is done.", next);
+        if (IsBusy(next)) return ($"“{next.Title}” in /{FeatureOf(next)} is being worked on. The plan goes on when it is done.", next);
         if (next.Queued is not null) return ($"Next: “{next.Title}” in /{FeatureOf(next)}.", null);
         return ($"Waiting for “{next.Title}” in /{FeatureOf(next)}: it isn't marked as done (it was stopped, had a problem, or was reopened). " +
                 "Check it and mark it as done to record it; the plan then goes on by itself.", next);
@@ -404,6 +406,9 @@ public sealed partial class WorkspaceStore
                 if (part.Queued is null) return;
                 if (part == t) _building.Remove(t.Id);   // the task's own turn: it isn't a part being built
                 if (!await RunQueued(part, p, s) || part == t) return;
+                // It waits for another feature: it is recorded when it has gone on and finished, and the plan with it.
+                if (IsHanding(part)) { part.Auto = true; return; }
+                if (part.Done) continue;
                 _recordingPart.Add(part.Id);
                 try { await ToggleDone(part.Id); }
                 finally { _recordingPart.Remove(part.Id); }
@@ -414,8 +419,9 @@ public sealed partial class WorkspaceStore
         {
             _building.Remove(t.Id);
             // The task's own turn has told how it ended; before that, the plan stopped at a part.
-            if (_jobs.Exists(j => j.Task == t.Id && j.End is null)) JobEnds(t, PlanStatus(t) is null ? null : JobEnd.Waiting);
+            if (!IsHanding(t) && !IsBusy(t) && _jobs.Exists(j => j.Task == t.Id && j.End is null)) JobEnds(t, PlanStatus(t) is null ? null : JobEnd.Waiting);
             Commit();
+            NextAsked(p.Id);
         }
     }
 
@@ -456,7 +462,7 @@ public sealed partial class WorkspaceStore
         }
         if (linked.Count > 0) Say(t, "note", $"/{feature} uses {string.Join(", ", linked.Select(f => "/" + f))} from now on: their work stays in their own features, and goes along when /{feature} is published or released.");
         t.Queued = null;
-        return await Begin(t, p, s, text, silent: t.PartOf is null && t.Messages.Any(m => m.Who == "you"));
+        return await Begin(t, p, s, text, silent: t.AskedBy is not null || t.PartOf is null && t.Messages.Any(m => m.Who == "you"));
     }
 
     /// <summary>A task's title from what it is to do: its first line, cut short.</summary>

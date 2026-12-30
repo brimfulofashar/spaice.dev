@@ -2,7 +2,7 @@
 
 [Guide](README.md) › Choosing an agent
 
-You choose the agent for each project, along with its model and effort. Your features, tasks and history belong to the project, so you can change the agent without losing them.
+You choose the agent for each project, along with its model and effort, and a feature can [have its own](Features.md#give-a-feature-a-role). Your features, tasks and history belong to the project, so you can change the agent without losing them.
 
 ## Change it
 

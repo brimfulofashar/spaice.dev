@@ -73,6 +73,10 @@
     {
         <ProjectDialog S="S" />
     }
+    @if (S.FeatureRoleForm is not null)
+    {
+        <RoleDialog S="S" />
+    }
     @if (S.Confirm is { } c)
     {
         <Border Classes="scrim">

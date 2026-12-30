@@ -39,6 +39,8 @@ public sealed class Project
     [JsonPropertyName("agents")] public Dictionary<string, AgentSetup> AgentSetups { get; set; } = [];
     /// <summary>What each feature is for (feature path → one sentence), as planned when the project was created.</summary>
     [JsonPropertyName("purposes")] public Dictionary<string, string> Purposes { get; set; } = [];
+    /// <summary>Who works in each feature, and what they should know (feature path → role); those that aren't here go by the feature they are in, or the project.</summary>
+    [JsonPropertyName("roles")] public Dictionary<string, FeatureRole> Roles { get; set; } = [];
     /// <summary>
     /// The files and folders ("src/Shop/") of the original code that mainly belong to each feature; under main, those that
     /// belong to none although a folder above them does. Only a label (see <see cref="Services.FileOwners"/>).
@@ -76,6 +78,36 @@ public sealed class FeatureCheck
     [JsonPropertyName("said")] public string? Said { get; set; }
     /// <summary>The tasks recorded since it last passed, oldest first.</summary>
     [JsonPropertyName("tasks")] public List<string> Tasks { get; set; } = [];
+}
+
+/// <summary>
+/// The role of whoever works in a feature. It isn't an agent that runs: each task there starts a conversation of its own
+/// in this role, and several can at once.
+/// </summary>
+public sealed class FeatureRole
+{
+    /// <summary>The coding agent new tasks there work with, by its id; null for the one of the feature it is in, or the project's.</summary>
+    [JsonPropertyName("agent")] public string? Agent { get; set; }
+    /// <summary>The model and effort for each agent, by its id, where they are to be others than the project's.</summary>
+    [JsonPropertyName("agents")] public Dictionary<string, AgentSetup> Setups { get; set; } = [];
+    /// <summary>What earlier work there found that the next one should know, each in a sentence or two: by the user, or by the agent when its work was recorded.</summary>
+    [JsonPropertyName("notes")] public List<string> Notes { get; set; } = [];
+}
+
+/// <summary>A change in another feature that a task needs before it can go on.</summary>
+public sealed class HandOver
+{
+    /// <summary>The task it is recorded with, in the other feature. What is to be done is that task's <see cref="WorkTask.Queued"/> until it is begun.</summary>
+    [JsonPropertyName("task")] public string Task { get; set; } = "";
+    /// <summary>
+    /// What was settled about it: "theirs" (it runs in the other feature's own role, after the work that was going on
+    /// there), "wait" (until the edits there are recorded) or "go" (beside them); null when nothing had to be.
+    /// </summary>
+    [JsonPropertyName("way")] public string? Way { get; set; }
+    /// <summary>Whether the task that asked makes the change itself, in the other task's folder, and doesn't wait.</summary>
+    [JsonPropertyName("self")] public bool Self { get; set; }
+    /// <summary>Why the user has to say that it may go on: "many" (there were many since their last prompt) or "paused" (the app was closed meanwhile).</summary>
+    [JsonPropertyName("hold")] public string? Hold { get; set; }
 }
 
 /// <summary>How a project uses an agent. Null leaves it to the agent's own default.</summary>
@@ -136,7 +168,15 @@ public sealed class WorkTask
     [JsonPropertyName("parts")] public List<PlanPart>? Parts { get; set; }
     /// <summary>For a task made from another's plan: that task.</summary>
     [JsonPropertyName("partOf")] public string? PartOf { get; set; }
-    /// <summary>The prompt sent to the agent when its turn in the plan comes; null once sent.</summary>
+    /// <summary>For a task another one asked for, in a feature it needs a change in: that task.</summary>
+    [JsonPropertyName("askedBy")] public string? AskedBy { get; set; }
+    /// <summary>The change in another feature this task needs, until it is there.</summary>
+    [JsonPropertyName("handing")] public HandOver? Handing { get; set; }
+    /// <summary>How many changes in other features followed from this task since the user's last prompt.</summary>
+    [JsonPropertyName("asked")] public int Asked { get; set; }
+    /// <summary>Whether it is recorded by itself once its agent has finished: until the user prompts it, or something goes wrong.</summary>
+    [JsonPropertyName("auto")] public bool Auto { get; set; }
+    /// <summary>The prompt sent to the agent when its turn in the plan comes, or that of a change another task asked for; null once sent.</summary>
     [JsonPropertyName("queued")] public string? Queued { get; set; }
     /// <summary>Features (not its own parents) whose recorded work the task takes into its feature before it starts, to build on.</summary>
     [JsonPropertyName("uses")] public List<string> Uses { get; set; } = [];
