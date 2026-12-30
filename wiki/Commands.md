@@ -127,6 +127,7 @@ If nothing is ticked, `/publish` and `/release` tick the feature you're in and u
 | `/peek <blade>` | Goes to a blade, and opens it if it's folded |
 | `/fold <blade>`, `/unfold <blade>` | Folds a blade to a strip, or opens it. `files` is the list of files, and `task-chat` the chat under the tasks |
 | `/chat <full \| partial \| strip>` | The chat across the window, beside the other blades, or folded |
+| `/theme [light \| dark \| system]` | Light or dark colours, or whichever your system uses. On its own, says which it is |
 | `/close <features \| tasks \| changes \| file>` | Closes a blade, or the open file |
 | `/problem [fix \| dismiss]` | Shows the message at the top, does what it offers, or hides it |
 | `/jobs [<number> \| clear]` | Lists the work going on elsewhere and what ended there. With a number, goes to it. `clear` drops the ones that ended |

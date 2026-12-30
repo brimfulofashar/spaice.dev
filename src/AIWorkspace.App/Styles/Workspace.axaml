@@ -258,7 +258,7 @@
   <Style Selector="Button.check.tick.on TextBlock, Button.check.tick.part TextBlock"><Setter Property="Foreground" Value="{DynamicResource WsSelB}" /></Style>
   <Style Selector="Button.check:pointerover /template/ Border#PART_Frame"><Setter Property="Background" Value="{DynamicResource WsSoft}" /></Style>
 
-  <!-- list rows: a flat button that highlights when picked -->
+  <!-- list rows: a flat button, filled when picked and without a border, as a picked row is in the trees and in History -->
   <Style Selector="Button.row">
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderBrush" Value="Transparent" />
@@ -276,7 +276,7 @@
   </Style>
   <Style Selector="Button.row.on /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource WsSel}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource WsSelB}" />
+    <Setter Property="BorderBrush" Value="Transparent" />
   </Style>
   <Style Selector="Button.row TextBlock"><Setter Property="Foreground" Value="{DynamicResource WsInk}" /></Style>
   <Style Selector="Button.row TextBlock.meta, Button.row TextBlock.muted"><Setter Property="Foreground" Value="{DynamicResource WsMuted}" /></Style>
@@ -543,7 +543,7 @@
     <Setter Property="VerticalAlignment" Value="Bottom" />
     <Setter Property="Margin" Value="0.5,0" />
   </Style>
-  <Style Selector="Border.bar.in"><Setter Property="Background" Value="{DynamicResource WsSelB}" /></Style>
+  <Style Selector="Border.bar.in"><Setter Property="Background" Value="{DynamicResource WsFill}" /></Style>
   <Style Selector="c|RangeSlider.period">
     <Setter Property="Background" Value="{DynamicResource WsTrack}" />
     <Setter Property="Foreground" Value="{DynamicResource WsSelB}" />
@@ -581,13 +581,13 @@
   </Style>
   <!-- where a dragged row would go: into this one, or between it and the next -->
   <Style Selector="TreeView.tree TreeViewItem.drop-under /template/ Border#PART_LayoutRoot">
-    <Setter Property="BoxShadow" Value="inset 0 0 0 2 #9673a6" />
+    <Setter Property="BoxShadow" Value="{DynamicResource WsDropUnder}" />
   </Style>
   <Style Selector="TreeView.tree TreeViewItem.drop-before /template/ Border#PART_LayoutRoot">
-    <Setter Property="BoxShadow" Value="inset 0 2 0 0 #9673a6" />
+    <Setter Property="BoxShadow" Value="{DynamicResource WsDropBefore}" />
   </Style>
   <Style Selector="TreeView.tree TreeViewItem.drop-after /template/ Border#PART_LayoutRoot">
-    <Setter Property="BoxShadow" Value="inset 0 -2 0 0 #9673a6" />
+    <Setter Property="BoxShadow" Value="{DynamicResource WsDropAfter}" />
   </Style>
   <Style Selector="Border.legend">
     <Setter Property="BorderBrush" Value="{DynamicResource WsLine}" />
@@ -754,7 +754,7 @@
     <Setter Property="BorderThickness" Value="1" />
     <Setter Property="CornerRadius" Value="4" />
     <Setter Property="Padding" Value="10,8" />
-    <Setter Property="BoxShadow" Value="0 4 12 0 #33000000" />
+    <Setter Property="BoxShadow" Value="{DynamicResource WsShadow}" />
   </Style>
   <Style Selector="TextBlock.mono">
     <Setter Property="FontFamily" Value="Cascadia Mono, Consolas, monospace" />

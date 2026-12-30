@@ -276,6 +276,25 @@ public sealed partial class WorkspaceStore
         Commit();
     }
 
+    /// <summary>Whether the window shows its dark colours now, chosen or as the system has it: the window says so.</summary>
+    public bool ShowsDark
+    {
+        get;
+        set
+        {
+            if (field == value) return;
+            field = value;
+            Changed?.Invoke();
+        }
+    }
+
+    /// <summary>Gives the window its "light" or "dark" colours, or those of the system (null).</summary>
+    public void SetTheme(string? theme)
+    {
+        U.Theme = theme;
+        Commit();
+    }
+
     /// <summary>With every blade beside the chat folded, opens those that were open before the last was folded.</summary>
     void OpenRow()
     {

@@ -643,6 +643,19 @@ public sealed partial class WorkspaceStore
     }
 
     /// <summary>/chat: how much of the window the Chat blade takes.</summary>
+    internal Task CmdTheme(string args)
+    {
+        switch (args.Trim().ToLowerInvariant())
+        {
+            case "light": SetTheme("light"); break;
+            case "dark": SetTheme("dark"); break;
+            case "system": SetTheme(null); break;
+            case "": Out(U.Theme is { } theme ? $"The colours are {theme}. /theme system follows your system's." : $"The colours follow your system's, {(ShowsDark ? "dark" : "light")} now. /theme light or /theme dark keeps to one."); break;
+            default: Err("/theme light, dark or system"); break;
+        }
+        return Done;
+    }
+
     internal Task CmdChat(string args)
     {
         switch (args.Trim().ToLowerInvariant())
