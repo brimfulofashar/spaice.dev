@@ -157,6 +157,12 @@
                              ToolTip.Tip="Commands run in a task's folder when it is made, before the agent starts, with your permissions (/project prepare)." />
                 </StackPanel>
             </Grid>
+            <StackPanel Spacing="2" Margin="@(new A.Thickness(0, 6, 0, 0))">
+                <TextBlock Classes="label" Margin="@(new A.Thickness(0))" Text="Check a feature after each task recorded in it" />
+                <TextBox Classes="inline" Text="@f.Checks" TextChanged='v => f.Checks = v ?? ""' AcceptsReturn="true" MinHeight="48" MaxHeight="90" AutomationProperties.Name="Check a feature after each task recorded in it"
+                         PlaceholderText="One per line, e.g. dotnet test. All have to pass"
+                         ToolTip.Tip="Commands run in a folder with everything recorded in the feature, with your permissions, in this order up to the first that doesn't pass (/project check). Work that was put together without a clash can still not work together: this finds out." />
+            </StackPanel>
         }
         <StackPanel Orientation="Orientation.Horizontal" Spacing="6" HorizontalAlignment="HorizontalAlignment.Right" Margin="@(new A.Thickness(0, 14, 0, 0))">
             <Button Classes="ghost" IsCancel="true" OnClick='() => { S.Echo("/project cancel"); S.CancelProjectForm(); }' ToolTip.Tip="Close without changing anything (Esc)"><Icon Of="Icons.Dismiss" Text="Cancel" /></Button>

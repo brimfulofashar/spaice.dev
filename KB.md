@@ -71,7 +71,7 @@ What each release brought is in the [notes of the releases](https://github.com/b
 | Ask about the project | A prompt on `main` is a question: the agent only reads. Its answer can lead on to **Plan features…** | type it on `main` |
 | Start from a newer `main` | When `main` has moved on and no feature has work, all of them can start from there. Otherwise spaice only says so | `/project start [main]` |
 | Create without features | Starts with only `main` | `/project create bare` |
-| Settings | Name, GitHub repository, agent with model and effort, the allowed commands, and what each task's folder needs beyond what is recorded: ignored files to copy in, commands to run in a new one | `/project settings`, `rename`, `remote <url or none>`, `copy [not] <file>`, `prepare [not] <command>` |
+| Settings | Name, GitHub repository, agent with model and effort, the allowed commands, and what each task's folder needs beyond what is recorded: ignored files to copy in, commands to run in a new one; and the commands a feature is checked with | `/project settings`, `rename`, `remote <url or none>`, `copy [not] <file>`, `prepare [not] <command>`, `check [not] <command>` |
 | Remove | Takes the project off the list and leaves the folder alone. Opening it again brings its recorded tasks back | `/project remove` |
 
 Folder names are checked against Windows' rules by spaice itself, because .NET's own list lets `:` through.
@@ -113,6 +113,7 @@ Folder names are checked against Windows' rules by spaice itself, because .NET's
 | Stop | Ends the agent's run, or a running `!command` | `/stop [all]`, Esc |
 | A folder per task | Each task works in its own copy of its feature's files, beside the app's data. It survives a restart and is removed when the task is done or deleted. The edits reach the feature, and the solution folder if it shows that feature, when the task is done | `/folder [open]`, **Open folder** |
 | Several at once | Tasks run side by side, in one feature or several. Three agents work at once unless you change it; further prompts wait their turn. A task and its sub-tasks take turns | `/jobs most <n>` |
+| Check after recording | The project's build or test commands run on the feature after each recorded task. The tree says checking, passes or fails; a failure shows the end of what the command said, with a button to have the last task's agent fix it | `/check`, `/check show`, `fix`, `stop` |
 | Sorting out clashes | Work in different places is put together. When two tasks changed the same place, the second isn't recorded: its agent gets both versions, puts them together, and the task stays open for you to look at | mark it as done again |
 | Edits by hand | What you changed in the solution folder goes along with the first task you start in the feature it shows | automatic |
 | Work recorded elsewhere | Recordings made with `cg` or on another computer show up as done tasks. Each is taken in once, so one you delete stays deleted | automatic |
@@ -211,7 +212,7 @@ What is kept where:
 | History | Earlier lines, and a search through them | ↑ ↓, Ctrl+R |
 | Problem bar | What went wrong, sometimes with something to do about it | `/problem [fix or dismiss]` |
 
-All commands: `/help` `/cd` `/ls` `/project` `/feature` `/period` `/assign` `/task` `/new` `/plan` `/done` `/reopen` `/stop` `/discard` `/log` `/files` `/diff` `/version` `/compare` `/diffview` `/why` `/tick` `/untick` `/share` `/push` `/publish` `/release` `/yes` `/no` `/problem` `/peek` `/close` `/fold` `/unfold` `/chat` `/theme` `/jobs` `/folder` `/more` `/clear`
+All commands: `/help` `/cd` `/ls` `/project` `/feature` `/period` `/assign` `/task` `/new` `/plan` `/done` `/reopen` `/stop` `/discard` `/log` `/files` `/diff` `/version` `/compare` `/diffview` `/why` `/tick` `/untick` `/share` `/push` `/publish` `/release` `/yes` `/no` `/problem` `/peek` `/close` `/fold` `/unfold` `/chat` `/theme` `/jobs` `/folder` `/check` `/more` `/clear`
 
 ### 3.10 The window
 
@@ -279,6 +280,9 @@ All commands: `/help` `/cd` `/ls` `/project` `/feature` `/period` `/assign` `/ta
 | 27 | A task can't be done while a sub-task is open | Agreed | |
 | 28 | One task per folder, and a folder per task. Between a task and its sub-tasks, still only one may have unrecorded edits, so a sub-task can't be added or reopened while a task above it has them | Owner | Several agents can work at once. A sub-task builds on what the task above did, so it would work without those edits, and would keep the task above from being finished |
 | 28a | When two tasks clash, the second one's own agent puts them together, and the user looks at the result before it is recorded | Owner | It knows what its work was for. Nothing is recorded that nobody has seen |
+| 28b | The project's build or test commands run on a feature after each task recorded in it. The recording stands when they fail | Agreed | Work put together without a clash can still break. Recording first keeps the others from waiting for a build |
+| 28c | A check runs in a folder kept for the feature, with what is recorded there and in the features it uses | Agreed | A feature's own branch doesn't have the code it uses. Kept, the folder makes the next build short |
+| 28d | An agent is asked to fix a failed check only when the user says so: the one of the last task recorded | Agreed | It uses the account and opens a finished task again |
 | 29 | Done only records. Pushing, publishing and releasing are separate steps | Owner | Done used to push, and to publish the feature once all its tasks were done |
 | 30 | Work recorded outside spaice appears as done tasks | Agent | Changes nobody could see were stopping a feature from being deleted |
 | 31 | A new task is planned across the features before anything is made | Owner | A "hero" task had built its own button although a CallToAction feature existed |
@@ -437,12 +441,14 @@ All commands: `/help` `/cd` `/ls` `/project` `/feature` `/period` `/assign` `/ta
 - An agent is told not to change the copy it reads from; for Claude Code and Antigravity nothing enforces that.
 - Agents working side by side use up the account's allowance faster. They don't talk to each other or hand work over.
 - A task's folder has only what is recorded. What git ignores has to be named in the project's settings.
-- Two tasks that change different places can still break each other, for example by both adding a method of one name. Nothing builds or tests the result.
+- Two tasks that change different places can still break each other, for example by both adding a method of one name. Only the project's check commands find that, and only as far as they test it.
+- A check runs on the feature that a task was recorded in. Features that use that one aren't checked again until something is recorded in them, or `/check` is typed there.
+- A check that waited or ran when spaice was closed isn't taken up again.
 
 **Features and releases**
 - ChangeGraph can miss a link it can't see in the code: reflection, configuration, ids shared between files.
 - When a newer ChangeGraph reads a file better than the one that recorded it, the first edit of that file lists more changes than were made. Nothing is lost, but two features that both do this to one file get a conflict.
-- Two features that work alone can still break each other. Nothing builds or tests the combination before it is released.
+- Two features that work alone can still break each other. Nothing builds or tests the combination before it is released. The check could run there, too.
 - There is no way in spaice to bring in commits that someone else pushed to a feature. The message points to `cg fetch --merge --all`.
 - Bringing back a deleted feature needs `cg op undo`.
 - A release that wasn't published before spaice was closed can't be published by itself afterwards. It goes along with the next one.
@@ -471,7 +477,7 @@ All commands: `/help` `/cd` `/ls` `/project` `/feature` `/period` `/assign` `/ta
 **To decide**
 - **Moving a made feature to another parent.** Agreed as the next step after rearranging the proposal and the order. A feature with work needs its work moved along.
 - **Every agent's brief, kept current.** Tell Codex and Antigravity about work recorded since a long task began. Suggested, not started.
-- **Next steps for working side by side.** Building and testing after tasks are put together; a role for each feature's agent, with work handed from one to another; one list of all running tasks, with a warning when two change the same file; the parts of a plan at once. Agreed as steps after the folder per task, not started.
+- **Next steps for working side by side.** A role for each feature's agent, with work handed from one to another; one list of all running tasks, with a warning when two change the same file; the parts of a plan at once. Agreed as steps after the folder per task and the check, not started.
 - **Fetching others' commits and undoing a deletion inside spaice**, so that nobody needs `cg`. The library can do both.
 - **A real task with Codex and with Antigravity**, after which the caution on the website can go.
 - **`/peek`** is named after the removed prompt view; `/show` would say better what it does.

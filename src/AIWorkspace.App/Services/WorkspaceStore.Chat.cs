@@ -94,7 +94,8 @@ public sealed partial class WorkspaceStore
         var asked = n.IsTrunk ? tasks.Count(x => x.Node == n.Id) : 0;
         var (work, open) = (tasks.Count - asked, tasks.Count(x => !x.Done && !(n.IsTrunk && x.Node == n.Id)));
         return (work == 0 ? "No tasks yet" : $"{Plural(work, "task")}, {(open == 0 ? "all done" : open + " open")}")
-               + (asked > 0 ? $" · {Plural(asked, "question")}" : "");
+               + (asked > 0 ? $" · {Plural(asked, "question")}" : "")
+               + (Proj(n.Project) is { } p && CheckOf(p, n.Feature) is CheckState.Failed ? " · doesn't pass its check" : "");
     }
 
     /// <summary>The files a task has changed so far, to say how much it did.</summary>

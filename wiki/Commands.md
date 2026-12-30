@@ -59,6 +59,7 @@ In the lists below, `< >` is something you fill in, `[ ]` is optional, and `|` m
 | `/project allow <command>`, `/project deny <command>` | Adds or removes a command the agent may run |
 | `/project copy [not] <file or folder>` | Adds or removes something that git ignores and each task's folder gets a copy of |
 | `/project prepare [not] <command>` | Adds or removes a command that is run in each task's new folder |
+| `/project check [not] <command>` | Adds or removes a command that has to pass after each recorded task |
 | `/project remove` | Takes the project off the list. The folder stays |
 
 ## Features
@@ -82,7 +83,8 @@ In the lists below, `< >` is something you fill in, `[ ]` is optional, and `|` m
 | `/task sub <title>` | Adds a sub-task |
 | `/task rename <title>`, `/task delete` | Renames or deletes the open task |
 | `/done`, `/reopen` | Marks the task as done or not done |
-| `/stop [all]` | Stops this task's agent, or a `!` command. `all` stops every agent in the project |
+| `/stop [all]` | Stops this task's agent, or a `!` command or check. `all` stops every agent in the project, and its checks |
+| `/check [show \| fix \| stop]` | Runs the project's check commands on this feature now. `show` says how it went last, `fix` asks the agent to make it pass, `stop` stops it |
 | `/discard` | Throws away the task's edits not recorded yet, after asking. In a feature, those you made in the project's folder |
 | `/folder [open \| show]` | Says where the task's files and the project's folder are. `open` opens the task's folder; `show` puts this feature in the project's folder |
 | `/share` | Lets the task's chat go to GitHub, after asking |

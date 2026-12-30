@@ -69,6 +69,7 @@ Pick the project, then press **Settings** or type `/project settings`.
 | Commands the agent may run | One per line. See below | `/project allow npm test` |
 | Copy into each task's folder | Files that git ignores and the agent needs, such as `.env`. See below | `/project copy .env` |
 | Run in each new folder | Commands that get a new folder ready, such as `npm install` | `/project prepare npm install` |
+| Check a feature after each task recorded in it | The build or test commands that have to pass. See below | `/project check npm test` |
 
 ## Decide what the agent may run
 
@@ -94,6 +95,17 @@ Each task works in [its own copy of your files](Tasks.md#several-tasks-at-once).
 - **Run in each new folder**: commands to run before the agent starts, one per line. They run on your computer as if you had typed them.
 
 If one of them doesn't work, the task's chat says why, and the agent carries on.
+
+## Have every feature checked
+
+Two tasks can each be fine and still not work together. One renames something, say, while the other starts using it under its old name. A build or a test run finds that, so let spaice run yours.
+
+In the project's settings, write the commands under **Check a feature after each task recorded in it**, one per line, such as `dotnet build` or `npm test`. From then on they run each time you mark a task as done. [What happens when one fails](Tasks.md#when-the-check-fails) is up to you.
+
+- **They run in order, and all have to pass.** The first one that fails ends the check.
+- **They run in a separate copy** with everything recorded in the feature and in the features it uses. Edits that aren't recorded yet aren't in it.
+- **They run on your computer as if you had typed them,** on code an agent wrote. A test that deletes files really deletes them.
+- **If they need more than what is recorded,** [say so](#get-each-tasks-folder-ready): what you set there is done before each check too.
 
 ## Remove a project
 

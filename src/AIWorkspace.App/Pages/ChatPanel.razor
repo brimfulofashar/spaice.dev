@@ -13,7 +13,9 @@
     var suggestions = Shown(draft);
     var running = T is not null && S.Running.Contains(T.Id);
     var jobs = S.JobsElsewhere();
-    _jobs = jobs.Count > 0;
+    var failing = S.FailingHere();
+    var checking = failing is null ? S.CheckingHere() : null;
+    _foot = (jobs.Count > 0, failing?.Check.Time, checking);
 }
 <Border Classes="chat">
     <DockPanel>
@@ -187,6 +189,29 @@
                         </Border>
                     }
                 }
+                @if (failing is var (its, feature, check))
+                {
+                    var project = its.Id;
+                    var by = (S.FixerOf(its, feature) is { } fixer ? S.AgentOf(fixer) : WorkspaceStore.AgentOf(its)).Name;
+                    <Border Classes="planstatus">
+                        <StackPanel Spacing="6">
+                            <TextBlock Classes="warn" TextWrapping="TextWrapping.Wrap" Text="@S.CheckText(its, feature)" />
+                            <WrapPanel>
+                                @if (check.Code is not null)
+                                {
+                                    <Button Classes="primary" OnClick='() => { S.Echo("/check fix"); return S.FixCheck(project, feature); }'
+                                            ToolTip.Tip="@($"Give {by} what the command said, to make it pass (/check fix)")"><Icon Of="Icons.Send" Text="@($"Ask {by} to fix it")" /></Button>
+                                }
+                                <Button Classes="ghost" OnClick='() => S.Click("/check")' ToolTip.Tip="Run the check again (/check)"><Icon Of="Icons.Reset" Text="Check again" /></Button>
+                                <Button Classes="ghost" OnClick='() => S.Click("/check show")' ToolTip.Tip="Show the end of what the command said (/check show)"><TextBlock Text="Show" /></Button>
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
+                }
+                else if (checking is not null)
+                {
+                    <TextBlock Classes="meta" TextWrapping="TextWrapping.Wrap" Text="@($"{checking} (/check stop stops it)")" />
+                }
                 @if (S.CommandRunning is { } cmd)
                 {
                     <TextBlock Classes="meta" Text="@($"Running {cmd}… (Esc or /stop stops it)")" />
@@ -203,8 +228,8 @@
     Place _place;
     (int, long, int) _stamp;
     (Place, (int, long, int))? _shown;
-    /// <summary>Whether the line about work elsewhere shows, now and when the page was last drawn.</summary>
-    bool _jobs, _jobsShown;
+    /// <summary>What shows around the messages, now and when the page was last drawn: the line about work elsewhere, and how the feature's check goes.</summary>
+    (bool Jobs, long? Failed, string? Checking) _foot, _footShown;
     // Going through the history: the entry shown (-1: none), what was typed before, the Ctrl+R term, the text last put in the box.
     int _hist = -1;
     string? _stash, _search, _set;
@@ -540,9 +565,9 @@
         // Show the newest line in another place, and when something was added at the end.
         var shown = (_place, _stamp);
         var sv = _messages?.NativeControl;
-        // The line about work elsewhere takes its room from the messages: at their end, stay there.
-        var pushed = _jobs != _jobsShown && sv is not null && sv.Offset.Y + sv.Viewport.Height >= sv.Extent.Height - 8;
-        _jobsShown = _jobs;
+        // That line takes its room from the messages, and the check adds to their end: at the end, stay there.
+        var pushed = _foot != _footShown && sv is not null && sv.Offset.Y + sv.Viewport.Height >= sv.Extent.Height - 8;
+        _footShown = _foot;
         if (shown != _shown || pushed)
         {
             _shown = shown;

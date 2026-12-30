@@ -30,6 +30,8 @@ public sealed class ProjectForm
     public string Copies { get; set; } = "";
     /// <summary>Commands run in each task's new folder, one per line.</summary>
     public string Prepare { get; set; } = "";
+    /// <summary>Commands that have to pass with everything recorded in a feature, one per line.</summary>
+    public string Checks { get; set; } = "";
 
     /// <summary>The coding agent's id.</summary>
     public string Agent { get; set; } = Agents.Claude.Id;
@@ -499,6 +501,7 @@ public sealed partial class WorkspaceStore
             U.Range.Remove(p.Id);
             _solutions.Remove(p.Id);
             foreach (var copy in Copies(p.Id)) DropCopy(copy);
+            DropChecks(p);
             SelectProject(D.Projects.FirstOrDefault()?.Id);
         }, "Remove");
     }
@@ -621,6 +624,7 @@ public sealed partial class WorkspaceStore
             Commands = string.Join('\n', p?.Commands ?? []),
             Copies = string.Join('\n', p?.Copies ?? []),
             Prepare = string.Join('\n', p?.Prepare ?? []),
+            Checks = string.Join('\n', p?.Checks ?? []),
             Location = mode == "new" ? DefaultLocation() : "",
             Agent = Agents.Of(p?.Agent).Id,
             Setups = new(p?.AgentSetups ?? []),
@@ -718,7 +722,10 @@ public sealed partial class WorkspaceStore
             if (Proj(f.ProjectId) is not { } p) return;
             var prepare = CommandCatalog.Lines(f.Prepare).Distinct().ToList();
             if (prepare.Find(c => CommandProblem(c) is not null) is { } bad) { Fail($"“{bad}” can't be run in new task folders: {CommandProblem(bad)}"); return; }
+            var checks = CommandCatalog.Lines(f.Checks).Distinct().ToList();
+            if (checks.Find(c => CommandProblem(c) is not null) is { } not) { Fail($"“{not}” can't be a check: {CommandProblem(not)}"); return; }
             p.Commands = commands;
+            SetChecks(p, checks);
             p.Copies = CommandCatalog.Lines(f.Copies).Distinct().ToList();
             p.Prepare = prepare;
             UseAgent(p, f);

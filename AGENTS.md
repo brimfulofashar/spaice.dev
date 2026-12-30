@@ -70,6 +70,7 @@ These are about the app and the projects people make with it, not about this rep
 - **Each task works in a folder of its own** (`TaskFolder`), so tasks run side by side. Only between a task and those above or below it does one at a time work or have edits not recorded yet (`BusyInChain`). So a sub-task can't be added or reopened while a task above it has them. A task begun before there were such folders (`Own` is false) goes on in the solution folder.
 - **Never open a task's folder with ChangeGraph's `Repository`**: it would take the folder's commit for the project's. Record from it through the project's `Solution` (`RecordFrom`).
 - **When tasks clash, the user sees the result before it is recorded.** The task's agent puts both versions together in its folder, and the task stays open.
+- **A check never undoes or holds up a recording** (`WorkspaceStore.Checks.cs`). It runs in the background, in a folder of its own, on what is recorded only, and one at a time. Its commands come only from the user's settings on this computer, never from the repository or an agent, and an agent is asked to fix what failed only when the user says so.
 - **Nothing goes to GitHub on its own**, and nothing there is replaced without asking.
 - **Task names, final replies and file descriptions go along with every push. Chats don't**, unless the user shares one. Never send a prompt or a chat along without that.
 - **Everything the user can click has a slash command.**
