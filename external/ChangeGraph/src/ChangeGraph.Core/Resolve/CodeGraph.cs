@@ -31,6 +31,9 @@ public sealed class CodeGraph(string folder)
         public byte[] Learned = [];
 
         /// <summary>The families whose files are read as a whole each time.</summary>
+        public string? IdOf(string path) => (_ids ??= Files.ToDictionary(f => f.Path, f => f.Id, StringComparer.Ordinal)).GetValueOrDefault(path);
+        private Dictionary<string, string>? _ids;
+
         public HashSet<string> Untold => _untold ??= (Teachers ?? "").Split('\n').Where(l => l.EndsWith(" *", StringComparison.Ordinal)).Select(l => l[..^2]).ToHashSet(StringComparer.Ordinal);
         private HashSet<string>? _untold;
 
@@ -61,9 +64,6 @@ public sealed class CodeGraph(string folder)
         /// <summary>Some code in it teaches types.</summary>
         public bool Teaches;
 
-        /// <summary>The words in that code.</summary>
-        public string[] Taught = [];
-
         /// <summary>For a page with code that is read as a whole: the lines of its tokens, for each language.</summary>
         public List<(int Nth, int[] Lines)> ScriptLines = new();
     }
@@ -82,7 +82,7 @@ public sealed class CodeGraph(string folder)
         var paths = CodeMap.Relevant(files.Keys, registry);
         var ids = paths.Select(p => idOf(p) ?? "").ToList();
         var path = Path.Combine(folder, name);
-        Why = "";
+        (Why, WhyAgain, _tries) = ("", "", 0);
         if (ids.All(i => i.Length > 0) && Load(path) is { } saved)
         {
             var same = saved.Files.Select(f => f.Path).SequenceEqual(paths);
@@ -95,8 +95,9 @@ public sealed class CodeGraph(string folder)
                 else if (only != null && only.Any(p => registry.ForPath(p) is { Template: null } l && saved.Untold.Contains(l.Kin.Family ?? ""))) Why = "a file that is read as a whole";
                 else
                 {
-                    var read = new Dictionary<string, ParsedFile>(StringComparer.Ordinal);
-                    if (same && changed.Count * 4 <= paths.Count + 20 && Update(saved, paths, ids, changed, files, registry, cache, only, read) is { } updated)
+                    var read = Enumerable.Range(0, paths.Count).AsParallel().Where(i => !same || changed.Contains(i)).Where(i => same || saved.IdOf(paths[i]) != ids[i])
+                        .Select(i => CodeMap.Read(paths[i], files[paths[i]], registry, cache)).ToDictionary(p => p.Path, StringComparer.Ordinal);
+                    if (same && changed.Count * 4 <= paths.Count + 20 && IsOfNoConcern(saved, changed, read, cache) && Update(saved, paths, ids, changed, files, registry, cache, only, read) is { } updated)
                     {
                         if (changed.Count > 0) Save(path, saved);
                         How = "updated";
@@ -125,10 +126,46 @@ public sealed class CodeGraph(string folder)
 
     // ---- an edit that is of no concern to others -----------------------------------------------------------
 
+    /// <summary>
+    /// Whether nothing that other code can see is another, going by the edited files alone. That is soon known, and saves an
+    /// update that would find out at its end; it has the last word all the same.
+    /// </summary>
+    private bool IsOfNoConcern(Saved saved, List<int> changed, Dictionary<string, ParsedFile> read, CodeCache? cache)
+    {
+        bool No(string why) { Why = why; return false; }
+        if (changed.Count == 0) return true;
+        if (changed.Any(i => saved.Files[i].Tokens == null)) return No("a file that is read as a whole");
+        var table = saved.Names.ToArray();
+        foreach (var i in changed)
+        {
+            var file = read[saved.Files[i].Path];
+            if ((file.Language?.Name ?? "") != saved.Files[i].Language) return No("another language");
+            if (!ReadUnits(saved.Files[i], table).Select(Named).SequenceEqual(file.Root.SelfAndDescendants().Select(Named))) return No("other units");
+        }
+        var alone = new Project(changed.Select(i => read[saved.Files[i].Path]).ToList(), cache);
+        alone.Prepare(() => { });
+        var inside = alone.Inside();
+        var teaching = (saved.Teachers ?? "").Split('\n').Select(l => l.Split(' ')).ToLookup(l => l[0], l => l[1..]);
+        foreach (var i in changed)
+        {
+            var was = saved.Files[i];
+            if (alone.CodeAt(was.Path) is not { } f || alone.Shows(f, inside) is var now && now.Length != was.Shown.Length) return No("other units");
+            var names = teaching[f.Rules.Family].Concat(teaching[f.Path]).SelectMany(n => n).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var k = -1;
+            foreach (var ranges in f.Ranges.Values)
+            {
+                k++;
+                if (now[k].Face != was.Shown[k].Face) return No("something that others can see");
+                if (now[k].All != was.Shown[k].All && (was.Shown[k].Teaches || ranges.Any(r => Project.Mentions(f, r.Start, r.End, names)))) return No("code that teaches types");
+            }
+        }
+        return true;
+    }
+
     private CodeMap? Update(Saved saved, List<string> paths, List<string> ids, List<int> changed, IReadOnlyDictionary<string, string> files, LanguageRegistry registry, CodeCache? cache, IReadOnlySet<string>? only, Dictionary<string, ParsedFile> read)
     {
         CodeMap? No(string why) { Why = why; return null; }
-        if (changed.Any(i => saved.Files[i].Tokens == null)) return No("a file that is read as a whole");
+        Tries++;
         var full = changed.Select(i => paths[i]).ToHashSet(StringComparer.Ordinal);
         if (only != null)
         {
@@ -137,17 +174,9 @@ public sealed class CodeGraph(string folder)
             full.UnionWith(Saying(saved.Files.Where(f => only.Contains(f.Path)).SelectMany(f => f.Outside), paths.Where(p => !full.Contains(p)), files));
         }
         var table = saved.Names.ToArray();
-        // A unit that came, went or has another name is soon seen.
-        var edited = changed.AsParallel().Select(i => (At: i, File: CodeMap.Read(paths[i], files[paths[i]], registry, cache))).ToDictionary(x => x.At, x => x.File);
-        foreach (var file in edited.Values) read[file.Path] = file;
-        foreach (var (i, file) in edited)
-        {
-            if ((file.Language?.Name ?? "") != saved.Files[i].Language) return No("another language");
-            if (!ReadUnits(saved.Files[i], table).Select(Named).SequenceEqual(file.Root.SelfAndDescendants().Select(Named))) return No("other units");
-        }
         var parsed = Enumerable.Range(0, paths.Count).AsParallel().AsOrdered().Select(i => saved.Files[i] is var f && f.Tokens != null && !full.Contains(f.Path)
             ? Brief(f, table, files, registry)
-            : edited.TryGetValue(i, out var known) ? known : CodeMap.Read(f.Path, files[f.Path], registry, cache)).ToList();
+            : read.TryGetValue(f.Path, out var known) ? known : CodeMap.Read(f.Path, files[f.Path], registry, cache)).ToList();
 
         var project = new Project(parsed, cache);
         var fits = false;
@@ -208,6 +237,7 @@ public sealed class CodeGraph(string folder)
         }
         if ((edited.Count + gone.Count) * 2 > paths.Count + 10) return No("many files");
 
+        Tries++;
         var whole = paths.ToHashSet(StringComparer.Ordinal);
         var table = was.Names.ToArray();
         if (brief)
@@ -243,15 +273,18 @@ public sealed class CodeGraph(string folder)
         }
         if (ReachOf([]) is not { } reach) return null;
 
+        // What is kept of a file is another when it was edited, or when something it declares or takes in is.
+        var others = reach.Touched.Concat(reach.Types).SelectMany(s => s.Units.Count > 1 ? project.CodeFiles.Where(f => s.Units.Any(f.Ranges.ContainsKey)).Select(f => f.Path) : [s.File]).Concat(edited).Concat(reach.Moved).ToHashSet(StringComparer.Ordinal);
+
         // Types that code teaches: again, when some of that code is not what it was or may see something else.
         static HashSet<string> Words(IEnumerable<string> lines) => lines.SelectMany(l => l.Split(' ') is var w ? w[1..].Select(x => w[0] + " " + x) : []).ToHashSet(StringComparer.Ordinal);
         var names = Words((was.Teachers ?? "").Split('\n'));
         names.SymmetricExceptWith(Words(said));
+        // Code that does not teach is not all there, and with other names it may.
+        if (brief && (names.Count > 0 || !others.IsSubsetOf(whole))) return No("another file has to be read as well");
         if (lost.Count > 0 || names.Any(n => !reach.Names.Contains(n[(n.LastIndexOf(' ') + 1)..])) || gone.Any(g => g.Teaches) || edited.Any(p => place.TryGetValue(p, out var i) && was.Files[i] is { Teaches: true, Shown.Length: 0 })
-            || was.Files.Any(f => here.Contains(f.Path) && !whole.Contains(f.Path) && f.Teaches && (reach.Moved.Contains(f.Path) || f.Taught.Any(reach.Says)))
-            || project.TeachesAgain(reach, edited, whole, inside, p => place.TryGetValue(p, out var i) ? was.Files[i].Shown : null))
+            || project.TeachesAgain(reach, edited, inside, p => place.TryGetValue(p, out var i) ? was.Files[i].Shown : null))
         {
-            if (brief) return No("types that code teaches again");
             var before = new Dictionary<Symbol, ulong>(ReferenceEqualityComparer.Instance);
             foreach (var s in at.Values) before[s] = project.LearnedOf(s);
             project.LearnAgain();
@@ -259,12 +292,9 @@ public sealed class CodeGraph(string folder)
             if (now.Count > 0 && ReachOf(now) is { } further) reach = further; else if (now.Count > 0) return null;
         }
 
-        // What is kept of a file is another when it was edited, or when something it declares or takes in is.
-        var others = reach.Touched.Concat(reach.Types).SelectMany(s => s.Units.Count > 1 ? project.CodeFiles.Where(f => s.Units.Any(f.Ranges.ContainsKey)).Select(f => f.Path) : [s.File]).Concat(edited).Concat(reach.Moved).ToHashSet(StringComparer.Ordinal);
         if (brief)
         {
-            // That takes all of it. So does code that calls a new member of a type that builds on something from outside.
-            if (!others.IsSubsetOf(whole) || names.Count > 0) return No("another file has to be read as well");
+            // Code that calls a new member of a type that builds on something from outside.
             var members = project.CodeFiles.Where(f => only!.Contains(f.Path)).SelectMany(project.OutsideNames).Except(was.Files.Where(f => only!.Contains(f.Path)).SelectMany(f => f.Outside));
             if (Saying(members, paths.Where(p => !whole.Contains(p)), files).Count > 0) return No("another file has to be read as well");
         }
@@ -307,6 +337,13 @@ public sealed class CodeGraph(string folder)
 
     /// <summary>In how many files links were looked for again, for tests and the profile.</summary>
     internal int Reached { get; private set; }
+
+    /// <summary>How many ways to bring it up to date were tried: each reads the whole project in some form.</summary>
+    internal int Tries { get => _tries; private set { if (_tries++ > 0) WhyAgain = Why; } }
+    private int _tries;
+
+    /// <summary>What was wrong with the last but one.</summary>
+    internal string WhyAgain { get; private set; } = "";
 
     /// <summary>A page was edited around a script that is the same: where its units and lines are now.</summary>
     private static Moved Script(Project project, Saved was, int i, List<ParsedUnit> now)
@@ -382,17 +419,8 @@ public sealed class CodeGraph(string folder)
         for (var i = 0; i < ids.Count; i++)
         {
             var p = project.Parsed[i];
-            if (known != null && !again!.Contains(p.Path) && known.TryGetValue(p.Path, out var e) && e.Id == ids[i])
-            {
-                if (!sameTeachers && e.Shown.Length > 0 && project.CodeAt(p.Path) is { } f)
-                {
-                    var k = 0;
-                    foreach (var unit in f.Ranges.Keys) e.Shown[k] = e.Shown[k++] with { Teaches = project.Teaches(f, unit) };
-                    e.Teaches = e.Shown.Any(s => s.Teaches);
-                    e.Taught = f.Ranges.Where(r => project.Teaches(f, r.Key)).SelectMany(r => r.Value).SelectMany(r => f.T[r.Start..r.End]).Where(t => t.Kind != TokKind.Punct).Select(t => t.Text).Distinct().ToArray();
-                }
-                saved.Files.Add(e);
-            }
+            if (known != null && !again!.Contains(p.Path) && known.TryGetValue(p.Path, out var e) && e.Id == ids[i]
+                && (sameTeachers || e.Shown.Length == 0 || project.CodeAt(p.Path) is { } f && f.Ranges.Keys.Select(u => project.Teaches(f, u)).SequenceEqual(e.Shown.Select(s => s.Teaches)))) saved.Files.Add(e);
             else saved.Files.Add(Keep(project, p, ids[i], strings, inside));
         }
         (saved.Symbols, saved.Declared) = (SymbolsOf(project), project.Declared);
@@ -433,7 +461,6 @@ public sealed class CodeGraph(string folder)
         if (project.CodeAt(p.Path) is not { } f || !project.CanBeSlim(f)) return e;
         e.Shown = project.Shows(f, inside);
         e.Teaches = e.Shown.Any(s => s.Teaches);
-        e.Taught = !e.Teaches ? [] : f.Ranges.Where(r => project.Teaches(f, r.Key)).SelectMany(r => r.Value).SelectMany(r => f.T[r.Start..r.End]).Where(t => t.Kind != TokKind.Punct).Select(t => t.Text).Distinct().ToArray();
         e.SaysTypes = Project.SaysTypes(p);
         e.Tokens = WriteTokens(f.T, project.Hidden(f, inside), strings);
         return e;
@@ -720,6 +747,9 @@ public sealed class CodeGraph(string folder)
     private sealed class Stand(Project? project, SavedLinks saved, IReadOnlyList<List<ParsedUnit>?> units, Func<int, SavedSymbol, Symbol?> live, Func<int, Moved?> moved, bool all = false)
     {
         private readonly Dictionary<(Project.Phase, string, int), SavedStretch> _at = saved.Stretches.ToDictionary(s => (s.Phase, s.Path, s.Nth));
+
+        /// <summary>How many symbols there were before each step.</summary>
+        private readonly Dictionary<(Project.Phase, string, int), int> _before = saved.Stretches.Select((s, i) => (s, Before: i == 0 ? 0 : saved.Stretches[i - 1].Listed)).ToDictionary(x => (x.s.Phase, x.s.Path, x.s.Nth), x => x.Before);
         private readonly Dictionary<int, Symbol> _shells = new();
         private readonly CodeFile[] _files = saved.Paths.Select(p => new CodeFile { Path = p }).ToArray();
         private readonly List<(Symbol, int)> _added = new();
@@ -750,6 +780,8 @@ public sealed class CodeGraph(string folder)
 
         private Symbol List(int i)
         {
+            // Files that something loads are found by edited code as well.
+            if (saved.Symbols[i].Kind == "file") return project!.FileSymbol(saved.Paths[saved.Symbols[i].File].Replace('\\', '/'));
             var shell = Shell(i);
             if (_listed.Add(i)) { project!.Symbols.Add(shell); _added.Add((shell, shell.EndLine)); }
             return shell;
@@ -762,7 +794,7 @@ public sealed class CodeGraph(string folder)
         {
             if (!_at.TryGetValue((phase, path, nth), out var stretch)) return null;
             var links = stretch.Links;
-            if (all) for (var i = project!.Declared + _listed.Count; i < stretch.Listed; i++) List(i);
+            if (all) for (var i = Math.Max(project!.Declared, _before[(phase, path, nth)]); i < stretch.Listed; i++) List(i);
             var result = new List<CodeLink>(links.Length);
             lock (_shells)
                 foreach (var l in links)
@@ -800,8 +832,6 @@ public sealed class CodeGraph(string folder)
                 e.Outside = new string[r.Read7BitEncodedInt()];
                 for (var i = 0; i < e.Outside.Length; i++) e.Outside[i] = r.ReadString();
                 e.Teaches = r.ReadBoolean();
-                e.Taught = new string[r.Read7BitEncodedInt()];
-                for (var i = 0; i < e.Taught.Length; i++) e.Taught[i] = saved.Names[r.Read7BitEncodedInt()];
                 for (var k = r.Read7BitEncodedInt(); k > 0; k--)
                 {
                     var (nth, lines) = (r.Read7BitEncodedInt(), new int[r.Read7BitEncodedInt()]);
@@ -838,7 +868,6 @@ public sealed class CodeGraph(string folder)
             var strings = new Strings(saved.Names);
             foreach (var s in saved.Stands) _ = strings[s.Name];
             foreach (var f in saved.FileStands) _ = strings[f.Path];
-            foreach (var e in saved.Files) foreach (var t in e.Taught) _ = strings[t];
             w.Write7BitEncodedInt(saved.Names.Count);
             foreach (var n in saved.Names) w.Write(n);
             w.Write7BitEncodedInt(saved.Files.Count);
@@ -853,8 +882,6 @@ public sealed class CodeGraph(string folder)
                 w.Write7BitEncodedInt(e.Outside.Length);
                 foreach (var n in e.Outside) w.Write(n);
                 w.Write(e.Teaches);
-                w.Write7BitEncodedInt(e.Taught.Length);
-                foreach (var t in e.Taught) w.Write7BitEncodedInt(strings[t]);
                 w.Write7BitEncodedInt(e.ScriptLines.Count);
                 foreach (var (nth, lines) in e.ScriptLines) { w.Write7BitEncodedInt(nth); w.Write7BitEncodedInt(lines.Length); foreach (var l in lines) w.Write7BitEncodedInt(l); }
             }

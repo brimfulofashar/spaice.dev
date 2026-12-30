@@ -278,7 +278,7 @@ RawString
          ::= '"""' .* '"""' <?scanner interpolated open=""" close=""" escape=none hole=${...} multiline=yes?>
 
 Character
-         ::= "'" ( [^'\#xA] | '\' [^#xA]+ ) "'"
+         ::= "'" ( [^'\#xA] | '\' [^#xA] [^'#xA]* ) "'"
 
 Token    ::= Identifier | Number | String | RawString | Character | Punctuator
 

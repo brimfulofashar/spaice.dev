@@ -21,7 +21,9 @@ The same text is printed by `cg help ai`. Copy this file into a project as `AGEN
 6. **Check the exit code.** `0` = success. `1` = error (message on stderr starting `error:`; nothing
    was changed). `2` = `release trial` found conflicts (or `release create --allow-conflicts` created a
    release with conflicts), `fetch --merge` or `feature adopt` found some, `feature check` found something, or `verify` found damage. Warnings do not change the exit code:
-   read the output of `release trial` and `record` for `warning:` and `breaks together:`.
+   read the output of `release trial` and `record` for `warning:` and `breaks together:`. The exit code is also `0` when a release trial
+   finds that features break each other (only a `warning:` says so), when `pull` leaves conflict markers in a file (run `cg status` after it),
+   and when there was `Nothing to record.`
 7. **Use `cg push` and `cg fetch --merge`** to share. They work with any git server, and git's own commands do as well. Do not merge a
    feature into another branch to release it, and never commit to the branch `latest`: `cg release create` combines features and moves `latest`.
 8. **Write a real intent** with every record (`-m`): one sentence saying *why*, e.g.
@@ -455,6 +457,13 @@ without the user's agreement: they skip a safety check or throw work away.
 - Several `cg` commands may run at the same time: those that change something wait for each other (a minute, or
   `CG_LOCK_WAIT` seconds). Never delete `.git/cg/lock`.
 - Lines starting with `note:` go to stderr and are not errors.
+- `cg map` reads the working folder, so it knows the current feature only: `Nothing called '...'` may mean that the code is in another one.
+  `cg log --symbol` looks in all of them.
+- A new top-level feature starts on the latest release, unless `--base` names another.
+- The first `cg map` and `cg record` of a new version of `cg` are slow once.
+- A newer `cg` can divide a file better than the one that recorded it. The first edit of such a file then lists more changes than you made (`edit class ...`,
+  `add method ...` for code that was there). That is no mistake, and nothing is lost; when two features do it with the same file, resolve the conflict (6.6).
+- A guide that speaks of `.cg/`, a `cg-data` branch, `cg release publish`, `cg remote push` or `cg remote fetch` is for an old version. Replace it with the output of `cg help ai`.
 - A release is immutable. To change what shipped, create a new release.
 - Withdrawing a change from one feature does not remove it from features that pulled it.
 - `cg op undo` undoes the last operation, which may be a switch or commits made with git;

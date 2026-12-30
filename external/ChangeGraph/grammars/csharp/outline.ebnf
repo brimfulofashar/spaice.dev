@@ -362,7 +362,7 @@ SpecialString
          ::= ( '$'+ | '@' | '$'+ '@' | '@' '$'+ )? '"' .* '"' <?scanner csharp-string?>
 
 Character
-         ::= "'" ( [^'\#xA] | '\' [^#xA]+ ) "'"
+         ::= "'" ( [^'\#xA] | '\' [^#xA] [^'#xA]* ) "'"
 
 Token    ::= Identifier | Number | String | SpecialString | Character | [^#x20#x9#xA#xD]
 

@@ -95,12 +95,12 @@ internal sealed partial class Project
         return body;
     }
 
-    /// <summary>The tokens that are in no part of a unit that others can see.</summary>
+    /// <summary>The tokens that are in no part of a unit that others can see. Code that teaches types is there as a whole, to teach them again.</summary>
     internal bool[] Hidden(CodeFile f, ILookup<ParsedUnit, Symbol> inside)
     {
         var hidden = new bool[f.T.Length];
         foreach (var (unit, ranges) in f.Ranges)
-            if (Body(f, unit, ranges, inside) is var (from, to)) Array.Fill(hidden, true, from, to - from);
+            if (!_teaches!(f, unit) && Body(f, unit, ranges, inside) is var (from, to)) Array.Fill(hidden, true, from, to - from);
         // A bracket and its partner go together.
         for (var i = 0; i < hidden.Length; i++) if (f.T[i].Match is >= 0 and var m && hidden[i] != hidden[m]) hidden[i] = hidden[m] = false;
         return hidden;

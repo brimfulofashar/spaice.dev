@@ -411,7 +411,8 @@ public sealed class Lexer
         return result;
     }
 
-    internal sealed class LexState(Lexer lexer, string text)
+    /// <param name="nested">How many strings with code in them it is inside of.</param>
+    internal sealed class LexState(Lexer lexer, string text, int nested = 0)
     {
         public Token? Previous;
         public readonly List<Func<int, int>> PendingHeredocs = new();
@@ -429,29 +430,32 @@ public sealed class Lexer
         /// Skips code embedded in a string (an interpolation) up to its closer, using the whole lexer,
         /// so strings and comments inside it are handled. Returns the offset after the closer.
         /// </summary>
-        public int SkipEmbedded(int pos, string close, int depth, bool formatSpec = false)
+        /// <param name="format">The characters that end the code and begin a format.</param>
+        public int SkipEmbedded(int pos, string close, int depth, string format = "")
         {
             var opener = close switch { "}" => "{", ")" => "(", "]" => "[", _ => null };
+            // $"{(a ? $"{(b ? $"{c}" : "")}" : "")}": a string in a string in a string.
+            var inside = nested < 4 ? new LexState(lexer, text, nested + 1) : null;
             var level = 0;
             var brackets = 0;
             while (pos < text.Length)
             {
                 if (level == 0 && string.CompareOrdinal(text, pos, close, 0, close.Length) == 0) return pos + close.Length;
-                if (formatSpec && level == 0 && brackets == 0 && text[pos] is ':' or '!' && !(pos + 1 < text.Length && text[pos + 1] == '='))
+                if (format.Contains(text[pos]) && level == 0 && brackets == 0 && !(pos + 1 < text.Length && text[pos + 1] is '=' or ':') && text[pos - 1] != ':')
                 {
-                    // Python f-string: after ':' (or a !r conversion) comes a format spec, which is text with
-                    // nested {fields}, not code.
+                    // After ':' (in Python also a !r conversion) comes a format, which is text and not code: {seconds:#.0}.
+                    // Python has {fields} in it.
                     pos++;
                     while (pos < text.Length && text[pos] != '}')
                     {
-                        if (text[pos] == '{') pos = SkipEmbedded(pos + 1, "}", depth + 1, true);
+                        if (text[pos] == '{') pos = SkipEmbedded(pos + 1, "}", depth + 1, format);
                         else if (text[pos] == '\n' && depth > 8) break;
                         else pos++;
                     }
                     return pos < text.Length ? pos + 1 : pos;
                 }
                 if (depth > 16) { pos++; continue; }
-                var (len, _, _) = lexer.Match(text, pos, null);
+                var (len, _, _) = lexer.Match(text, pos, inside);
                 if (len <= 0) len = 1;
                 var piece = text.AsSpan(pos, len);
                 if (opener != null && piece.SequenceEqual(opener)) level++;

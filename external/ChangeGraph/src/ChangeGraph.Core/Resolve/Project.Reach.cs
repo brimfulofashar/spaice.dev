@@ -206,8 +206,6 @@ internal sealed partial class Project
 
         /// <summary>Those among them whose imports lead elsewhere: all of their code counts.</summary>
         public HashSet<string> Moved = new(StringComparer.Ordinal);
-
-        public bool Says(string word) => Names.Contains(word) || word.Length > 0 && Array.IndexOf(Quotes, word[0]) >= 0 && Names.Contains(word.Trim(Quotes));
     }
 
     /// <summary>
@@ -302,12 +300,12 @@ internal sealed partial class Project
 
     /// <summary>Whether some code that teaches types may teach others now.</summary>
     /// <param name="was">What was known of the units of a file.</param>
-    internal bool TeachesAgain(Reach reach, IReadOnlySet<string> edited, IReadOnlySet<string> whole, ILookup<ParsedUnit, Symbol> inside, Func<string, Shown[]?> was)
+    internal bool TeachesAgain(Reach reach, IReadOnlySet<string> edited, ILookup<ParsedUnit, Symbol> inside, Func<string, Shown[]?> was)
         => _files.AsParallel().Any(f =>
         {
-            if (!reach.Files.Contains(f.Path) || !IsTold(f) || !whole.Contains(f.Path)) return false;
+            if (!IsTold(f)) return false;
             var before = was(f.Path) ?? [];
-            if (f.Page != null || before.Length == 0) return f.Ranges.Keys.Any(u => _teaches!(f, u));
+            if (f.Page != null || before.Length == 0) return reach.Files.Contains(f.Path) && f.Ranges.Keys.Any(u => _teaches!(f, u));
             if (edited.Contains(f.Path))
             {
                 // In an edited file, the code that is there as it was still says the same.

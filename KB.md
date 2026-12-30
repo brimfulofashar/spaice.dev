@@ -414,6 +414,7 @@ All commands: `/help` `/cd` `/ls` `/project` `/feature` `/period` `/assign` `/ta
 
 **Features and releases**
 - ChangeGraph can miss a link it can't see in the code: reflection, configuration, ids shared between files.
+- When a newer ChangeGraph reads a file better than the one that recorded it, the first edit of that file lists more changes than were made. Nothing is lost, but two features that both do this to one file get a conflict.
 - Two features that work alone can still break each other. Nothing builds or tests the combination before it is released.
 - There is no way in spaice to bring in commits that someone else pushed to a feature. The message points to `cg fetch --merge --all`.
 - Bringing back a deleted feature needs `cg op undo`.

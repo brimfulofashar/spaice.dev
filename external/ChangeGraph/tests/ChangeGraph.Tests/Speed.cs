@@ -67,6 +67,7 @@ public static partial class Tests
         public readonly Dictionary<string, string> Files;
         public string File => Path.Combine(_folder.Path, "map");
         public int Reached { get; private set; }
+        public int Tries { get; private set; }
         public Graph(params (string Path, string Text)[] files) => Files = files.ToDictionary(f => f.Path, f => f.Text);
 
         /// <summary>How the map was come by, after making sure that it is right.</summary>
@@ -76,7 +77,7 @@ public static partial class Tests
             foreach (var (p, t) in Files) { var b = System.Text.Encoding.UTF8.GetBytes(t); files.Set(p, new(ChangeGraph.Git.GitHash.Of(t), ChangeGraph.Git.GitFiles.Plain, () => b)); }
             var graph = new CodeGraph(_folder.Path);
             var map = graph.Map("map", files, files.IdOf, LanguageRegistry.Default, null);
-            Reached = graph.Reached;
+            (Reached, Tries) = (graph.Reached, graph.Tries);
             Check.Equal(GraphCheck.Tell(CodeMap.Of(files, LanguageRegistry.Default)), GraphCheck.Tell(map), what);
             return graph.How;
         }
@@ -182,5 +183,39 @@ public static partial class Tests
             var tally = GraphCheck.Run(ChangeGraph.Git.Folder.Read(dir).ToDictionary(f => f.Key, f => f.Value), 8, new Random(seed), folder.Path, simple: seed % 3 == 0);
             Check.Equal(null, tally.Wrong, $"{Path.GetFileName(dir)}, seed {seed}");
         }
+    }
+
+    public static void AnEditIsTriedOnceAndTheRightWay()
+    {
+        using var g = Tills();
+        g.Ask("at first");
+        void Once(string how, string what, string came) { Check.Equal(how, came, what); Check.Equal(1, g.Tries, what + ": ways that were tried"); }
+        Once("updated", "the inside of a method", g.Edit("Pay.cs", "Rates.Low(a)", "Rates.High(a)", "a call to something else"));
+        Once("followed", "a parameter", g.Edit("Pay.cs", "Fee(decimal a)", "Fee(decimal a, int b = 0)", "a parameter more"));
+        Once("followed", "a type", g.Edit("Pay.cs", "int b = 0", "long b = 0", "another type"));
+        Once("followed", "a member", g.Edit("Rates.cs", "    public static decimal High", "    public static decimal Mid(decimal a) => a;\n    public static decimal High", "a method more"));
+    }
+
+    /// <summary>What is in quotes must not count as brackets, or as the end of what is.</summary>
+    public static void QuotesAndBracketsInCodeDoNotLoseUnits()
+    {
+        void Has(string file, string text, params string[] names)
+        {
+            var parsed = UnitExtractor.Parse(file, text, LanguageRegistry.Default);
+            Check.Equal(false, parsed.HasSyntaxErrors, $"{file} is read as a whole:\n{text}");
+            var found = parsed.Root.SelfAndDescendants().Select(u => u.Name).ToHashSet();
+            foreach (var n in names) Check.Equal(true, found.Contains(n), $"{n} in {file}:\n{text}");
+        }
+        foreach (var line in new[]
+        {
+            @"if (q != '\n') { q = '{'; }", @"if (q != '\'') { q = '}'; }", @"if (q == '\\') { F('\u0041', '('); }", "x = $\"'{a.Split('\\n')[0]}'\";",
+            "x = $\"{(a ? $\"b\" : \"\")}{(c ? $\", {d(e)}{(g != null ? $\" \\\"{h}\\\"\" : \"\")}\" : \"\")}\";", "x = $\"{time:#.0} s\";", "x = $\"{global::A.B:##}{(c ? 1 : 2)}\";", "x = $\"{t:yyyy-MM-dd'T'HH}\"; {{ }}".Replace("{{ }}", "{ }"),
+        })
+            Has("A.cs", "class A\n{\n    void M()\n    {\n        " + line + "\n    }\n    void After() { }\n}\n", "A", "M", "After");
+        Has("A.java", "class A {\n    void m() { if (q != '\\n') { q = '{'; } }\n    void after() { }\n}\n", "A", "m", "after");
+        Has("a.go", "package a\n\nfunc m() { if q != '\\n' { q = '{' } }\n\nfunc after() { }\n", "m", "after");
+        Has("A.kt", "class A {\n    fun m() { if (q != '\\n') { q = '{' } }\n    fun after() { }\n}\n", "A", "m", "after");
+        Has("A.scala", "class A {\n  def m() = { if (q != '\\n') { q = '{' } }\n  def after() = { 1 }\n}\n", "A", "m", "after");
+        Has("a.rs", "fn m() { if q != '\\'' { q = '{'; } }\n\nfn after() { }\n", "m", "after");
     }
 }

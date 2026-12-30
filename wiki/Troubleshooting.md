@@ -50,6 +50,10 @@ Features start from the code there was when you first opened the project. See [W
 
 It's done. Type `/reopen` to carry on with it, or `/new` to start another one. If it waits for an answer to a plan, [answer that first](Plans.md#answer-it).
 
+### A file lists more changes than were made
+
+After an update, spaice may read the parts of a file better than before. The first time a task changes such a file, **Why it changed** can also list parts that were there already. Nothing is lost, and it happens once per file in a feature. If two features do it with the same file, their release may show a conflict.
+
 ### The window stops for a few seconds
 
 In a project with thousands of files, opening it and starting a task can take a few seconds each. Wait a moment: nothing is lost.

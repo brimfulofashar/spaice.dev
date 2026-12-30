@@ -99,7 +99,7 @@ Needs only the .NET 10 SDK, on any OS. There are no NuGet packages and no native
 
 ```sh
 dotnet build
-dotnet run --project tests/ChangeGraph.Tests        # 154 tests, incl. randomized ones (25 of them compare with git, and are skipped without it)
+dotnet run --project tests/ChangeGraph.Tests        # 156 tests, incl. randomized ones (25 of them compare with git, and are skipped without it)
 scripts/demo.sh                                       # walkthrough with the CLI
 ```
 
@@ -1201,6 +1201,11 @@ that a check costs that again only for a group in which something has moved.
   matched as balanced groups, not parsed. Code the grammar does not cover (e.g. a
   preprocessor `#if` splitting a declaration, or macros that hide a declaration) is
   skipped as water and stays inside its parent unit, so nothing is lost.
+- **When a newer cg reads a file better.** A repository keeps what the older one made of it. Files that it took for one piece, or
+  for fewer, are divided anew with the next edit; if two features do that with the same file, it is a conflict. Nothing is lost, and `cg verify`
+  finds nothing wrong. To avoid it, have everything read again before you go on: move `.git/cg` out of the repository,
+  `git config cg.share false`, `cg init`, `git config --unset cg.share`, `cg fetch`. Ids of the changes in those files are others
+  then, the operation log starts anew, and conversations that were not shared are only in the folder that you moved.
 - **Moves.** Cross-file moves are recorded as remove + add. Reordering members is an
   edit of the parent unit.
 - **Body edits merge line by line.** Two features editing the same method body can

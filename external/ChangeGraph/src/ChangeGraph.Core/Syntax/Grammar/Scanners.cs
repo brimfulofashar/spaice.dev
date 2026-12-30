@@ -231,7 +231,7 @@ internal abstract class Scanner
                     if (At(text, j, close)) return j + quotes;
                     if (dollars > 0 && At(text, j, new string('{', dollars)))
                     {
-                        j = state?.SkipEmbedded(j + dollars, new string('}', 1), 1) ?? j + dollars;
+                        j = state?.SkipEmbedded(j + dollars, "}", 1, format: ":") ?? j + dollars;
                         while (j < text.Length && text[j] == '}') j++;
                         continue;
                     }
@@ -254,7 +254,7 @@ internal abstract class Scanner
                 if (dollars > 0 && c == '{')
                 {
                     if (k + 1 < text.Length && text[k + 1] == '{') { k += 2; continue; }
-                    k = state?.SkipEmbedded(k + 1, "}", 1) ?? k + 1;
+                    k = state?.SkipEmbedded(k + 1, "}", 1, format: ":") ?? k + 1;
                     continue;
                 }
                 k++;
@@ -507,7 +507,7 @@ internal abstract class Scanner
                 if (holes && c == '{')
                 {
                     if (i + 1 < text.Length && text[i + 1] == '{') { i += 2; continue; }
-                    i = state?.SkipEmbedded(i + 1, "}", 1, formatSpec: true) ?? i + 1;
+                    i = state?.SkipEmbedded(i + 1, "}", 1, format: ":!") ?? i + 1;
                     continue;
                 }
                 i++;
