@@ -26,17 +26,29 @@ Its sandbox has no network. Download them yourself in a terminal or, if the comm
 
 ### "… has edits not recorded yet"
 
-Another task isn't finished. Open it, then mark it as done or throw its edits away. [More on this](Tasks.md#one-task-at-a-time).
+A task and its sub-tasks take turns, because they build on each other. Finish the task the message names, or throw its edits away. If you were adding or reopening a sub-task, press **Mark it as done** in the bar. [More on sub-tasks](Tasks.md#split-a-task-up).
 
-If you were adding or reopening a sub-task, the task above it is the one to finish first. Press **Mark it as done** in the bar. [More on sub-tasks](Tasks.md#split-a-task-up).
+If the message is about the solution folder, you have changed files in it yourself. Start a task in the feature it shows, which takes your changes along, or press **Discard** in the message if it offers that.
 
 ### "… sub-task is not done yet"
 
 A task can't be finished while it has open sub-tasks. Finish them first. One you haven't used can be marked as done as it is, or deleted.
 
-### "The agent is already working in this solution"
+### "Not recorded yet: other work … changed the same places"
 
-One agent works in a project at a time. Wait until it's finished, or type `/stop`.
+Two tasks changed the same thing. The agent is putting them together. Look at the result, then mark the task as done again. [More on this](Tasks.md#when-two-tasks-change-the-same-thing).
+
+### "Both versions are still marked in …"
+
+The agent didn't finish putting two versions together. Press the button in the message to ask it again, or open the task's folder and settle it yourself: keep what you want and remove the lines with `<<<<<<<`, `=======` and `>>>>>>>`.
+
+### The agent says that files or packages are missing
+
+The task's folder has only what is recorded. [Say what else it needs](Projects.md#get-each-tasks-folder-ready) in the project's settings, or run a command there with `!`, for example `!npm install`, while the task is open.
+
+### "The agent is working on this task"
+
+Wait until it's finished, or type `/stop`. To start something else meanwhile, type `/new`.
 
 ### The agent answers but changes nothing
 

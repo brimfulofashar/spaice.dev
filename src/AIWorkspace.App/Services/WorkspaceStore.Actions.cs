@@ -26,6 +26,10 @@ public sealed class ProjectForm
     public string Remote { get; set; } = "";
     /// <summary>Shell commands the agent may run, one per line.</summary>
     public string Commands { get; set; } = "";
+    /// <summary>Files and folders git ignores that each task's folder gets a copy of, one per line.</summary>
+    public string Copies { get; set; } = "";
+    /// <summary>Commands run in each task's new folder, one per line.</summary>
+    public string Prepare { get; set; } = "";
 
     /// <summary>The coding agent's id.</summary>
     public string Agent { get; set; } = Agents.Claude.Id;
@@ -378,21 +382,24 @@ public sealed partial class WorkspaceStore
     /// <summary>
     /// Whether a sub-task can't be opened under this task now; says why. While this task, or one above it, has edits not
     /// recorded yet (or the agent is working on it), an open sub-task would only be in the way: it couldn't take a prompt,
-    /// since only one task at a time may have such edits, and the task above couldn't be done, since it has an open sub-task.
+    /// since it would work without those edits, and the task above couldn't be done, since it has an open sub-task.
     /// </summary>
     private bool SubTaskRefused(WorkTask above, string doing)
     {
         if (IsQuestion(above)) { Fail("A question has no sub-tasks: ask on in its conversation, or pick a feature for work."); return true; }
-        if (Proj(ProjectOf(above)) is not { Editing: { } editing } || TaskChain(above).Find(x => x.Id == editing) is not { } owner) return false;
+        if (TaskChain(above).Find(x => IsBusy(x) || HasEdits(x)) is not { } owner) return false;
         if (_running.ContainsKey(owner.Id))
         {
             Fail($"{AgentOf(owner).Name} is working on “{owner.Title}”. Wait for it to finish, then mark the task as done before {doing}.");
             return true;
         }
         if (_recording.Contains(owner.Id)) { Fail($"“{owner.Title}” is being recorded. Wait a moment for it to finish before {doing}."); return true; }
-        var s = Sol(ProjectOf(above));
-        s?.Touch();
-        if (s is not { IsDirty: true }) return false;
+        if (!owner.Own)
+        {
+            var s = Sol(ProjectOf(above));
+            s?.Touch();
+            if (s is not { IsDirty: true }) return false;
+        }
         Fail($"“{owner.Title}” has edits not recorded yet. Mark it as done to record them, or discard them, before {doing}.",
             "Mark it as done", () => _ = ToggleDone(owner.Id));
         return true;
@@ -480,21 +487,18 @@ public sealed partial class WorkspaceStore
     public void AskRemoveProject()
     {
         if (Proj(U.Project) is not { } p) return;
+        if (AtWork(p.Id) is { } busy) { Fail(busy); return; }
         var nt = D.Tasks.Count(t => ProjectOf(t) == p.Id);
-        Ask("Remove project", $"{p.Name} and its {Plural(nt, "task")} will be removed from the workspace. The folder {p.Folder} and its ChangeGraph repository stay as they are.", () =>
+        var edited = D.Tasks.Count(t => ProjectOf(t) == p.Id && t.Own && HasEdits(t));
+        Ask("Remove project", $"{p.Name} and its {Plural(nt, "task")} will be removed from the workspace. The folder {p.Folder} and its ChangeGraph repository stay as they are."
+            + (edited > 0 ? $" {Plural(edited, "task has", "tasks have")} edits not recorded yet in {(edited == 1 ? "its own folder: they go with it" : "their own folders: they go with them")}, and that can't be undone." : ""), () =>
         {
+            if (AtWork(p.Id) is { } now) { Fail(now); return; }
             RemoveTasks(D.Tasks.Where(t => ProjectOf(t) == p.Id).Select(t => t.Id).ToList());
             D.Projects.Remove(p);
             U.Range.Remove(p.Id);
             _solutions.Remove(p.Id);
-            foreach (var copy in new[] { CopyFolder(p.Id), CopyFolder(p.Id + "-main") })
-                try
-                {
-                    if (!Directory.Exists(copy)) continue;
-                    Directory.Delete(copy, recursive: true);
-                    File.Delete(copy + ".commit");
-                }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* only a copy, in the app's own folder */ }
+            foreach (var copy in Copies(p.Id)) DropCopy(copy);
             SelectProject(D.Projects.FirstOrDefault()?.Id);
         }, "Remove");
     }
@@ -508,8 +512,9 @@ public sealed partial class WorkspaceStore
     {
         if ((what ?? Node(U.Node)) is not { Parent: not null } n || Sol(n.Project) is not { } s) return;
         var ids = Subtree(n.Id);
-        if (_recording.Select(Task).Any(x => x is not null && ids.Contains(x.Node))) { Fail(InUse(n.Project)!); return; }
+        if (AtWork(n.Project, t => ids.Contains(t.Node)) is { } busy) { Fail(busy); return; }
         var nt = D.Tasks.Count(t => ids.Contains(t.Node));
+        var edited = D.Tasks.Count(t => ids.Contains(t.Node) && HasEdits(t));
         var subs = ids.Count > 1 ? $", its {Plural(ids.Count - 1, "sub-feature")}" : "";
         // Recordings only these features have (in no release and no other feature): ChangeGraph deletes them only when
         // told to, so the confirmation names them.
@@ -521,9 +526,11 @@ public sealed partial class WorkspaceStore
                        : $"{Plural(lost.Count, "recording")} in it {(lost.Count == 1 ? "is" : "are")} in no release and no other feature "
                          + $"({string.Join("; ", lost.Take(5))}{(lost.Count > 5 ? "; …" : "")}), so {(lost.Count == 1 ? "it goes" : "they go")} with it. "
                          + "ChangeGraph keeps the data: 'cg op undo' at the command line brings the feature back.")
+                   + (edited > 0 ? $" {Plural(edited, "task has", "tasks have")} edits not recorded yet, which are thrown away." : "")
                    + (pushed ? " Its branch on GitHub stays there." : "");
         Ask("Delete feature", text, () =>
         {
+            if (AtWork(n.Project, t => ids.Contains(t.Node)) is { } now) { Fail(now); return; }
             try
             {
                 s.DeleteFeature(n.Feature, force: lost.Count > 0);
@@ -534,6 +541,7 @@ public sealed partial class WorkspaceStore
                 return;
             }
             RemoveTasks(D.Tasks.Where(t => ids.Contains(t.Node)).Select(t => t.Id).ToList());
+            foreach (var id in ids) DropCopy(CopyFolder(n.Project, id[(id.IndexOf(':') + 1)..]));
             if (Proj(n.Project) is { } owner) Repath(owner, n.Feature, null);
             _nodes = null;
             SelectNode(n.Parent);
@@ -546,22 +554,24 @@ public sealed partial class WorkspaceStore
         if (Task(U.Task) is not { } t) return;
         if (Running.Contains(t.Id)) { Fail(AgentOf(t).Name + " is working on this task. Stop it first."); return; }
         var ids = TaskSubtree(t.Id);
-        if (ids.Exists(_recording.Contains)) { Fail(InUse(ProjectOf(t))!); return; }
+        if (AtWork(ProjectOf(t), x => ids.Contains(x.Id)) is { } busy) { Fail(busy); return; }
         var ns = ids.Count - 1;
         var subs = ns > 0 ? $" and its {Plural(ns, "sub-task")}" : "";
         var p = Proj(ProjectOf(t));
-        var pending = HasPending(t, out var sol);
+        var pending = PendingOf(t);
         var recorded = ids.Select(Task).OfType<WorkTask>().Sum(x => x.Recordings.Count);
         var text = $"{t.Title}{subs} will be deleted."
                    + (recorded > 0 ? $" What it recorded ({Plural(recorded, "recording")}) stays in /{FeatureOf(t)}." : "")
                    + (ids.Select(Task).Any(x => x?.Cg is not null) ? " ChangeGraph keeps its name, the replies and the chat with the repository." : "")
-                   + (pending ? $" Its edits not recorded yet ({Plural(sol!.DirtyFiles().Count, "file")}) are discarded: the files go back to /{sol.Head}." : "")
+                   + (pending.Count > 0 ? $" Its edits not recorded yet ({Plural(pending.SelectMany(x => x.Folder.DirtyFiles()).Distinct().Count(), "file")}) are thrown away." : "")
                    + " This can't be undone.";
         Ask("Delete task", text, () =>
         {
-            if (pending)
+            if (AtWork(ProjectOf(t), x => ids.Contains(x.Id)) is { } now) { Fail(now); return; }
+            // Those in folders of their own go with the folders.
+            if (pending.Exists(x => !x.Task.Own))
             {
-                try { sol!.Change(r => r.Discard()); }
+                try { Sol(ProjectOf(t))!.Change(r => r.Discard()); }
                 catch (CgException ex) { Fail(ex.Message); return; }
             }
             if (p is not null && p.Editing is { } editing && ids.Contains(editing)) p.Editing = null;
@@ -572,12 +582,12 @@ public sealed partial class WorkspaceStore
         });
     }
 
-    /// <summary>Throws away the folder's edits that are not recorded: its files go back to the current feature's.</summary>
+    /// <summary>Throws away the solution folder's edits that are not recorded: its files go back to the current feature's.</summary>
     public void AskDiscardEdits(string projectId)
     {
         if (Proj(projectId) is not { } p || Sol(projectId) is not { } s || IsInUse(projectId) || !s.IsDirty) return;
         var files = s.DirtyFiles();
-        Ask("Discard edits", $"The edits not recorded yet in {Plural(files.Count, "file")} ({string.Join(", ", files.Take(5))}{(files.Count > 5 ? ", …" : "")}) will be thrown away: the files go back to /{s.Head}. This can't be undone.", () =>
+        Ask("Discard edits", $"The edits not recorded yet in the solution folder, in {Plural(files.Count, "file")} ({string.Join(", ", files.Take(5))}{(files.Count > 5 ? ", …" : "")}), will be thrown away: the files go back to /{s.Head}. This can't be undone.", () =>
         {
             try { s.Change(r => r.Discard()); }
             catch (CgException ex) { Fail(ex.Message); return; }
@@ -589,6 +599,7 @@ public sealed partial class WorkspaceStore
     private void RemoveTasks(List<string> ids)
     {
         var s = ids.ToHashSet();
+        foreach (var t in D.Tasks.Where(t => s.Contains(t.Id))) DropFolder(t);
         D.Tasks.RemoveAll(t => s.Contains(t.Id));
     }
 
@@ -608,6 +619,8 @@ public sealed partial class WorkspaceStore
             Folder = p?.Folder ?? "",
             Remote = p?.Remote ?? "",
             Commands = string.Join('\n', p?.Commands ?? []),
+            Copies = string.Join('\n', p?.Copies ?? []),
+            Prepare = string.Join('\n', p?.Prepare ?? []),
             Location = mode == "new" ? DefaultLocation() : "",
             Agent = Agents.Of(p?.Agent).Id,
             Setups = new(p?.AgentSetups ?? []),
@@ -703,7 +716,11 @@ public sealed partial class WorkspaceStore
         if (f.Mode == "settings")
         {
             if (Proj(f.ProjectId) is not { } p) return;
+            var prepare = CommandCatalog.Lines(f.Prepare).Distinct().ToList();
+            if (prepare.Find(c => CommandProblem(c) is not null) is { } bad) { Fail($"“{bad}” can't be run in new task folders: {CommandProblem(bad)}"); return; }
             p.Commands = commands;
+            p.Copies = CommandCatalog.Lines(f.Copies).Distinct().ToList();
+            p.Prepare = prepare;
             UseAgent(p, f);
             if (name.Length > 0) p.Name = name;
             if ((p.Remote ?? "") != remote)

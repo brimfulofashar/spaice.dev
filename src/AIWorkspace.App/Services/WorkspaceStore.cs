@@ -36,6 +36,7 @@ public sealed partial class WorkspaceStore
         // Opening each project's repository now adopts what was recorded outside the app since it last ran, before
         // anything is drawn (see Adopt).
         foreach (var p in D.Projects.ToList()) Sol(p.Id);
+        TidyFolders();
     }
 
     public Workspace D { get; private set; }
@@ -426,7 +427,8 @@ public sealed partial class WorkspaceStore
     {
         if (!IsBinary(before) && !IsBinary(after)) return null;
         var s = Sol(U.Project);
-        string Size(string t) => !IsBinary(t) ? SizeText(System.Text.Encoding.UTF8.GetByteCount(t)) : Safely(() => s?.BinarySize(t, path), null) is { } n ? SizeText(n) : "size unknown";
+        var folder = Task(U.Task) is { } its ? PendingIn(its, path)?.Folder ?? s : s;
+        string Size(string t) => !IsBinary(t) ? SizeText(System.Text.Encoding.UTF8.GetByteCount(t)) : Safely(() => s?.BinarySize(t, path, folder!), null) is { } n ? SizeText(n) : "size unknown";
         if (string.IsNullOrEmpty(before)) return $"binary, {Size(after!)}";
         if (string.IsNullOrEmpty(after)) return $"binary, was {Size(before)}";
         return before == after ? $"binary, {Size(after)}, the same" : $"binary, {Size(before)} → {Size(after)}";

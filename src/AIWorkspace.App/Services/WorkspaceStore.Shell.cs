@@ -212,9 +212,9 @@ public sealed partial class WorkspaceStore
         if (t is { Done: true }) return $"This {(t.Parent is null ? "task" : "sub-task")} is done. /reopen it to add to it, or /new to start another.";
         if (t is { Plan: not null }) return "Review the plan first: /plan go, /plan here or /plan cancel.";
         if (t is { Queued: not null }) return "This task waits for its turn in the plan.";
-        if (IsRunningIn(n.Project)) return "The agent is working in this solution. Wait for it, or /stop it.";
-        if (InUse(n.Project) is { } use) return use;
-        return null;
+        if (t is not null && _running.ContainsKey(t.Id)) return "The agent is working on this task. Wait for it, or /stop it; /new starts another task beside it.";
+        if (t is not null && _recording.Contains(t.Id)) return AtWork(n.Project, x => x == t);
+        return t is not null && InPlace(t) ? InUse(n.Project) : Shaping(n.Project);
     }
 
     /// <summary>The slash commands of the agent in use, as far as they're known: those kept are Claude Code's, the one that lists them.</summary>
@@ -291,10 +291,12 @@ public sealed partial class WorkspaceStore
             "cd" => CdOptions(arg),
             "log" or "diff" or "why" => (Changes()?.Rows.Select(r => r.Path) ?? []),
             "peek" => Enum.GetValues<Blade>().Select(b => b.ToString().ToLowerInvariant()),
-            "jobs" => [.. _jobs.Select(j => j.Number.ToString()), "clear"],
+            "jobs" => [.. _jobs.Select(j => j.Number.ToString()), "clear", "most "],
+            "folder" => ["open", "show"],
+            "stop" => ["all"],
             "plan" => ["go", "here", "cancel", "next", "move ", "open"],
             "project" => ["new ", "open ", "clone ", "settings", "rename ", "remote ", .. Agents.All.Select(a => "agent " + a.Id), "model default", .. AgentOf(Proj(U.Project)).Models.Select(m => "model " + m),
-                "effort default", .. AgentOf(Proj(U.Project)).Efforts.Select(x => "effort " + x), "allow ", "deny ", "remove", "plan", "start", "start main", "describe ", "suggest", .. PlannedOptions(arg), "create", "create bare", "back", "cancel"],
+                "effort default", .. AgentOf(Proj(U.Project)).Efforts.Select(x => "effort " + x), "allow ", "deny ", "copy ", "copy not ", "prepare ", "prepare not ", "remove", "plan", "start", "start main", "describe ", "suggest", .. PlannedOptions(arg), "create", "create bare", "back", "cancel"],
             "feature" => ["new ", "rename ", "move up", "move down", "move first", "move last", "move before ", "move after ", "delete"],
             "assign" when arg.IndexOf(' ') is > 0 and var file => CdOptions("/").Where(o => !o.EndsWith(':')).Append("none").Select(o => $"{arg[..file]} {o}"),
             "assign" => Safely(() => Sol(U.Project)?.StartFiles(), null) ?? [],
@@ -696,7 +698,7 @@ public sealed partial class WorkspaceStore
         var found = rows.FirstOrDefault(r => r.Equals(a, StringComparison.OrdinalIgnoreCase))
                     ?? rows.FirstOrDefault(r => r.EndsWith("/" + a, StringComparison.OrdinalIgnoreCase));
         if (found is not null) return found;
-        if (Proj(U.Project) is { } p && File.Exists(Path.Combine(p.Folder, a))) return a;
+        if (Proj(U.Project) is { } p && File.Exists(Path.Combine(Task(U.Task) is { } its ? WorkFolder(its) : p.Folder, a))) return a;
         Err($"There's no file “{a}” here. /log lists the files.");
         return null;
     }
@@ -715,7 +717,7 @@ public sealed partial class WorkspaceStore
         await ToggleDone(t.Id);
     }
 
-    /// <summary>Stops the "!" command that's running, else the agent working on the picked task (or in the project).</summary>
+    /// <summary>Stops the "!" command that's running, else the agent working on the picked task (or the one at work in the project).</summary>
     public void StopWork()
     {
         _ = CmdStop("");
@@ -729,11 +731,17 @@ public sealed partial class WorkspaceStore
             c.Cancel();
             return Done;
         }
-        var keys = Task(U.Task) is { } t && _running.ContainsKey(t.Id) ? [t.Id]
+        var all = args.Trim().Equals("all", StringComparison.OrdinalIgnoreCase);
+        var keys = !all && Task(U.Task) is { } t && _running.ContainsKey(t.Id) ? [t.Id]
             : _running.Keys.Where(k => Task(k) is { } x && ProjectOf(x) == U.Project).ToList();
         if (keys.Count == 0) { Out("Nothing is running."); return Done; }
+        if (keys.Count > 1 && !all)
+        {
+            Err($"{Plural(keys.Count, "agent")} are at work here: open the task to stop (/jobs lists them), or /stop all.");
+            return Done;
+        }
         foreach (var k in keys) Stop(k);
-        Out("Stopping the agent. What it already changed stays in the folder.");
+        Out($"Stopping {(keys.Count == 1 ? "the agent" : Plural(keys.Count, "agent"))}. What {(keys.Count == 1 ? "it" : "they")} already changed stays in the task's folder.");
         return Done;
     }
 
@@ -874,8 +882,9 @@ public sealed partial class WorkspaceStore
     // ---------- allowed commands ----------
 
     /// <summary>
-    /// Runs one of the project's allowed commands (with any arguments) in the solution folder, switched to the picked
-    /// feature as for a prompt, showing its output in the stream. No shell: one plain command, nothing chained.
+    /// Runs one of the project's allowed commands (with any arguments) in the picked task's folder, or, when it has none,
+    /// in the solution folder, switched to the picked feature, showing its output in the stream. No shell: one plain
+    /// command, nothing chained.
     /// </summary>
     private Task RunAllowed(string line)
     {
@@ -888,7 +897,12 @@ public sealed partial class WorkspaceStore
         if (line.IndexOfAny(ShellMeta) >= 0) return No("One plain command only: no & | ; < > ^ % $ ` or line breaks.");
         if (!allowed.Any(c => line == c || line.StartsWith(c + " ", StringComparison.Ordinal)))
             return No($"“{line}” isn't one of the project's allowed commands ({list}).");
-        if (IsRunningIn(p.Id)) return No("The agent is working in this solution. Wait for it, or /stop it.");
+        if (Task(U.Task) is { } its && _running.ContainsKey(its.Id)) return No("The agent is working on this task. Wait for it, or /stop it.");
+        if (Task(U.Task) is { Own: true, Base: not null } own && FolderOf(own) is not null)
+        {
+            if (_recording.Contains(own.Id)) return No("This task is being recorded. Wait a moment for it to finish.");
+            return Runs(own.Id, FolderPath(own));
+        }
         if (InUse(p.Id) is { } use) return No(use);
         // The folder holds the picked task's feature (or the picked feature), as for a prompt.
         s.Touch();
@@ -899,12 +913,19 @@ public sealed partial class WorkspaceStore
             try { s.Switch(feature); }
             catch (CgException ex) { return No(ex.Message); }
         }
-        var args = SplitArgs(line);
-        var cancel = new CancellationTokenSource();
-        _command = cancel;
-        CommandRunning = line;
-        Commit();
-        return RunProcess(p.Folder, args, cancel);
+        return Runs(null, p.Folder);
+
+        async Task Runs(string? task, string folder)
+        {
+            var cancel = new CancellationTokenSource();
+            _command = cancel;
+            CommandRunning = line;
+            Commit();
+            await RunProcess(folder, SplitArgs(line), cancel);
+            if (Task(task) is not { } t) return;
+            await LookAt(t);
+            Commit();
+        }
     }
 
     private async Task RunProcess(string folder, List<string> args, CancellationTokenSource cancel)

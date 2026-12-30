@@ -54,15 +54,22 @@ public class NotesTests
     public void While_a_task_is_worked_on_a_recording_made_with_cg_is_for_it()
     {
         using var app = new AppHarness();
+        // A task in a folder of its own has nothing to do with what is recorded by hand.
         app.Store.ClearTask();
+        app.Prompt("Add a footer", () => app.Write("footer.html", "<footer></footer>\n"));
+        Assert.Null(Cg(app.Folder).CurrentTask);
+
+        var task = app.Banner;
+        task.Own = false;   // begun before tasks had folders of their own
+        app.Store.SelectTask(task.Id);
+        app.Done(task.Id);   // reopened
         app.Prompt("Round the corners", () => app.Write("css/banner.css", ".banner { border-radius: 4px; }\n"));
-        var task = app.Store.Task(app.Store.U.Task)!;
         Assert.Equal(task.Cg, Cg(app.Folder).CurrentTask);
         Cg(app.Folder).Record("by hand", about: "Rounder.");
         var again = new WorkspaceStore(app.DataFile, app.Agent);
         var same = Assert.Single(again.D.Tasks, t => t.Cg == task.Cg);
         Assert.Equal(task.Id, same.Id);
-        Assert.Equal("Rounder.", Assert.Single(same.Recordings).Reply);
+        Assert.Equal("Rounder.", same.Recordings[^1].Reply);
     }
 
     [AvaloniaFact]

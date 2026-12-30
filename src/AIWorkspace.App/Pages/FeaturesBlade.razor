@@ -14,6 +14,11 @@
                 <Button Classes="ghost" ToolTip.Tip="Describe the project and have the agent propose its features, with the files that belong to each, for you to review (/project plan)" IsEnabled="@(S.Sol(N.Project) is not null)" OnClick='() => { S.Echo("/project plan"); S.BeginProjectForm("plan"); }'><Icon Of="Icons.Send" Text="Plan features…" /></Button>
             }
             <Button Classes="ghost" ToolTip.Tip="Add a sub-feature to the picked feature, built on it" IsEnabled="@(S.Sol(N.Project) is not null)" OnClick="() => S.BeginEdit(new InlineEdit('n', true, Parent: nid))"><Icon Of="Icons.Add" Text="Sub-feature" /></Button>
+            @if (S.Sol(N.Project) is { } shown && shown.Head != N.Feature)
+            {
+                var node = N;
+                <Button Classes="ghost" ToolTip.Tip="@($"Put /{N.Feature}'s files in the solution folder, which has those of /{shown.Head} now (/folder show)")" AutomationProperties.Name="Show in folder" IsEnabled="@(S.Busy is null)" OnClick='() => { S.Echo("/folder show"); return S.ShowInFolder(node); }'><Icon Of="Icons.Folder" Drawn="true" /></Button>
+            }
             @if (N.Parent is not null)
             {
                 <Button Classes="ghost" ToolTip.Tip="Rename the picked feature (F2)" OnClick="() => S.BeginEdit(new InlineEdit('n', false, nid))"><Icon Of="Icons.Rename" Text="Rename" /></Button>

@@ -51,7 +51,7 @@ public sealed partial class WorkspaceStore
         try
         {
             // The folder may hold a feature's version of the files; the question is about the project.
-            var copy = s.Head.Length > 0 && !s.IsTrunk(s.Head) ? CopyFolder(p.Id + "-main") : null;
+            var copy = s.Head.Length > 0 && !s.IsTrunk(s.Head) ? CopyFolder(p.Id, s.Trunk) : null;
             var brief = QuestionBrief(p, s, copy);
             if (copy is not null) await System.Threading.Tasks.Task.Run(() => s.ExportStart(copy, trunk: true));
             result = cancel.IsCancellationRequested ? new AgentResult(task.Session, null, "Stopped.")
@@ -83,7 +83,7 @@ public sealed partial class WorkspaceStore
         var sb = new StringBuilder()
             .AppendLine($"You answer questions about the solution {p.Name} for its author. Only read: change nothing, and don't offer to. Work on the code happens in the solution's features, in tasks of their own.");
         if (p.Purposes.GetValueOrDefault(s.Trunk) is { Length: > 0 } about) sb.AppendLine().AppendLine("Its author describes it like this: " + OneLine(about, 2_000));
-        if (copy is not null) sb.AppendLine().AppendLine($"The folder you are in holds the feature /{s.Head} at the moment. The solution as released is in {copy}: read it there.");
+        if (copy is not null) sb.AppendLine().AppendLine($"The folder you are in shows the feature /{s.Head} at the moment. The solution as released is in {copy}: read it there.");
         var nodes = Subtree(NodeId(p.Id, s.Trunk)).Skip(1).Select(id => Node(id)!).ToList();
         if (nodes.Count == 0) sb.AppendLine().AppendLine("It has no features yet.");
         else

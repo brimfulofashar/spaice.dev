@@ -57,6 +57,8 @@ In the lists below, `< >` is something you fill in, `[ ]` is optional, and `|` m
 | `/project model <name \| default>` | Chooses the model |
 | `/project effort <level \| default>` | Chooses the effort |
 | `/project allow <command>`, `/project deny <command>` | Adds or removes a command the agent may run |
+| `/project copy [not] <file or folder>` | Adds or removes something that git ignores and each task's folder gets a copy of |
+| `/project prepare [not] <command>` | Adds or removes a command that is run in each task's new folder |
 | `/project remove` | Takes the project off the list. The folder stays |
 
 ## Features
@@ -80,8 +82,9 @@ In the lists below, `< >` is something you fill in, `[ ]` is optional, and `|` m
 | `/task sub <title>` | Adds a sub-task |
 | `/task rename <title>`, `/task delete` | Renames or deletes the open task |
 | `/done`, `/reopen` | Marks the task as done or not done |
-| `/stop` | Stops the agent, or a `!` command |
-| `/discard` | Throws away the edits not recorded yet, after asking |
+| `/stop [all]` | Stops this task's agent, or a `!` command. `all` stops every agent in the project |
+| `/discard` | Throws away the task's edits not recorded yet, after asking. In a feature, those you made in the project's folder |
+| `/folder [open \| show]` | Says where the task's files and the project's folder are. `open` opens the task's folder; `show` puts this feature in the project's folder |
 | `/share` | Lets the task's chat go to GitHub, after asking |
 
 ## Plans
@@ -130,7 +133,7 @@ If nothing is ticked, `/publish` and `/release` tick the feature you're in and u
 | `/theme [light \| dark \| system]` | Light or dark colours, or whichever your system uses. On its own, says which it is |
 | `/close <features \| tasks \| changes \| file>` | Closes a blade, or the open file |
 | `/problem [fix \| dismiss]` | Shows the message at the top, does what it offers, or hides it |
-| `/jobs [<number> \| clear]` | Lists the work going on elsewhere and what ended there. With a number, goes to it. `clear` drops the ones that ended |
+| `/jobs [<number> \| clear \| most <n>]` | Lists the work going on elsewhere and what ended there. With a number, goes to it. `clear` drops the ones that ended. `most 5` lets five agents work at once |
 | `/more` | Shows more of what happened earlier in this feature or project |
 | `/clear` | Removes the commands typed in this feature or task, and those below it, from the chat. The conversation stays |
 

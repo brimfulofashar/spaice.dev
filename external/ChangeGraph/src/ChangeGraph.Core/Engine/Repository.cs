@@ -506,28 +506,32 @@ public sealed partial class Repository
         var (decisions, told) = ToTell(author ?? DefaultAuthor);
         if (decisions.Length > 0) said += (needs is { Count: > 0 } ? "" : "\n") + decisions;
         var commit = Git.WriteCommit(Git.StageAll(_toStage), new[] { tip }, said, author ?? CommitAuthor, NextTime());
-        return Mutate("record", intent, () =>
-        {
-            var f = Store.GetFeature(head);
-            var at = StandsFor(tip);
-            var snap = SnapshotAt(tip);
-            var files = Git.FilesOf(commit);
-            var (changes, set) = Derive(at, files, Git.Commit(commit), head, own: true);
-            Remember(commit, at.Base, set, tip);
-            f.Changes.AddRange(changes.Select(c => c.Id).Where(c => !f.Changes.Contains(c)));
-            f.Tip = commit;
-            Store.SaveFeature(f);
-            HaveTold(told);
-            if (changes.Count > 0) Say(changes, head);
-            (_shown, _edited) = (commit, new List<string>());
+        return Mutate("record", intent, () => Recording(head, tip, commit, told, Say, here: true));
+    }
 
-            var warning = _recorder.Warning;
-            var notified = NotifyChangedUnderYou(head, snap, changes);
-            var after = SnapshotAt(commit);
-            var (linked, doubts) = Relink(head, changes);
-            var (clashes, notChecked) = ClashesWithOthers(head, after, changes);
-            return new RecordResult(changes, notified, Different(after, files), StaleNeeds(snap, changes).Concat(TouchedDecisions(snap, after)).ToList(), warning ?? notChecked, clashes) { Linked = linked, Doubts = doubts };
-        });
+    /// <summary>Reads a commit just made on a feature's last one as its newest changes, and says what they mean for the rest.</summary>
+    /// <param name="here">Whether the commit was made from the folder, which holds it by now.</param>
+    private RecordResult Recording(string head, string tip, string commit, List<string> told, Action<List<Change>, string> say, bool here)
+    {
+        var f = Store.GetFeature(head);
+        var at = StandsFor(tip);
+        var snap = SnapshotAt(tip);
+        var files = Git.FilesOf(commit);
+        var (changes, set) = Derive(at, files, Git.Commit(commit), head, own: true);
+        Remember(commit, at.Base, set, tip);
+        f.Changes.AddRange(changes.Select(c => c.Id).Where(c => !f.Changes.Contains(c)));
+        f.Tip = commit;
+        Store.SaveFeature(f);
+        HaveTold(told);
+        if (changes.Count > 0) say(changes, head);
+        if (here) (_shown, _edited) = (commit, new List<string>());
+
+        var warning = _recorder.Warning;
+        var notified = NotifyChangedUnderYou(head, snap, changes);
+        var after = SnapshotAt(commit);
+        var (linked, doubts) = Relink(head, changes);
+        var (clashes, notChecked) = ClashesWithOthers(head, after, changes);
+        return new RecordResult(changes, notified, Different(after, files), StaleNeeds(snap, changes).Concat(TouchedDecisions(snap, after)).ToList(), warning ?? notChecked, clashes) { Linked = linked, Doubts = doubts };
     }
 
     /// <summary>A declared need is only as good as its target: says which ones these changes removed or renamed.</summary>

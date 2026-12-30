@@ -178,7 +178,7 @@ public sealed partial class WorkspaceStore
     public async Task StartFromMain(string projectId)
     {
         if (Proj(projectId) is not { } p || Sol(projectId) is not { } s || Busy is not null) return;
-        if (InUse(projectId) is { } use) { Fail(use); return; }
+        if ((InUse(projectId) ?? AtWork(projectId)) is { } use) { Fail(use); return; }
         Busy = "Taking the newest code as the start…";
         Commit();
         string name;

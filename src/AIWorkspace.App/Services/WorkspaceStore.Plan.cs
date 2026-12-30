@@ -60,7 +60,7 @@ public sealed partial class WorkspaceStore
         try
         {
             var trunk = f.FromMain && s?.Ahead is { CanMove: true };
-            var copy = s is not null && s.Head.Length > 0 && !s.IsTrunk(s.Head) ? CopyFolder((f.ProjectId ?? "new") + "-main") : null;
+            var copy = s is not null && s.Head.Length > 0 && !s.IsTrunk(s.Head) ? CopyFolder(f.ProjectId ?? "new", s.Trunk) : null;
             f.Code = await System.Threading.Tasks.Task.Run(() =>
             {
                 if (copy is not null) s!.ExportStart(copy, trunk);

@@ -32,13 +32,13 @@ Commands stay where you typed them, so another feature's chat doesn't show them.
 
 ### Work going on elsewhere
 
-You don't have to wait for the agent. Go somewhere else, and a line above the chat box tells you how it's getting on:
+You don't have to wait for the agent. Go somewhere else, [start another task](Tasks.md#several-tasks-at-once) if you like, and a line above the chat box tells you how it's getting on:
 
 ```text
 [1] working: Add a banner in /Banner
 ```
 
-When it's done, the line says so: `finished`, `answered`, `recorded`, `plan to review` or `problem`.
+A prompt that has to wait for another agent says `waiting for its turn`. When it's done, the line says so: `finished`, `answered`, `recorded`, `plan to review` or `problem`.
 
 - **Go there** by clicking the line, or with `/jobs 1`. Once you've been there, the line goes away.
 - **See them all** with `/jobs`, if there are several.

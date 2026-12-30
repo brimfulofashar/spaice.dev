@@ -192,7 +192,8 @@ public abstract class CliAgent : IAgent
                     case "failed": failure = e.Text; break;
                     case "trouble": trouble = e.Text; break;
                 }
-                if (e.Kind is "session" or "text" or "tool" or "commands") onEvent(e);
+                if (e.Kind == "tool") onEvent(e with { Text = Within(request.Folder, e.Text) });
+                else if (e.Kind is "session" or "text" or "commands") onEvent(e);
             }
         }
         await input;
@@ -205,6 +206,16 @@ public abstract class CliAgent : IAgent
             return new(session, reply, Explain(why, program));
         }
         return new(session, structured ?? reply, null);
+    }
+
+    /// <summary>The text with paths in the folder starting there: the folder of a task has a long path that says nothing.</summary>
+    public static string Within(string folder, string text)
+    {
+        var root = Path.TrimEndingDirectorySeparator(folder);
+        var how = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        foreach (var r in new[] { root, root.Replace('\\', '/') }.Distinct())
+            text = text.Replace(r + "\\", "", how).Replace(r + "/", "", how);
+        return text;
     }
 
     /// <summary>Writes the prompt while the output is read, so neither side waits for the other.</summary>

@@ -118,7 +118,7 @@ public class TaskPlanTests
                 return "Made the call to action.";
             }
             heroRead = r.Read;
-            Assert.False(File.Exists(Path.Combine(app.Folder, "components", "cta.js")));   // the folder holds only the hero's own work
+            Assert.False(File.Exists(Path.Combine(r.Folder, "components", "cta.js")));   // the folder holds only the hero's own work
             app.Write("components/hero.js", "import './cta.js';\n");
             return "Made the hero.";
         };
@@ -161,7 +161,7 @@ public class TaskPlanTests
         var heroSet = s.SetOf("Components/Hero");
         Assert.All(icon.Recordings.Concat(cta.Recordings).SelectMany(r => s.Group(r.Group)), c => Assert.DoesNotContain(c.Id, heroSet));
         Assert.False(task.Done);
-        Assert.Equal(task.Id, app.Project.Editing);
+        Assert.True(app.Store.HasEdits(task));
         Assert.Contains(task.Messages, m => m.Who == "note" && m.Text.StartsWith("/Components/Hero uses /Components/CallToAction from now on"));
         Assert.True(lockedOut);
         Assert.Null(app.Store.PlanStatus(task));   // the parts are built; it's this task's turn, open as any task

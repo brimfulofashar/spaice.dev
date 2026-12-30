@@ -20,10 +20,15 @@
                 <RadioButton Classes="seg" ToolTip.Tip="@(T is null ? "The files in a list" : "Only the changed files, in a list")" IsChecked="@(!tree)" OnClick='() => { S.Echo("/files list"); S.SetFilesView("list"); }' CornerRadius="@(new A.CornerRadius(3, 0, 0, 3))"><Icon Of="Icons.ListView" Text="List" /></RadioButton>
                 <RadioButton Classes="seg" ToolTip.Tip="@(T is null ? "The files in their folders" : "The whole solution as a tree, with the new, edited and deleted files highlighted")" IsChecked="@tree" OnClick='() => { S.Echo("/files tree"); S.SetFilesView("tree"); }' CornerRadius="@(new A.CornerRadius(0, 3, 3, 0))"><Icon Of="Icons.TreeView" Text="Tree" /></RadioButton>
             </StackPanel>
-            @if (T is not null && S.Proj(ProjectOf(T)) is { Editing: not null } p && S.Sol(p.Id) is { IsDirty: true } && S.TaskSubtree(T.Id).Contains(p.Editing))
+            @if (T is { Own: true, Base: not null })
             {
-                var pid = p.Id;
-                <Button Classes="ghost" ToolTip.Tip="Throw away the edits not recorded yet: the files go back to the feature's (asks first)" IsEnabled="@(!S.IsInUse(pid))" OnClick="() => S.AskDiscardEdits(pid)"><Icon Of="Icons.Reset" Text="Discard edits" /></Button>
+                var folder = S.WorkFolder(T);
+                <Button Classes="ghost" ToolTip.Tip="@($"This task's own copy of the files, where {S.AgentOf(T).Name} works (/folder open): {folder}")" OnClick='() => { S.Echo("/folder open"); S.OpenFolder(folder); }'><Icon Of="Icons.Folder" Text="Open folder" /></Button>
+            }
+            @if (T is not null && view!.Rows.Exists(r => r.Pending))
+            {
+                var task = T;
+                <Button Classes="ghost" ToolTip.Tip="Throw away the edits not recorded yet: the files go back to the feature's (asks first)" IsEnabled="@(!S.TaskSubtree(T.Id).Exists(x => S.Running.Contains(x) || S.IsRecording(x)))" OnClick="() => S.AskDiscardEdits(task)"><Icon Of="Icons.Reset" Text="Discard edits" /></Button>
             }
         }
     </Actions>

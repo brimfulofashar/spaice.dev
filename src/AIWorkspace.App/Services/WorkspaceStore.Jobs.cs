@@ -85,7 +85,8 @@ public sealed partial class WorkspaceStore
             JobEnd.Plan => "plan to review",
             JobEnd.Waiting => PlanStatus(t) is { Waiting: { } part } ? $"plan waits for “{OneLine(part.Title, 40)}”" : "plan can go on",
             JobEnd.Problem => "problem",
-            _ when _building.Contains(t.Id) && NextPart(t) is { } next => $"building part {parts.FindIndex(x => x.Task == next.Id) + 1} of {parts.Count}",
+            _ when _building.Contains(t.Id) && NextPart(t) is { } next => $"{(IsWaiting(next.Id) ? "waiting for its turn to build" : "building")} part {parts.FindIndex(x => x.Task == next.Id) + 1} of {parts.Count}",
+            _ when IsWaiting(t.Id) => "waiting for its turn",
             _ when IsPlanning(t.Id) => "planning",
             _ when IsRecording(t.Id) => "recording",
             _ => IsQuestion(t) ? "answering" : "working",
@@ -110,7 +111,7 @@ public sealed partial class WorkspaceStore
     public string GoToCommand(WorkTask t)
         => (Node(U.Node) is { } n && Subtree(n.Id).Contains(t.Node) ? "" : $"/cd /{FeatureOf(t)}; ") + "/task " + t.Title;
 
-    /// <summary>/jobs: lists them, goes to one, or drops the reports of those that ended.</summary>
+    /// <summary>/jobs: lists them, goes to one, drops the reports of those that ended, or says how many may go on at once.</summary>
     internal Task CmdJobs(string args)
     {
         var a = args.Trim();
@@ -119,6 +120,7 @@ public sealed partial class WorkspaceStore
             _jobs.RemoveAll(j => j.End is not null);
             Changed?.Invoke();
         }
+        else if (a.Split(' ')[0].Equals("most", StringComparison.OrdinalIgnoreCase)) CmdMost(a["most".Length..].Trim());
         else if (a.Length == 0)
         {
             var all = _jobs.Where(j => Task(j.Task) is not null).OrderBy(j => j.Number).ToList();

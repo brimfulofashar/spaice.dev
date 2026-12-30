@@ -130,7 +130,7 @@ public class JobTests
         app.Click(app.All<Button>().First(b => Avalonia.Automation.AutomationProperties.GetName(b) == "Drop the reports"));   // both chats have it
         Assert.Empty(Jobs(app));
         Assert.Equal("/jobs clear", app.Store.Shell[^1].Text);
-        Assert.Equal(["clear"], app.Store.Suggest("/jobs ").Select(s => s.Label));
+        Assert.Equal(["clear", "most "], app.Store.Suggest("/jobs ").Select(s => s.Label));
     }
 
     [AvaloniaFact]

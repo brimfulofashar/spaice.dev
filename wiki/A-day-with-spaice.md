@@ -18,7 +18,7 @@ The usual round, with the clicks on the left and the commands on the right. Use 
 
 ## Five things that make it easier
 
-- **Finish a task before you start another.** Only one task in a project can have unfinished edits. Mark it as done, or discard it.
+- **Start the next task while the first one runs.** Each task has its own copy of the files, so they don't get in each other's way.
 - **Ask for one thing per task.** The task's first line becomes the reason that is recorded with each file.
 - **Nothing goes to GitHub by itself.** Done records your work on your computer. Push, Publish and Release send it.
 - **Press `Tab` in the chat** to complete commands, features and files.

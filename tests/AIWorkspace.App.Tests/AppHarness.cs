@@ -26,7 +26,10 @@ public sealed class FakeAgent : IAgent
     /// <summary>The prompts of tasks (not the requests to describe files).</summary>
     public List<AgentRequest> Prompts => Requests.Where(r => r.Mode == AgentMode.Edit).ToList();
 
-    /// <summary>What the next prompts do in the solution folder; returns the reply.</summary>
+    /// <summary>The folder the agent works in, while it does.</summary>
+    public string? At { get; private set; }
+
+    /// <summary>What the next prompts do in the task's folder; returns the reply.</summary>
     public Func<AgentRequest, string>? Work { get; set; }
 
     /// <summary>The answer to a request to plan a new project's features.</summary>
@@ -65,7 +68,10 @@ public sealed class FakeAgent : IAgent
         if (request.Schema == WorkspaceStore.AboutSchema) return Task.FromResult(new AgentResult(null, Answer(request.Prompt), Error));
         var session = request.Session ?? "session-" + Prompts.Count;
         onEvent(new AgentEvent("session", session));
-        var reply = Work?.Invoke(request) ?? "Done.";
+        At = request.Folder;
+        string reply;
+        try { reply = Work?.Invoke(request) ?? "Done."; }
+        finally { At = null; }
         if (request.Mode == AgentMode.Edit)
         {
             onEvent(new AgentEvent("tool", "Edit index.html"));
@@ -181,7 +187,7 @@ public sealed class AppHarness : IDisposable
         Store.CommitEdit(name);
     }
 
-    /// <summary>Sends a prompt; the fake agent runs <paramref name="work"/> in the folder.</summary>
+    /// <summary>Sends a prompt; the fake agent runs <paramref name="work"/>, in which Write, Read and Delete act on the task's folder.</summary>
     public void Prompt(string text, Action work, string reply = "Done.")
     {
         Agent.Work = _ => { work(); return reply; };
@@ -267,16 +273,22 @@ public sealed class AppHarness : IDisposable
         Store.SelectFile("index.html");
     }
 
+    /// <summary>The folder files are written to and read from: the solution's, or, while the fake agent works, the one it works in.</summary>
+    private string At => Agent.At ?? Folder;
+
+    /// <summary>The folder a task works in.</summary>
+    public string FolderOf(WorkTask t) => Store.WorkFolder(t);
+
     public void Write(string path, string text)
     {
-        var full = Path.Combine(Folder, path);
+        var full = Path.Combine(At, path);
         Directory.CreateDirectory(Path.GetDirectoryName(full)!);
         File.WriteAllText(full, text.Replace("\r\n", "\n"));
     }
 
-    public string Read(string path) => File.ReadAllText(Path.Combine(Folder, path));
+    public string Read(string path) => File.ReadAllText(Path.Combine(At, path));
 
-    public void Delete(string path) => File.Delete(Path.Combine(Folder, path));
+    public void Delete(string path) => File.Delete(Path.Combine(At, path));
 
     /// <summary>Moves a task's start, messages and recordings back by some days, for the period filter.</summary>
     public void Backdate(WorkTask t, int days)

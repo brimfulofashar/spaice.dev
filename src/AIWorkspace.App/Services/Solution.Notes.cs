@@ -78,7 +78,11 @@ public sealed partial class Solution
         }));
 
     /// <summary>What a recording made of the edits in some files, and the task's id in ChangeGraph.</summary>
-    public sealed record Recorded(int Files, Repository.RecordResult Result, string? Id);
+    public sealed record Recorded(int Files, Repository.RecordResult Result, string? Id)
+    {
+        /// <summary>The files where the work clashes with other work recorded meanwhile: nothing was recorded then.</summary>
+        public List<string> Clashing { get; init; } = [];
+    }
 
     /// <summary>What is recorded in the task's feature from now on isn't for the task any more.</summary>
     public void FinishTask(string id) => Change(r => Finish(r, id));
