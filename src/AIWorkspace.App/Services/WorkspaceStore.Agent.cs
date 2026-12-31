@@ -214,6 +214,7 @@ public sealed partial class WorkspaceStore
                 case "tool": Say(task, "tool", also is null ? e.Text : CliAgent.Within(FolderPath(also), e.Text, $"/{FeatureOf(also)}: ")); break;
                 case "commands": SetAgentCommands(e.Text); break;
             }
+            if (e.Kind == "tool" && _running.ContainsKey(task.Id)) CompareSoon(p.Id, live: true);
             CommitSoon();
         });
 

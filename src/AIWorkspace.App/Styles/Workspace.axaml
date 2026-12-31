@@ -59,6 +59,23 @@
   </Style>
   <Style Selector="Button.crumb TextBlock"><Setter Property="TextTrimming" Value="CharacterEllipsis" /></Style>
 
+  <Style Selector="Button.worktext"><Setter Property="MaxWidth" Value="420" /></Style>
+  <Style Selector="Button.worktext TextBlock"><Setter Property="Foreground" Value="{DynamicResource WsSelB}" /></Style>
+  <Style Selector="Button.worktext TextBlock.warn"><Setter Property="Foreground" Value="{DynamicResource WsDelInk}" /></Style>
+
+  <!-- all work, listed under the top bar -->
+  <Style Selector="Border.worklist">
+    <Setter Property="Background" Value="{DynamicResource WsBlade}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource WsLine}" />
+    <Setter Property="BorderThickness" Value="0,0,0,1" />
+    <Setter Property="Padding" Value="12,4,8,8" />
+  </Style>
+  <Style Selector="Border.worklist TextBlock.group"><Setter Property="Margin" Value="0,6,0,2" /><Setter Property="FontWeight" Value="SemiBold" /></Style>
+  <Style Selector="StackPanel.work"><Setter Property="Margin" Value="0,1" /></Style>
+  <Style Selector="StackPanel.work Button.goto"><Setter Property="VerticalAlignment" Value="Center" /><Setter Property="MinHeight" Value="24" /><Setter Property="VerticalContentAlignment" Value="Center" /></Style>
+  <Style Selector="TextBlock.meta.more"><Setter Property="Margin" Value="31,0,8,2" /></Style>
+  <Style Selector="TextBlock.meta.more.warn"><Setter Property="Foreground" Value="{DynamicResource WsDelInk}" /></Style>
+
   <!-- blades -->
   <Style Selector="Border.blade">
     <Setter Property="Background" Value="{DynamicResource WsBlade}" />

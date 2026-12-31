@@ -44,6 +44,19 @@ A prompt that has to wait for another agent says `waiting for its turn`, and a t
 - **See them all** with `/jobs`, if there are several.
 - **Drop the ones that ended** with **×**, or `/jobs clear`.
 
+### See all work at once
+
+The top right of the window counts the work in all your projects, for example `2 working · 1 waiting · 1 for you`. Click it to open the list, or type `/jobs open`:
+
+![The list of all work: what is at work, what waits and for which task, and two tasks that change the same places in a file](../images/work-list.png)
+
+- **At work** is what agents are doing now.
+- **Waiting** says what each task waits for: its turn, a change in another feature, or a part of its plan.
+- **For you** is what needs you: a plan to review, a question, a problem, or edits you haven't recorded.
+- **Ended** is what finished while you were somewhere else.
+
+Click a task to go there. **Stop** stops it, and **Open folder** opens its copy of the files. A line in red says that another task [changes the same places in a file](Tasks.md#when-two-tasks-change-the-same-thing). The list stays open while you work, until you close it with **×** or `/jobs close`.
+
 ## Make room
 
 - **Resize a blade** by dragging its right edge.

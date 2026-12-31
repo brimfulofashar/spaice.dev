@@ -18,7 +18,7 @@ If the work belongs in more than one feature, you get [a plan](Plans.md) to look
 
 While the task is picked, everything you type goes to it, and the agent remembers what was said before. To go back to an earlier task, click it, or type `/ls` and then `/task 2`. To leave the task and see the whole feature's work in the chat, type `/cd ..`
 
-**To stop the agent,** press `Esc` in the chat, press **Stop**, or type `/stop`. What it had already changed stays in the task's folder. If several agents are at work and none of their tasks is open, `/stop all` stops them all.
+**To stop the agent,** press `Esc` in the chat, press **Stop**, or type `/stop`. What it had already changed stays in the task's folder. If several agents are at work and none of their tasks is open, stop one from [the list of all work](Window-and-keyboard.md#see-all-work-at-once), or all of them with `/stop all`.
 
 ## Finish a task
 
@@ -41,6 +41,7 @@ Each task has its own copy of the files, away from your project's folder. You se
 
 - **To try a task's edits before you finish it,** press **Open folder** in the Changes blade, or type `/folder open`.
 - **To throw them away,** press **Discard edits** or type `/discard`. This can't be undone.
+- **To see what every agent is doing,** and what waits for what, click the count at the top right of the window. [More on the list](Window-and-keyboard.md#see-all-work-at-once).
 - **Three agents work at once.** Further prompts wait for their turn. `/jobs most 5` changes the number. Every agent uses your account, so more of them use it up faster.
 - **If the agent needs files that git ignores,** such as `.env` or `node_modules`, [tell the project so](Projects.md#get-each-tasks-folder-ready).
 
@@ -76,6 +77,8 @@ An agent can forget to ask. If a task changed files that mainly [belong to anoth
 ### When two tasks change the same thing
 
 Say one task made the banner blue and another made it red. The first one you finish is recorded. When you finish the second, spaice sees the clash and records nothing yet. That task's agent gets both versions and puts them together. Look at the result in **Changes**, ask for something else if you don't like it, then mark the task as done again.
+
+You don't have to wait for that to find out. While the agents are still working, spaice compares their changes. When two tasks change the same lines, both chats say so, and the top of the window says **same places**. You can let both carry on, or stop one and discard its edits. If the tasks are in different features, settle it before you put both in a release.
 
 Changes in different places of the same file are put together without asking. That doesn't prove they work together, so have your build or tests [run after each task](Projects.md#have-every-feature-checked), or try the feature yourself.
 

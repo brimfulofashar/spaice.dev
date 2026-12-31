@@ -251,6 +251,8 @@ public sealed class UiState
     [JsonPropertyName("full")] public bool WholeFile { get; set; }
     /// <summary>How many agents may work at once; further prompts wait for their turn.</summary>
     [JsonPropertyName("atOnce")] public int AtOnce { get; set; } = 3;
+    /// <summary>Whether the list of all work is open under the top bar.</summary>
+    [JsonPropertyName("work")] public bool WorkOpen { get; set; }
     /// <summary>Blades the user resized: title → width.</summary>
     [JsonPropertyName("widths")] public Dictionary<string, double> Widths { get; set; } = [];
     /// <summary>Blades folded to a strip, by title.</summary>

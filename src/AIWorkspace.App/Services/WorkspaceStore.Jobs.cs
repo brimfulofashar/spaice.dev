@@ -11,7 +11,7 @@ public enum JobEnd { Finished, Answered, Recorded, Plan, Waiting, Problem }
 /// </summary>
 public sealed class Job
 {
-    /// <summary>What /jobs calls it: the lowest number free when it started.</summary>
+    /// <summary>What /jobs calls it (see <see cref="WorkItem"/>): the lowest number free when it started.</summary>
     public required int Number { get; init; }
     /// <summary>The task it is for. For a plan being built that is the task planned, whichever part is being built.</summary>
     public required string Task { get; init; }
@@ -26,6 +26,8 @@ public sealed partial class WorkspaceStore
 {
     private readonly List<Job> _jobs = [];
 
+    private const string NoWork = "Nothing is going on, and nothing waits for you.";
+
     /// <summary>The task a job is kept under: a part of a plan that is building belongs to that plan's job.</summary>
     private string JobOf(WorkTask t) => t.PartOf is { } whole && _building.Contains(whole) ? whole : t.Id;
 
@@ -34,7 +36,7 @@ public sealed partial class WorkspaceStore
         _jobs.RemoveAll(j => Task(j.Task) is null);
         var id = JobOf(t);
         if (_jobs.Find(j => j.Task == id) is not { } job)
-            _jobs.Add(job = new Job { Number = Enumerable.Range(1, _jobs.Count + 1).First(n => !_jobs.Exists(j => j.Number == n)), Task = id });
+            _jobs.Add(job = new Job { Number = NumberFor(id), Task = id });
         else if (job.End is null) return;
         (job.End, job.Time) = (null, Now);
     }
@@ -74,9 +76,7 @@ public sealed partial class WorkspaceStore
     public string JobText(Job job)
     {
         if (Task(job.Task) is not { } t) return "";
-        var other = ProjectOf(t) != U.Project ? Proj(ProjectOf(t))?.Name : null;
-        var where = IsQuestion(t) ? other : (other is null ? "" : other + ":") + "/" + FeatureOf(t);
-        var parts = (t.Parts ?? []).Where(x => Task(x.Task) is not null).ToList();
+        var where = WhereIs(t);
         var state = job.End switch
         {
             JobEnd.Finished => "finished",
@@ -86,7 +86,7 @@ public sealed partial class WorkspaceStore
             JobEnd.Waiting when WaitsFor(t) is { } asked => $"needs an answer about /{FeatureOf(asked)}",
             JobEnd.Waiting => PlanStatus(t) is { Waiting: { } part } ? $"plan waits for “{OneLine(part.Title, 40)}”" : "plan can go on",
             JobEnd.Problem => "problem",
-            _ when _building.Contains(t.Id) && NextPart(t) is { } next => $"{(IsWaiting(next.Id) ? "waiting for its turn to build" : "building")} part {parts.FindIndex(x => x.Task == next.Id) + 1} of {parts.Count}",
+            _ when _building.Contains(t.Id) && NextPart(t) is { } next => BuildingText(t, next),
             _ when WaitsFor(t) is { } asked => $"waiting for a change in /{FeatureOf(asked)}",
             _ when IsWaiting(t.Id) => "waiting for its turn",
             _ when IsPlanning(t.Id) => "planning",
@@ -113,7 +113,7 @@ public sealed partial class WorkspaceStore
     public string GoToCommand(WorkTask t)
         => (Node(U.Node) is { } n && Subtree(n.Id).Contains(t.Node) ? "" : $"/cd /{FeatureOf(t)}; ") + "/task " + t.Title;
 
-    /// <summary>/jobs: lists them, goes to one, drops the reports of those that ended, or says how many may go on at once.</summary>
+    /// <summary>/jobs: lists all work, goes to one of them, opens or closes the list under the top bar, drops the reports of what ended, or says how many agents may work at once.</summary>
     internal Task CmdJobs(string args)
     {
         var a = args.Trim();
@@ -123,13 +123,14 @@ public sealed partial class WorkspaceStore
             Changed?.Invoke();
         }
         else if (a.Split(' ')[0].Equals("most", StringComparison.OrdinalIgnoreCase)) CmdMost(a["most".Length..].Trim());
-        else if (a.Length == 0)
+        else if (a.Length == 0) Out(WorkLines() is { Length: > 0 } lines ? lines : NoWork);
+        else if (a.Equals("open", StringComparison.OrdinalIgnoreCase))
         {
-            var all = _jobs.Where(j => Task(j.Task) is not null).OrderBy(j => j.Number).ToList();
-            Out(all.Count == 0 ? "Nothing is going on, and nothing ended while you were elsewhere." : string.Join('\n', all.Select(j => $"[{j.Number}] {JobText(j)}")));
+            ShowWork(true);
+            if (Work().Count == 0) Out(NoWork + " The list opens when something does.");
         }
-        else if (int.TryParse(a, out var number) && _jobs.Find(j => j.Number == number) is { } job && Task(job.Task) is { } t) GoTo(t);
-        else Err($"There's no job {a}. /jobs lists them.");
+        else if (a.Equals("close", StringComparison.OrdinalIgnoreCase)) ShowWork(false);
+        else if (Numbered(a) is { } t) GoTo(t);
         return Done;
     }
 }

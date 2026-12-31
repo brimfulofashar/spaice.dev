@@ -250,6 +250,7 @@ public sealed partial class WorkspaceStore
             });
         }
         catch (Exception e) when (IsTrouble(e)) { /* what reads it next says so */ }
+        CompareSoon(ProjectOf(t));
     }
 
     // ---------- when work clashes ----------
@@ -339,6 +340,7 @@ public sealed partial class WorkspaceStore
                 }
                 catch (Exception ex) when (IsTrouble(ex)) { Fail(ex.Message); return; }
             Commit();
+            CompareSoon(ProjectOf(t));
             NextAsked(ProjectOf(t));
         }, "Discard");
     }
@@ -413,13 +415,17 @@ public sealed partial class WorkspaceStore
     {
         if (Proj(U.Project) is not { } p || Sol(p.Id) is not { } s) { Err("Pick a project first."); return Done; }
         var t = Task(U.Task);
-        switch (args.Trim().ToLowerInvariant())
+        var verb = args.Trim().ToLowerInvariant();
+        switch (verb)
         {
             case "":
                 Out((t is { Own: true, Base: not null } ? $"This task's folder: {FolderPath(t)}\n" : "") + $"The solution folder: {p.Folder}, with the files of /{s.Head}");
                 return Done;
             case "open":
                 OpenFolder(t is null ? p.Folder : WorkFolder(t));
+                return Done;
+            case var _ when verb.StartsWith("open ", StringComparison.Ordinal):
+                if (Numbered(verb["open ".Length..].Trim()) is { } numbered) OpenFolder(WorkFolder(numbered));
                 return Done;
             case "show":
                 if (Here is not { } n) { Err("Pick a feature first."); return Done; }

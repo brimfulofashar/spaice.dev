@@ -1,5 +1,9 @@
 @implements IDisposable
 @inject WorkspaceStore S
+@{
+    var work = S.Work();
+    var clash = work.Any(w => w.Overlaps is [{ Clash: true }, ..]);
+}
 
 <Panel @ref="_root">
     <DockPanel>
@@ -14,8 +18,22 @@
                 {
                     <TextBlock DockPanel.Dock="@AC.Dock.Right" Classes="muted" Text="@busy" VerticalAlignment="VerticalAlignment.Center" />
                 }
+                @if (work.Count > 0)
+                {
+                    var how = S.U.WorkOpen ? "close" : "open";
+                    <Button DockPanel.Dock="@AC.Dock.Right" Classes="crumb worktext" VerticalAlignment="VerticalAlignment.Center" AutomationProperties.Name="Work"
+                            ToolTip.Tip="@((clash ? "Two tasks change the same places in a file. " : "") + (S.U.WorkOpen ? "Close the list of all work" : "List all work: what agents are on, what waits and for whom") + $" (/jobs {how})")" OnClick='() => S.Click("/jobs " + how)'>
+                        <StackPanel Orientation="Orientation.Horizontal">
+                            <TextBlock Text="@WorkText(work)" />
+                            @if (clash)
+                            {
+                                <TextBlock Classes="warn" Text=" · same places" />
+                            }
+                        </StackPanel>
+                    </Button>
+                }
                 <TextBlock Classes="brand" Text="AI Workspace" VerticalAlignment="VerticalAlignment.Center" Margin="@(new A.Thickness(0, 0, 16, 0))" />
-                <StackPanel Orientation="Orientation.Horizontal" VerticalAlignment="VerticalAlignment.Center">
+                <StackPanel Orientation="Orientation.Horizontal" VerticalAlignment="VerticalAlignment.Center" ClipToBounds="true">
                     @foreach (var (crumb, i) in Crumbs().Select((c, i) => (c, i)))
                     {
                         if (i > 0)
@@ -43,6 +61,11 @@
                     <TextBlock Text="@problem.Text" TextWrapping="TextWrapping.Wrap" VerticalAlignment="VerticalAlignment.Center" />
                 </DockPanel>
             </Border>
+        }
+
+        @if (S.U.WorkOpen && work.Count > 0)
+        {
+            <Border DockPanel.Dock="@AC.Dock.Top" Classes="worklist"><WorkList S="S" Items="work" /></Border>
         }
 
         <Border Classes="app">

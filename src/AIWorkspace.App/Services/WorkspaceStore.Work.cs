@@ -1,0 +1,148 @@
+using AIWorkspace.App.Model;
+
+namespace AIWorkspace.App.Services;
+
+/// <summary>What a task in the list of work needs: nothing (an agent is on it, or it waits), the user, or to be read once.</summary>
+public enum WorkKind { Working, Waiting, You, Ended }
+
+/// <summary>A task in the list of all work, wherever it is.</summary>
+/// <param name="Number">What /jobs, /stop and /folder open call it; it keeps it as long as it is in the list.</param>
+/// <param name="State">How it is doing, in a few words.</param>
+/// <param name="Why">What it waits for, or what more there is to say.</param>
+/// <param name="Overlaps">The files another open task changes too.</param>
+public sealed record WorkItem(WorkTask Task, int Number, WorkKind Kind, string State, string? Why, IReadOnlyList<Overlap> Overlaps, bool CanStop, bool HasFolder);
+
+// The list of all work: every task an agent is on, that waits for something, or that waits for the user, in all projects.
+public sealed partial class WorkspaceStore
+{
+    /// <summary>The numbers of the tasks in the list. A task keeps its number while it is in it; then it is free again.</summary>
+    private readonly Dictionary<string, int> _numbers = new(StringComparer.Ordinal);
+
+    private int NumberFor(string task)
+        => _numbers.TryGetValue(task, out var had) ? had : _numbers[task] = Enumerable.Range(1, _numbers.Count + 1).First(n => !_numbers.ContainsValue(n));
+
+    /// <summary>All work, what is going on first.</summary>
+    public IReadOnlyList<WorkItem> Work()
+    {
+        var found = new List<(WorkTask Task, WorkKind Kind, string State, string? Why)>();
+        foreach (var t in D.Tasks)
+            if (HowIs(t) is var (kind, state, why)) found.Add((t, kind, state, why));
+        var listed = found.Select(x => x.Task.Id).Concat(_jobs.Select(j => j.Task)).ToHashSet(StringComparer.Ordinal);
+        foreach (var gone in _numbers.Keys.Where(id => !listed.Contains(id)).ToList()) _numbers.Remove(gone);
+        return found.Select(x => new WorkItem(x.Task, NumberFor(x.Task.Id), x.Kind, x.State, x.Why, OverlapsOf(x.Task), CanStop(x.Task), x.Task is { Own: true, Base: not null }))
+            .OrderBy(x => x.Kind).ThenBy(x => x.Number).ToList();
+    }
+
+    /// <summary>How a task is doing, when it belongs in the list.</summary>
+    private (WorkKind Kind, string State, string? Why)? HowIs(WorkTask t)
+    {
+        if (_recording.Contains(t.Id)) return (WorkKind.Working, "recording", null);
+        if (IsWaiting(t.Id)) return (WorkKind.Waiting, "waiting for its turn", TurnText(t));
+        if (_running.ContainsKey(t.Id))
+        {
+            var part = t.PartOf is { } id && Task(id) is { } whole ? $"part of the plan of “{whole.Title}”" : Task(t.AskedBy) is { } asker && WaitsFor(asker) == t ? $"“{asker.Title}” in /{FeatureOf(asker)} waits for it" : null;
+            return (WorkKind.Working, IsPreparing(t.Id) ? "making its folder ready" : IsPlanning(t.Id) ? "planning" : IsQuestion(t) ? "answering" : "working",
+                MakesFor(t) is { } made ? $"makes the change it needs in /{FeatureOf(made)}, “{made.Title}”" : part);
+        }
+        if (MakerOf(t) is { } maker) return (WorkKind.Working, "working", $"made by “{maker.Title}” in /{FeatureOf(maker)}, which needs it");
+        if (_building.Contains(t.Id) && NextPart(t) is { } next) return (WorkKind.Waiting, BuildingText(t, next), $"waits for “{next.Title}” in /{FeatureOf(next)}");
+        if (HandOverOf(t) is { } asked)
+        {
+            var there = FeatureOf(asked.Task);
+            if (asked.Asks) return (WorkKind.You, $"needs an answer about /{there}", asked.Begun ? $"“{asked.Task.Title}” there isn't marked as done" : OneLine(asked.Task.Queued ?? asked.Task.Title, 160));
+            var (_, by) = asked.Begun ? default : HeldBy(t, asked.Task);
+            return (WorkKind.Waiting, $"waiting for a change in /{there}", $"waits for “{asked.Task.Title}” there" + (by is null ? "" : $", which starts when “{by.Title}” is out of the way"));
+        }
+        if (t.Plan is not null) return (WorkKind.You, "plan to review", null);
+        // Nobody has begun it: what it waits for is in the list.
+        if (t is { Done: false, Queued: not null } && t.Parts is null) return null;
+        if (!t.Done && PlanStatus(t) is var (status, waiting)) return (WorkKind.You, waiting is null ? "its plan can go on" : "its plan waits", OneLine(status, 200));
+        if (StraysOf(t).Count > 0) return (WorkKind.You, "changed other features' files", string.Join(", ", StraysOf(t).Take(3).Select(x => $"{x.Path} (/{x.Feature})")));
+        var job = _jobs.Find(j => j.Task == t.Id);
+        if (job?.End == JobEnd.Problem) return (WorkKind.You, "problem", t.Messages.FindLast(m => m.Who == "error") is { } e ? OneLine(e.Text, 160) : null);
+        if (!t.Done && HasEdits(t)) return (WorkKind.You, _troubled.Contains(t.Id) ? "stopped, with edits not recorded yet" : "edits not recorded yet", null);
+        return job?.End switch
+        {
+            null => null,
+            JobEnd.Answered => (WorkKind.Ended, "answered", null),
+            JobEnd.Recorded => (WorkKind.Ended, "recorded", null),
+            _ => (WorkKind.Ended, "finished", null),
+        };
+    }
+
+    /// <summary>Whose turn has to end before a task's comes.</summary>
+    private string TurnText(WorkTask t)
+    {
+        var before = _turns.FindIndex(x => x.Task == t.Id);
+        var busy = _atWork.Select(Task).OfType<WorkTask>().Select(x => $"“{OneLine(x.Title, 40)}”").ToList();
+        var ends = busy.Count is 0 or > 3 ? "an agent" : busy.Count == 1 ? busy[0] : $"{string.Join(", ", busy.SkipLast(1))} or {busy[^1]}";
+        return (before > 0 ? $"{Plural(before, "task")} before it" : $"next, when {ends} ends") + $"; {Plural(U.AtOnce, "agent")} may work at once";
+    }
+
+    private string BuildingText(WorkTask t, WorkTask next)
+    {
+        var parts = (t.Parts ?? []).Where(x => Task(x.Task) is not null).ToList();
+        return $"{(IsWaiting(next.Id) ? "waiting for its turn to build" : "building")} part {parts.FindIndex(x => x.Task == next.Id) + 1} of {parts.Count}";
+    }
+
+    /// <summary>Where a task is, seen from the picked project: "/Banner", or "shop:/Banner" in another. Null for a question about this one.</summary>
+    public string? WhereIs(WorkTask t)
+    {
+        var other = ProjectOf(t) != U.Project ? Proj(ProjectOf(t))?.Name : null;
+        return IsQuestion(t) ? other : (other is null ? "" : other + ":") + "/" + FeatureOf(t);
+    }
+
+    /// <summary>The list in a few words, for the window's top bar: "2 working · 1 waiting · 1 for you".</summary>
+    public static string WorkText(IReadOnlyList<WorkItem> work)
+        => string.Join(" · ", new[] { (WorkKind.Working, "working"), (WorkKind.Waiting, "waiting"), (WorkKind.You, "for you"), (WorkKind.Ended, "ended") }
+            .Select(x => (N: work.Count(w => w.Kind == x.Item1), Text: x.Item2)).Where(x => x.N > 0).Select(x => $"{x.N} {x.Text}"));
+
+    /// <summary>Whether something is going on for a task that can be stopped.</summary>
+    private bool CanStop(WorkTask t) => _running.ContainsKey(t.Id) || WaitsFor(t) is not null || _building.Contains(t.Id) && NextPart(t) is { } part && _running.ContainsKey(part.Id);
+
+    /// <summary>
+    /// Stops what goes on for a task. One that waits for another isn't at work itself: the part of its plan, or the change
+    /// it waits for, is stopped, or not begun at all. Returns what was stopped, or null when nothing was.
+    /// </summary>
+    private string? StopWorkOn(WorkTask t)
+    {
+        if (_running.ContainsKey(t.Id))
+        {
+            Stop(t.Id);
+            return "Stopping the agent. What it already changed stays in the task's folder.";
+        }
+        if (_building.Contains(t.Id) && NextPart(t) is { } part && _running.ContainsKey(part.Id))
+        {
+            Stop(part.Id);
+            return $"Stopping the work on “{part.Title}” in /{FeatureOf(part)}. The rest of the plan waits.";
+        }
+        if (WaitsFor(t) is not { } waited) return null;
+        if (!_running.ContainsKey(waited.Id))
+        {
+            HandOverDrop(t.Id);
+            return "";
+        }
+        Stop(waited.Id);
+        return $"Stopping the work on “{waited.Title}” in /{FeatureOf(waited)}.";
+    }
+
+    /// <summary>Opens or closes the list of work under the top bar.</summary>
+    public void ShowWork(bool open)
+    {
+        U.WorkOpen = open;
+        Commit();
+    }
+
+    /// <summary>The task with a number in the list; says so when there is none.</summary>
+    private WorkTask? Numbered(string number)
+    {
+        if (int.TryParse(number, out var n) && Work().FirstOrDefault(w => w.Number == n) is { } item) return item.Task;
+        Err($"There's no job {number}. /jobs lists them.");
+        return null;
+    }
+
+    /// <summary>The list as text, for /jobs.</summary>
+    private string WorkLines()
+        => string.Join('\n', Work().OrderBy(w => w.Number).Select(w => $"[{w.Number}] {w.State}: {OneLine(w.Task.Title, 60)}" + (WhereIs(w.Task) is { } where ? " in " + where : "")
+            + (w.Why is null ? "" : "\n    " + w.Why) + string.Concat(w.Overlaps.Select(o => "\n    " + OverlapText(o)))));
+}
