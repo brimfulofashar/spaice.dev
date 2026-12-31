@@ -151,6 +151,8 @@ public sealed class WorkTask
     [JsonPropertyName("rejected")] public bool Rejected { get; set; }
     /// <summary>For a task that was only rejected along with another, above it or whose plan it is a part of: that task. The two are taken up again together.</summary>
     [JsonPropertyName("rejectedWith")] public string? RejectedWith { get; set; }
+    /// <summary>Why the user rejected it, empty when they didn't say. Taken up again it stays until the agent, which saw none of it, was told; else null.</summary>
+    [JsonPropertyName("rejectedFor")] public string? RejectedFor { get; set; }
     /// <summary>For a rejected task with edits: the commit they were made on. The edits are kept beside the app's data (see KeptEdits).</summary>
     [JsonPropertyName("kept")] public string? Kept { get; set; }
     [JsonPropertyName("msgs")] public List<Message> Messages { get; set; } = [];

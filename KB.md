@@ -305,6 +305,7 @@ All commands: `/help` `/cd` `/ls` `/project` `/feature` `/period` `/assign` `/ta
 | 30a | A task can be rejected: it is closed and records nothing, but stays in the list | Owner | Deleting was the only way to be rid of a task, and its history went with it |
 | 30b | A rejected task keeps the files it changed, and not its whole folder | Agent | They are enough to look at and to go on with, and a copy of the solution for each would fill the disk |
 | 30c | Nothing waits for a rejected task, and rejecting one starts no agent. A plan goes on without it when the user says so | Agent | Rejecting says what isn't wanted, not what is to be done next |
+| 30d | The agents are told why a task was rejected: those of its plan's other parts, and its own with the first prompt after it is taken up again | Agreed | An agent that wasn't told built the rejected part itself, and one that went on with its task didn't know what had been wrong |
 | 31 | A new task is planned across the features before anything is made | Owner | A "hero" task had built its own button although a CallToAction feature existed |
 | 32 | The plan shows only when the work spreads | Agreed | A task that fits its feature shouldn't be held up |
 | 33 | Work in other features becomes linked tasks, recorded automatically | Agreed | Each part ends up in the feature it belongs in |
@@ -465,7 +466,7 @@ All commands: `/help` `/cd` `/ls` `/project` `/feature` `/period` `/assign` `/ta
 - The brief holds at most 16,000 characters. In a feature with many tasks, the older ones are named by their title only, and the oldest are left out. The rules, what the files are for and the newest work always fit.
 - An agent is told not to change the copy it reads from; for Claude Code and Antigravity nothing enforces that.
 - Agents working side by side use up the account's allowance faster. One that hands work over adds at least one run.
-- Handing work over has not been tried with a real agent. All three document `--add-dir` for a second folder. If one can't change files there, spaice has the change made in that folder on its own.
+- Handing work over, and plans with parts at the same time, have been tried with Claude Code only. All three agents document `--add-dir` for a second folder. If one can't change files there, spaice has the change made in that folder on its own.
 - An agent decides for itself when to ask. One that edits another feature's files instead is noticed when its task is marked as done, and only for files that have a feature as their label.
 - A task made in the solution folder, from before each had a folder of its own, can't hand work over.
 - A task's folder has only what is recorded. What git ignores has to be named in the project's settings.
@@ -506,7 +507,7 @@ All commands: `/help` `/cd` `/ls` `/project` `/feature` `/period` `/assign` `/ta
 **To decide**
 - **Moving a made feature to another parent.** Agreed as the next step after rearranging the proposal and the order. A feature with work needs its work moved along.
 - **Every agent's brief, kept current.** Tell Codex and Antigravity about work recorded since a long task began. Suggested, not started.
-- **A real task that hands work over, and a real plan with parts at the same time**, with each of the agents.
+- **A real task that hands work over, and a real plan with parts at the same time**, with Codex and with Antigravity.
 - **Fetching others' commits and undoing a deletion inside spaice**, so that nobody needs `cg`. The library can do both.
 - **A real task with Codex and with Antigravity**, after which the caution on the website can go.
 - **`/peek`** is named after the removed prompt view; `/show` would say better what it does.

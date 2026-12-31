@@ -129,6 +129,13 @@ public sealed class RejectTests
         Assert.False(File.Exists(Path.Combine(app.FolderOf(t), "js/banner.js")));
         Assert.Empty(Directory.EnumerateFiles(KeptIn(app), "*", SearchOption.AllDirectories));
 
+        // Its agent, whose session holds nothing of it, is told why with the next prompt, and only then.
+        app.Prompt("Try once more", () => { });
+        Assert.StartsWith("Try once more\n\n(Since your last reply the user rejected this task, saying: “Too loud for the shop”.", app.Agent.Prompts[^1].Prompt);
+        Assert.Contains(t.Messages, m => m is { Who: "you", Text: "Try once more" });
+        app.Prompt("And again", () => { });
+        Assert.Equal("And again", app.Agent.Prompts[^1].Prompt);
+
         // Marked as done, it goes in with what was recorded since.
         app.Done(t.Id);
         Assert.True(t is { Done: true, Rejected: false, Recordings.Count: 1 });
@@ -213,13 +220,23 @@ public sealed class RejectTests
         Assert.True(top is { Done: false } && one is { Done: false, Edited: true });
 
         // With the task above it, both are rejected, and both come back.
-        app.Wait(app.Store.Reject(top.Id));
+        app.Wait(app.Store.Reject(top.Id, "Not now"));
         Assert.True(top.Rejected && one.Rejected);
         Assert.Equal("Rejected with “Make it bigger”. What it changed in 1 file isn't recorded. It is kept here, to look at.", one.Messages[^1].Text);
         Assert.Equal("A one.txt", Files(app));
         app.Wait(app.Store.ToggleDone(top.Id));
         Assert.True(top is { Done: false, Rejected: false } && one is { Done: false, Rejected: false, Edited: true });
         Assert.True(File.Exists(Path.Combine(app.FolderOf(one), "one.txt")));
+
+        // The reason holds for the sub-task too. An agent's own command goes as it is, and a prompt that failed told nothing.
+        app.Store.SelectTask(one.Id);
+        app.Prompt("Go on", () => throw new IOException("It didn't start."));
+        Assert.Equal("Not now", one.RejectedFor);
+        app.Prompt("/compact", () => { });
+        Assert.Equal("/compact", app.Agent.Prompts[^1].Prompt);
+        app.Prompt("Go on now", () => { });
+        Assert.Contains("the user rejected this task, saying: “Not now”.", app.Agent.Prompts[^1].Prompt);
+        Assert.Null(one.RejectedFor);
     }
 
     [AvaloniaFact]
@@ -256,12 +273,20 @@ public sealed class RejectTests
 
         // Rejected, it isn't waited for: the plan can go on when the user says so, and the button does without it.
         var runs = app.Agent.Prompts.Count;
-        app.Wait(app.Store.Reject(icon.Id));
+        app.Wait(app.Store.Reject(icon.Id, "No pictures"));
         Assert.Equal(runs, app.Agent.Prompts.Count);
         Assert.True(app.Store.CanContinuePlan(t));
         app.Agent.Work = _ => { app.Write("button.html", "<b>\n"); return "Built."; };
         app.Wait(app.Store.ContinuePlan(t.Id));
-        Assert.Contains(app.Agent.Prompts, r => r.Prompt.StartsWith("Build a button", StringComparison.Ordinal) && r.Prompt.Contains("“Build an icon” in /Icon was to come before this. The user rejected it"));
+        Assert.Contains(app.Agent.Prompts, r => r.Prompt.StartsWith("Build a button", StringComparison.Ordinal) && r.Prompt.Contains("“Build an icon” in /Icon was to come before this. The user rejected it, saying: “No pictures”. So it isn't there: do without it. Don't build it"));
+        // What the agent is told of the plan doesn't name it as something that is there, or that others build.
+        foreach (var brief in app.Agent.Prompts.Skip(runs).Select(r => r.System!))
+        {
+            Assert.Contains("The user rejected a part of the plan for this work, so nothing of it is there: “Build an icon” in /Icon, saying: “No pictures”.", brief);
+            Assert.DoesNotContain("/Icon: Build an icon", brief);
+            Assert.DoesNotContain("- /Icon", string.Concat(brief.Split("This feature uses the features below").Skip(1)));
+        }
+        Assert.Contains("- /Button: “Build a button”", app.Agent.Prompts[^1].System);
         Assert.True(button is { Done: true, Rejected: false });
         Assert.DoesNotContain(button.Messages, m => m.Text.Contains("uses /Icon"));   // it's empty
         Assert.Null(t.Queued);

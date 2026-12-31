@@ -238,6 +238,43 @@ public static partial class Tests
         }
     }
 
+    /// <summary>A file or method that two features change: what the other one wrote in it is not what this one uses.</summary>
+    public static void WhatOthersWroteInTheSameUnitIsNotUsed()
+    {
+        const string page = "<html>\n<head>\n  <title>Shop</title>\n</head>\n<body>\n  <h1>Welcome</h1>\n  <p>Fresh bread</p>\n  <footer>12 Mill Lane</footer>\n</body>\n</html>\n";
+        const string shop = "namespace Shop;\n\npublic class Page\n{\n    public void Load()\n    {\n        var a = 1;\n        var b = 2;\n        var c = 3;\n        var d = 4;\n        var e = 5;\n    }\n}\n";
+        using var r = new TempRepo(("index.html", page), ("Page.cs", shop));
+        r.Repo.FeatureNew("/Banner", "r0");
+        r.Repo.Switch("/Banner");
+        r.Write("css/banner.css", ".banner {\n  color: gold;\n}\n");
+        r.Write("index.html", page.Replace("<body>\n", "<body>\n  <div class=\"banner\">Sale</div>\n").Replace("<title>", "<link rel=\"stylesheet\" href=\"css/banner.css\">\n  <title>"));
+        r.Write("Page.cs", shop.Replace("var a = 1;", "var a = 10;"));
+        r.Record("banner");
+        r.Repo.FeatureNew("/Footer", "r0");
+        r.Repo.Switch("/Footer");
+        r.Write("css/footer.css", "footer {\n  color: white;\n}\n");
+        r.Write("Foot.cs", "namespace Shop;\n\npublic class Foot\n{\n    public void Draw() { }\n}\n");
+        r.Write("index.html", page.Replace("</head>", "  <link rel=\"stylesheet\" href=\"css/footer.css\">\n</head>"));
+        r.Write("Page.cs", shop.Replace("var e = 5;", "var e = 5;\n        new Foot().Draw();"));
+        r.Record("footer");
+        Check.Equal("", LinksOf(r.Repo, "Footer"), "/Footer's page does not name what /Banner has");
+
+        r.Repo.Switch("/Banner");
+        r.Write("css/banner.css", ".banner {\n  color: gold;\n  padding: 8px;\n}\n");
+        var told = r.Record("padding");
+        Check.Equal("", LinksOf(r.Repo, "Banner"), "the line that /Footer added to the page, and the call it added to the method, are not /Banner's");
+        Check.Equal("", string.Join("; ", told.Linked), "and nothing is said of it");
+        Check.Equal("", AlongOf(r.Repo.ReleaseCreate("banner", ["/Banner"], "r0")), "so /Footer does not come along");
+
+        // Its own line that names the other's file is a use, as before.
+        r.Write("index.html", r.Read("index.html").Replace("<h1>Welcome</h1>", "<h1>Welcome</h1>\n  <link rel=\"stylesheet\" href=\"css/footer.css\">"));
+        r.Write("Page.cs", r.Read("Page.cs").Replace("var b = 2;", "var b = 2;\n        new Foot().Draw();"));
+        r.Record("use it");
+        Check.Contains(LinksOf(r.Repo, "Banner"), "Footer: ", "what it says itself is found");
+        Check.Contains(LinksOf(r.Repo, "Banner"), "css/footer.css", "in the page");
+        Check.Contains(LinksOf(r.Repo, "Banner"), "Shop.Foot.Draw", "and in the method");
+    }
+
     public static void NestedFeaturesNeedEachOtherLikeOthers()
     {
         using var r = new TempRepo(("Page.cs", "namespace Shop;\n\npublic class Page { }\n"));

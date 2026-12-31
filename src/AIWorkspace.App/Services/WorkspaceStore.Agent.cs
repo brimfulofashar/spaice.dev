@@ -231,7 +231,7 @@ public sealed partial class WorkspaceStore
             }
             var copy = cancel.IsCancellationRequested ? null : await CopyWithUses(task, p, s);
             var brief = await System.Threading.Tasks.Task.Run(PrepareBrief(task, copy));
-            var request = new AgentRequest(WorkFolder(task), text, task.Session, p.Commands, AgentMode.Edit, System: brief, Read: copy, Also: also is null ? null : FolderPath(also));
+            var request = new AgentRequest(WorkFolder(task), WithRejection(task, text), task.Session, p.Commands, AgentMode.Edit, System: brief, Read: copy, Also: also is null ? null : FolderPath(also));
             result = cancel.IsCancellationRequested ? new AgentResult(task.Session, null, "Stopped.") : await Ask(agent, p, request, OnEvent, cancel.Token, FeatureOf(task));
         }
         catch (Exception ex)
@@ -253,6 +253,8 @@ public sealed partial class WorkspaceStore
         if (fresh && !did && result is { Error: not null, Reply: null }) task.Session = task.Agent = null;
         else KeepSession(task, agent, result.Session);
         var ok = result.Error is null && !stopped;
+        // It was told now, unless it never got to read it.
+        if ((did || result.Error is null) && !text.StartsWith('/')) task.RejectedFor = null;
         var ask = ok && task.Own ? HandOverIn(result.Reply) : null;
         if (result.Reply is { Length: > 0 } whole)
         {
@@ -437,7 +439,7 @@ public sealed partial class WorkspaceStore
                 return;
             }
         }
-        (t.Done, t.Auto) = (true, false);
+        (t.Done, t.Auto, t.RejectedFor) = (true, false, null);
         if (t.Handing is not null) t.Handing = null;   // it made a change elsewhere itself, which stays a task of its own
         JobEnds(t, rec is null ? null : JobEnd.Recorded);
         if (U.Task == id) U.Version = U.Compare = null;
@@ -590,15 +592,19 @@ public sealed partial class WorkspaceStore
         top.AppendLine($"You are working on the task “{t.Title}” in the feature /{feature} of this solution. The folder holds that feature's own files, on the solution's original code."
                        + (t.Own ? " It is a copy for this task alone: work only in it. Other tasks may be at work in copies of their own, and what each did is put together when it is recorded." : ""));
         if (t.Parent is not null && Task(t.Parent) is { } parent) top.AppendLine($"It is a sub-task of “{parent.Title}”.");
+        var rejected = RejectedParts(t);
         if (t.PartOf is not null && Task(t.PartOf) is { } whole)
         {
             var asked = whole.Messages.FirstOrDefault(m => m.Who == "you")?.Text ?? whole.Title;
             top.AppendLine($"It is one part of the task “{whole.Title}” (in /{FeatureOf(whole)}), whose work was split between the features it belongs in. " +
                            "Build only this part, so the other parts can use it.")
                .AppendLine($"The whole task: {OneLine(asked, 600)}");
-            var others = (whole.Parts ?? []).Where(x => x.Task != t.Id && x.Work.Length > 0).ToList();
+            var others = (whole.Parts ?? []).Where(x => x.Task != t.Id && x.Work.Length > 0 && !rejected.Exists(r => r.Id == x.Task)).ToList();
             if (others.Count > 0) top.AppendLine("The other parts, some of which may be built at the same time by others, in folders of their own: " + string.Join(" ", others.Select(x => $"/{x.Feature}: {OneLine(x.Work, 200)}")));
         }
+        if (rejected.Count > 0)
+            top.AppendLine($"The user rejected {(rejected.Count == 1 ? "a part" : "parts")} of the plan for this work, so nothing of it is there: "
+                           + string.Join(" ", rejected.Select(x => $"“{x.Title}” in /{FeatureOf(x)}{Saying(x)}.")) + " " + NotAnotherWay);
         if (Task(t.AskedBy) is { } asker)
             top.AppendLine($"The task “{asker.Title}” in /{FeatureOf(asker)} needs this change, and waits for it. Do only what is asked, as small as it can be, so that what is there keeps working. " +
                            "If it isn't needed or shouldn't be done that way, change nothing and say why. Your reply goes to whoever works there: say the names to use, and how." +
@@ -608,6 +614,7 @@ public sealed partial class WorkspaceStore
         var (whatFor, whose) = (new Dictionary<string, string>(project_?.Purposes ?? []), (project_?.Files ?? []).ToDictionary(x => x.Key, x => x.Value.ToList()));
         var brought = AskedOf(t);
         var used = t.Uses.Select(u => (Feature: u, Built: project.Where(x => FeatureOf(x) == u).OrderByDescending(x => x.Recordings[^1].Time).Select(Finished).ToList())).ToList();
+        var rejectedIn = rejected.Select(FeatureOf).ToHashSet(StringComparer.Ordinal);
         var purposes = Chain(t.Node).Select(n => (n.Feature, Purpose: PurposeOf(n))).Where(x => x.Purpose is not null).ToList();
         var segments = feature.Split('/');
         var chain = Enumerable.Range(1, segments.Length).Select(n => string.Join('/', segments[..n])).ToHashSet();
@@ -663,6 +670,8 @@ public sealed partial class WorkspaceStore
                 sb.AppendLine().AppendLine("That code uses the original code of these features, which is in your folder too:");
                 AppendFitting(sb, near.Select(x => $"- /{x.Feature}: {Some(x.Files)}"), 2_000, n => $"- and {Plural(n, "more feature")}.");
             }
+            // A feature that was to be made by a part the user rejected has nothing to build on.
+            if (s is not null) used.RemoveAll(x => rejectedIn.Contains(x.Feature) && x.Built.Count == 0 && Safely(() => s.OwnFiles(x.Feature).Count == 0, false));
             if (used.Count > 0)
             {
                 sb.AppendLine().AppendLine("This feature uses the features below: build on their work rather than writing your own.");

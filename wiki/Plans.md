@@ -42,7 +42,7 @@ You can go and do something else in the meantime. [A line above the chat box](Wi
 
 **To stop all of it,** press **Stop the plan**, or type `/stop` in the task you started. What the agents already changed stays in the parts' own copies. You can also stop a single part, and the others go on.
 
-**To leave a part out,** open its task and [reject it](Tasks.md#turn-a-task-down) once nothing is being built. Then press **Continue the plan**. The agents that go on are told that this part isn't there.
+**To leave a part out,** open its task and [reject it](Tasks.md#turn-a-task-down) once nothing is being built. Then press **Continue the plan**. The agents that go on are told that this part isn't there, and not to build it in another way. Say why when you reject it (`/reject We don't want to press people`): they are told that too.
 
 You can't mark the plan's tasks as done or not done yourself while they are being built.
 

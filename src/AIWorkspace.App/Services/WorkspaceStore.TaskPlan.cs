@@ -593,6 +593,8 @@ public sealed partial class WorkspaceStore
     public static bool Usable(string feature, string used)
         => used != feature && !feature.StartsWith(used + "/", StringComparison.Ordinal);
 
+    private const string NotAnotherWay = "Don't build it or something like it here either, or ask for it in another feature, even where the request asks for it, unless the user asks for it again after this; say in your reply what you left out.";
+
     /// <summary>
     /// Sends a task's queued prompt: the feature is linked to those it uses, and the agent works in the task's folder.
     /// Returns whether it finished without a problem.
@@ -612,7 +614,7 @@ public sealed partial class WorkspaceStore
         // What it was to build on may have been rejected since the plan was made. A feature with nothing in it isn't used.
         var without = DoesWithout(t);
         var empty = without.Select(FeatureOf).Where(f => Safely(() => s.OwnFiles(f).Count == 0, false)).ToList();
-        foreach (var x in without) text += $"\n\n“{x.Title}” in /{FeatureOf(x)} was to come before this. The user rejected it, so it isn't there: do without it.";
+        foreach (var x in without) text += $"\n\n“{x.Title}” in /{FeatureOf(x)} was to come before this. The user rejected it{Saying(x)}. So it isn't there: do without it. {NotAnotherWay}";
         List<string> linked;
         try
         {
