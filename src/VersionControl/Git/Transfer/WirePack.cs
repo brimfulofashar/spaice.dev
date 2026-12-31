@@ -75,16 +75,6 @@ internal sealed class WirePack(GitStore repo, IncomingPack output, CancellationT
         catch (EndOfStreamException e) { throw new InvalidDataException("Truncated transfer pack.", e); }
     }
 
-    internal void ValidateIndex(PackIndex index)
-    {
-        if (index.Count != _offsets.Count)
-            throw new InvalidDataException("Local pack object count changed during clone.");
-        int ordinal = 0;
-        foreach (var id in index.Find("", token))
-            if (!_offsets.TryGetValue(id, out long offset) || offset != index.Offset(ordinal++))
-                throw new InvalidDataException("Local pack index disagrees with decoded objects.");
-    }
-
     private byte[]? Decode(Stream input)
     {
         int size = repo.Format.ByteLength();

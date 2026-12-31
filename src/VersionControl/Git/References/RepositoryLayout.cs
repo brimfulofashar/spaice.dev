@@ -12,7 +12,8 @@ internal sealed class RepositoryLayout
     internal GitReferenceStorage ReferenceStorage { get; }
     private volatile IReadOnlyList<GitConfigEntry> _configuration;
     internal IReadOnlyList<GitConfigEntry> Configuration => _configuration;
-    private readonly RepositoryOptions? _options;
+    /// <summary>What the user and the computer have set, which counts where the repository says nothing.</summary>
+    internal GitSettings User { get; }
     // Neither index nor reference is in Git's default fsync set. The
     // "added" group includes "committed", which includes references.
     internal (bool Index, bool References) MetadataFsync
@@ -33,10 +34,7 @@ internal sealed class RepositoryLayout
         }
     }
 
-    internal bool FullVerification => _options?.FullVerification == true;
-    internal bool VerifyWorktreeContent => FullVerification || _options?.VerifyWorktreeContent == true;
-
-    internal static RepositoryLayout Open(string path, RepositoryOptions? options = null)
+    internal static RepositoryLayout Open(string path, GitSettings user)
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
         path = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
@@ -48,8 +46,8 @@ internal sealed class RepositoryLayout
             if (attributes != (FileAttributes)(-1))
             {
                 if ((attributes & FileAttributes.Directory) != 0)
-                    return new RepositoryLayout(dotGit, directory.FullName, options);
-                return FromGitFile(dotGit, options);
+                    return new RepositoryLayout(dotGit, directory.FullName, user);
+                return FromGitFile(dotGit, user);
             }
 
             if (!File.Exists(Path.Combine(directory.FullName, "HEAD")))
@@ -59,7 +57,7 @@ internal sealed class RepositoryLayout
                 // only before falling back to parent discovery.
                 if (directory == start && !start.Exists)
                 {
-                    if (File.Exists(path)) return FromGitFile(path, options);
+                    if (File.Exists(path)) return FromGitFile(path, user);
                     throw new DirectoryNotFoundException("Repository directory does not exist.");
                 }
                 continue;
@@ -67,20 +65,20 @@ internal sealed class RepositoryLayout
             bool objects = Directory.Exists(Path.Combine(directory.FullName, "objects"));
             if (!objects && !File.Exists(Path.Combine(directory.FullName, "commondir"))) continue;
             var worktree = directory.Name == ".git" ? directory.Parent?.FullName : null;
-            return new RepositoryLayout(directory.FullName, worktree, options, discovered: objects);
+            return new RepositoryLayout(directory.FullName, worktree, user, discovered: objects);
         }
         throw new DirectoryNotFoundException("No Git repository found.");
     }
 
-    private static RepositoryLayout FromGitFile(string file, RepositoryOptions? options) =>
-        new(ReadGitFile(file), Path.GetDirectoryName(file), options);
+    private static RepositoryLayout FromGitFile(string file, GitSettings user) =>
+        new(ReadGitFile(file), Path.GetDirectoryName(file), user);
 
     internal static string ReadGitFile(string file) =>
         MetadataFile.ReadPath(file, "gitdir: ") ?? throw new InvalidDataException("Missing gitfile.");
 
     internal RepositoryLayout PreviewConfig(string stagedConfig)
     {
-        var next = new RepositoryLayout(GitDirectory, WorkingDirectory, _options, stagedConfig: stagedConfig);
+        var next = new RepositoryLayout(GitDirectory, WorkingDirectory, User, stagedConfig: stagedConfig);
         if (next.CommonDirectory != CommonDirectory || next.Format != Format ||
             next.ReferenceStorage != ReferenceStorage || next.IsBare != IsBare ||
             next.WorkingDirectory != WorkingDirectory)
@@ -99,9 +97,10 @@ internal sealed class RepositoryLayout
         }
     }
 
-    private RepositoryLayout(string gitDirectory, string? worktree, RepositoryOptions? options, bool discovered = false,
+    private RepositoryLayout(string gitDirectory, string? worktree, GitSettings user, bool discovered = false,
         string? stagedConfig = null)
     {
+        User = user;
         GitDirectory = gitDirectory;
         var commonFile = Path.Combine(gitDirectory, "commondir");
         var common = new FileInfo(commonFile).Attributes == (FileAttributes)(-1)
@@ -110,20 +109,8 @@ internal sealed class RepositoryLayout
         if (!discovered && !File.Exists(Path.Combine(gitDirectory, "HEAD")))
             throw new InvalidDataException("Missing repository HEAD.");
 
-        var config = new GitConfigReader(options?.FollowConfigIncludes == true);
-        _options = options;
-        if (options?.GlobalConfigPath is { } global)
-        {
-            _options = new RepositoryOptions
-            {
-                GlobalConfigPath = Path.GetFullPath(global),
-                FollowConfigIncludes = options.FollowConfigIncludes,
-                FullVerification = options.FullVerification,
-                VerifyWorktreeContent = options.VerifyWorktreeContent
-            };
-            config.Read(_options.GlobalConfigPath);
-        }
-        var local = config.Read(stagedConfig ?? Path.Combine(CommonDirectory, "config"));
+        // Git discovers the storage format from the repository config itself, never from user config.
+        var local = GitConfigReader.Read(stagedConfig ?? Path.Combine(CommonDirectory, "config"));
         Format = ReadFormat(local, out var worktreeConfig, out var storage);
         ReferenceStorage = storage;
         bool checkObjects = !discovered || common is not null;
@@ -132,8 +119,8 @@ internal sealed class RepositoryLayout
             throw new InvalidDataException("Missing repository storage directory.");
 
         if (worktreeConfig)
-            local.AddRange(config.Read(Path.Combine(gitDirectory, "config.worktree")));
-        _configuration = config.Entries;
+            local.AddRange(GitConfigReader.Read(Path.Combine(gitDirectory, "config.worktree")));
+        _configuration = [.. user.Entries, .. local];
         if (local.Any(entry => entry is { Section: "remote", Name: "promisor" } && Boolean(entry.Value)))
             throw new NotSupportedException("Promisor remotes are unsupported.");
 

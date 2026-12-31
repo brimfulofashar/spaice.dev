@@ -39,6 +39,15 @@ internal sealed class GitObject : IDisposable
         Length = content.Length;
     }
 
+    /// <summary>All of it.</summary>
+    public byte[] Bytes()
+    {
+        var bytes = new byte[Length];
+        Content.Position = 0;
+        Content.ReadExactly(bytes);
+        return bytes;
+    }
+
     /// <summary>Releases the content stream.</summary>
     public void Dispose() => Content.Dispose();
 

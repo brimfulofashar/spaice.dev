@@ -60,19 +60,6 @@ internal sealed record GitChange
 
 internal sealed partial class GitStore
 {
-    private readonly record struct PathKey(ObjectId Tree, GitPath Path);
-    private sealed record PathValue(GitFileMode Mode, ObjectId Id);
-    private readonly MetadataCache<PathKey, PathValue> _paths = new(1024 * 1024);
-
-    /// <summary>Reads one directory by tree ID, with entry names relative to that directory.</summary>
-    public IReadOnlyList<GitTreeEntry> ReadTree(ObjectId treeId, CancellationToken cancellationToken = default)
-    {
-        var tree = OpenTree(treeId, cancellationToken);
-        var entries = new List<GitTreeEntry>();
-        while (tree.Next(cancellationToken) is { } entry)
-            entries.Add(entry);
-        return entries.AsReadOnly();
-    }
 
     private GitTree OpenTree(ObjectId id, CancellationToken token, PackStore.Cursor? cursor = null)
     {
@@ -94,46 +81,8 @@ internal sealed partial class GitStore
         return new GitTree(data, Format, check);
     }
 
-    /// <summary>Looks up a path at a commit. Does not follow symlinks or enter submodules.</summary>
-    public GitTreeEntry? FindEntry(ObjectId commitId, GitPath path, CancellationToken cancellationToken = default)
-    {
-        using var cursor = new PackStore.Cursor(_packs, PackStore.IndexLookup.Probe);
-        return FindEntry(commitId, path, cursor, cancellationToken);
-    }
-
-    private GitTreeEntry? FindEntry(ObjectId commitId, GitPath path, PackStore.Cursor cursor, CancellationToken cancellationToken)
-    {
-        if (path.Bytes.IsEmpty) throw new ArgumentException("Expected a Git path.", nameof(path));
-        var root = ReadCommit(commitId, cancellationToken, cursor).TreeId;
-        if (_paths.Find(new PathKey(root, path)) is { } cached)
-            return new GitTreeEntry(path, cached.Mode, cached.Id);
-
-        var tree = root;
-        foreach (var range in path.Bytes.Split((byte)'/'))
-        {
-            var name = path.Bytes[range];
-            var directory = OpenTree(tree, cancellationToken, cursor);
-            if (directory.Find(name, cancellationToken) is not { } entry) return null;
-            if (range.End.Value == path.Bytes.Length)
-            {
-                // A caller can pass a slice of a large tree. Retain only the exact
-                // path bytes and only after all directories have been validated.
-                if (path.Bytes.Length <= 4096)
-                    _paths.Remember(new PathKey(root, new GitPath(path.Bytes)), new PathValue(entry.Mode, entry.Id),
-                        path.Bytes.Length + 256);
-                return entry with { Path = path };
-            }
-            if (entry.Mode != GitFileMode.Directory) return null;
-            tree = entry.Id;
-        }
-        return null;
-    }
-
     /// <summary>Returns a verified, seekable snapshot of a blob. The caller must dispose the stream.</summary>
-    public Stream OpenBlob(ObjectId id, CancellationToken cancellationToken = default) =>
-        OpenBlob(id, null, cancellationToken);
-
-    private Stream OpenBlob(ObjectId id, PackStore.Cursor? cursor, CancellationToken cancellationToken)
+    public Stream OpenBlob(ObjectId id, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (_blobs.Find(id) is { } cached)
@@ -144,8 +93,8 @@ internal sealed partial class GitStore
             return copy;
         }
 
-        using var load = cursor == null ? OpenCursor() : null;
-        var obj = ReadBlob(id, cancellationToken, cursor ?? load!);
+        using var cursor = OpenCursor();
+        var obj = ReadBlob(id, cancellationToken, cursor);
         // Bound each copy below the large object heap threshold. Never share
         // cached bytes with a caller, even through a stream's backing buffer.
         if (obj.Length <= 64 * 1024 && obj.Content is MemoryStream memory)
@@ -166,33 +115,6 @@ internal sealed partial class GitStore
         return obj;
     }
 
-    /// <summary>Opens a file or raw symbolic link target by commit. The caller must dispose the stream.</summary>
-    public Stream OpenFile(ObjectId commitId, GitPath path, CancellationToken cancellationToken = default)
-    {
-        // Keep one view of the pack for the commit, directories and file.
-        using var cursor = new PackStore.Cursor(_packs, PackStore.IndexLookup.Probe);
-        var entry = FindEntry(commitId, path, cursor, cancellationToken) ?? throw new FileNotFoundException("No such Git path.");
-        if (entry.Kind != GitObjectKind.Blob) throw new InvalidOperationException("Expected a file or symbolic link.");
-        return OpenBlob(entry.Id, cursor, cancellationToken);
-    }
-
-    /// <summary>Decodes a whole file using the specified encoding (UTF-8 by default). For large files use OpenFile.</summary>
-    public string ReadText(ObjectId commitId, GitPath path, Encoding? encoding = null, CancellationToken cancellationToken = default)
-    {
-        using var file = OpenFile(commitId, path, cancellationToken);
-        if (file.Length > 64 * 1024 * 1024)
-            throw new NotSupportedException("File exceeds the 64 MiB text limit. Use OpenFile instead.");
-        using var reader = new StreamReader(file, encoding ?? Encoding.UTF8, detectEncodingFromByteOrderMarks: false);
-        var builder = new StringBuilder();
-        Span<char> buffer = stackalloc char[2048];
-        while (reader.Read(buffer) is > 0 and var count)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            builder.Append(buffer[..count]);
-        }
-        return builder.ToString();
-    }
-
     /// <summary>Recursively enumerates all non-directory paths in Git order, without opening blobs.</summary>
     public IEnumerable<GitTreeEntry> EnumerateFiles(ObjectId commitId, CancellationToken cancellationToken = default)
     {
@@ -203,31 +125,28 @@ internal sealed partial class GitStore
 
     /// <summary>
     /// Compares commits in Git path order. A null old commit means the empty tree.
-    /// The default streams changes without reading blobs. Rename detection buffers
-    /// the comparison and reports moves at their destination paths.
-    /// Comparing two commits assumes packed tree IDs and entry ordering are correct
-    /// unless <see cref="RepositoryOptions.FullVerification"/> is enabled.
+    /// Reports moved files at their destination paths.
+    /// Comparing two commits assumes packed tree IDs and entry ordering are correct.
     /// </summary>
     public IEnumerable<GitChange> Compare(ObjectId? oldCommitId, ObjectId newCommitId,
-        GitCompareOptions? options = null, CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default)
     {
-        options?.Validate();
         ObjectId? before = oldCommitId is { } id ? ReadCommit(id, cancellationToken).TreeId : null;
         var after = ReadCommit(newCommitId, cancellationToken).TreeId;
         // An unchanged root needs no traversal state, even for two
         // different commits. Both commit IDs have already been checked.
         if (before == after) return [];
-        var changes = before.HasValue && !_layout.FullVerification
+        var changes = before.HasValue
             ? CompareTrees(before.Value, after, cancellationToken)
             : WalkTrees(before, after, cancellationToken);
-        return before.HasValue && options is { Renames: not GitRenameDetection.None }
-            ? DetectRenames(changes, options, cancellationToken) : changes;
+        return before.HasValue
+            ? DetectRenames(changes, cancellationToken) : changes;
     }
 
     private readonly TreeComparisonCache _comparisons = new();
 
     // Overlapping history reports compare many of the same tree pairs.
-    // Keep only completed small comparisons, before applying rename options.
+    // Keep only completed small comparisons, before looking for renames.
     private IEnumerable<GitChange> CompareTrees(ObjectId before, ObjectId after, CancellationToken token)
     {
         var key = (before, after);
@@ -261,7 +180,7 @@ internal sealed partial class GitStore
         // A recursive listing consumes trees once. Keep intermediate
         // versions only when comparing two snapshots.
         using var cursor = new PackStore.Cursor(_packs, before.HasValue ? PackStore.IndexLookup.ProbeLarge : PackStore.IndexLookup.Full,
-            treeBases: before.HasValue && !_layout.FullVerification ? _treeBases : null);
+            treeBases: before.HasValue ? _treeBases : null);
         var stack = new Stack<DirectoryPair>();
         byte[] prefix = [];
         long activeBytes = 0;

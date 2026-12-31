@@ -42,15 +42,7 @@ internal sealed class IncomingPack : IDisposable
     internal void Import(Stream input, byte[] checksum, IEnumerable<(ObjectId Id, long Offset)> members, CancellationToken token)
         => _writer.Import(input, checksum, members, token);
 
-    internal void ImportSelected(Stream input, byte[] checksum, PackIndex index,
-        Func<ObjectId, bool> selected, int count, Func<ObjectId, GitObject?> read, CancellationToken token) =>
-        _writer.ImportSelected(input, checksum, index, selected, count, read, token);
-
-    internal void ImportIndexed(Stream input, PackIndex index, long[] positions,
-        Func<ObjectId, bool> selected, Func<ObjectId, GitObject?> read, CancellationToken token) =>
-        _writer.ImportIndexed(input, index, positions, selected, read, token);
-
-    internal void Prepare(CancellationToken token, IReadOnlyDictionary<ObjectId, GitObjectKind>? expected = null)
+    internal void Prepare(CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
         if (Count == 0) return;
@@ -61,7 +53,7 @@ internal sealed class IncomingPack : IDisposable
         File.Move(_temporary, path + ".pack");
         _writer.WriteIndex(path + ".idx", checksum, token);
         var store = new PackStore(_directory, _format);
-        _writer.Verify(store, path + ".idx", token, expected);
+        _writer.Verify(store, path + ".idx", token);
         VerifiedStore = store;
         _base = path;
     }

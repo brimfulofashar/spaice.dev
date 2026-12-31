@@ -11,8 +11,7 @@ internal sealed class WorktreeReader(GitStore repo, WorktreePaths paths,
 
     private string? _stagingParent;
 
-    internal IEnumerable<GitChange> Changes(HashSet<GitPath>? conflicts = null,
-        Func<Stream, byte[]>? inspect = null)
+    internal IEnumerable<GitChange> Changes(HashSet<GitPath>? conflicts = null)
     {
         string? checkedParent = null;
         foreach (var (name, entry) in index)
@@ -20,7 +19,7 @@ internal sealed class WorktreeReader(GitStore repo, WorktreePaths paths,
             token.ThrowIfCancellationRequested();
             if (conflicts?.Contains(entry.Path) == true ||
                 paths.MatchesIndex(name, entry, stats, _attributes, ref checkedParent, token, exact: false, index)) continue;
-            var disk = Read(name, entry, false, inspect);
+            var disk = Read(name, entry, write: false);
             if (disk != entry) yield return new GitChange(entry, disk);
         }
     }

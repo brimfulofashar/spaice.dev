@@ -1546,6 +1546,45 @@ public static partial class Tests
         Check.Equal("Release v3", Git(r.Dir, "log", "-1", "--format=%s", "latest").Trim(), "and the branch goes back");
     }
 
+    /// <summary>What a person has set for all their repositories counts where a repository says nothing else.</summary>
+    public static void TheUsersSettingsComeFirstAndTheRepositorysCount()
+    {
+        using var folder = new TempFolder("cguser-");
+        using var home = new TempFolder("cghome-");
+        Directory.CreateDirectory(home.Path);
+        string At(string path) => Path.Combine(folder.Path, path);
+        GitRepo.Init(folder.Path);
+        Directory.CreateDirectory(At("sub/cache"));
+        foreach (var path in new[] { "a.txt", "b.log", "keep.log", "c.tmp", "sub/d.log", "sub/cache/e.txt" }) File.WriteAllText(At(path), "x\r\n");
+        File.WriteAllText(At(".gitignore"), "!keep.log\n*.tmp\n");
+        var ignores = Path.Combine(home.Path, "ignore");
+        File.WriteAllText(ignores, "\uFEFF# mine\r\n*.log\r\ncache/\r\n!c.tmp\r\n");
+        string Untracked(GitSettings user) => string.Join(" ", GitStore.Open(folder.Path, user).Status().Where(s => s.Untracked).Select(s => s.Path.ToString()));
+
+        Check.Equal(".gitignore a.txt keep.log", Untracked(new([], ignores)), "the user's own list, and what the repository says against it");
+        Check.Equal(".gitignore a.txt b.log keep.log sub/cache/e.txt sub/d.log", Untracked(GitSettings.None), "a server works for nobody in particular");
+        Check.Equal(Untracked(GitSettings.None), Untracked(new([], Path.Combine(home.Path, "none"))), "one that is not there");
+        File.WriteAllBytes(ignores, [(byte)'*', (byte)'\n', 0xff, 0xfe]);
+        Check.Equal(Untracked(GitSettings.None), Untracked(new([], ignores)), "one that cannot be read does not stop anything");
+
+        // Line endings: as the user has it, until the repository says something else.
+        var found = new List<GitConfigEntry>();
+        Check.Throws<InvalidDataException>(() => GitConfigReader.Parse("[core]\n\tautocrlf = true\n[user\n\tname = Eve\n", found), "a mistake");
+        Check.Equal("autocrlf=true", string.Join(" ", found.Select(e => $"{e.Name}={e.Value}")), "what stands before it counts");
+        string Stored()
+        {
+            var store = GitStore.Open(folder.Path, new(found, null));
+            store.StageAll();
+            var id = store.ReadIndex().Single(e => e.Path.ToString() == "a.txt").File.Id;
+            using var o = store.ReadObject(id);
+            return System.Text.Encoding.UTF8.GetString(o.Bytes());
+        }
+        Check.Equal("x\n", Stored(), "stored without CR");
+        GitStore.Open(folder.Path).SetConfigValues("core", null, "autocrlf", ["false"]);
+        File.WriteAllText(At("a.txt"), "y\r\n");
+        Check.Equal("y\r\n", Stored(), "the repository's own setting counts");
+    }
+
     public static void FilesThatAreNotCodeAreVersioned()
     {
         if (NoGit()) return;

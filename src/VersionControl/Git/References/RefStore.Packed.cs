@@ -2,7 +2,7 @@ namespace VersionControl.Git;
 
 internal sealed partial class RefStore
 {
-    private sealed partial class PackedTable(TimeProvider clock)
+    private sealed partial class PackedTable
     {
         internal sealed class Snapshot(byte[] bytes, Dictionary<string, GitReference>? references,
             int sortedStart, GitObjectFormat format)
@@ -95,7 +95,7 @@ internal sealed partial class RefStore
         {
             if (!OperatingSystem.IsLinux() || cached.SortedStart == 0) return false;
             var stamp = cached.Stamp;
-            long now = clock.GetTimestamp();
+            long now = TimeProvider.System.GetTimestamp();
             if (stamp == null)
             {
                 if (now < Volatile.Read(ref cached.Retry)) return false;
@@ -131,12 +131,12 @@ internal sealed partial class RefStore
         {
             // Recheck the relevant records while a table is changing.
             // Avoid a full comparison per request on a busy repository.
-            long expires = now + clock.TimestampFrequency;
+            long expires = now + TimeProvider.System.TimestampFrequency;
             Volatile.Write(ref cached.Retry, expires);
             Interlocked.Exchange(ref cached.Lookups, 0);
             cached.Stamp = null;
             if (stamp != null) return false;
-            var cutoff = clock.GetUtcNow().UtcDateTime.AddSeconds(-1);
+            var cutoff = TimeProvider.System.GetUtcNow().UtcDateTime.AddSeconds(-1);
             if (written >= cutoff || created >= cutoff || parent >= cutoff ||
                 parent.Ticks % TimeSpan.TicksPerSecond == 0) return false;
 
@@ -152,7 +152,7 @@ internal sealed partial class RefStore
 
         private void Remember(Snapshot? snapshot)
         {
-            if (snapshot != null) snapshot.Retry = clock.GetTimestamp() + clock.TimestampFrequency;
+            if (snapshot != null) snapshot.Retry = TimeProvider.System.GetTimestamp() + TimeProvider.System.TimestampFrequency;
             _last = snapshot;
         }
 
@@ -198,8 +198,7 @@ internal sealed partial class RefStore
         }
 
         internal Snapshot? CheckCandidates(string path, RepositoryLayout layout, CancellationToken token,
-            ReadOnlySpan<Files.Candidate> first, ReadOnlySpan<Files.Candidate> second,
-            out Dictionary<string, GitReference>? changes)
+            ReadOnlySpan<Files.Candidate> candidates, out Dictionary<string, GitReference>? changes)
         {
             changes = null;
             var cached = _last;
@@ -209,17 +208,15 @@ internal sealed partial class RefStore
             var format = layout.Format;
             var table = cached.Bytes.AsSpan();
             // On an unsorted table only exact hits are conclusive.
-            // Both qualified endpoints can hit on the same handle.
             // Short names still need proof that other spellings are absent.
-            bool single = first.Length == 1 && second.IsEmpty;
+            bool single = candidates.Length == 1;
             int records = single && cached.References != null ? 0 : cached.SortedStart;
-            if (records == 0 && !single && (first.Length != 1 || second.Length != 1)) return null;
-            Span<(int Start, int End)> ranges = stackalloc (int, int)[1 + first.Length + second.Length];
+            if (records == 0 && !single) return null;
+            Span<(int Start, int End)> ranges = stackalloc (int, int)[1 + candidates.Length];
             int count = 0;
             if (records != 0 && !single) ranges[count++] = (0, records);
-            for (int i = 0; i < first.Length + second.Length; i++)
+            foreach (var candidate in candidates)
             {
-                var candidate = i < first.Length ? first[i] : second[i - first.Length];
                 if (candidate.Loose != null || candidate.Target.IsPrivate) continue;
                 string name = candidate.Target.Value;
                 var record = FindRecord(table, name, 2 * format.ByteLength(), records, out int offset, out bool hit);
@@ -257,8 +254,9 @@ internal sealed partial class RefStore
                     if (updated == null)
                     {
                         updated = new Dictionary<string, GitReference>(StringComparer.Ordinal);
-                        Select(cached, first, updated);
-                        Select(cached, second, updated);
+                        foreach (var candidate in candidates)
+                            if (cached.GetValueOrDefault(candidate.Target.Value) is { } reference)
+                                updated[reference.Name] = reference;
                     }
                     if (TryUpdateIds(cached, actual, format, token, start, updated) == null)
                         return null;
@@ -270,14 +268,6 @@ internal sealed partial class RefStore
             {
                 return null;
             }
-        }
-
-        private static void Select(Snapshot cached, ReadOnlySpan<Files.Candidate> candidates,
-            Dictionary<string, GitReference> matches)
-        {
-            foreach (var candidate in candidates)
-                if (cached.GetValueOrDefault(candidate.Target.Value) is { } reference)
-                    matches[reference.Name] = reference;
         }
 
         private static ReadOnlySpan<byte> FindRecord(ReadOnlySpan<byte> table, string name, int width,

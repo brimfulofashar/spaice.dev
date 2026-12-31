@@ -103,21 +103,4 @@ public sealed class ObjectStore
             ?? throw new CgException($"The text {hash[..Math.Min(12, hash.Length)]} is missing from cg's data. 'cg verify' says what it affects, 'cg verify --repair' tries to get it back."));
 
     public bool Has(string hash) => hash == Empty || _packs.Has(hash);
-
-    /// <summary>The stored (compressed) bytes of an object, for sending to a remote.</summary>
-    public byte[] RawBytes(string hash) => _packs.GetRaw(hash) ?? throw new CgException($"The text {hash[..12]} is missing from cg's data; see 'cg verify'");
-
-    /// <summary>Stores an object received from a remote, after checking that it is what its name says.</summary>
-    public void PutRaw(string hash, byte[] compressed)
-    {
-        if (Has(hash)) return;
-        if (!IsWhole(hash, compressed)) throw new CgException($"object {hash[..Math.Min(12, hash.Length)]} from the remote is corrupt");
-        _packs.Add(hash, PackKind.Object, null, compressed);
-    }
-
-    internal static bool IsWhole(string hash, byte[] compressed)
-    {
-        try { return Hashing.Sha256(VersionControl.Storage.Pack.Unpack(compressed)) == hash; }
-        catch (InvalidDataException) { return false; }
-    }
 }

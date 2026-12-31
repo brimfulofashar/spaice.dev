@@ -278,7 +278,7 @@ public static partial class Tests
         File.WriteAllLines(file, new[] { "https://bob:b%40b@example.org", "https://ada:a%3Aa@example.org", "http://eve:e@example.org:81" });
         git.Set("credential", "helper", $"store --file={file.Replace('\\', '/')}");
         git = GitRepo.Open(r.Dir);
-        Check.Equal(1, git.RemoteSettings.Count(s => s is { Section: "credential", Name: "helper" }), "no helper of the person who runs this is asked");
+        Check.Equal(1, git.Configuration.Count(s => s is { Section: "credential", Name: "helper" }), "no helper of the person who runs this is asked");
         var logins = new Logins(git);
         // What comes back is not printed, whatever it is.
         Check.True(logins.Get("https://example.org/shop.git") == "bob:b@b", "the first one");
@@ -298,8 +298,9 @@ public static partial class Tests
         }
 
         // How git writes settings down.
-        var said = GitSetting.In(["[url \"https://a.example/x]\\\"y\"] ; remark", "  insteadOf = \"a b\"  # why", "\tPushInsteadOf=c\\\\d", "[core]", "  longpaths", "  sshCommand = ssh -i \"C:/my keys/id\" \\", "-v"]);
-        Check.Equal("url|https://a.example/x]\"y|insteadof|a b, url|https://a.example/x]\"y|pushinsteadof|c\\d, core||longpaths|true, core||sshcommand|ssh -i C:/my keys/id -v", string.Join(", ", said.Select(s => $"{s.Section}|{s.Within}|{s.Name}|{s.Value}")), "settings");
+        var said = new List<GitConfigEntry>();
+        GitConfigReader.Parse(string.Join('\n', "[url \"https://a.example/x]\\\"y\"] ; remark", "  insteadOf = \"a b\"  # why", "\tPushInsteadOf=c\\\\d", "[core]", "  longpaths", "  sshCommand = ssh -i \"C:/my keys/id\" \\", "-v"), said);
+        Check.Equal("url|https://a.example/x]\"y|insteadof|a b, url|https://a.example/x]\"y|pushinsteadof|c\\d, core||longpaths|yes, core||sshcommand|ssh -i C:/my keys/id -v", string.Join(", ", said.Select(s => $"{s.Section}|{s.Subsection}|{s.Name}|{s.Value ?? "yes"}")), "settings");
         Check.Equal("ssh|-i|my keys/id||x", string.Join("|", Command.Words("ssh  -i 'my keys/id' \"\" x")), "words of a command");
     }
 

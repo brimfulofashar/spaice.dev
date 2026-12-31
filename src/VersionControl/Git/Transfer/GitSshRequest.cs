@@ -1,15 +1,6 @@
 namespace VersionControl.Git;
 
-/// <summary>Git services that may be requested through an authenticated SSH channel.</summary>
-internal enum GitSshService
-{
-    /// <summary>Read advertised refs and fetch objects.</summary>
-    UploadPack,
-    /// <summary>Publish objects and update remote refs.</summary>
-    ReceivePack
-}
-
-/// <summary>Validated endpoint and fixed Git service. Contains no key material.</summary>
+/// <summary>Validated endpoint and what git is asked to do there. Contains no key material.</summary>
 internal sealed class GitSshRequest
 {
     /// <summary>DNS name or IP address without brackets.</summary>
@@ -20,14 +11,10 @@ internal sealed class GitSshRequest
     public string? User { get; }
     /// <summary>Repository path, retaining the relative or absolute form of scp-style paths.</summary>
     public string Path { get; }
-    /// <summary>Service to open.</summary>
-    public GitSshService Service { get; }
-    /// <summary>Requested Git wire protocol version.</summary>
-    public int ProtocolVersion => Service == GitSshService.UploadPack ? 2 : 0;
     /// <summary>Fixed service command with the path quoted as one argument.</summary>
     public string Command { get; }
 
-    private GitSshRequest(string host, int? port, string? user, string path, GitSshService service)
+    private GitSshRequest(string host, int? port, string? user, string path, string service)
     {
         if (Uri.CheckHostName(host) == UriHostNameType.Unknown || host.StartsWith('-') ||
             port is <= 0 or > 65535 || user != null &&
@@ -38,14 +25,7 @@ internal sealed class GitSshRequest
         Port = port;
         User = user;
         Path = path;
-        Service = service;
-        string program = service switch
-        {
-            GitSshService.UploadPack => "git-upload-pack",
-            GitSshService.ReceivePack => "git-receive-pack",
-            _ => throw Invalid()
-        };
-        Command = program + " '" + path.Replace("'", "'\\''", StringComparison.Ordinal) + "'";
+        Command = service + " '" + path.Replace("'", "'\\''", StringComparison.Ordinal) + "'";
     }
 
     internal static bool IsSsh(string url)
@@ -57,7 +37,7 @@ internal sealed class GitSshRequest
             !(colon == 1 && char.IsAsciiLetter(url[0]) && url.Length > 2 && url[2] is '/' or '\\');
     }
 
-    internal static GitSshRequest Parse(string url, GitSshService service)
+    internal static GitSshRequest Parse(string url, string service)
     {
         if (url.Any(char.IsControl)) throw Invalid();
         if (url.StartsWith("ssh://", StringComparison.OrdinalIgnoreCase))

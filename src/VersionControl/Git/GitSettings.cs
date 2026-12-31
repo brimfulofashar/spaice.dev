@@ -1,16 +1,17 @@
-using System.Text;
-using VersionControl.Storage;
-
 namespace VersionControl.Git;
 
 /// <summary>
 /// The settings of git for this user and computer that say how files are stored (line endings), who the author is, and
 /// how to reach and sign in to other repositories. Everything else in those files is left alone.
 /// </summary>
-/// <param name="Text">What the library is to know. The rest may hold secrets and stays in memory.</param>
-internal sealed record GitSettings(string Text, string? Ignores, IReadOnlyList<GitSetting> Remote)
+/// <param name="Entries">Of the computer and then of the user. They may hold secrets, and stay in memory.</param>
+/// <param name="Ignores">The user's own list of files to ignore, which may not be there.</param>
+internal sealed record GitSettings(IReadOnlyList<GitConfigEntry> Entries, string? Ignores)
 {
     private static GitSettings? _known;
+
+    /// <summary>For a server, which works for nobody in particular.</summary>
+    public static readonly GitSettings None = new([], null);
 
     public static GitSettings Read()
     {
@@ -32,54 +33,17 @@ internal sealed record GitSettings(string Text, string? Ignores, IReadOnlyList<G
         if (Environment.GetEnvironmentVariable("GIT_CONFIG_GLOBAL") is { Length: > 0 } global) files.Add(global);
         else files.AddRange(new[] { Path.Combine(xdg, "git", "config"), Path.Combine(home, ".gitconfig") });
 
-        var kept = new StringBuilder();
-        var remote = new List<GitSetting>();
-        var ignores = Path.Combine(xdg, "git", "ignore");
+        var found = new List<GitConfigEntry>();
         foreach (var file in files)
-        {
-            string[] lines;
-            try { if (!File.Exists(file)) continue; lines = File.ReadAllLines(file); }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { continue; }
-            foreach (var x in GitSetting.In(lines))
-            {
-                if (x is { Section: "core", Name: "excludesfile" }) ignores = x.Value.StartsWith("~/", StringComparison.Ordinal) ? Path.Combine(home, x.Value[2..]) : x.Value;
-                if (x is { Section: "core", Name: "autocrlf" or "eol" or "safecrlf" } or { Section: "user", Name: "name" or "email" }) kept.Append($"[{x.Section}]\n\t{x.Name} = \"{x.Value.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal)}\"\n");
-                if (x is { Section: "credential" or "url" } or { Section: "core", Name: "sshcommand" } or { Section: "fetch", Name: "prune" }) remote.Add(x);
-            }
-        }
-        return _known = new GitSettings(kept.ToString(), File.Exists(ignores) ? ignores : null, remote);
+            try { if (File.Exists(file)) GitConfigReader.Parse(File.ReadAllText(file), found); }
+            // What stands before a mistake counts: it must not stop the work in a repository.
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException) { }
+
+        var ignores = found.LastOrDefault(x => x is { Section: "core", Name: "excludesfile" })?.Value ?? Path.Combine(xdg, "git", "ignore");
+        if (ignores.StartsWith("~/", StringComparison.Ordinal)) ignores = Path.Combine(home, ignores[2..]);
+        return _known = new GitSettings(found.Where(IsOurs).ToList(), ignores);
     }
 
-    /// <summary>These settings as a file the library can read, or null when there are none.</summary>
-    public string? AsFile()
-    {
-        if (Text.Length == 0) return null;
-        var path = Path.Combine(Path.GetTempPath(), "cg-git-" + Hashing.Sha256(Environment.UserName + "\n" + Text)[..16] + ".config");
-        if (!File.Exists(path) || File.ReadAllText(path) != Text) Files.Write(path, Text, durable: false);
-        return path;
-    }
-
-    /// <summary>Whether the user's own list of files to ignore names a path.</summary>
-    public static Func<string, bool> Rules(string? file)
-    {
-        if (file == null) return _ => false;
-        List<(WorktreePattern Pattern, bool Not)> rules;
-        try
-        {
-            rules = File.ReadAllLines(file).Select(l => l.TrimEnd()).Where(l => l.Length > 0 && l[0] != '#' && l != "!")
-                .Select(l => l[0] == '!' ? (new WorktreePattern(l[1..], OperatingSystem.IsWindows()), true) : (new WorktreePattern(l, OperatingSystem.IsWindows()), false)).ToList();
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException) { return _ => false; }
-        return path =>
-        {
-            // A folder that is ignored takes all that is in it along.
-            for (var at = path.IndexOf('/'); ; at = path.IndexOf('/', at + 1))
-            {
-                var part = at < 0 ? path : path[..at];
-                var rule = rules.FindLastIndex(r => r.Pattern.Matches(part, at >= 0, default));
-                if (rule >= 0 && !rules[rule].Not) return true;
-                if (at < 0) return false;
-            }
-        };
-    }
+    private static bool IsOurs(GitConfigEntry x)
+        => x is { Section: "core", Name: "autocrlf" or "eol" or "safecrlf" or "sshcommand" } or { Section: "user", Name: "name" or "email" } or { Section: "credential" or "url" } or { Section: "fetch", Name: "prune" };
 }

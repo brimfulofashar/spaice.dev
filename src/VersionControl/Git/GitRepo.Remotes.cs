@@ -22,12 +22,12 @@ public sealed record TransferWays(ILogins? Logins = null, Action<string>? Says =
 // Other repositories: which there are, and what goes to and fro.
 public sealed partial class GitRepo
 {
-    private readonly IReadOnlyList<GitSetting> _settings;
+    /// <summary>The settings that count here: of the computer, the user and this repository, in this order.</summary>
+    internal IReadOnlyList<GitConfigEntry> Configuration => _repo.Configuration;
 
-    /// <summary>The settings about addresses and logins: of the computer, the user and this repository, in this order.</summary>
-    internal IEnumerable<GitSetting> RemoteSettings => _settings.Concat(_repo.Configuration.Select(e => new GitSetting(e.Section, e.Subsection, e.Name, e.Value ?? "true")));
+    private bool IsOn(string section, string name, string? within = null) => Configuration.LastOrDefault(e => e.Section == section && e.Subsection == within && e.Name == name) is { Value: null or "true" };
 
-    private List<string> Settings(string section, string within, string name) => _repo.Configuration.Where(e => e.Section == section && e.Subsection == within && e.Name == name && e.Value != null).Select(e => e.Value!).ToList();
+    private List<string> SettingsOf(string remote, string name) => Configuration.Where(e => e.Section == "remote" && e.Subsection == remote && e.Name == name && e.Value != null).Select(e => e.Value!).ToList();
 
     /// <summary>The repository in a folder that a person names, which may leave out its ".git".</summary>
     public static string? At(string path)
@@ -39,10 +39,10 @@ public sealed partial class GitRepo
     /// <summary>Where one is, as it is used: with the replacements that git's settings make.</summary>
     public string AddressOf(string remote, bool toPush = false)
     {
-        var url = (toPush ? Settings("remote", remote, "pushurl").FirstOrDefault() : null) is { } p ? (Text: p, Push: true) : (Text: Settings("remote", remote, "url").FirstOrDefault() ?? throw new CgException($"There is no remote '{remote}'"), Push: false);
-        GitSetting? Longest(string name) => RemoteSettings.Where(s => s.Section == "url" && s.Name == name && s.Within != null && s.Value.Length > 0 && url.Text.StartsWith(s.Value, StringComparison.Ordinal)).OrderBy(s => s.Value.Length).Cast<GitSetting?>().LastOrDefault();
+        var url = (toPush ? SettingsOf(remote, "pushurl").FirstOrDefault() : null) is { } p ? (Text: p, Push: true) : (Text: SettingsOf(remote, "url").FirstOrDefault() ?? throw new CgException($"There is no remote '{remote}'"), Push: false);
+        GitConfigEntry? Longest(string name) => Configuration.Where(s => s is { Section: "url", Subsection: not null, Value.Length: > 0 } && s.Name == name && url.Text.StartsWith(s.Value, StringComparison.Ordinal)).OrderBy(s => s.Value!.Length).LastOrDefault();
         var by = (toPush && !url.Push ? Longest("pushinsteadof") : null) ?? Longest("insteadof");
-        return by is { } b ? b.Within + url.Text[b.Value.Length..] : url.Text;
+        return by is { } b ? b.Subsection + url.Text[b.Value!.Length..] : url.Text;
     }
 
     /// <summary>The same to show to people, without a password that may be in it.</summary>
@@ -73,8 +73,6 @@ public sealed partial class GitRepo
         if (!RemoteNames().Contains(name)) throw new CgException($"There is no remote '{name}'");
         var gone = Guard(() => _repo.EnumerateReferences().Where(r => r.Name.StartsWith($"{Remotes}{name}/", StringComparison.Ordinal)).Select(r => new GitReferenceUpdate(r.Name, r.Value, null)).ToList());
         if (gone.Count > 0) Guard(() => _repo.UpdateReferences(gone, Me, "remote removed"));
-        foreach (var branch in _repo.Configuration.Where(e => e is { Section: "branch", Subsection: not null, Name: "remote" } && e.Value == name).Select(e => e.Subsection!).Distinct().ToList())
-            foreach (var setting in new[] { "remote", "merge" }) Guard(() => _repo.SetConfigValues("branch", branch, setting, []));
         Guard(() => _repo.RemoveRemoteConfiguration(name));
         Reopen();
     }
@@ -88,11 +86,11 @@ public sealed partial class GitRepo
     }
 
     /// <summary>Settings are read when a repository is opened.</summary>
-    private void Reopen() => _repo = Guard(() => GitStore.Open(WorkDir ?? Dir, _options));
+    private void Reopen() => _repo = Guard(() => GitStore.Open(WorkDir ?? Dir, _user));
 
     private List<FetchRefSpec> Specs(string remote)
     {
-        var specs = Settings("remote", remote, "fetch");
+        var specs = SettingsOf(remote, "fetch");
         return Guard(() => (specs.Count > 0 ? specs : [$"+{Heads}*:{Remotes}{remote}/*"]).Select(FetchRefSpec.Parse).ToList());
     }
 
@@ -101,7 +99,7 @@ public sealed partial class GitRepo
 
     private Connected Connect(string address, string service, TransferWays ways)
     {
-        var to = Connection.To(address, service, WorkDir ?? Dir, ways.Logins, RemoteSettings.LastOrDefault(s => s is { Section: "core", Name: "sshcommand" }).Value);
+        var to = Connection.To(address, service, WorkDir ?? Dir, ways.Logins, Setting("core", "sshcommand"));
         try
         {
             var client = new GitClient(_repo, to, ways.Says, ways.Progress);
@@ -161,7 +159,7 @@ public sealed partial class GitRepo
         var gone = here.Values.Where(r => r.Name.StartsWith($"{Remotes}{remote}/", StringComparison.Ordinal) && r.SymbolicTarget == null && !goals.ContainsKey(r.Name)
             && specs.Any(s => !s.Negative && s.Unmap(r.Name) != null)
             // A name that stands in the way of a new one has to go in any case.
-            && (prune || Setting("remote", "prune", remote) == "true" || RemoteSettings.LastOrDefault(s => s is { Section: "fetch", Name: "prune" }).Value == "true" || goals.Keys.Any(g => g.StartsWith(r.Name + "/", StringComparison.Ordinal) || r.Name.StartsWith(g + "/", StringComparison.Ordinal)))).ToList();
+            && (prune || IsOn("remote", "prune", remote) || IsOn("fetch", "prune") || goals.Keys.Any(g => g.StartsWith(r.Name + "/", StringComparison.Ordinal) || r.Name.StartsWith(g + "/", StringComparison.Ordinal)))).ToList();
         if (gone.Count > 0) Guard(() => _repo.UpdateReferences(gone.Select(r => new GitReferenceUpdate(r.Name, r.Value, null)).ToList(), Me, "fetch"));
         moved.AddRange(gone.Select(r => new RefMoved(r.Name, Same(r.Id), null)));
 

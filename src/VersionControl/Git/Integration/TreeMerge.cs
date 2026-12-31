@@ -47,7 +47,7 @@ internal sealed partial class GitStore
         var original = Files(basis);
         var left = Files(ours);
         var right = Files(theirs);
-        // Replay and virtual merges may have a different attribute tree from HEAD.
+        // A merge of merge bases may have a different attribute tree from HEAD.
         var files = left.Values.Where(e => WorktreeAttributes.IsAttributes(e.Path)).ToArray();
         var attributes = new Lazy<WorktreeAttributes>(() =>
         {
@@ -55,9 +55,8 @@ internal sealed partial class GitStore
             var rules = files.ToDictionary(e => WorktreePaths.Name(e.Path), layout.Comparer);
             return new(this, layout, rules, token, preferWorking: RequireHead(token).Id == ours);
         });
-        var options = new GitCompareOptions { Renames = GitRenameDetection.Similarity };
         Dictionary<GitPath, GitPath> Renames(ObjectId? id) =>
-            basis == null || id == null ? [] : Compare(basis, id.Value, options, token)
+            basis == null || id == null ? [] : Compare(basis, id.Value, token)
                 .Where(e => e.Kind == GitChangeKind.Renamed)
                 .ToDictionary(e => e.Before!.Value.Path, e => e.Path);
 

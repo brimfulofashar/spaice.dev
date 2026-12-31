@@ -3,13 +3,13 @@ namespace VersionControl.Git;
 internal sealed partial class RefStore
 {
     private const int MaxTableBytes = 32 * 1024 * 1024;
-    private readonly PackedTable _table;
+    private readonly PackedTable _table = new();
 
     private readonly RepositoryLayout _layout;
     private readonly string _packedPath;
     private readonly ReftableStack? _common, _private;
-    // A pair often repeats both spellings. Only the caller that takes a
-    // slot may use its mutable FileInfo objects. A busy slot is a miss.
+    // Only the caller that takes a slot may use its mutable FileInfo
+    // objects. A busy slot is a miss.
     private LookupPaths? _recent, _other;
 
     private static readonly string[] Prefixes = ["refs/", "refs/tags/", "refs/heads/", "refs/remotes/"];
@@ -51,9 +51,8 @@ internal sealed partial class RefStore
             Volatile.Write(ref _other, prev);
     }
 
-    internal RefStore(RepositoryLayout layout, TimeProvider? clock = null)
+    internal RefStore(RepositoryLayout layout)
     {
-        _table = new PackedTable(clock ?? TimeProvider.System);
         _layout = layout;
         _packedPath = Path.Combine(layout.CommonDirectory, "packed-refs");
         if (layout.ReferenceStorage == GitReferenceStorage.Reftable)
@@ -90,20 +89,6 @@ internal sealed partial class RefStore
     internal GitReference? Root(string name) =>
         (_private ?? _common)?.References(default).GetValueOrDefault(name);
 
-    internal void ProtectRoots(MetadataTransaction files, HashSet<ObjectId> roots, CancellationToken token)
-    {
-        if ((_private ?? _common) is not { } stack) return;
-        var table = stack.Lock(files, token).Table;
-        foreach (var reference in table.Refs.Values)
-            if (reference.Id.HasValue) roots.Add(reference.Id.Value);
-        foreach (var entry in table.Logs.Values)
-        {
-            token.ThrowIfCancellationRequested();
-            if (entry.Old.HasValue) roots.Add(entry.Old.Value);
-            if (entry.New.HasValue) roots.Add(entry.New.Value);
-        }
-    }
-
     internal GitReference? Resolve(string name, CancellationToken token = default)
     {
         token.ThrowIfCancellationRequested();
@@ -123,49 +108,26 @@ internal sealed partial class RefStore
         return target.StartsWith(prefix, StringComparison.Ordinal) ? target[prefix.Length..] : null;
     }
 
-    internal (GitReference? From, GitReference? To) ResolvePair(string from, string to, CancellationToken token)
-    {
-        var files = new Files(this, token);
-        Files.Candidates first = default, second = default;
-        var left = files.ReadCandidates(from, first);
-        if (from == to)
-        {
-            files.CheckPacked(left);
-            var match = files.Match(from, left);
-            return (match, match);
-        }
-        var right = files.ReadCandidates(to, second);
-        files.CheckPacked(left, right);
-        return (files.Match(from, left), files.Match(to, right));
-    }
-
-    internal IEnumerable<GitReference> Enumerate(CancellationToken cancellationToken = default, bool tagsOnly = false)
+    internal IEnumerable<GitReference> Enumerate(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        tagsOnly &= !_layout.FullVerification && _common == null;
         var files = new Files(this, cancellationToken);
         var names = new SortedSet<string>(Comparer<string>.Create(CompareNames));
         if (_common == null)
         {
             bool linked = _layout.GitDirectory != _layout.CommonDirectory;
-            files.AddLooseNames(names, _layout.CommonDirectory, linked ? false : null, tagsOnly);
-            if (linked && !tagsOnly)
+            files.AddLooseNames(names, _layout.CommonDirectory, linked ? false : null);
+            if (linked)
                 files.AddLooseNames(names, _layout.GitDirectory, true);
             // Once pack-refs replaces the packed table it can prune all loose names it
             // covered. Retain the loose values before opening that table, including
             // symbolic targets that may be resolved after the first yield.
-            bool symbolic = files.SnapshotLoose(names);
-            if (tagsOnly && symbolic)
-            {
-                // A symbolic tag may point to a branch or private ref.
-                foreach (var reference in Enumerate(cancellationToken)) yield return reference;
-                yield break;
-            }
+            files.SnapshotLoose(names);
         }
         foreach (var name in files.Packed.Keys)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (name.StartsWith(tagsOnly ? "refs/tags/" : "refs/", StringComparison.Ordinal)) names.Add(name);
+            if (name.StartsWith("refs/", StringComparison.Ordinal)) names.Add(name);
         }
         foreach (var name in names)
         {
@@ -188,8 +150,6 @@ internal sealed partial class RefStore
             return -1;
         return left[i] - right[i];
     }
-
-    internal bool IsShallow(ObjectId id) => ReadShallow().Contains(id);
 
     internal IReadOnlySet<ObjectId> ReadShallow(CancellationToken cancellationToken = default)
     {
@@ -215,10 +175,9 @@ internal sealed partial class RefStore
         return id;
     }
 
-    // A pair must resolve both endpoints from the same packed-refs snapshot.
     // Loose references are probed before opening the table.
     // Keep this mutable state local to one operation. Copying it would
-    // let the two endpoints load different tables.
+    // let one operation load different tables.
     private struct Files(RefStore store, CancellationToken token = default)
     {
         private Dictionary<string, GitReference>? _packed;
@@ -229,7 +188,7 @@ internal sealed partial class RefStore
 
         internal bool HasReplacements()
         {
-            if (store._common != null || store._layout.FullVerification)
+            if (store._common != null)
                 return Packed.Keys.Any(name => name.StartsWith("refs/replace/", StringComparison.Ordinal));
             return HasTable(store._packedPath, cached: false) &&
                 store._table.HasReplacements(store._packedPath, store._layout.Format);
@@ -256,12 +215,12 @@ internal sealed partial class RefStore
             return firstTarget is null ? packed : new GitReference(name.Value, packed.Id, firstTarget, packed.PeeledId);
         }
 
-        internal void CheckPacked(ReadOnlySpan<Candidate> first, ReadOnlySpan<Candidate> second = default)
+        internal void CheckPacked(ReadOnlySpan<Candidate> candidates)
         {
-            if (store._layout.FullVerification || store._common != null || first.IsEmpty) return;
-            if (first.Length == 1 && first[0].Loose != null && second.IsEmpty) return;
+            if (store._common != null || candidates.IsEmpty) return;
+            if (candidates.Length == 1 && candidates[0].Loose != null) return;
             token.ThrowIfCancellationRequested();
-            _checked = store._table.CheckCandidates(store._packedPath, store._layout, token, first, second, out _packed);
+            _checked = store._table.CheckCandidates(store._packedPath, store._layout, token, candidates, out _packed);
         }
 
         internal GitReference? Match(string name, ReadOnlySpan<Candidate> candidates)
@@ -294,26 +253,21 @@ internal sealed partial class RefStore
             return new Candidate(name, current, firstTarget, value);
         }
 
-        internal bool SnapshotLoose(IEnumerable<string> names)
+        internal void SnapshotLoose(IEnumerable<string> names)
         {
-            bool symbolic = false;
             var values = new Dictionary<string, string>(StringComparer.Ordinal);
             foreach (var name in names)
             {
                 token.ThrowIfCancellationRequested();
                 if (ReadLooseChecked(new RefName(name)) is { } value)
-                {
-                    symbolic |= value.StartsWith("ref:", StringComparison.Ordinal);
                     values.Add(name, value);
-                }
             }
             _loose = values;
-            return symbolic;
         }
 
         // A concurrent pack-refs publishes the table before deleting loose
-        // refs. Follow all loose candidates (including symbolic targets) for
-        // both names before consulting a single packed table.
+        // refs. Follow all loose candidates (including symbolic targets)
+        // before consulting a single packed table.
         internal ReadOnlySpan<Candidate> ReadCandidates(string name, Span<Candidate> candidates)
         {
             ArgumentException.ThrowIfNullOrEmpty(name);
@@ -333,7 +287,7 @@ internal sealed partial class RefStore
                 candidates[0] = new(key, key, null, new GitReference(name, id));
                 return candidates[..1];
             }
-            if (store._common == null && !store._layout.FullVerification && name != "HEAD")
+            if (store._common == null && name != "HEAD")
             {
                 paths ??= new LookupPaths(name, store._layout);
                 var matches = ReadPaths(paths, candidates);
@@ -395,12 +349,11 @@ internal sealed partial class RefStore
                 return Packed.GetValueOrDefault(name.Value)?.SymbolicTarget is { } target ? "ref: " + target : null;
             if (_loose is not null)
                 return _loose.GetValueOrDefault(name.Value);
-            if (store._layout.FullVerification) return ReadLooseChecked(name);
             var path = Path.Join(name.IsPrivate ? store._layout.GitDirectory : store._layout.CommonDirectory, name.Value);
             return ReadFile(path, Attributes(path));
         }
 
-        // Enumeration and updates check the entire path in both modes.
+        // Enumeration and updates check the entire path.
         internal string? ReadLooseChecked(RefName name)
         {
             string path = name.IsPrivate ? store._layout.GitDirectory : store._layout.CommonDirectory;
@@ -436,16 +389,11 @@ internal sealed partial class RefStore
                 throw new NotSupportedException("Filesystem links within the reference store are unsupported.");
         }
 
-        internal void AddLooseNames(SortedSet<string> names, string root, bool? perWorktree, bool tagsOnly = false)
+        internal void AddLooseNames(SortedSet<string> names, string root, bool? perWorktree)
         {
             var refs = Path.Combine(root, "refs");
             if (Attributes(refs) is null)
                 return;
-            if (tagsOnly)
-            {
-                refs = Path.Combine(refs, "tags");
-                if ((Attributes(refs) & FileAttributes.Directory) != FileAttributes.Directory) return;
-            }
             var pending = new Stack<string>();
             pending.Push(refs);
             while (pending.TryPop(out var dir))

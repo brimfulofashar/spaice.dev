@@ -2,16 +2,8 @@ namespace VersionControl.Git;
 
 internal sealed partial class GitStore
 {
-    /// <summary>Looks up tracking for a short branch name, or the current branch if omitted.
-    /// Returns null for a detached HEAD or absent tracking configuration.</summary>
-    public GitUpstream? FindUpstream(string? branch = null)
-    {
-        if (branch is null || branch == "HEAD") branch = _refs.HeadBranch();
-        if (branch is null || Upstream(branch) is not { } upstream) return null;
-        return upstream.TrackingRef is { } name ? upstream with { Id = FindReference(name)?.Id } : upstream;
-    }
-
-    private GitUpstream? Upstream(string branch)
+    /// <summary>The name here of what a branch follows, or null.</summary>
+    private string? Upstream(string branch)
     {
         if (!RefName.IsValid("refs/heads/" + branch))
             throw new ArgumentException("Expected a branch name.", nameof(branch));
@@ -37,28 +29,27 @@ internal sealed partial class GitStore
             }
         }
         if (destination != null) RefName.FromStorage(destination);
-        return new GitUpstream(branch, remote, merge, destination, null);
+        return destination;
     }
 
-    internal (string? Remote, List<string> Sources) FetchTracking() =>
-        BranchTracking(Configuration, _refs.HeadBranch());
+    private static string RequiredValue(GitConfigEntry entry) =>
+        entry.Value ?? throw new InvalidDataException("A configuration setting requires a value.");
 
     private static (string? Remote, List<string> Sources) BranchTracking(
-        IReadOnlyList<GitConfigEntry> config, string? branch)
+        IReadOnlyList<GitConfigEntry> config, string branch)
     {
         string? remote = null;
         List<string> sources = [];
-        if (branch != null)
-            foreach (var entry in config)
-            {
-                if (entry.Section != "branch" || entry.Subsection != branch) continue;
-                if (entry.Name == "remote") remote = RequiredValue(entry);
-                if (entry.Name == "merge") sources.Add(RequiredValue(entry));
-            }
+        foreach (var entry in config)
+        {
+            if (entry.Section != "branch" || entry.Subsection != branch) continue;
+            if (entry.Name == "remote") remote = RequiredValue(entry);
+            if (entry.Name == "merge") sources.Add(RequiredValue(entry));
+        }
         return (remote, sources);
     }
 
-    private string LookupName(string name, ref string? headBranch)
+    private string LookupName(string name)
     {
         if (!name.EndsWith('}')) return name;
         int suffix = name.LastIndexOf("@{", StringComparison.Ordinal);
@@ -68,7 +59,7 @@ internal sealed partial class GitStore
             !token.Equals("@{u}", StringComparison.OrdinalIgnoreCase)) return name;
         var branch = name[..suffix];
         if (branch.Length == 0 || branch == "HEAD")
-            branch = headBranch ??= _refs.HeadBranch() ?? throw new KeyNotFoundException("HEAD is detached.");
-        return Upstream(branch)?.TrackingRef ?? throw new KeyNotFoundException("No upstream mapping for this branch.");
+            branch = _refs.HeadBranch() ?? throw new KeyNotFoundException("HEAD is detached.");
+        return Upstream(branch) ?? throw new KeyNotFoundException("No upstream mapping for this branch.");
     }
 }

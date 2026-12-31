@@ -41,14 +41,4 @@ internal sealed class TreeComparisonCache
             _remaining -= cost;
         }
     }
-
-    internal void Clear()
-    {
-        lock (_gate)
-        {
-            _entries.Clear();
-            _recent.Clear();
-            _remaining = Budget;
-        }
-    }
 }

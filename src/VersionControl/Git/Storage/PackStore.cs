@@ -49,15 +49,6 @@ internal sealed partial class PackStore(string objectsDirectory, GitObjectFormat
         }
     }
 
-    internal void ForgetPack(string indexPath)
-    {
-        _indexes.Forget(indexPath);
-        _snapshot = null;
-        _delta = null;
-        _raw = null;
-        _scan = null;
-    }
-
     internal GitObject? TryRead(ObjectId id, CancellationToken cancellationToken, LooseStore? loose = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -192,7 +183,6 @@ internal sealed partial class PackStore(string objectsDirectory, GitObjectFormat
         internal bool ComparingTrees => treeBases != null;
         private Probe? _probe;
         private IEnumerator<(PackIndex Index, PackReader Pack, long Offset)>? _active;
-        internal PackIndex? ActiveIndex => _active?.Current.Index;
         private Dictionary<ObjectId, (GitObjectKind Kind, byte[] Bytes, int Depth)>? _bases;
         private int _baseCost;
 
@@ -231,67 +221,6 @@ internal sealed partial class PackStore(string objectsDirectory, GitObjectFormat
             }
             _bases.Add(basis.Id, (basis.Kind, bytes.ToArray(), depth));
             _baseCost += cost;
-        }
-
-        // A range only needs the parents of excluded commits. Decode small
-        // whole entries into caller-owned scratch without allocating a payload.
-        // Leave deltas and large entries to the full reader.
-        internal bool TryReadAncestry(ObjectId id, Span<byte> scratch,
-            PackIndex? known, int ordinal, int rank, out int lengthRead)
-        {
-            lengthRead = 0;
-            if (_active == null) return false;
-            var (index, pack, _) = _active.Current;
-            if (index.MembershipOnly || index == known && ordinal < 0) return false;
-            long offset = index != known ? index.FindOffset(id)
-                : rank >= 0 ? index.StartAt(rank) : index.Offset(ordinal);
-            if (offset < 0) return false;
-            try
-            {
-                long end = index == known && rank >= 0
-                    ? index.EndAt(rank, pack.Length)
-                    : index.GetEntry(offset, pack.Length).End;
-                // Most whole commits have a two-byte size header. When the
-                // complete entry is buffered, decode it without a stream seek.
-                var entry = pack.BufferedEntry(offset, end);
-                long length;
-                ReadOnlySpan<byte> compressed;
-                if (entry.Length is >= 3 and <= 16384 && (entry[0] & 0xf0) == 0x90 && entry[1] < 128)
-                {
-                    length = (entry[0] & 15) | (entry[1] << 4);
-                    compressed = entry[2..];
-                }
-                else
-                {
-                    pack.SeekCommit(offset, end);
-                    int first = ReadByte(pack);
-                    if (((first >> 4) & 7) != (int)GitObjectKind.Commit) return false;
-                    length = ReadLength(pack, first);
-                    long n = end - pack.Position;
-                    if (n is <= 0 or > 16384) return false;
-                    compressed = pack.Peek((int)n);
-                }
-                if (length >= scratch.Length) return false;
-                var bytes = scratch[..(int)length];
-                if (!SmallInflater.TryDecode(compressed, bytes))
-                {
-                    pack.Position = end - compressed.Length;
-                    using var source = new ZlibSource(pack, compressed.Length);
-                    using var stream = new ZLibStream(source, CompressionMode.Decompress);
-                    // Probe one byte past the declared length to check the
-                    // complete stream, including its checksum and end.
-                    int limit = bytes.Length + 1;
-                    if (stream.ReadAtLeast(scratch[..limit], limit, throwOnEndOfStream: false) != bytes.Length)
-                        throw new InvalidDataException("Incorrect packed commit length.");
-                    source.EnsureConsumed();
-                }
-                lengthRead = bytes.Length;
-                return true;
-            }
-            catch (EndOfStreamException error)
-            {
-                throw new InvalidDataException("Truncated pack entry.", error);
-            }
         }
 
         internal GitObject? TryReadActiveOrCached(ObjectId id, CancellationToken token, bool allowSnapshot = true)
@@ -388,38 +317,6 @@ internal sealed partial class PackStore(string objectsDirectory, GitObjectFormat
         foreach (var (index, _, _) in OpenPacks(null, cancellationToken, null))
             foreach (var id in index.Find(lowercaseHexPrefix, cancellationToken))
                 yield return id;
-    }
-
-    // Claim each requested ID once, leaving only loose objects to the caller.
-    internal void CopySelection(HashSet<ObjectId> remaining, IncomingPack output, CancellationToken token)
-    {
-        if (remaining.Count == 0) return;
-        if (remaining.Count > PackWriter.MaxMembers) throw new NotSupportedException("Too many objects in one pack.");
-        foreach (var (index, pack, _) in OpenPacks(null, token, null))
-        {
-            var positions = new long[Math.Min(remaining.Count, index.Count)];
-            // Search the smaller set. Removing an ID while enumerating a
-            // HashSet leaves the remaining entries in place.
-            var candidates = index.Count < remaining.Count ? index.Find("", token).Where(remaining.Contains) : remaining;
-            int count = 0;
-            foreach (var id in candidates)
-            {
-                token.ThrowIfCancellationRequested();
-                long offset = index.FindOffset(id);
-                if (offset < 0) continue;
-                positions[count++] = offset;
-                remaining.Remove(id);
-            }
-            if (count == 0) continue;
-            Array.Resize(ref positions, count);
-            Array.Sort(positions);
-            // Keep reference deltas only when their base was chosen from
-            // this pack. Mixing duplicate representations can create cycles.
-            output.ImportIndexed(pack, index, positions,
-                id => Array.BinarySearch(positions, index.FindOffset(id)) >= 0,
-                id => Read(index, pack, index.FindOffset(id), token), token);
-            if (remaining.Count == 0) return;
-        }
     }
 
     // Always enumerate on a miss, including a stale suggestion. Retry a

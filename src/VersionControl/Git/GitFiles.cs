@@ -1,5 +1,4 @@
 using System.Collections;
-using System.Security.Cryptography;
 using System.Text;
 using VersionControl.Storage;
 
@@ -17,7 +16,7 @@ public sealed record GitFile(string Id, int Mode, Func<byte[]>? Read);
 /// </summary>
 public sealed class GitFiles : IReadOnlyDictionary<string, string>
 {
-    public const int Plain = 0x81A4, Runnable = 0x81ED, Link = 0xA000, Repository = 0xE000;
+    public const int Plain = (int)GitFileMode.Regular, Runnable = (int)GitFileMode.Executable, Link = (int)GitFileMode.SymbolicLink, Repository = (int)GitFileMode.GitLink;
 
     private readonly SortedDictionary<string, GitFile> _files = new(StringComparer.Ordinal);
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> _texts = new(StringComparer.Ordinal);
@@ -107,12 +106,6 @@ public static class GitHash
     /// <summary>What git would call a file with this text.</summary>
     public static string Of(string text)
     {
-        if (Whole.Read(text) is { } whole) return whole.Id;
-        var size = Encoding.UTF8.GetByteCount(text);
-        var head = Encoding.ASCII.GetBytes($"blob {size}\0");
-        var all = new byte[head.Length + size];
-        head.CopyTo(all, 0);
-        Encoding.UTF8.GetBytes(text, all.AsSpan(head.Length));
-        return Convert.ToHexStringLower(SHA1.HashData(all));
+        return Whole.Read(text) is { } whole ? whole.Id : GitObject.HashPayload(GitObjectFormat.Sha1, GitObjectKind.Blob, Encoding.UTF8.GetBytes(text)).ToString();
     }
 }

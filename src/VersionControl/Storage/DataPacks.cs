@@ -15,7 +15,7 @@ internal sealed class DataPacks(string folder)
     private const long Enough = 256L << 20;
 
     private readonly List<Pack> _packs = new();
-    private readonly Dictionary<string, (PackKind Kind, byte[]? Plain, byte[]? Raw)> _new = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (PackKind Kind, byte[] Plain)> _new = new(StringComparer.Ordinal);
     private long _newBytes;
     private bool _loaded;
 
@@ -70,39 +70,34 @@ internal sealed class DataPacks(string folder)
 
     /// <summary>An entry unpacked, or null when there is none.</summary>
     public byte[]? Get(string id)
-        => _new.TryGetValue(id, out var fresh) ? fresh.Plain ?? Pack.Unpack(fresh.Raw!) : From(id, (p, at) => p.Read(at));
+        => _new.TryGetValue(id, out var fresh) ? fresh.Plain : Read(id);
 
-    /// <summary>An entry as it is stored (zlib), or null.</summary>
-    public byte[]? GetRaw(string id)
-        => _new.TryGetValue(id, out var fresh) ? fresh.Raw ?? Pack.Compress(fresh.Plain!) : From(id, (p, at) => p.Raw(at));
-
-    private byte[]? From(string id, Func<Pack, int, byte[]> read)
+    private byte[]? Read(string id)
     {
         var found = Find(id);
         // Another command may have put packs together since this one looked.
         if (found == null && (!Reload() || (found = Find(id)) == null)) return null;
-        try { return read(found.Value.Pack, found.Value.At); }
+        try { return found.Value.Pack.Read(found.Value.At); }
         catch (InvalidDataException)
         {
             // There may be a good copy in another pack.
             var name = Pack.NameOf(id);
             foreach (var p in _packs.Where(p => p != found.Value.Pack))
-                if (p.Find(name) is >= 0 and var at && p.IsWhole(at)) return read(p, at);
+                if (p.Find(name) is >= 0 and var at && p.IsWhole(at)) return p.Read(at);
             throw new CgException($"{(id.Length == 64 ? "The text" : "The change")} {Ids.Short(id)} is damaged on the disk. 'cg verify' says what it affects, 'cg verify --repair' tries to get it back.");
         }
     }
 
-    public void Add(string id, PackKind kind, byte[]? plain, byte[]? raw = null)
+    public void Add(string id, PackKind kind, byte[] plain)
     {
-        if (Has(id)) return;
-        Replace(id, kind, plain, raw);
+        if (!Has(id)) Replace(id, kind, plain);
     }
 
     /// <summary>Adds an entry even when there is a (damaged) one of that name.</summary>
-    public void Replace(string id, PackKind kind, byte[]? plain, byte[]? raw = null)
+    public void Replace(string id, PackKind kind, byte[] plain)
     {
-        _new[id] = (kind, plain, raw);
-        _newBytes += (plain ?? raw)!.Length;
+        _new[id] = (kind, plain);
+        _newBytes += plain.Length;
         if (_newBytes > Enough) Flush();
     }
 
@@ -122,11 +117,8 @@ internal sealed class DataPacks(string folder)
     {
         if (_new.Count == 0) return;
         Load();
-        var entries = _new.ToList().AsParallel().AsOrdered().Select(e =>
-        {
-            var plain = e.Value.Plain ?? Pack.Unpack(e.Value.Raw!);
-            return new Pack.Entry(Pack.NameOf(e.Key), e.Value.Kind, e.Value.Raw ?? Pack.Compress(plain), plain.Length, SHA256.HashData(plain));
-        }).ToList();
+        var entries = _new.ToList().AsParallel().AsOrdered()
+            .Select(e => new Pack.Entry(Pack.NameOf(e.Key), e.Value.Kind, Pack.Compress(e.Value.Plain), e.Value.Plain.Length, SHA256.HashData(e.Value.Plain))).ToList();
         _packs.Add(new Pack(Pack.Write(folder, entries)));
         Forget();
     }
@@ -144,11 +136,11 @@ internal sealed class DataPacks(string folder)
     {
         if (!_new.ContainsKey(id) && (Find(id) ?? (Reload() ? Find(id) : null)) is { } found && found.Pack.IsWhole(found.At))
             return new Pack.Entry(Pack.NameOf(id), found.Pack.Kind(found.At), found.Pack.Raw(found.At), found.Pack.Plain(found.At), found.Pack.Sum(found.At).ToArray());
-        return !_new.TryGetValue(id, out var fresh) ? null : Pack.Make(id, fresh.Kind, fresh.Plain ?? Pack.Unpack(fresh.Raw!));
+        return !_new.TryGetValue(id, out var fresh) ? null : Pack.Make(id, fresh.Kind, fresh.Plain);
     }
 
     /// <summary>How many bytes an entry takes in a pack, about.</summary>
-    public long Size(string id) => _new.TryGetValue(id, out var fresh) ? fresh.Raw?.Length ?? fresh.Plain!.Length : Find(id) is { } found ? found.Pack.Stored(found.At) : 0;
+    public long Size(string id) => _new.TryGetValue(id, out var fresh) ? fresh.Plain.Length : Find(id) is { } found ? found.Pack.Stored(found.At) : 0;
 
     /// <summary>Drops an entry that is new and not written.</summary>
     public void Drop(string id) => _new.Remove(id);

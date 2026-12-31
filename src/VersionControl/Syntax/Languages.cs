@@ -5,7 +5,7 @@ using VersionControl.Syntax.Grammar;
 namespace VersionControl.Syntax;
 
 /// <summary>
-/// Where grammar files come from: a folder, or the copies built into ChangeGraph.Core.dll (and so
+/// Where grammar files come from: a folder, or the copies built into VersionControl.dll (and so
 /// into a single-file cg.exe). Paths are relative and use '/', e.g. "csharp/outline.ebnf".
 /// </summary>
 public abstract class GrammarSource

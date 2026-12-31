@@ -24,32 +24,6 @@ internal readonly record struct GitIndexEntry(GitTreeEntry File, GitIndexStage S
     public GitPath Path => File.Path;
 }
 
-internal sealed record IndexSnapshot(Dictionary<string, GitTreeEntry> Files, ObjectId? Tree)
-{
-    internal ObjectId? Checksum { get; init; }
-    internal Dictionary<GitTreeEntry, IndexStat>? Stats { get; init; }
-
-    // Git may refresh stat fields between operations. The validated names
-    // are reusable only for the same ordered entries and filesystem rules.
-    internal IndexSnapshot? Match(WorktreePaths paths, GitIndexEntry[] index)
-    {
-        if (Files.Comparer != paths.Comparer || Files.Count != index.Length) return null;
-        int i = 0;
-        foreach (var file in Files.Values)
-            if (index[i++] != new GitIndexEntry(file)) return null;
-        return this;
-    }
-
-    internal IndexSnapshot? Retain(ObjectId checksum, Dictionary<GitTreeEntry, IndexStat>? stats)
-    {
-        // Estimate the dictionary slots, UTF-8 paths and UTF-16 names.
-        int budget = 16 << 20;
-        foreach (var file in Files.Values)
-            if ((budget -= 192 + 3 * file.Path.Bytes.Length) < 0) return null;
-        return this with { Checksum = checksum, Stats = stats?.Count <= 32768 ? stats : null };
-    }
-}
-
 // Git stores modification times in seconds and nanoseconds. Compare at
 // FileInfo precision and never reuse a timestamp that races the index.
 internal readonly record struct IndexStat(DateTime Modified, uint Size)
@@ -58,19 +32,6 @@ internal readonly record struct IndexStat(DateTime Modified, uint Size)
     // missing size forces a fresh comparison of the working file.
     internal int Offset { get; init; }
     internal bool Original { get; init; }
-
-    internal static void Record(Dictionary<GitTreeEntry, IndexStat> stats, GitTreeEntry entry, IndexStat value) =>
-        stats[entry] = value with { Offset = stats.GetValueOrDefault(entry).Offset };
-
-    internal static IndexStat FromFile(string path)
-    {
-        var file = new FileInfo(path);
-        if (!file.Exists || file.Length is <= 0 or > uint.MaxValue) return default;
-        var modified = file.LastWriteTimeUtc;
-        // A zero seconds field means the time is unknown on the next read.
-        long seconds = (modified - DateTime.UnixEpoch).Ticks / TimeSpan.TicksPerSecond;
-        return seconds is > 0 and <= uint.MaxValue ? new(modified, (uint)file.Length) : default;
-    }
 
     internal static IndexStat Read(ReadOnlySpan<byte> header, DateTime indexTime)
     {
@@ -106,41 +67,16 @@ internal static class WorktreeIndex
 
     // Preserve foreign stat fields during a rewrite. A reset to the same
     // entries can also reuse the encoded paths, omitting optional extensions.
-    internal sealed class StatRefresh(Memory<byte> body, ObjectId original, Dictionary<GitTreeEntry, IndexStat> stats)
+    internal sealed class StatRefresh(Memory<byte> body)
     {
         internal ReadOnlySpan<byte> Header(int offset) => body.Span.Slice(offset, 40);
-
-        internal ObjectId Stage(MetadataTransaction transaction, string path, CancellationToken token, bool durable)
-        {
-            foreach (var stat in stats.Values)
-            {
-                token.ThrowIfCancellationRequested();
-                if (stat.Offset < 12) throw Invalid();
-                if (stat.Original) continue;
-                var header = body.Span.Slice(stat.Offset, 40);
-                IndexStat.Clear(header);
-                stat.Write(header);
-            }
-            // The index lock still covers the verified input. A clean reset
-            // can leave it in place without backing it up and flushing a copy.
-            var digest = CryptographicOperations.HashData(original.Format.HashAlgorithm(), body.Span);
-            var checksum = new ObjectId(digest);
-            if (checksum != original)
-                transaction.Stage(path, output =>
-                {
-                    output.Write(body.Span);
-                    output.Write(digest);
-                }, token, durable);
-            return checksum;
-        }
     }
 
     internal static (GitIndexEntry[] Entries, int? Version, StatRefresh? Refresh) Read(string path, GitObjectFormat format,
-        CancellationToken token, HashSet<ObjectId>? protectedObjects = null,
-        Dictionary<GitTreeEntry, IndexStat>? stats = null, bool retainEncoding = false)
+        CancellationToken token, Dictionary<GitTreeEntry, IndexStat>? stats = null, bool retainEncoding = false)
     {
         var (data, time) = ReadVerified(path, format, token);
-        return data == null ? ([], null, null) : Decode(data, format, token, protectedObjects, stats, retainEncoding, time);
+        return data == null ? ([], null, null) : Decode(data, format, token, stats, retainEncoding, time);
     }
 
     internal static (byte[]? Data, DateTime Time) ReadVerified(string path, GitObjectFormat format, CancellationToken token)
@@ -170,7 +106,7 @@ internal static class WorktreeIndex
     }
 
     internal static (GitIndexEntry[] Entries, int Version, StatRefresh? Refresh) Decode(Memory<byte> buffer,
-        GitObjectFormat format, CancellationToken token, HashSet<ObjectId>? protectedObjects,
+        GitObjectFormat format, CancellationToken token,
         Dictionary<GitTreeEntry, IndexStat>? stats, bool retainEncoding, DateTime indexTime)
     {
         ReadOnlySpan<byte> data = buffer.Span;
@@ -246,7 +182,7 @@ internal static class WorktreeIndex
         }
 
         var refresh = refreshStats == null ? null
-            : new StatRefresh(buffer[..(data.Length - size - body.Length)], new ObjectId(data[^size..]), refreshStats);
+            : new StatRefresh(buffer[..(data.Length - size - body.Length)]);
         // Uppercase extensions are optional caches. Lowercase signatures
         // change the meaning of the index (for example split or sparse).
         while (!body.IsEmpty)
@@ -257,62 +193,9 @@ internal static class WorktreeIndex
                 throw new NotSupportedException("Required index extension is unsupported.");
             int length = BinaryPrimitives.ReadInt32BigEndian(body[4..]);
             if ((uint)length > body.Length - 8) throw Invalid();
-            if (protectedObjects != null && (body.StartsWith("TREE"u8) || body.StartsWith("REUC"u8)))
-                ProtectExtension(body.Slice(8, length), body.StartsWith("TREE"u8), size, protectedObjects, token);
             body = body[(8 + length)..];
         }
         return (result, version, refresh);
-    }
-
-    // Cached trees and resolve-undo entries can be the last references
-    // to objects after a Git write-tree or conflict resolution.
-    private static void ProtectExtension(ReadOnlySpan<byte> body, bool tree, int size,
-        HashSet<ObjectId> roots, CancellationToken token)
-    {
-        Span<int> modes = stackalloc int[3];
-        while (!body.IsEmpty)
-        {
-            token.ThrowIfCancellationRequested();
-            Field(ref body, 0);
-            if (tree)
-            {
-                var count = Field(ref body, 32);
-                if (!Utf8Parser.TryParse(count, out int entries, out int used) || used != count.Length) throw Invalid();
-                Field(ref body, 10);
-                if (entries >= 0) roots.Add(TakeId(ref body, size));
-            }
-            else
-            {
-                for (int i = 0; i < 3; i++)
-                {
-                    var value = Field(ref body, 0);
-                    if (!Utf8Parser.TryParse(value, out modes[i], out int used) || used != value.Length) throw Invalid();
-                }
-                foreach (int mode in modes)
-                {
-                    if (mode == 0) continue;
-                    var id = TakeId(ref body, size);
-                    if (mode != 160000) roots.Add(id);
-                }
-            }
-        }
-
-        static ReadOnlySpan<byte> Field(ref ReadOnlySpan<byte> data, byte delimiter)
-        {
-            int n = data.IndexOf(delimiter);
-            if (n < 0) throw Invalid();
-            var value = data[..n];
-            data = data[(n + 1)..];
-            return value;
-        }
-
-        static ObjectId TakeId(ref ReadOnlySpan<byte> data, int length)
-        {
-            if (data.Length < length) throw Invalid();
-            var id = new ObjectId(data[..length]);
-            data = data[length..];
-            return id;
-        }
     }
 
     private static int ReadStripCount(ref ReadOnlySpan<byte> bytes)
@@ -343,8 +226,7 @@ internal static class WorktreeIndex
     }
 
     internal static ObjectId Write(Stream output, GitObjectFormat format, IReadOnlyList<GitIndexEntry> entries,
-        CancellationToken token, int version, Dictionary<GitTreeEntry, IndexStat>? stats = null,
-        StatRefresh? original = null)
+        CancellationToken token, int version, Dictionary<GitTreeEntry, IndexStat>? stats, StatRefresh? original)
     {
         token.ThrowIfCancellationRequested();
         if (version is < 2 or > 4) throw new ArgumentOutOfRangeException(nameof(version));

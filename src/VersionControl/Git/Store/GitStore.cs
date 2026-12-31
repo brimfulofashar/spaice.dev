@@ -19,24 +19,22 @@ internal sealed partial class GitStore
     private sealed record CommitBytes(ObjectId Id, byte[] Data, ObjectId Source);
     private CommitBytes? _peeled;
 
-    internal GitStore(RepositoryLayout layout, TimeProvider? clock = null) : this(layout, clock, null) { }
-
-    private GitStore(RepositoryLayout layout, TimeProvider? clock, GitStore? reuse)
+    private GitStore(RepositoryLayout layout, GitStore? reuse = null)
     {
         _layout = layout;
         _trees = reuse?._trees ?? new(4 * 1024 * 1024, ObjectId.DigestComparer.Instance);
-        _refs = new RefStore(layout, clock);
+        _refs = new RefStore(layout);
         _refs.CheckHistoryOverrides();
         string objects = Path.Combine(layout.CommonDirectory, "objects");
         if (File.Exists(Path.Combine(objects, "info", "alternates")))
             throw new NotSupportedException("Alternate object directories are unsupported.");
         _loose = new LooseStore(objects, Format);
-        _packs = new PackStore(objects, Format, reuse?._packs.Indexes, fullVerification: layout.FullVerification);
+        _packs = new PackStore(objects, Format, reuse?._packs.Indexes, fullVerification: false);
     }
 
     /// <summary>Discovers a repository from a directory or gitfile.</summary>
-    public static GitStore Open(string path, RepositoryOptions? options = null) =>
-        new(RepositoryLayout.Open(path, options));
+    /// <param name="user">Null for none of anybody's settings.</param>
+    public static GitStore Open(string path, GitSettings? user = null) => new(RepositoryLayout.Open(path, user ?? GitSettings.None));
 
     /// <summary>The per-worktree Git directory.</summary>
     public string GitDirectory => _layout.GitDirectory;
@@ -50,12 +48,13 @@ internal sealed partial class GitStore
     public GitObjectFormat Format => _layout.Format;
     /// <summary>The reference and reflog storage format.</summary>
     public GitReferenceStorage ReferenceStorage => _layout.ReferenceStorage;
+    /// <summary>Where the history here ends, when only a part of it is here.</summary>
+    public IReadOnlySet<ObjectId> Boundaries => _refs.ReadShallow();
     /// <summary>Configuration at open or the last edit through this instance, in read order.</summary>
     public IReadOnlyList<GitConfigEntry> Configuration => _layout.Configuration;
 
     /// <summary>Finds a ref, including an unborn HEAD. Returns null when absent.</summary>
-    /// <remarks>Loose ref lookups follow directory links unless
-    /// <see cref="RepositoryOptions.FullVerification"/> is enabled.</remarks>
+    /// <remarks>Loose ref lookups follow directory links.</remarks>
     public GitReference? FindReference(string name, CancellationToken cancellationToken = default) =>
         _refs.Resolve(name, cancellationToken);
 
@@ -63,13 +62,6 @@ internal sealed partial class GitStore
     /// the names. Cancellation applies to collection and iteration.</summary>
     public IEnumerable<GitReference> EnumerateReferences(CancellationToken cancellationToken = default) =>
         _refs.Enumerate(cancellationToken);
-
-    /// <summary>Reports whether a local shallow boundary hides the given commit's ancestry.</summary>
-    public bool IsShallow(ObjectId id)
-    {
-        CheckFormat(id);
-        return _refs.IsShallow(id);
-    }
 
     private void CheckFormat(ObjectId id)
     {
@@ -121,15 +113,6 @@ internal sealed partial class GitStore
         return commit;
     }
 
-    /// <summary>Decodes one annotated tag without following its target.</summary>
-    public GitTag ReadTag(ObjectId id, CancellationToken cancellationToken = default)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        if (_tags.Find(id) is { } cached) return cached;
-        using var obj = ReadObject(id, cancellationToken);
-        return ParseTag(obj, cancellationToken);
-    }
-
     private GitTag ParseTag(GitObject obj, CancellationToken token)
     {
         var data = Metadata(obj, GitObjectKind.Tag, token);
@@ -154,38 +137,9 @@ internal sealed partial class GitStore
         return bytes;
     }
 
-    /// <summary>Resolves a ref, upstream or unique hexadecimal ID (at least four digits), with optional ^, ~ or peeling suffixes.</summary>
-    public ObjectId Resolve(string revision, CancellationToken cancellationToken = default) =>
-        ResolveCore(revision, false, cancellationToken);
-
     /// <summary>Resolves a revision and follows annotated tags to a commit.</summary>
     public ObjectId ResolveCommit(string revision, CancellationToken cancellationToken = default) =>
-        ResolveCore(revision, true, cancellationToken);
-
-    /// <summary>Reads both endpoints of a comparison using one packed reference table.
-    /// Loose references can change independently while the names are being read.</summary>
-    public (GitCommit From, GitCommit To) ReadCommitPair(string fromRevision, string toRevision,
-        CancellationToken cancellationToken = default)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        var from = BaseName(fromRevision);
-        var to = BaseName(toRevision);
-        string? head = null;
-        var leftName = LookupName(from, ref head);
-        var rightName = from == to ? leftName : LookupName(to, ref head);
-        // Pair HEAD with the branch selected when expanding its upstream, even
-        // if a concurrent checkout switches the symbolic HEAD between lookups.
-        if (head is not null)
-        {
-            if (leftName is "HEAD" or "@") leftName = "refs/heads/" + head;
-            if (rightName is "HEAD" or "@") rightName = "refs/heads/" + head;
-        }
-        var refs = _refs.ResolvePair(leftName, rightName, cancellationToken);
-        var left = ResolveCore(fromRevision, from, refs.From, true, cancellationToken);
-        var first = ReadCommit(left, cancellationToken);
-        var right = ResolveCore(toRevision, to, refs.To, true, cancellationToken);
-        return (first, ReadCommit(right, cancellationToken));
-    }
+        ResolveCore(revision, cancellationToken);
 
     private static string BaseName(string revision)
     {
@@ -194,20 +148,12 @@ internal sealed partial class GitStore
         return end < 0 ? revision : revision[..end];
     }
 
-    private ObjectId ResolveCore(string revision, bool requireCommit, CancellationToken token)
+    private ObjectId ResolveCore(string revision, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
         var name = BaseName(revision);
-        string? head = null;
-        return ResolveCore(revision, name, FindReference(LookupName(name, ref head), token), requireCommit, token);
-    }
-
-    private ObjectId ResolveCore(string revision, string name, GitReference? reference,
-        bool requireCommit, CancellationToken token)
-    {
-        var id = ResolveName(name, reference, token);
+        var id = ResolveName(name, FindReference(LookupName(name), token), token);
         IReadOnlySet<ObjectId>? boundaries = null;
-        bool verified = false;
         var suffix = revision.AsSpan(name.Length);
         while (!suffix.IsEmpty)
         {
@@ -228,7 +174,6 @@ internal sealed partial class GitStore
                     _ => throw new FormatException("Unknown peeling suffix.")
                 };
                 id = Peel(id, kind, token);
-                verified = true;
                 suffix = suffix[(close + 1)..];
             }
             else if (op is '^' or '~')
@@ -249,15 +194,11 @@ internal sealed partial class GitStore
                     if (parent > commit.Parents.Count) throw new KeyNotFoundException("No such parent.");
                     id = commit.Parents[parent - 1];
                 }
-                verified = steps == 0;
             }
             else
                 throw new FormatException("Invalid revision suffix.");
         }
-
-        if (requireCommit) return Peel(id, GitObjectKind.Commit, token);
-        if (!verified) ReadObject(id, token).Dispose();
-        return id;
+        return Peel(id, GitObjectKind.Commit, token);
     }
 
     private static bool IsHex(string name)
@@ -298,18 +239,10 @@ internal sealed partial class GitStore
             token.ThrowIfCancellationRequested();
             return known.Id;
         }
-        return PeelWithInfo(id, target, token, null).Id;
-    }
-
-    private (ObjectId Id, GitObjectKind Kind, GitTag? Tag) PeelWithInfo(
-        ObjectId id, GitObjectKind? target, CancellationToken token, PackStore.Cursor? cursor,
-        PackStore.Cursor? incoming = null)
-    {
-        bool shared = cursor is not null;
+        PackStore.Cursor? cursor = null;
         try
         {
             GitObjectKind? declared = null;
-            GitTag? outer = null;
             var source = id;
             for (int depth = 0; depth < 128; depth++)
             {
@@ -320,28 +253,26 @@ internal sealed partial class GitStore
                 {
                     if (declared.HasValue && declared != GitObjectKind.Commit)
                         throw new InvalidDataException("Object type disagrees with referring object.");
-                    return (id, GitObjectKind.Commit, outer);
+                    return id;
                 }
                 var commit = _commits.Find(id);
                 var tag = commit is null ? _tags.Find(id) : null;
                 using var obj = commit is null && tag is null
-                    ? incoming?.TryReadActiveOrCached(id, token) ?? incoming?.TryRead(id, token) ??
-                        ReadObject(id, token, cursor ??= new PackStore.Cursor(_packs,
-                            target == GitObjectKind.Commit ? PackStore.IndexLookup.Probe : PackStore.IndexLookup.Full))
+                    ? ReadObject(id, token, cursor ??= new PackStore.Cursor(_packs,
+                        target == GitObjectKind.Commit ? PackStore.IndexLookup.Probe : PackStore.IndexLookup.Full))
                     : null;
                 var kind = obj?.Kind ?? (commit is null ? GitObjectKind.Tag : GitObjectKind.Commit);
                 if (declared.HasValue && kind != declared.Value)
                     throw new InvalidDataException("Object type disagrees with referring object.");
                 if (kind == target || (target == null && kind != GitObjectKind.Tag))
                 {
-                    if (incoming == null && obj is { Kind: GitObjectKind.Commit, Length: <= 65536, Content: MemoryStream memory })
+                    if (obj is { Kind: GitObjectKind.Commit, Length: <= 65536, Content: MemoryStream memory })
                         Volatile.Write(ref _peeled, new CommitBytes(id, memory.GetBuffer(), source));
-                    return (id, kind, outer);
+                    return id;
                 }
                 if (kind == GitObjectKind.Tag)
                 {
-                    tag ??= incoming == null ? ParseTag(obj!, token) : new GitTag(id, Metadata(obj!, kind, token));
-                    outer ??= tag;
+                    tag ??= ParseTag(obj!, token);
                     id = tag.TargetId;
                     declared = tag.TargetKind;
                 }
@@ -356,40 +287,16 @@ internal sealed partial class GitStore
             }
             throw new InvalidDataException("Tag chain too deep.");
         }
-        finally
-        {
-            if (!shared) cursor?.Dispose();
-        }
-    }
-
-    /// <summary>Yields at most limit commits starting at tip. Throws when a requested parent is hidden by a shallow boundary.</summary>
-    public IEnumerable<GitCommit> WalkFirstParent(ObjectId tip, int limit, CancellationToken cancellationToken = default)
-    {
-        ArgumentOutOfRangeException.ThrowIfNegative(limit);
-        var boundaries = _refs.ReadShallow(cancellationToken);
-        bool shallow = boundaries.Count != 0;
-        using var cursor = new PackStore.Cursor(_packs, limit <= 1024 ? PackStore.IndexLookup.Probe : PackStore.IndexLookup.Full);
-        while (limit > 0)
-        {
-            var commit = ReadCommit(tip, cancellationToken, cursor);
-            yield return commit;
-            if (--limit == 0) yield break;
-            if (shallow && boundaries.Contains(tip)) throw new ShallowHistoryException(tip);
-            if (!commit.TryGetFirstParent(out tip)) yield break;
-        }
+        finally { cursor?.Dispose(); }
     }
 }
 
 /// <summary>An object was named but is absent from local storage.</summary>
 internal sealed class GitObjectNotFoundException(ObjectId id) : KeyNotFoundException($"Missing Git object {id}.")
 {
-    /// <summary>The missing object.</summary>
-    public ObjectId Id { get; } = id;
 }
 
 /// <summary>A history query needed a parent beyond a shallow boundary.</summary>
 internal sealed class ShallowHistoryException(ObjectId id) : InvalidOperationException($"Incomplete history at {id}.")
 {
-    /// <summary>The boundary commit.</summary>
-    public ObjectId Id { get; } = id;
 }

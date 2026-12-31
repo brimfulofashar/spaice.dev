@@ -1,71 +1,71 @@
 namespace VersionControl.Git;
 
+/// <summary>A worktree write failed after modifying one or more paths. Inspect the worktree before retrying.</summary>
+internal sealed class GitWorktreeException : IOException
+{
+    internal GitWorktreeException(List<GitPath> changed, Exception cause)
+        : base("The working tree was partially updated. Inspect changed paths before retrying.", cause) =>
+        ChangedPaths = changed.AsReadOnly();
+
+    /// <summary>Paths modified in operation order. The last write may be incomplete.</summary>
+    public IReadOnlyList<GitPath> ChangedPaths { get; }
+}
+
 internal sealed partial class GitStore
 {
-    /// <summary>Switches to a local branch or detaches at a revision. Carries compatible
-    /// staged and unstaged changes. Rejects untracked collisions before applying the plan.</summary>
-    /// <remarks>Checks expected working bytes before replacement or removal, including
-    /// line endings that normalize away in <see cref="Status"/>.</remarks>
-    public ObjectId Checkout(string revision, GitIdentity committer, CancellationToken cancellationToken = default)
-    {
-        ArgumentException.ThrowIfNullOrEmpty(revision);
-        return ChangeWorktree(revision, null, committer, null, cancellationToken);
-    }
-
-    /// <summary>Checks out an exact commit and detaches HEAD without resolving any reference name.
-    /// Carries compatible staged and unstaged changes as in <see cref="Checkout"/>.</summary>
-    /// <remarks>Set core.fsync to index,reference for explicit disk flushes of the index and file refs.</remarks>
-    public ObjectId CheckoutDetached(ObjectId commit, GitIdentity committer, CancellationToken cancellationToken = default)
-    {
-        CheckFormat(commit);
-        return ChangeWorktree(null, commit, committer, null, cancellationToken);
-    }
-
-    /// <summary>Resets the current branch or detached HEAD, index and tracked files to an exact commit.
-    /// Matching tracked files remain in place. Requires the effective origin URL in a clone.
-    /// Untracked collisions must be cleaned separately.</summary>
-    /// <remarks>Checks tracked bytes even when timestamps match. Set core.fsync to
-    /// index,reference for explicit disk flushes of the index and file refs.</remarks>
-    public void HardReset(ObjectId target, GitIdentity committer, string? expectedOrigin = null,
-        CancellationToken cancellationToken = default)
-    {
-        CheckFormat(target);
-        ChangeWorktree(null, target, committer, expectedOrigin, cancellationToken, hardReset: true);
-    }
-
-    /// <summary>Moves the current branch or detached HEAD, keeping the index and working files.</summary>
-    public void SoftReset(ObjectId target, GitIdentity committer, CancellationToken cancellationToken = default) =>
-        ResetHead(target, committer, false, cancellationToken);
+    /// <summary>This repository with the settings it has now. Shares verified trees and pack indexes, but opens packs again
+    /// and checks what their indexes say of them.</summary>
+    private GitStore WorkingCopy() => IsBare ? throw new InvalidOperationException("A working tree is required.")
+        : new GitStore(_layout.PreviewConfig(Path.Combine(CommonDirectory, "config")), reuse: this);
 
     /// <summary>Moves the current branch or detached HEAD and resets the index, keeping working files.</summary>
-    public void MixedReset(ObjectId target, GitIdentity committer, CancellationToken cancellationToken = default) =>
-        ResetHead(target, committer, true, cancellationToken);
-
-    private void ResetHead(ObjectId target, GitIdentity committer, bool mixed, CancellationToken token)
+    public void MixedReset(ObjectId target, GitIdentity committer, CancellationToken token = default)
     {
         ArgumentNullException.ThrowIfNull(committer);
         token.ThrowIfCancellationRequested();
         CheckFormat(target);
         using var transaction = new MetadataTransaction();
         transaction.Reserve(Path.Combine(CommonDirectory, "config"));
-        var repo = WorkingCopy(false, null);
+        var repo = WorkingCopy();
         transaction.Reserve(IndexPath);
         repo.CheckNoIntegration();
         var head = repo.RequireHead(token);
-        if (mixed)
-        {
-            var index = repo.ReadIndexForUpdate(token);
-            var files = repo.EnumerateFiles(target, token).Select(e => new GitIndexEntry(e)).ToArray();
-            new WorktreePaths(repo).Validate(files.Select(e => e.File), token);
-            transaction.Stage(IndexPath, s => index.Write(s, files, token), token, repo.SyncIndex);
-        }
-        else if (repo.ReadIndex(token).Any(e => e.Stage != GitIndexStage.Resolved))
-            throw new InvalidOperationException("Resolve conflicts before a soft reset.");
+        var index = repo.ReadIndexForUpdate(token);
+        var files = repo.EnumerateFiles(target, token).Select(e => new GitIndexEntry(e)).ToArray();
+        new WorktreePaths(repo).Validate(files.Select(e => e.File), token);
+        transaction.Stage(IndexPath, s => index.Write(s, files, token), token, repo.SyncIndex);
         var updates = HeadUpdates(head, target);
         repo.SaveOriginalHead(transaction, updates, head, token);
         repo._refs.StageUpdates(transaction, repo, updates, committer,
             $"reset: moving to {target}", token, allowRootRefs: true);
         transaction.Publish(token);
+    }
+
+    /// <summary>Puts a tracked working file back to what the index holds.</summary>
+    public void Restore(GitPath path, CancellationToken token = default)
+    {
+        token.ThrowIfCancellationRequested();
+        string name = WorktreePaths.Name(path);
+        using var configLock = new GitLockFile(Path.Combine(CommonDirectory, "config"));
+        var repo = WorkingCopy();
+        var paths = new WorktreePaths(repo);
+        using var index = new GitLockFile(IndexPath);
+        var files = paths.Validate(repo.ReadIndex(token).Where(e => e.Stage == GitIndexStage.Resolved).Select(e => e.File), token);
+        if (!files.TryGetValue(name, out var file) || file.Path != path)
+            throw new InvalidOperationException("Restore requires a resolved index entry.");
+        if (file.Mode == GitFileMode.GitLink || paths.Inspect(name) == DiskKind.Directory)
+            throw new GitWorktreeConflictException(name);
+        repo.Rewrite(paths, files, [name], token);
+    }
+
+    /// <summary>Writes these files as the index has them, whatever they hold now.</summary>
+    internal void Rewrite(WorktreePaths paths, Dictionary<string, GitTreeEntry> index, IReadOnlyList<string> names, CancellationToken token)
+    {
+        using var plan = new WorktreeChanges(this, paths, token);
+        plan.PrepareFiles(index, index, hard: true, only: names);
+        var changed = new List<GitPath>();
+        try { plan.Apply(changed); }
+        catch (Exception error) when (changed.Count > 0) { throw new GitWorktreeException(changed, error); }
     }
 
     private void SaveOriginalHead(MetadataTransaction transaction, List<GitReferenceUpdate> updates, GitReference head,
@@ -96,103 +96,10 @@ internal sealed partial class GitStore
         return updates;
     }
 
-    private volatile IndexSnapshot? _validatedIndex;
-
-    internal ObjectId ChangeWorktree(string? revision, ObjectId? commit, GitIdentity committer, string? expectedOrigin,
-        CancellationToken token, Action<string>? beforeWrite = null, bool hardReset = false)
-    {
-        ArgumentNullException.ThrowIfNull(committer);
-        token.ThrowIfCancellationRequested();
-        using var configLock = new GitLockFile(Path.Combine(CommonDirectory, "config"));
-        var repo = WorkingCopy(hardReset, expectedOrigin);
-        var paths = new WorktreePaths(repo);
-        using var transaction = new MetadataTransaction();
-        var indexPath = Path.Combine(GitDirectory, "index");
-        transaction.Reserve(indexPath);
-        repo.CheckNoIntegration();
-        var stats = _layout.VerifyWorktreeContent ? null : new Dictionary<GitTreeEntry, IndexStat>();
-        var (entries, existingVersion, refresh) = WorktreeIndex.Read(indexPath, Format, token, stats: stats,
-            retainEncoding: stats != null);
-        int version = existingVersion ?? repo.InitialIndexVersion();
-        var head = repo.RequireHead(token);
-        var updates = HeadUpdates(head, hardReset ? commit : null);
-        ObjectId target;
-
-        if (commit is { } exact)
-        {
-            target = exact;
-            if (hardReset) repo.SaveOriginalHead(transaction, updates, head, token);
-            else updates.Add(new("HEAD", head.Value, new(target)));
-        }
-        else
-        {
-            const string heads = "refs/heads/";
-            string name = revision!.StartsWith("refs/", StringComparison.Ordinal) ? revision : heads + revision;
-            if (revision is "HEAD" or "@") name = head.SymbolicTarget ?? "";
-            if (name.StartsWith(heads, StringComparison.Ordinal) && RefName.IsValid(name) &&
-                repo.FindReference(name) is { Id: { } branch } found)
-            {
-                if (found.SymbolicTarget != null) throw new NotSupportedException("Indirect branches are unsupported.");
-                target = branch;
-                if (name != head.SymbolicTarget)
-                {
-                    repo.CheckOtherWorktrees(name, token);
-                    updates.Add(new(name, found.Value, found.Value));
-                }
-                else if (head.Id != branch) throw new GitReferenceConflictException(name);
-                updates.Add(new("HEAD", head.Value, new(name)));
-            }
-            else
-            {
-                target = repo.ResolveCommit(revision, token);
-                updates.Add(new("HEAD", head.Value, new(target)));
-            }
-        }
-
-        using var plan = new WorktreeChanges(repo, paths, token, stats);
-        var next = plan.Prepare(head.Id, target, entries, hardReset, _validatedIndex);
-        ObjectId checksum = default;
-        repo._refs.StageUpdates(transaction, repo, updates, committer,
-            hardReset ? $"reset: moving to {target}" : $"checkout: moving to {revision ?? target.ToString()}", token, allowRootRefs: true);
-        var changed = new List<GitPath>();
-        try
-        {
-            plan.Apply(changed, beforeWrite);
-            // Record the actual timestamps of files written in place.
-            if (next == entries && refresh != null)
-                checksum = refresh.Stage(transaction, indexPath, token, repo.SyncIndex);
-            else
-                transaction.Stage(indexPath, stream =>
-                    checksum = WorktreeIndex.Write(stream, Format, next, token, version, stats, refresh), token, repo.SyncIndex);
-            transaction.Publish(token);
-            // The dictionaries are read-only after publication. Bound retained
-            // stat storage even when the new tree deleted most of the index.
-            _validatedIndex = _layout.FullVerification ? null : plan.ValidatedIndex?.Retain(checksum, stats);
-            return target;
-        }
-        catch (Exception error) when (changed.Count > 0) { throw new GitWorktreeException(changed, error); }
-    }
-
     private void CheckOtherWorktrees(string branch, CancellationToken token)
     {
         if (OtherWorktreeBranches(token).Contains(branch))
             throw new InvalidOperationException("The selected branch is checked out in another working tree.");
-    }
-
-    private HashSet<string> CheckedOutBranches(CancellationToken token)
-    {
-        var branches = OtherWorktreeBranches(token).ToHashSet(StringComparer.Ordinal);
-        if (!IsBare && RequireHead(token).SymbolicTarget is { } current) branches.Add(current);
-        return branches;
-    }
-
-    // StageUpdates holds the branch locks (or reftable writer lock) until
-    // publication. A checkout can have completed since transfer planning.
-    private bool UpdatesCheckedOutBranch(IEnumerable<GitReferenceUpdate> changes, CancellationToken token)
-    {
-        HashSet<string>? active = null;
-        return changes.Any(c => c.Name.StartsWith(HeadsPrefix, StringComparison.Ordinal) &&
-            (active ??= CheckedOutBranches(token)).Contains(c.Name));
     }
 
     private IEnumerable<string> OtherWorktreeBranches(CancellationToken token)

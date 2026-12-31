@@ -303,82 +303,6 @@ internal sealed class PackIndex
         return offset >= 12 ? offset : throw new InvalidDataException("Invalid pack offset.");
     }
 
-    // Repeated lookups in the primary pack of one ancestry walk. Delay
-    // the linear scan until the walk is long enough to amortize it.
-    internal sealed class AncestryLookup : IDisposable
-    {
-        private int _reads;
-        private int[]? _hints;
-        private int _rank, _stride, _misses;
-
-        // Parent chains often follow a regular spacing in pack order.
-        // Predict a physical rank from the last two hits. Only a complete
-        // ID match permits reuse, even if the stride has been stable.
-        internal int Find(PackIndex index, ObjectId id, out int rank)
-        {
-            rank = -1;
-            if (index._blocks == null || _misses >= 32)
-                return Search(index, id);
-
-            int next = _rank + _stride;
-            if ((uint)next < (uint)index._ordinals.Length)
-            {
-                int candidate = index._ordinals[next];
-                if (new ObjectId(index.Name(candidate)) == id)
-                {
-                    _misses = 0;
-                    _rank = rank = next;
-                    return candidate;
-                }
-            }
-
-            // Give up after repeated misses on scattered histories.
-            _misses++;
-            int ordinal = Search(index, id);
-            if (ordinal < 0) return -1;
-            rank = PackIndex.Rank(index._blocks, (int)index.Offset(ordinal));
-            _stride = rank - _rank;
-            _rank = rank;
-            return ordinal;
-        }
-
-        private int Search(PackIndex index, ObjectId id)
-        {
-            // Larger packs take longer to scan. Keep the table bounded
-            // and wait until the walk can amortize the scan.
-            bool large = index.Count > ushort.MaxValue;
-            if (_hints == null && index.Count is >= 2048 and <= 1_048_576 &&
-                ++_reads == (large ? index.Count / 32 : 512))
-            {
-                _hints = ArrayPool<int>.Shared.Rent(1 << 16);
-                for (int i = 0; i < index.Count; i++)
-                    _hints[BinaryPrimitives.ReadUInt16BigEndian(index.Name(i))] = i;
-            }
-            if (_hints != null)
-            {
-                ulong key = id.LeadingWord;
-                int n = _hints[key >> 48];
-                // IDs with the same prefix are adjacent. Probe backwards
-                // from the last one, bounding the work on long runs. An
-                // untouched pool slot is harmless. Only a full ID can hit.
-                for (int i = 0; i < 12 && (uint)n < (uint)index.Count; i++, n--)
-                {
-                    var bytes = index.Name(n);
-                    ulong word = BinaryPrimitives.ReadUInt64BigEndian(bytes);
-                    if (word < key) break;
-                    if (word == key && new ObjectId(bytes) == id) return n;
-                }
-            }
-            return index.FindOrdinal(id);
-        }
-
-        public void Dispose()
-        {
-            if (_hints != null) ArrayPool<int>.Shared.Return(_hints);
-            _hints = null;
-        }
-    }
-
     internal int FindOrdinal(ObjectId id)
     {
         // The fan-out narrows the search by the first byte. Compare the
@@ -417,9 +341,6 @@ internal sealed class PackIndex
             yield return id;
         }
     }
-
-    // The rank must come from an exact lookup in this index.
-    internal int StartAt(int rank) => StartsByRank[rank];
 
     internal long EndAt(int rank, long packLength) =>
         rank + 1 < _count ? StartsByRank[rank + 1] : packLength - _hashSize;

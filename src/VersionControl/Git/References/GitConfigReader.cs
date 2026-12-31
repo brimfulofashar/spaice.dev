@@ -2,32 +2,17 @@ using System.Text;
 
 namespace VersionControl.Git;
 
-internal sealed class GitConfigReader(bool followIncludes)
+internal static class GitConfigReader
 {
-    private readonly List<GitConfigEntry> _entries = [];
     internal const int Limit = 4 * 1024 * 1024;
-    private int _remainingBytes = Limit;
-    private int _remainingFiles = 256;
 
-    internal IReadOnlyList<GitConfigEntry> Entries => _entries.AsReadOnly();
-
-    // Git discovers the storage format from the repository config itself, never from
-    // user config or included files. Return these direct settings separately.
-    internal List<GitConfigEntry> Read(string path, int depth = 0)
+    /// <summary>The settings in a file of a repository; none when it is not there. Files that it includes are not read.</summary>
+    internal static List<GitConfigEntry> Read(string path)
     {
-        if (depth > 10 || --_remainingFiles < 0)
-            throw new InvalidDataException("Too many configuration includes.");
-        if (MetadataFile.Read(path, _remainingBytes) is not { } text)
-            return [];
-        _remainingBytes -= Encoding.UTF8.GetByteCount(text);
-        return Parse(text, path, depth);
+        var entries = new List<GitConfigEntry>();
+        if (MetadataFile.Read(path, Limit) is { } text) Parse(text, entries);
+        return entries;
     }
-
-    // Positions refer to complete assignments, including continuation lines.
-    // Preserve a section header when its first setting shares the same line.
-    internal static List<GitConfigEntry> LocalEntries(string text, List<Range>? assignments = null,
-        List<Range>? sections = null) =>
-        new GitConfigReader(false).Parse(text, "", 0, assignments, sections);
 
     private sealed class Lines : StringReader
     {
@@ -48,10 +33,11 @@ internal sealed class GitConfigReader(bool followIncludes)
         }
     }
 
-    private List<GitConfigEntry> Parse(string text, string path, int depth, List<Range>? assignments = null,
-        List<Range>? sections = null)
+    /// <summary>Adds the settings in a text to a list, which after an error holds those before it.</summary>
+    /// <param name="assignments">Gets where the complete assignments are, including continuation lines.</param>
+    /// <param name="sections">Gets where the section headers are, without a first setting on the same line.</param>
+    internal static void Parse(string text, List<GitConfigEntry> entries, List<Range>? assignments = null, List<Range>? sections = null)
     {
-        var direct = new List<GitConfigEntry>();
         var trimmed = text.TrimStart('\uFEFF');
         int bom = text.Length - trimmed.Length;
         var lines = assignments == null ? null : new Lines(trimmed);
@@ -86,26 +72,9 @@ internal sealed class GitConfigReader(bool followIncludes)
                 value = ReadValue(TrimIndent(rest[1..]), reader);
             }
 
-            var entry = new GitConfigEntry(section, subsection, name, value);
+            entries.Add(new GitConfigEntry(section, subsection, name, value));
             assignments?.Add(start..(bom + lines!.Position));
-            direct.Add(entry);
-            _entries.Add(entry);
-            if (!followIncludes || name != "path")
-                continue;
-            if (section == "includeif")
-                throw new NotSupportedException("Conditional configuration includes are unsupported.");
-            if (section == "include" && subsection is null)
-            {
-                if (string.IsNullOrEmpty(value))
-                    throw new InvalidDataException("Missing configuration include path.");
-                if (value.StartsWith("~/", StringComparison.Ordinal))
-                    value = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), value[2..]);
-                else if (value.StartsWith('~') || value.StartsWith("%(", StringComparison.Ordinal))
-                    throw new NotSupportedException("Unsupported include path expansion.");
-                Read(Path.GetFullPath(value, Path.GetDirectoryName(path)!), depth + 1);
-            }
         }
-        return direct;
     }
 
     private static bool IsNameCharacter(char c) => char.IsAsciiLetterOrDigit(c) || c == '-';

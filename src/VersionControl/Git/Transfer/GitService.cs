@@ -36,10 +36,10 @@ public sealed class GitAnswer(byte[] text, FileStream? pack = null, int band = 0
 public sealed class GitService(string folder, IReadOnlySet<string>? closed = null)
 {
     public const string Upload = "git-upload-pack", Receive = "git-receive-pack";
-    private const string Agent = "agent=changegraph/1", Zero = "0000000000000000000000000000000000000000";
+    internal const string Zero = "0000000000000000000000000000000000000000";
+    private const string Agent = "agent=changegraph/1";
 
-    private static readonly RepositoryOptions Options = new();
-    private GitStore Open() => GitStore.Open(folder, Options);
+    private GitStore Open() => GitStore.Open(folder);
 
     private sealed record Name(string Ref, ObjectId Id, ObjectId? Peeled);
 

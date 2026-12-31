@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using System.Text;
 using VersionControl.Git.Transfer;
 using VersionControl.Storage;
@@ -46,11 +45,7 @@ public sealed partial class GitRepo
             byte[] Read(ObjectId x, GitObjectKind kind)
             {
                 using var o = find(x) ?? throw new InvalidDataException($"{x} did not come");
-                if (o.Kind != kind || o.Length > 16 << 20) throw new InvalidDataException($"{x} is not what it should be");
-                var bytes = new byte[o.Length];
-                o.Content.Position = 0;
-                o.Content.ReadExactly(bytes);
-                return bytes;
+                return o.Kind == kind && o.Length <= 16 << 20 ? o.Bytes() : throw new InvalidDataException($"{x} is not what it should be");
             }
             var files = new Dictionary<string, string>(StringComparer.Ordinal);
             void Folder(ObjectId tree, string at, int depth)
@@ -91,37 +86,22 @@ public sealed partial class GitRepo
             if (f.File != null)
             {
                 using var from = File.OpenRead(f.File);
-                using var sum = IncrementalHash.CreateHash(HashAlgorithmName.SHA1);
-                sum.AppendData(Encoding.ASCII.GetBytes($"blob {from.Length}\0"));
-                var buffer = new byte[65536];
-                for (int n; (n = from.Read(buffer)) > 0;) sum.AppendData(buffer, 0, n);
-                var id = new ObjectId(sum.GetHashAndReset());
+                var id = WorktreeReader.HashBlob(from, _repo.Format, default);
                 objects.Add((id, GitObjectKind.Blob, () => File.OpenRead(f.File)));
                 ids[f.Path] = id.ToString();
             }
             else ids[f.Path] = f.Bytes != null ? Plain(GitObjectKind.Blob, f.Bytes).ToString() : f.Id!;
         }
 
-        var folders = new Dictionary<string, string>(StringComparer.Ordinal);
-        ObjectId Folder(string at)
+        var entries = ids.Select(f => new GitTreeEntry(new GitPath(f.Key), GitFileMode.Regular, ObjectId.Parse(f.Value))).OrderBy(e => e.Path).ToArray();
+        var tree = _repo.BuildTree(entries, default, (folder, bytes) =>
         {
-            var items = new List<(string Sort, string Name, bool Tree, ObjectId Id)>();
-            foreach (var name in ids.Keys.Where(k => k.StartsWith(at, StringComparison.Ordinal)).Select(k => k[at.Length..]).Select(k => k.IndexOf('/') is >= 0 and var i ? k[..(i + 1)] : k).Distinct())
-                items.Add(name.EndsWith('/') ? (name, name[..^1], true, Folder(at + name)) : (name, name, false, ObjectId.Parse(ids[at + name])));
-            var bytes = new MemoryStream();
-            foreach (var (_, name, tree, id) in items.OrderBy(i => i.Sort, StringComparer.Ordinal))
-            {
-                bytes.Write(Encoding.ASCII.GetBytes($"{(tree ? "40000" : "100644")} {name}\0"));
-                bytes.Write(Convert.FromHexString(id.ToString()));
-            }
-            var tree_ = Plain(GitObjectKind.Tree, bytes.ToArray());
-            if (at.Length > 0) folders[at[..^1]] = tree_.ToString();
-            return tree_;
-        }
+            var id = Plain(GitObjectKind.Tree, bytes.ToArray());
+            if (folder.Length > 0) ids[Encoding.UTF8.GetString(folder[..^1])] = id.ToString();
+            return id;
+        });
         var time = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-        var commit = Plain(GitObjectKind.Commit, Encoding.UTF8.GetBytes($"tree {Folder("")}\n{(seen != null ? $"parent {seen}\n" : "")}author ChangeGraph <changegraph@localhost> {time} +0000\ncommitter ChangeGraph <changegraph@localhost> {time} +0000\n\nChangeGraph data\n"));
-
-        foreach (var (name, id) in folders) ids[name] = id;
+        var commit = Plain(GitObjectKind.Commit, Encoding.UTF8.GetBytes($"tree {tree}\n{(seen != null ? $"parent {seen}\n" : "")}author ChangeGraph <changegraph@localhost> {time} +0000\ncommitter ChangeGraph <changegraph@localhost> {time} +0000\n\nChangeGraph data\n"));
 
         using var there = Connect(AddressOf(remote, toPush: true), GitService.Receive, ways);
         if ((there.Offered.Refs.TryGetValue(HiddenRef, out var now) ? now.ToString() : null) != seen) { there.To.End(); return (null, ids, null); }

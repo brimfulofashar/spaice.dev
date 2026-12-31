@@ -471,7 +471,6 @@ internal sealed class GrammarParser
         return sb.ToString();
     }
 
-    private static bool IsWord(char c) => char.IsLetterOrDigit(c) || c == '_' || c == '$';
 
     private string Snippet(int p, int q)
     {

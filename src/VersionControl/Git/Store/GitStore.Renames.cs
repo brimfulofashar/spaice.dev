@@ -1,57 +1,18 @@
 namespace VersionControl.Git;
 
-/// <summary>How to pair deleted paths with added paths in a tree comparison.</summary>
-internal enum GitRenameDetection
-{
-    /// <summary>Stream additions and deletions separately.</summary>
-    None,
-    /// <summary>Match compatible entries with identical IDs without opening blobs.</summary>
-    Exact,
-    /// <summary>Match identical entries first, then compare edited regular files.</summary>
-    Similarity
-}
-
-/// <summary>Limits apply to a single comparison. Exceeding one fails before returning any changes.</summary>
-internal sealed class GitCompareOptions
-{
-    /// <summary>Defaults to path-only comparison.</summary>
-    public GitRenameDetection Renames { get; init; }
-    /// <summary>Minimum percentage of shared content, from 1 to 100. At 100 only identical IDs match.</summary>
-    public int SimilarityThreshold { get; init; } = 50;
-    /// <summary>Maximum number of inexact source and destination pairs to score.</summary>
-    public int MaxCandidatePairs { get; init; } = 100_000;
-    /// <summary>Maximum number of unique blobs to open for similarity scoring.</summary>
-    public int MaxBlobReads { get; init; } = 2_000;
-    /// <summary>Budget for buffered paths, matching tables and content signatures, excluding reader caches.</summary>
-    public long MaxMemoryBytes { get; init; } = 64L << 20;
-
-    internal void Validate()
-    {
-        if (!Enum.IsDefined(Renames)) throw new ArgumentOutOfRangeException(nameof(Renames));
-        if (SimilarityThreshold is < 1 or > 100) throw new ArgumentOutOfRangeException(nameof(SimilarityThreshold));
-        ArgumentOutOfRangeException.ThrowIfNegative(MaxCandidatePairs);
-        ArgumentOutOfRangeException.ThrowIfNegative(MaxBlobReads);
-        ArgumentOutOfRangeException.ThrowIfNegative(MaxMemoryBytes);
-    }
-}
-
-/// <summary>Rename detection could not complete within a configured limit.</summary>
+/// <summary>Rename detection could not complete within its limits.</summary>
 internal sealed class GitRenameLimitException(string limit) : InvalidOperationException($"Rename detection exceeded {limit}.")
 {
-    /// <summary>The name of the exhausted GitCompareOptions limit.</summary>
-    public string Limit { get; } = limit;
 }
 
 internal sealed partial class GitStore
 {
-    private IEnumerable<GitChange> DetectRenames(IEnumerable<GitChange> changes, GitCompareOptions options,
-        CancellationToken token)
+    private IEnumerable<GitChange> DetectRenames(IEnumerable<GitChange> changes, CancellationToken token)
     {
-        var matcher = new RenameMatcher(this, options, token);
+        var matcher = new RenameMatcher(this, token);
         foreach (var change in changes) matcher.Add(change);
         matcher.MatchExact();
-        if (options.Renames == GitRenameDetection.Similarity && options.SimilarityThreshold < 100)
-            matcher.MatchEdited();
+        matcher.MatchEdited();
         foreach (var change in matcher.Changes)
         {
             token.ThrowIfCancellationRequested();
@@ -59,16 +20,21 @@ internal sealed partial class GitStore
         }
     }
 
-    private sealed class RenameMatcher(GitStore repo, GitCompareOptions options, CancellationToken token)
+    private sealed class RenameMatcher(GitStore repo, CancellationToken token)
     {
         // Original path order is preserved by replacing additions in place.
         // Each source and destination can be consumed at most once.
         internal readonly List<GitChange?> Changes = [];
-        private long _remaining = options.MaxMemoryBytes;
+        /// <summary>The least percentage of shared content.</summary>
+        private const int Similar = 50;
+        private const int MaxPairs = 100_000, MaxBlobs = 2_000;
+        /// <summary>For buffered paths, matching tables and content signatures, without what the readers keep.</summary>
+        private const long MaxMemory = 64L << 20;
+        private long _remaining = MaxMemory;
 
         private void Charge(long bytes)
         {
-            if (bytes > _remaining) throw new GitRenameLimitException(nameof(options.MaxMemoryBytes));
+            if (bytes > _remaining) throw new GitRenameLimitException(nameof(MaxMemory));
             _remaining -= bytes;
         }
 
@@ -143,8 +109,8 @@ internal sealed partial class GitStore
                     added.Add(i);
             }
             if (removed.Count == 0 || added.Count == 0) return;
-            if ((long)removed.Count * added.Count > options.MaxCandidatePairs)
-                throw new GitRenameLimitException(nameof(options.MaxCandidatePairs));
+            if ((long)removed.Count * added.Count > MaxPairs)
+                throw new GitRenameLimitException(nameof(MaxPairs));
 
             var signatures = new Dictionary<ObjectId, Signature>();
             var candidates = new PriorityQueue<(int From, int To), (double Score, int NamePenalty, int To, int From)>();
@@ -157,7 +123,7 @@ internal sealed partial class GitStore
                     token.ThrowIfCancellationRequested();
                     var source = Changes[from]!.Before!.Value;
                     var score = Similarity(content, GetSignature(source.Id));
-                    if (score < options.SimilarityThreshold) continue;
+                    if (score < Similar) continue;
                     Charge(128);
                     int penalty = target.Path.FileName == source.Path.FileName ? 0 : 1;
                     candidates.Enqueue((from, to), (-score, penalty, to, from));
@@ -173,8 +139,8 @@ internal sealed partial class GitStore
             Signature GetSignature(ObjectId id)
             {
                 if (signatures.TryGetValue(id, out var value)) return value;
-                if (signatures.Count == options.MaxBlobReads)
-                    throw new GitRenameLimitException(nameof(options.MaxBlobReads));
+                if (signatures.Count == MaxBlobs)
+                    throw new GitRenameLimitException(nameof(MaxBlobs));
                 using var blob = repo.OpenBlob(id, token);
                 value = Summarize(blob);
                 signatures.Add(id, value);
@@ -231,7 +197,7 @@ internal sealed partial class GitStore
         private double Similarity(Signature a, Signature b)
         {
             long size = Math.Max(a.Size, b.Size);
-            if (size == 0 || 100.0 * Math.Min(a.Size, b.Size) < options.SimilarityThreshold * (double)size)
+            if (size == 0 || 100.0 * Math.Min(a.Size, b.Size) < Similar * (double)size)
                 return 0;
             if (a.Counts.Count > b.Counts.Count) (a, b) = (b, a);
             long shared = 0;

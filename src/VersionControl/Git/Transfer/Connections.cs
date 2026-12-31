@@ -32,7 +32,7 @@ internal static class Connection
     {
         if (url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || url.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) return new HttpConnection(url, service, logins);
         if (GitSshRequest.IsSsh(url))
-            try { return new SshConnection(GitSshRequest.Parse(url, service == GitService.Upload ? GitSshService.UploadPack : GitSshService.ReceivePack), ssh); }
+            try { return new SshConnection(GitSshRequest.Parse(url, service), service, ssh); }
             catch (ArgumentException) { throw new CgException($"{url} is not an address that ssh knows"); }
         if (url.StartsWith("git://", StringComparison.OrdinalIgnoreCase)) throw new CgException("git:// addresses say nothing about who is asking and are no longer in use; use https:// or ssh");
         var path = url.StartsWith("file://", StringComparison.OrdinalIgnoreCase) ? new Uri(url).LocalPath : Path.GetFullPath(url, folder ?? Environment.CurrentDirectory);
@@ -214,7 +214,7 @@ internal sealed class SshConnection : IConnection
 
     private static bool NoAnswers => Command.Hidden && Environment.GetEnvironmentVariable("SSH_ASKPASS") is not { Length: > 0 };
 
-    public SshConnection(GitSshRequest to, string? command)
+    public SshConnection(GitSshRequest to, string service, string? command)
     {
         _host = to.Host;
         var words = Command.Words(Environment.GetEnvironmentVariable("GIT_SSH_COMMAND") is { Length: > 0 } c ? c : command ?? "ssh");
@@ -223,7 +223,7 @@ internal sealed class SshConnection : IConnection
         foreach (var w in words.Skip(1)) start.ArgumentList.Add(w);
         // With nowhere to ask, it would wait for an answer for ever.
         if (NoAnswers) foreach (var w in new[] { "-o", "BatchMode=yes" }) start.ArgumentList.Add(w);
-        if (to.ProtocolVersion == 2)
+        if (service == GitService.Upload)
         {
             start.Environment["GIT_PROTOCOL"] = "version=2";
             foreach (var w in new[] { "-o", "SendEnv=GIT_PROTOCOL" }) start.ArgumentList.Add(w);

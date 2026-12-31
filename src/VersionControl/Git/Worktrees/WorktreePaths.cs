@@ -125,12 +125,12 @@ internal sealed class WorktreePaths
         return true;
     }
 
-    internal void CheckParents(string name, bool checkNested = true)
+    internal void CheckParents(string name)
     {
         for (int end = name.IndexOf('/'); end > 0; end = name.IndexOf('/', end + 1))
         {
             string parent = name[..end];
-            if (Kind(parent) != DiskKind.Directory || checkNested && Nested(parent))
+            if (Kind(parent) != DiskKind.Directory || Nested(parent))
                 throw new IOException("Unsafe or missing working directory.");
         }
     }

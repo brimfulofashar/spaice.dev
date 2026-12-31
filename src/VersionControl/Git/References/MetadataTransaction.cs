@@ -1,11 +1,9 @@
 namespace VersionControl.Git;
 
-internal enum MetadataWriteStep { Lock, Write, Publish }
-
 // The .lock file reserves a destination and holds its previous contents.
 // Stage replacements in private siblings. When a ref and its children
 // exchange places, hold the parent lock throughout the transition.
-internal sealed class MetadataTransaction(Action<MetadataWriteStep, string>? before = null) : IDisposable
+internal sealed class MetadataTransaction : IDisposable
 {
     private readonly Dictionary<string, GitLockFile> _locks = new(StringComparer.Ordinal);
     private readonly List<Change> _changes = [];
@@ -29,7 +27,6 @@ internal sealed class MetadataTransaction(Action<MetadataWriteStep, string>? bef
     private void Reserve(string path, bool reference, string? blocker)
     {
         if (_locks.ContainsKey(path) || _blocked?.ContainsKey(path) == true) return;
-        before?.Invoke(MetadataWriteStep.Lock, path);
         if (blocker != null)
         {
             // The blocking ref is locked for deletion. Its children can
@@ -57,7 +54,6 @@ internal sealed class MetadataTransaction(Action<MetadataWriteStep, string>? bef
         var backup = blocker == null ? _locks[path] : null;
         bool exists = blocker == null && File.Exists(path);
         if (!exists && write == null) return;
-        before?.Invoke(MetadataWriteStep.Write, path);
         if (exists) Copy(path, backup!.Content, token);
         backup?.Prepare(durable: false);
         GitLockFile? replacement = null;
@@ -161,7 +157,6 @@ internal sealed class MetadataTransaction(Action<MetadataWriteStep, string>? bef
             // any later rename restores previous files in reverse order.
             foreach (var item in _changes)
             {
-                before?.Invoke(MetadataWriteStep.Publish, item.Path);
                 if (item.Replacement == null) File.Delete(item.Path);
                 else
                 {

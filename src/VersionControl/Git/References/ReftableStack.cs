@@ -74,18 +74,6 @@ internal sealed class ReftableStack(string root, GitObjectFormat format)
 
     internal Dictionary<string, GitReference> References(CancellationToken token) => Read(false, token).Table.Refs;
 
-    internal static void Initialize(string directory, GitObjectFormat format, string branch)
-    {
-        GitStore.EnsureDirectory(Path.Combine(directory, "reftable"));
-        var stack = new ReftableStack(directory, format);
-        using var transaction = new MetadataTransaction();
-        transaction.Reserve(stack._path);
-        var batch = new Reftable.Batch();
-        batch.Refs.Add("HEAD", new("HEAD", null, "refs/heads/" + branch));
-        stack.Stage(transaction, new([], [], new(format, true), 0), batch, default);
-        transaction.Publish(default);
-    }
-
     internal Edit Lock(MetadataTransaction files, CancellationToken token)
     {
         Check(_directory);

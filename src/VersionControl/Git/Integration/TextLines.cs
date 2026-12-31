@@ -16,21 +16,6 @@ internal sealed class TextLines
 
     internal static bool Binary(ReadOnlySpan<byte> bytes) => bytes[..Math.Min(bytes.Length, BinaryProbe)].Contains((byte)0);
 
-    internal static bool EqualIgnoringCr(ReadOnlySpan<byte> left, ReadOnlySpan<byte> right, CancellationToken token)
-    {
-        while (true)
-        {
-            token.ThrowIfCancellationRequested();
-            int a = left.IndexOf((byte)'\n'), b = right.IndexOf((byte)'\n');
-            if (a < 0 || b < 0) return left.SequenceEqual(right);
-            if (!TrimCr(left[..a]).SequenceEqual(TrimCr(right[..b]))) return false;
-            left = left[(a + 1)..];
-            right = right[(b + 1)..];
-        }
-
-        static ReadOnlySpan<byte> TrimCr(ReadOnlySpan<byte> line) => line.EndsWith("\r"u8) ? line[..^1] : line;
-    }
-
     private TextLines(byte[] bytes, ArraySegment<int> offsets) => (_bytes, _offsets) = (bytes, offsets);
 
     internal TextLines Slice(int start, int end) => new(_bytes, _offsets.Slice(start, end - start + 1));
@@ -54,7 +39,7 @@ internal sealed class TextLines
     // Myers shortest edit script. Frontier d stores one furthest x per
     // deletion count k. The corresponding diagonal is 2*k - d. Keep
     // compact frontiers up to a fixed memory bound for backtracking.
-    internal List<TextEdit> Changes(TextLines other, CancellationToken token, bool ignoreCrAtEol = false)
+    internal List<TextEdit> Changes(TextLines other, CancellationToken token)
     {
         int start = 0, end = Count, otherEnd = other.Count;
         while (start < end && start < otherEnd && Equal(start, start)) start++;
@@ -84,9 +69,7 @@ internal sealed class TextLines
         bool Equal(int a, int b)
         {
             token.ThrowIfCancellationRequested();
-            var left = Line(a).Span;
-            var right = other.Line(b).Span;
-            return ignoreCrAtEol ? EqualIgnoringCr(left, right, token) : left.SequenceEqual(right);
+            return Line(a).Span.SequenceEqual(other.Line(b).Span);
         }
 
         static bool Drop(int[] prior, int k) => k > 0 && (k == prior.Length || prior[k - 1] >= prior[k]);

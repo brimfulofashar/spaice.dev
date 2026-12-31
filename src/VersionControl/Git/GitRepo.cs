@@ -1,4 +1,5 @@
 using System.Text;
+using VersionControl.Git.Transfer;
 using VersionControl.Storage;
 
 namespace VersionControl.Git;
@@ -22,7 +23,7 @@ public sealed record GitTagInfo(string Name, string Commit, string? Message);
 public sealed partial class GitRepo
 {
     private GitStore _repo;
-    private readonly RepositoryOptions _options;
+    private readonly GitSettings _user;
 
     /// <summary>The folder with the files, or null in a bare repository, as a server has.</summary>
     public string? WorkDir => _repo.WorkingDirectory;
@@ -36,14 +37,10 @@ public sealed partial class GitRepo
     private GitRepo(string path)
     {
         // Settings that change what is in a file, and who the author is, may be set for the user or the computer.
-        var settings = GitSettings.Read();
-        _options = new RepositoryOptions { GlobalConfigPath = settings.AsFile() };
-        (_ignores, _settings) = (settings.Ignores, settings.Remote);
-        _repo = Guard(() => GitStore.Open(path, _options));
+        _user = GitSettings.Read();
+        _repo = Guard(() => GitStore.Open(path, _user));
         if (_repo.Format != GitObjectFormat.Sha1) throw new CgException("This repository uses SHA-256 object names, which cg does not know yet");
     }
-
-    private readonly string? _ignores;
 
     /// <summary>The git repository a folder is in, or null.</summary>
     public static GitRepo? Find(string start)
@@ -61,11 +58,11 @@ public sealed partial class GitRepo
     public static GitRepo Init(string path, bool bare = false)
     {
         Directory.CreateDirectory(path);
-        Guard(() => GitStore.Init(path, new RepositoryInitOptions { Bare = bare }));
+        Guard(() => GitStore.Init(path, bare));
         return new GitRepo(path);
     }
 
-    /// <summary>What the library says when something is wrong, as an error of this program.</summary>
+    /// <summary>What <see cref="GitStore"/> says when something is wrong, as an error of this program.</summary>
     private static T Guard<T>(Func<T> action)
     {
         try { return action(); }
@@ -120,7 +117,7 @@ public sealed partial class GitRepo
             using var o = Guard(() => _repo.ReadObject(r.Id!.Value));
             if (o.Kind == GitObjectKind.Commit) tags.Add(new(r.Name[Tags.Length..], r.Id!.Value.ToString(), null));
             if (o.Kind != GitObjectKind.Tag) continue;
-            var text = Encoding.UTF8.GetString(Bytes(o));
+            var text = Encoding.UTF8.GetString(o.Bytes());
             var end = text.IndexOf("\n\n", StringComparison.Ordinal);
             var target = text.Split('\n')[0];
             if (end > 0 && target.StartsWith("object ", StringComparison.Ordinal) && text.Contains("\ntype commit\n", StringComparison.Ordinal))
@@ -191,10 +188,10 @@ public sealed partial class GitRepo
     public GitCommitInfo Commit(string id)
     {
         if (_commits.TryGetValue(id, out var known)) return known;
-        // Read here and not by the library, which refuses dates that are written wrong; old histories have some.
+        // Not with ReadCommit, which refuses dates that are written wrong; old histories have some.
         byte[] raw;
         using (var o = Guard(() => _repo.ReadObject(ObjectId.Parse(id))))
-            raw = o.Kind == GitObjectKind.Commit ? Bytes(o) : throw new CgException($"{id[..9]} is not a commit");
+            raw = o.Kind == GitObjectKind.Commit ? o.Bytes() : throw new CgException($"{id[..9]} is not a commit");
         var end = raw.AsSpan().IndexOf("\n\n"u8);
         var head = raw.AsSpan(0, end < 0 ? raw.Length : end);
         var encoding = Encoding.UTF8;
@@ -202,11 +199,13 @@ public sealed partial class GitRepo
         var lines = Encoding.Latin1.GetString(head).Split('\n');
         if (lines.FirstOrDefault(l => l.StartsWith("encoding ", StringComparison.Ordinal)) is { } name)
             try { encoding = Encoding.GetEncoding(name[9..].Trim()); } catch (ArgumentException) { /* read as UTF-8 */ }
-        string? Line(string what) => lines.FirstOrDefault(l => l.StartsWith(what, StringComparison.Ordinal)) is { } l ? Text(Encoding.Latin1.GetBytes(l[what.Length..])) : null;
-        var (author, email, time) = Person(Line("author "));
-        return _commits[id] = new(id, Line("tree ")!, lines.Where(l => l.StartsWith("parent ", StringComparison.Ordinal)).Select(l => l[7..]).ToList(), author, email, time,
-            Person(Line("committer ")).Time.ToUnixTimeSeconds(), end < 0 ? "" : Text(raw.AsSpan(end + 2)));
+        var (author, email, time) = Person(lines.FirstOrDefault(l => l.StartsWith("author ", StringComparison.Ordinal)) is { } by ? Text(Encoding.Latin1.GetBytes(by[7..])) : null);
+        var links = Guard(() => ObjectReader.CommitOf(raw));
+        return _commits[id] = new(id, links.Tree.ToString(), links.Parents.Select(p => p.ToString()).ToList(), author, email, time,
+            IsTime(links.Time) ? links.Time : 0, end < 0 ? "" : Text(raw.AsSpan(end + 2)));
     }
+
+    private static bool IsTime(long seconds) => seconds is >= 0 and < 253402300799;
 
     /// <summary>"Ada Lovelace &lt;ada@example.org&gt; 1700000000 +0100".</summary>
     private static (string Name, string Email, DateTimeOffset Time) Person(string? line)
@@ -214,7 +213,7 @@ public sealed partial class GitRepo
         var (open, close) = (line?.IndexOf('<') ?? -1, line?.LastIndexOf('>') ?? -1);
         if (line == null || open < 0 || close < open) return ("unknown", "", DateTimeOffset.UnixEpoch);
         var rest = line[(close + 1)..].Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        var time = rest.Length > 0 && long.TryParse(rest[0], out var seconds) && seconds is >= 0 and < 253402300799 ? DateTimeOffset.FromUnixTimeSeconds(seconds) : DateTimeOffset.UnixEpoch;
+        var time = rest.Length > 0 && long.TryParse(rest[0], out var seconds) && IsTime(seconds) ? DateTimeOffset.FromUnixTimeSeconds(seconds) : DateTimeOffset.UnixEpoch;
         if (rest.Length > 1 && rest[1].Length == 5 && int.TryParse(rest[1][1..], out var zone) && zone / 100 < 14 && zone % 100 < 60)
             time = time.ToOffset((rest[1][0] == '-' ? -1 : 1) * new TimeSpan(zone / 100, zone % 100, 0));
         return (line[..open].Trim(), line[(open + 1)..close].Trim(), time);
@@ -298,18 +297,10 @@ public sealed partial class GitRepo
 
     // ---- files --------------------------------------------------------------------------------------
 
-    private static byte[] Bytes(GitObject o)
-    {
-        var bytes = new byte[o.Length];
-        o.Content.Position = 0;
-        o.Content.ReadExactly(bytes);
-        return bytes;
-    }
-
     public byte[] Blob(string id)
     {
         using var o = Guard(() => _repo.ReadObject(ObjectId.Parse(id)));
-        return Bytes(o);
+        return o.Bytes();
     }
 
     public string WriteBlob(byte[] bytes) => Guard(() => _repo.WriteObject(GitObjectKind.Blob, bytes)).ToString();
@@ -364,12 +355,10 @@ public sealed partial class GitRepo
         var found = new Dictionary<string, GitFile?>(StringComparer.Ordinal);
         var status = Guard(() => _repo.Status());
         if (status.Count == 0) return found;
-        var ignores = GitSettings.Rules(_ignores);
         var disk = new DiskReader(_repo);
         foreach (var s in status)
         {
             var path = s.Path.ToString();
-            if (s.Untracked && s.Staged == null && ignores(path)) continue;
             found[path] = Guard(() => disk.Read(path));
         }
         return found;
@@ -408,7 +397,7 @@ public sealed partial class GitRepo
             {
                 if (bytes != null) return bytes;
                 using var o = repo.ReadObject(ObjectId.Parse(id));
-                return Bytes(o);
+                return o.Bytes();
             });
         }
 
@@ -423,7 +412,7 @@ public sealed partial class GitRepo
     /// <param name="from">The commit the folder holds now.</param>
     public List<string> Show(string? branch, string? from, string to, bool careful)
     {
-        _repo = Guard(() => GitStore.Open(WorkDir!, _options));
+        _repo = Guard(() => GitStore.Open(WorkDir!, _user));
         var (old, next) = (from != null ? FilesOf(from) : new GitFiles(), FilesOf(to));
         var differ = old.Entries.Select(e => e.Key).Union(next.Entries.Select(e => e.Key))
             .Where(p => old.IdOf(p) != next.IdOf(p) || old.ModeOf(p) != next.ModeOf(p)).OrderBy(p => p, StringComparer.Ordinal).ToList();
@@ -440,9 +429,7 @@ public sealed partial class GitRepo
             {
                 var paths = new WorktreePaths(_repo);
                 var index = paths.Validate(_repo.ReadIndex().Where(e => e.Stage == GitIndexStage.Resolved).Select(e => e.File), default);
-                using var plan = new WorktreeChanges(_repo, paths, default);
-                plan.PrepareFiles(index, index, hard: true, only: write);
-                plan.Apply(new List<GitPath>(), null);
+                _repo.Rewrite(paths, index, write, default);
             });
         return theirs;
     }
@@ -473,10 +460,8 @@ public sealed partial class GitRepo
         var edited = Changes().Keys.ToList();
         Guard(() => Patiently(() => _repo.MixedReset(ObjectId.Parse(commit), Me)));
         foreach (var path in edited.Where(p => !files.ContainsKey(p))) Remove(path);
-        foreach (var path in edited.Where(p => files.ModeOf(p) is not (null or GitFiles.Repository))) Guard(() => Patiently(() => _repo.Restore(new GitPath(path), expectedOrigin: Origin)));
+        foreach (var path in edited.Where(p => files.ModeOf(p) is not (null or GitFiles.Repository))) Guard(() => Patiently(() => _repo.Restore(new GitPath(path))));
     }
-
-    private string? Origin => _repo.FindRemote("origin")?.FetchUrls.FirstOrDefault();
 
     private void Remove(string path)
     {
@@ -494,8 +479,6 @@ public sealed partial class GitRepo
     /// <param name="paths">What <see cref="FilesOnDisk(out List{string}, out List{string})"/> has just found to stage, so that only those files are read.</param>
     public string StageAll(IReadOnlyCollection<string>? paths = null)
     {
-        // The library does not know all that is to be ignored, so it is told which files to take.
-        if (paths == null && _ignores != null) paths = Changes().Keys;
         if (paths == null) Guard(() => Patiently(() => _repo.StageAll()));
         else Guard(() => Patiently(() => _repo.Stage(paths.Select(p => new GitPath(p)).ToList())));
         // Only what is new is looked at: the commit that is checked out has been there all along.

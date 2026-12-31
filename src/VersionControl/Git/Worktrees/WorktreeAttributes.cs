@@ -14,9 +14,8 @@ internal sealed class WorktreeAttributes
 
     // Null leaves an earlier rule in force. An explicit !attribute
     // restores its default even when a parent directory set it.
-    private sealed class Rule(string line, WorktreePattern pattern)
+    private sealed class Rule(WorktreePattern pattern)
     {
-        internal readonly string Line = line;
         internal readonly WorktreePattern Pattern = pattern;
         internal Text? Content;
         internal Eol? Ending;
@@ -131,57 +130,6 @@ internal sealed class WorktreeAttributes
         return rules;
     }
 
-    // Only paths matching an edited rule can change conversion. Resolve
-    // both complete rule stacks there, including deeper overrides.
-    internal void InvalidateStats(WorktreeAttributes before, string[] edits,
-        Dictionary<GitTreeEntry, IndexStat> stats, bool hard, CancellationToken token)
-    {
-        var changed = new Dictionary<string, List<WorktreePattern>>(_paths.Comparer);
-        foreach (var name in edits)
-        {
-            string prefix = name[..^".gitattributes".Length];
-            var old = before.RulesFor(prefix, token) ?? [];
-            var current = RulesFor(prefix, token) ?? [];
-            var patterns = new List<WorktreePattern>();
-            for (int i = 0; i < Math.Max(old.Count, current.Count); i++)
-            {
-                if (i < old.Count && i < current.Count && old[i].Line == current[i].Line) continue;
-                if (i < old.Count) patterns.Add(old[i].Pattern);
-                if (i < current.Count) patterns.Add(current[i].Pattern);
-            }
-            if (patterns.Count != 0) changed.Add(prefix, patterns);
-        }
-        if (changed.Count == 0) return;
-        // A direct reset across a rule change rechecks the bytes on disk.
-        if (hard)
-        {
-            stats.Clear();
-            return;
-        }
-
-        foreach (var (path, file) in _index)
-        {
-            token.ThrowIfCancellationRequested();
-            if (Affected(path) && stats.ContainsKey(file) && before.For(path, token) != For(path, token))
-                stats.Remove(file);
-        }
-
-        bool Affected(string path)
-        {
-            var lookup = changed.GetAlternateLookup<ReadOnlySpan<char>>();
-            for (int start = 0; start < path.Length;)
-            {
-                if (lookup.TryGetValue(path.AsSpan(0, start), out var patterns))
-                    foreach (var pattern in patterns)
-                        if (pattern.Matches(path.AsSpan(start), false, token)) return true;
-                int slash = path.IndexOf('/', start);
-                if (slash < 0) break;
-                start = slash + 1;
-            }
-            return false;
-        }
-    }
-
     private static IEnumerable<string> Lines(Stream stream, string file, CancellationToken token)
     {
         var data = new byte[stream.Length];
@@ -205,7 +153,7 @@ internal sealed class WorktreeAttributes
                 throw new NotSupportedException("Unsupported attributes pattern or macro.");
             string[] fields = line.Split([' ', '\t'], StringSplitOptions.RemoveEmptyEntries);
             if (fields.Length < 2) continue;
-            var rule = new Rule(line, new WorktreePattern(fields[0], _ignoreCase));
+            var rule = new Rule(new WorktreePattern(fields[0], _ignoreCase));
             for (int i = 1; i < fields.Length; i++) rule.Set(fields[i]);
             rules.Add(rule);
         }

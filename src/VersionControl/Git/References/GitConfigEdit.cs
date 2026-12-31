@@ -9,12 +9,13 @@ internal sealed class GitConfigEdit
     private readonly List<Range> _sections = [];
     private readonly HashSet<GitConfigEntry> _removed = [];
     private readonly List<GitConfigEntry> _added = [];
-    internal IReadOnlyList<GitConfigEntry> Entries { get; }
+    private readonly List<GitConfigEntry> _entries = [];
+    internal IReadOnlyList<GitConfigEntry> Entries => _entries;
 
     internal GitConfigEdit(string path)
     {
         _text = MetadataFile.Read(path, GitConfigReader.Limit) ?? "";
-        Entries = GitConfigReader.LocalEntries(_text, _assignments, _sections);
+        GitConfigReader.Parse(_text, _entries, _assignments, _sections);
     }
 
     internal void Remove(Func<GitConfigEntry, bool> matches)
@@ -87,7 +88,9 @@ internal sealed class GitConfigEdit
         if (utf8.GetByteCount(text) > GitConfigReader.Limit) throw TooLarge();
         // In particular, a trailing line continuation in the old file must
         // never absorb a new setting or alter an unrelated value.
-        if (!GitConfigReader.LocalEntries(text).SequenceEqual(Entries.Where(e => !_removed.Contains(e)).Concat(_added)))
+        var written = new List<GitConfigEntry>();
+        GitConfigReader.Parse(text, written);
+        if (!written.SequenceEqual(Entries.Where(e => !_removed.Contains(e)).Concat(_added)))
             throw new InvalidDataException("Configuration changes did not round-trip.");
         return utf8.GetBytes(text);
 

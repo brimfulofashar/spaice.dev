@@ -3,31 +3,6 @@ namespace VersionControl.Git;
 internal sealed class WorktreeWriter(GitStore repo, WorktreePaths paths, WorktreeAttributes attributes,
     PackStore.Cursor cursor)
 {
-    // Only for a newly initialized directory still private to the clone.
-    internal static void Populate(GitStore repository, ObjectId tip, CancellationToken token)
-    {
-        var paths = new WorktreePaths(repository);
-        var entries = paths.Validate(repository.EnumerateFiles(tip, token), token);
-        var attributes = new WorktreeAttributes(repository, paths, entries, token);
-        using var cursor = repository.OpenCursor();
-        var writer = new WorktreeWriter(repository, paths, attributes, cursor);
-        using var index = new GitLockFile(Path.Combine(repository.GitDirectory, "index"));
-        var stats = new Dictionary<GitTreeEntry, IndexStat>();
-        foreach (var (name, file) in entries)
-        {
-            token.ThrowIfCancellationRequested();
-            string path = paths.Full(name);
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            writer.Create(name, file, path, token);
-            if (file.Mode is GitFileMode.Regular or GitFileMode.Executable)
-                stats[file] = IndexStat.FromFile(path);
-        }
-        WorktreeIndex.Write(index.Content, repository.Format, entries.Values.Select(x => new GitIndexEntry(x)).ToArray(),
-            token, repository.InitialIndexVersion(), stats);
-        index.Prepare(repository.SyncIndex);
-        index.Commit(overwrite: false);
-    }
-
     internal void Create(string name, GitTreeEntry entry, string destination, CancellationToken token,
         List<GitPath>? replacing = null)
     {
@@ -60,8 +35,7 @@ internal sealed class WorktreeWriter(GitStore repo, WorktreePaths paths, Worktre
         conversion.Checkout(stream, output, token);
     }
 
-    internal bool Matches(string name, GitTreeEntry entry, DiskKind kind, CancellationToken token,
-        Dictionary<GitTreeEntry, IndexStat>? stats = null)
+    internal bool Matches(string name, GitTreeEntry entry, DiskKind kind, CancellationToken token)
     {
         string path = paths.Full(name);
         if (entry.Mode == GitFileMode.GitLink) return kind == DiskKind.Directory;
@@ -74,12 +48,11 @@ internal sealed class WorktreeWriter(GitStore repo, WorktreePaths paths, Worktre
         if (!OperatingSystem.IsWindows() && paths.FileMode && entry.Mode != GitFileMode.SymbolicLink &&
             File.GetUnixFileMode(path).HasFlag(UnixFileMode.UserExecute) != (entry.Mode == GitFileMode.Executable))
             return false;
-        var current = stats == null || entry.Mode == GitFileMode.SymbolicLink ? default : IndexStat.FromFile(path);
         var conversion = entry.Mode == GitFileMode.SymbolicLink ? default : attributes.For(name, token);
         using var disk = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 1);
         // Without newline conversion the index ID already describes the
-        // expected bytes. Only strict verification needs the stored blob too.
-        if (!conversion.Crlf && !repo.FullVerification)
+        // expected bytes.
+        if (!conversion.Crlf)
         {
             if (WorktreeReader.HashBlob(disk, repo.Format, token) != entry.Id || disk.ReadByte() != -1) return false;
         }
@@ -90,7 +63,6 @@ internal sealed class WorktreeWriter(GitStore repo, WorktreePaths paths, Worktre
             conversion.Checkout(blob.Content, compare, token);
             if (!compare.Equal || disk.ReadByte() != -1) return false;
         }
-        if (current != default) IndexStat.Record(stats!, entry, current);
         return true;
     }
 

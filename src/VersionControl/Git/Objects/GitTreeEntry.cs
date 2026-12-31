@@ -49,8 +49,6 @@ internal sealed class TreeData(byte[] bytes, bool verified = false)
     internal int CacheCost => bytes.Length + 160 + (Indexable ? bytes.Length / 7 + 24 : 0);
 
     private volatile bool _verified = verified;
-    private volatile int _validatedCount;
-    private volatile int[]? _offsets;
 
     // A comparison can populate the cache without hashing the tree.
     // Publish success only after checking the immutable payload.
@@ -59,31 +57,6 @@ internal sealed class TreeData(byte[] bytes, bool verified = false)
         if (_verified) return;
         GitObject.VerifyPayload(id, GitObjectKind.Tree, bytes);
         _verified = true;
-    }
-
-    internal void Validated(int count)
-    {
-        if (Indexable) _validatedCount = count;
-    }
-
-    // Only a completed scan can enable this path. Never trust a partially
-    // consumed enumeration, a cancelled lookup or a malformed suffix.
-    internal int[]? Offsets(int hashSize, CancellationToken token)
-    {
-        if (_offsets is { } ready) return ready;
-        int count = _validatedCount;
-        if (count == 0) return null;
-        var offsets = new int[count];
-        int start = 0;
-        for (int i = 0; i < count; i++)
-        {
-            token.ThrowIfCancellationRequested();
-            offsets[i] = start;
-            start += bytes.AsSpan(start).IndexOf((byte)0) + 1 + hashSize;
-        }
-        // Concurrent readers may build the same immutable index.
-        _offsets = offsets;
-        return offsets;
     }
 }
 
@@ -114,50 +87,6 @@ internal sealed class GitTree(TreeData storage, GitObjectFormat format, bool che
 
     internal bool SameTarget(GitTree other) =>
         _previousMode == other._previousMode && Digest.SequenceEqual(other.Digest);
-
-    internal GitTreeEntry? Find(ReadOnlySpan<byte> name, CancellationToken token)
-    {
-        if (storage.Offsets(format.ByteLength(), token) is { } offsets)
-        {
-            // "a.txt" sorts between a file "a" and a directory "a/".
-            // Search both possible positions using the original byte order.
-            return Search(offsets, name, GitFileMode.Regular) ?? Search(offsets, name, GitFileMode.Directory);
-        }
-        int count = 0;
-        GitTreeEntry? match = null;
-        // Only decode the requested ID, but check ordering and integrity
-        // through the end of the directory, even after a match.
-        while (_offset != data.Length)
-        {
-            var hash = ReadEntry(token);
-            count++;
-            if (_previous.Bytes.SequenceEqual(name))
-                match = new GitTreeEntry(_previous, _previousMode, new ObjectId(hash));
-        }
-        storage.Validated(count);
-        return match;
-    }
-
-    private GitTreeEntry? Search(int[] offsets, ReadOnlySpan<byte> name, GitFileMode target)
-    {
-        int lo = 0, hi = offsets.Length;
-        while (lo < hi)
-        {
-            int mid = (lo + hi) >>> 1;
-            int start = offsets[mid];
-            var rest = data.AsSpan(start);
-            int space = rest.IndexOf((byte)' ');
-            int nul = rest.IndexOf((byte)0);
-            var mode = Mode(rest[..space]);
-            var bytes = data.AsMemory(start + space + 1, nul - space - 1);
-            int order = GitTreeEntry.CompareName(bytes.Span, mode, name, target);
-            if (order == 0)
-                return new GitTreeEntry(GitPath.EntryName(bytes), mode, new ObjectId(rest.Slice(nul + 1, format.ByteLength())));
-            if (order < 0) lo = mid + 1;
-            else hi = mid;
-        }
-        return null;
-    }
 
     private ReadOnlySpan<byte> ReadEntry(CancellationToken token)
     {

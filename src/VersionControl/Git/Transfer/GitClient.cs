@@ -111,7 +111,7 @@ internal sealed class GitClient(GitStore repo, IConnection to, Action<string>? s
     public int Get(IReadOnlyCollection<ObjectId> wants, IReadOnlyCollection<ObjectId> has)
     {
         if (wants.Count == 0) return 0;
-        var ends = Shallow(repo);
+        var ends = repo.Boundaries;
         using var pack = Receive(wants, has, ends, last: false);
         try { return Packing.TakeIn(repo, pack, ends); }
         catch (Exception e) when (e is InvalidDataException or NotSupportedException or EndOfStreamException) { throw new CgException("What was sent is not taken in: " + e.Message); }
@@ -122,7 +122,7 @@ internal sealed class GitClient(GitStore repo, IConnection to, Action<string>? s
     /// <param name="look">Gets the objects that came, until it returns.</param>
     public void Look(ObjectId want, ObjectId? seen, Action<Func<ObjectId, GitObject?>> look)
     {
-        using var pack = Receive([want], seen is { } s ? [s] : [], new(), last: true);
+        using var pack = Receive([want], seen is { } s ? [s] : [], new HashSet<ObjectId>(), last: true);
         try
         {
             using var apart = new IncomingPack(repo);
@@ -134,7 +134,7 @@ internal sealed class GitClient(GitStore repo, IConnection to, Action<string>? s
     }
 
     /// <param name="last">Only the last commit is of interest, and what was sent has to stand for itself.</param>
-    private FileStream Receive(IReadOnlyCollection<ObjectId> wants, IReadOnlyCollection<ObjectId> has, HashSet<ObjectId> ends, bool last)
+    private FileStream Receive(IReadOnlyCollection<ObjectId> wants, IReadOnlyCollection<ObjectId> has, IReadOnlySet<ObjectId> ends, bool last)
     {
         MemoryStream ask;
         if (_two)
@@ -188,13 +188,6 @@ internal sealed class GitClient(GitStore repo, IConnection to, Action<string>? s
         }
     }
 
-    /// <summary>The commits that the history here ends at, when it is only a part of all.</summary>
-    public static HashSet<ObjectId> Shallow(GitStore repo)
-    {
-        var file = Path.Combine(repo.CommonDirectory, "shallow");
-        return File.Exists(file) ? File.ReadAllLines(file).Where(l => l.Length == 40).Select(Id).ToHashSet() : new();
-    }
-
     private void Copy(Stream from, Stream file)
     {
         var buffer = new byte[65536];
@@ -238,7 +231,7 @@ internal sealed class GitClient(GitStore repo, IConnection to, Action<string>? s
     public Dictionary<string, string> Put(IReadOnlyList<(string Ref, ObjectId? From, ObjectId? To)> orders, IEnumerable<ObjectId> there) => Put(orders, file =>
     {
         using var read = new ObjectReader(repo);
-        var ends = Shallow(repo);
+        var ends = repo.Boundaries;
         Packing.Write(repo, read, Selection.Lacking(read, orders.Where(o => o.To != null).Select(o => o.To!.Value), there, ends, ends), _can.Contains("ofs-delta"), file);
     });
 
@@ -250,8 +243,7 @@ internal sealed class GitClient(GitStore repo, IConnection to, Action<string>? s
         using var request = Scratch.CreateFile(65536);
         var lines = new PacketWriter(request);
         var can = "report-status" + string.Concat(new[] { "side-band-64k", "object-format=sha1" }.Where(_can.Contains).Select(c => " " + c)) + (_can.Any(c => c.StartsWith("agent=", StringComparison.Ordinal)) ? " agent=git/2.0-changegraph" : "");
-        var zero = new string('0', 40);
-        for (var i = 0; i < orders.Count; i++) lines.Line($"{orders[i].From?.ToString() ?? zero} {orders[i].To?.ToString() ?? zero} {orders[i].Ref}" + (i == 0 ? "\0 " + can : ""));
+        for (var i = 0; i < orders.Count; i++) lines.Line($"{orders[i].From?.ToString() ?? GitService.Zero} {orders[i].To?.ToString() ?? GitService.Zero} {orders[i].Ref}" + (i == 0 ? "\0 " + can : ""));
         lines.Flush();
         if (orders.Any(o => o.To != null)) write(request);
         request.Position = 0;

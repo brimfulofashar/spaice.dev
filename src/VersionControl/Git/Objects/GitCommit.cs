@@ -27,27 +27,6 @@ internal sealed record GitIdentity(string Name, string Email, DateTimeOffset Whe
             Encoding.UTF8.GetString(value[(open + 1)..close]), when);
     }
 
-    private static readonly long FirstSecond = DateTimeOffset.MinValue.ToUnixTimeSeconds();
-    private static readonly long LastSecond = DateTimeOffset.MaxValue.ToUnixTimeSeconds();
-
-    internal static void Validate(ReadOnlySpan<byte> value)
-    {
-        var time = ReadTime(value, out _, out _);
-        // Ten unsigned digits of Unix time always fit in DateTimeOffset.
-        // Check common whole-hour offsets directly and parse the rest below.
-        if (time.Length == 16 && time[10] == ' ' && time[11] is (byte)'+' or (byte)'-' &&
-            time[12] == '0' && time[13] is >= (byte)'0' and <= (byte)'9' &&
-            time[14..].SequenceEqual("00"u8) &&
-            !time[..10].ContainsAnyExceptInRange((byte)'0', (byte)'9'))
-            return;
-
-        long seconds = ParseTime(time, out int offset);
-        // Only times near the limits can overflow with a valid offset.
-        // Use the full conversion there to check both UTC and local time.
-        if (seconds < FirstSecond + 14 * 3600 || seconds > LastSecond - 14 * 3600)
-            Timestamp(seconds, offset);
-    }
-
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static ReadOnlySpan<byte> ReadTime(ReadOnlySpan<byte> value, out int open, out int close)
     {
@@ -96,58 +75,14 @@ internal sealed class GitCommit
     /// <summary>The ordered parent IDs.</summary>
     public IReadOnlyList<ObjectId> Parents { get; }
     private readonly ObjectId[] _parents;
-    internal ReadOnlySpan<ObjectId> ParentIds => _parents;
 
     // Include original bytes, decoded identities and the parent list.
     internal int CacheCost { get; }
-
-    internal bool TryGetFirstParent(out ObjectId id)
-    {
-        id = _parents.Length == 0 ? default : _parents[0];
-        return _parents.Length > 0;
-    }
 
     /// <summary>The original author.</summary>
     public GitIdentity Author { get; }
     /// <summary>The committer.</summary>
     public GitIdentity Committer { get; }
-    /// <summary>The optional encoding header, as recorded.</summary>
-    public string? EncodingName { get; }
-    /// <summary>The original message, including any final newline.</summary>
-    public ReadOnlyMemory<byte> RawMessage { get; }
-
-    /// <summary>First nonempty paragraph as a single UTF-8 line.</summary>
-    public string Subject => DecodeMessagePart(subject: true);
-
-    /// <summary>UTF-8 message following the subject and blank lines.</summary>
-    public string Body => DecodeMessagePart(subject: false);
-
-    private string DecodeMessagePart(bool subject)
-    {
-        var rest = RawMessage.Span;
-        var result = subject ? new StringBuilder() : null;
-        bool started = false, separator = false;
-        while (!rest.IsEmpty)
-        {
-            int end = rest.IndexOf((byte)'\n');
-            if (end < 0) end = rest.Length;
-            var line = rest[..end].TrimEnd(" \r\t"u8);
-            if (line.IsEmpty)
-            {
-                if (subject && started) break;
-                separator = started;
-            }
-            else
-            {
-                if (separator) return Encoding.UTF8.GetString(rest);
-                if (started) result?.Append(' ');
-                result?.Append(Encoding.UTF8.GetString(line));
-                started = true;
-            }
-            rest = rest[Math.Min(end + 1, rest.Length)..];
-        }
-        return result?.ToString() ?? string.Empty;
-    }
 
     internal GitCommit(ObjectId id, byte[] bytes)
     {
@@ -161,8 +96,8 @@ internal sealed class GitCommit
         var committer = header.Require("committer "u8);
         Author = GitIdentity.Parse(author);
         Committer = committer.SequenceEqual(author) ? Author : GitIdentity.Parse(committer);
-        EncodingName = ReadExtraHeaders(ref header, decode: true);
-        RawMessage = bytes.AsMemory(header.MessageOffset);
+        while (!header.AtMessage)
+            header.SkipExtra();
     }
 
     private static ObjectId[] ReadParents(ref GitHeaders header, GitObjectFormat format)
@@ -184,37 +119,6 @@ internal sealed class GitCommit
         } while (!parent.IsEmpty);
         return parents.ToArray();
     }
-
-    // Excluded commits need the same structural checks, but no decoded
-    // names, emails, encoding, message or persistent commit cache entry.
-    internal static void ReadAncestry(ReadOnlySpan<byte> bytes, GitObjectFormat format, Stack<ObjectId> pending)
-    {
-        var header = new GitHeaders(bytes);
-        int width = format.ByteLength() * 2;
-        ObjectId.ValidateHeader(header.TakeId("tree "u8, width), format);
-        while (header.TakeId("parent "u8, width) is { IsEmpty: false } parent)
-            pending.Push(ObjectId.FromHeader(parent, format));
-        var author = header.Require("author "u8);
-        var committer = header.Require("committer "u8);
-        GitIdentity.Validate(author);
-        if (!committer.SequenceEqual(author)) GitIdentity.Validate(committer);
-        ReadExtraHeaders(ref header, decode: false);
-    }
-
-    private static string? ReadExtraHeaders(ref GitHeaders header, bool decode)
-    {
-        string? name = null;
-        while (!header.AtMessage)
-        {
-            if (header.Take("encoding "u8, out var encoding))
-            {
-                if (decode) name = Encoding.ASCII.GetString(encoding);
-            }
-            else
-                header.SkipExtra();
-        }
-        return name;
-    }
 }
 
 /// <summary>An annotated tag. Lightweight tags are ordinary refs.</summary>
@@ -230,8 +134,6 @@ internal sealed class GitTag
     public string Name { get; }
     /// <summary>The tagger, when present.</summary>
     public GitIdentity? Tagger { get; }
-    /// <summary>Entire annotation including any signature.</summary>
-    public ReadOnlyMemory<byte> RawMessage { get; }
 
     internal GitTag(ObjectId id, byte[] bytes)
     {
@@ -245,7 +147,6 @@ internal sealed class GitTag
             Tagger = GitIdentity.Parse(tagger);
         while (!header.AtMessage)
             header.SkipExtra();
-        RawMessage = bytes.AsMemory(header.MessageOffset);
     }
 }
 
@@ -255,7 +156,6 @@ internal ref struct GitHeaders(ReadOnlySpan<byte> bytes)
     private readonly ReadOnlySpan<byte> _bytes = bytes;
     private readonly ReadOnlySpan<byte> Remaining => _bytes[_offset..];
     internal readonly bool AtMessage => Remaining.StartsWith("\n"u8);
-    internal readonly int MessageOffset => _offset + 1;
 
     // ID headers have a fixed width. The caller checks every hex
     // digit, which also rejects embedded NULs and line breaks.

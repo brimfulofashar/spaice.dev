@@ -34,6 +34,17 @@ internal sealed partial class GitStore
         });
     }
 
+    /// <summary>Removes the local remote section and associated local tracking settings.
+    /// Leaves previously fetched objects and references intact.</summary>
+    public void RemoveRemoteConfiguration(string name) => EditConfig(edit =>
+    {
+        bool Matches(GitConfigEntry entry) => entry.Section == "remote" && entry.Subsection == name;
+        if (!edit.Entries.Any(Matches)) throw new InvalidOperationException("The remote has settings outside the local config.");
+        var branches = edit.Entries.Where(e => e.Section == "branch" && e.Name == "remote")
+            .GroupBy(e => e.Subsection).Where(g => g.Last().Value == name).Select(g => g.Key).ToHashSet();
+        edit.Remove(e => Matches(e) || e.Section == "branch" && branches.Contains(e.Subsection) && e.Name is "remote" or "merge");
+    });
+
     private void EditConfig(Action<GitConfigEdit> change)
     {
         var path = Path.Combine(CommonDirectory, "config");

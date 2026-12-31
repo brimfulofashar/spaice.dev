@@ -12,8 +12,7 @@ internal sealed class GitWorktreeConflictException : InvalidOperationException
 
 // Inspect every affected path before touching the visible tree. Stage new
 // paths privately and write regular replacements directly.
-internal sealed class WorktreeChanges(GitStore repo, WorktreePaths paths, CancellationToken token,
-    Dictionary<GitTreeEntry, IndexStat>? stats = null) : IDisposable
+internal sealed class WorktreeChanges(GitStore repo, WorktreePaths paths, CancellationToken token) : IDisposable
 {
     private readonly string _stage = Path.Combine(repo.GitDirectory, "checkout-" + Guid.NewGuid().ToString("N"));
     private readonly Dictionary<string, (DiskKind Kind, GitTreeEntry? Replacement)> _remove = new(paths.Comparer);
@@ -23,96 +22,6 @@ internal sealed class WorktreeChanges(GitStore repo, WorktreePaths paths, Cancel
     private readonly PackStore.Cursor _cursor = repo.OpenCursor();
     private WorktreeWriter? _writer;
     private bool _created;
-
-    internal IndexSnapshot? ValidatedIndex { get; private set; }
-
-    internal IReadOnlyList<GitIndexEntry> Prepare(ObjectId? current, ObjectId target, GitIndexEntry[] index, bool hard,
-        IndexSnapshot? cached)
-    {
-        bool conflicted = index.Any(e => e.Stage != GitIndexStage.Resolved);
-        if (conflicted && !hard)
-            throw new InvalidOperationException("Resolve index conflicts before switching branches.");
-        var files = conflicted ? index.DistinctBy(e => e.Path) : index;
-        cached = cached?.Match(paths, index);
-        var targetTree = repo.ReadCommit(target, token).TreeId;
-        List<GitChange>? changed = hard ? null : [];
-        IReadOnlyList<GitIndexEntry> result = index;
-        if (changed != null) result = CheckoutIndex(current, target, index, changed);
-        else if (cached?.Tree != targetTree)
-        {
-            bool matchesHead = current == target && cached is { Tree: null } &&
-                repo.IndexMatchesTree(cached.Files.Values.ToArray(), targetTree, token);
-            if (!matchesHead) result = ResetIndex(target, index);
-        }
-        var staged = cached?.Files ?? paths.Validate(files.Select(e => e.File), token);
-        var next = staged;
-        List<string>? only = null;
-        if (changed != null && changed.All(c => c.Kind is GitChangeKind.Modified or GitChangeKind.ModeChanged))
-        {
-            // Neither the set of names nor the file types can change here.
-            only = new(changed.Count);
-            if (changed.Count > 0) next = new(staged, paths.Comparer);
-            foreach (var change in changed)
-            {
-                token.ThrowIfCancellationRequested();
-                string name = change.Path.ToString();
-                only.Add(name);
-                next[name] = change.After!.Value;
-            }
-        }
-        else if (result != index) next = paths.Validate(result.Select(e => e.File), token);
-        // A checkout can carry staged edits. Only propagate a known match
-        // when the input index was exactly the tree we applied the diff to.
-        bool matches = hard || cached?.Tree is { } tree && current is { } head &&
-            repo.ReadCommit(head, token).TreeId == tree;
-        ValidatedIndex = new(next, matches ? targetTree : null);
-
-        PrepareFiles(staged, next, hard, only);
-        return result;
-    }
-
-    private IReadOnlyList<GitIndexEntry> ResetIndex(ObjectId target, GitIndexEntry[] index)
-    {
-        // Keep the index until the first mismatch, including a conflict stage.
-        using var tree = repo.EnumerateFiles(target, token).GetEnumerator();
-        int i = 0;
-        while (tree.MoveNext())
-        {
-            if (i == index.Length || index[i] != new GitIndexEntry(tree.Current))
-            {
-                var result = new List<GitIndexEntry>(index.Length);
-                result.AddRange(index.AsSpan(0, i));
-                do result.Add(new(tree.Current)); while (tree.MoveNext());
-                return result;
-            }
-            i++;
-        }
-        return i == index.Length ? index : index[..i];
-    }
-
-    private IReadOnlyList<GitIndexEntry> CheckoutIndex(ObjectId? current, ObjectId target, GitIndexEntry[] index,
-        List<GitChange> changed)
-    {
-        // Both inputs are in Git byte order. Carry staged edits outside
-        // the diff, including edits in subtrees with identical tree IDs.
-        List<GitIndexEntry>? result = null;
-        int i = 0;
-        foreach (var change in repo.Compare(current, target, cancellationToken: token))
-        {
-            changed.Add(change);
-            result ??= new(index.Length);
-            int start = i;
-            while (i < index.Length && index[i].Path.CompareTo(change.Path) < 0) i++;
-            result.AddRange(index.AsSpan(start, i - start));
-            GitTreeEntry? existing = i < index.Length && index[i].Path == change.Path ? index[i++].File : null;
-            if (existing != change.Before && existing != change.After)
-                throw new GitWorktreeConflictException(WorktreePaths.Name(change.Path));
-            if (change.After is { } incoming) result.Add(new(incoming));
-        }
-        if (result == null) return index;
-        result.AddRange(index.AsSpan(i));
-        return result;
-    }
 
     internal void PrepareFiles(Dictionary<string, GitTreeEntry> staged,
         Dictionary<string, GitTreeEntry> next, bool hard, IReadOnlyList<string>? only = null)
@@ -125,18 +34,9 @@ internal sealed class WorktreeChanges(GitStore repo, WorktreePaths paths, Cancel
         var old = oldAttributes == null ? null : new WorktreeWriter(repo, paths, oldAttributes, _cursor);
         var attributes = new WorktreeAttributes(repo, paths, next, token);
         _writer = new WorktreeWriter(repo, paths, attributes, _cursor);
-        if (stats is { Count: > 0 } && staged != next)
-        {
-            var edits = (only ?? staged.Keys.Concat(next.Keys)).Where(name =>
-                paths.Comparer.Equals(Path.GetFileName(name), ".gitattributes") &&
-                staged.GetValueOrDefault(name) != next.GetValueOrDefault(name)).Distinct(paths.Comparer).ToArray();
-            if (edits.Length != 0)
-                attributes.InvalidateStats(oldAttributes ?? new WorktreeAttributes(repo, paths, staged, token),
-                    edits, stats, hard, token);
-        }
         // A hard reset to the current index needs a second pass only over
         // files we couldn't confirm in place. Restore stays scoped to "only".
-        bool scan = hard && only == null && !repo.FullVerification;
+        bool scan = hard && only == null;
         List<string>? recheck = scan && staged == next ? [] : null;
         var keep = new HashSet<string>(paths.Comparer);
         string? checkedParent = null;
@@ -146,7 +46,7 @@ internal sealed class WorktreeChanges(GitStore repo, WorktreePaths paths, Cancel
             var incoming = staged == next ? entry : next.GetValueOrDefault(name);
             if (!hard && incoming == entry) continue;
             if (scan && entry == incoming &&
-                paths.MatchesIndex(name, entry, stats, attributes, ref checkedParent, token, exact: true))
+                paths.MatchesIndex(name, entry, null, attributes, ref checkedParent, token, exact: true))
             {
                 if (recheck == null) keep.Add(name);
                 continue;
@@ -160,7 +60,7 @@ internal sealed class WorktreeChanges(GitStore repo, WorktreePaths paths, Cancel
                 if (incoming == default && !Directory.EnumerateFileSystemEntries(paths.Full(name)).Any()) _prune.Add(name);
                 continue;
             }
-            if (hard && incoming.Path == entry.Path && _writer.Matches(name, incoming, kind, token, stats))
+            if (hard && incoming.Path == entry.Path && _writer.Matches(name, incoming, kind, token))
             {
                 keep.Add(name);
                 continue;
@@ -244,8 +144,6 @@ internal sealed class WorktreeChanges(GitStore repo, WorktreePaths paths, Cancel
     private void Write(string name, GitTreeEntry entry, string path, List<GitPath>? replacing = null)
     {
         _writer!.Create(name, entry, path, token, replacing);
-        if (stats != null && entry.Mode is GitFileMode.Regular or GitFileMode.Executable)
-            IndexStat.Record(stats, entry, IndexStat.FromFile(path));
     }
 
     private DiskKind Inspect(string name, out string? missing)
@@ -276,12 +174,11 @@ internal sealed class WorktreeChanges(GitStore repo, WorktreePaths paths, Cancel
         _prune.Add(name);
     }
 
-    internal void Apply(List<GitPath> changed, Action<string>? before)
+    internal void Apply(List<GitPath> changed)
     {
         foreach (var (name, (kind, replacement)) in _remove)
         {
             token.ThrowIfCancellationRequested();
-            before?.Invoke(name);
             if (replacement is { } entry) Write(name, entry, paths.Full(name), changed);
             else paths.RemoveTracked(name, kind, changed);
         }
@@ -298,7 +195,6 @@ internal sealed class WorktreeChanges(GitStore repo, WorktreePaths paths, Cancel
         foreach (var (name, source, children) in _put)
         {
             token.ThrowIfCancellationRequested();
-            before?.Invoke(name);
             for (int i = name.IndexOf('/'); i > 0; i = name.IndexOf('/', i + 1))
             {
                 string parent = name[..i];

@@ -68,8 +68,8 @@ public sealed class Logins(GitRepo git) : ILogins
     private List<Helper> Helpers(Uri at)
     {
         var names = new List<string>();
-        foreach (var s in git.RemoteSettings.Where(s => s is { Section: "credential", Name: "helper" } && (s.Within == null || Covers(s.Within, at))))
-            if (s.Value.Length == 0) names.Clear(); // starts anew
+        foreach (var s in git.Configuration.Where(s => s is { Section: "credential", Name: "helper" } && (s.Subsection == null || Covers(s.Subsection, at))))
+            if (string.IsNullOrEmpty(s.Value)) names.Clear(); // starts anew
             else names.Add(s.Value);
         return names.Distinct().Select(Of).OfType<Helper>().ToList();
     }
@@ -100,7 +100,7 @@ public sealed class Logins(GitRepo git) : ILogins
     {
         // A helper may then give a finished header, and say that it is not to be kept: cg keeps none that a helper gave.
         var text = (what == "get" ? "capability[]=authtype\n" : "") + $"protocol={at.Scheme}\nhost={at.Authority}\n";
-        if (git.RemoteSettings.LastOrDefault(s => s is { Section: "credential", Name: "usehttppath" } && (s.Within == null || Covers(s.Within, at))).Value == "true") text += $"path={at.AbsolutePath.TrimStart('/')}\n";
+        if (git.Configuration.LastOrDefault(s => s is { Section: "credential", Name: "usehttppath" } && (s.Subsection == null || Covers(s.Subsection, at))) is { Value: null or "true" }) text += $"path={at.AbsolutePath.TrimStart('/')}\n";
         if (user != null) text += $"username={user}\n";
         if (login != null) text += $"password={login[(login.IndexOf(':') + 1)..]}\n";
         var start = Command.Talk(command[0]);

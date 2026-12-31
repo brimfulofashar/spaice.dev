@@ -6,8 +6,6 @@ namespace VersionControl.Git;
 // A merge, rebase or the like that stopped half way: at a conflict here, or in an IDE or git.
 public sealed partial class GitRepo
 {
-    private static readonly string[] Traces = ["MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "REBASE_HEAD", "MERGE_MODE", "MERGE_MSG", "AUTO_MERGE", IntegrationState.FileName];
-
     private string Trace(string name) => Path.Combine(_repo.GitDirectory, name);
 
     /// <summary>A merge, rebase or the like that has begun and is not finished.</summary>
@@ -31,13 +29,13 @@ public sealed partial class GitRepo
     /// <summary>Merges a commit into the branch that is checked out, whose files must be as they were recorded.</summary>
     /// <returns>The files that both sides changed: the merge waits for them. None when it is done.</returns>
     public List<string> Merge(string commit, string message)
-        => Guard(() => _repo.Merge(ObjectId.Parse(commit), Me, message: Encoding.UTF8.GetBytes(message + "\n"))).Conflicts.Select(c => c.Path.ToString()).Distinct().ToList();
+        => Guard(() => _repo.Merge(ObjectId.Parse(commit), Me, Encoding.UTF8.GetBytes(message + "\n"))).Select(c => c.Path.ToString()).Distinct().ToList();
 
     /// <summary>Commits what is in the folder as the end of a merge, cherry-pick or revert.</summary>
     public string Finish(string message, string? author)
     {
         var (branch, tip) = (HeadBranch!, HeadCommit!);
-        var merged = File.Exists(Trace("MERGE_HEAD")) ? File.ReadAllLines(Trace("MERGE_HEAD")).Where(l => l.Length == 40 && !IsAncestor(l, tip)).ToList() : [];
+        var merged = File.Exists(Trace(MergeTraces.Merging)) ? File.ReadAllLines(Trace(MergeTraces.Merging)).Where(l => l.Length == 40 && !IsAncestor(l, tip)).ToList() : [];
         var tree = StageAll();
         var commit = merged.Count == 0 && tree == Commit(tip).Tree ? tip : WriteCommit(tree, merged.Prepend(tip).ToList(), message, author);
         Move([(branch, tip, commit)], "finish");
@@ -68,6 +66,6 @@ public sealed partial class GitRepo
 
     private void Clear()
     {
-        foreach (var name in Traces) File.Delete(Trace(name));
+        foreach (var name in MergeTraces.All) File.Delete(Trace(name));
     }
 }

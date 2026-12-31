@@ -4,9 +4,9 @@ namespace VersionControl.Git.Transfer;
 
 internal readonly record struct TreeItem(string Name, int Mode, ObjectId Id)
 {
-    public bool IsTree => Mode == 0x4000;
+    public bool IsTree => Mode == (int)GitFileMode.Directory;
     /// <summary>A commit of another repository: only its name is here.</summary>
-    public bool IsLink => Mode == 0xE000;
+    public bool IsLink => Mode == (int)GitFileMode.GitLink;
 }
 
 internal sealed record CommitLinks(ObjectId Tree, ObjectId[] Parents, long Time);
@@ -46,11 +46,7 @@ internal sealed class ObjectReader : IDisposable
     public (GitObjectKind Kind, byte[] Bytes)? Read(ObjectId id)
     {
         using var o = Open(id);
-        if (o == null) return null;
-        var bytes = new byte[o.Kind == GitObjectKind.Blob ? 0 : o.Length];
-        o.Content.Position = 0;
-        o.Content.ReadExactly(bytes);
-        return (o.Kind, bytes);
+        return o == null ? null : (o.Kind, o.Kind == GitObjectKind.Blob ? [] : o.Bytes());
     }
 
     private byte[] Read(ObjectId id, GitObjectKind kind)
