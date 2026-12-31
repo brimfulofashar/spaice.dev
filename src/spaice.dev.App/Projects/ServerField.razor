@@ -1,0 +1,55 @@
+@implements IDisposable
+@* The address of the server that runs local models, and what is found there. It is looked at while it is typed, and kept
+   when the dialog is saved. *@
+<StackPanel Spacing="2" Margin="@(new A.Thickness(0, 6, 0, 0))">
+    <TextBlock Classes="label" Margin="@(new A.Thickness(0))" Text="Local model's address" />
+    <TextBox Classes="inline" Text="@Form.Server" TextChanged="Typed" AutomationProperties.Name="Local model's address" PlaceholderText="@Lemonade.Usual.Shown"
+             ToolTip.Tip="The server that runs the model. It is the same for all projects on this computer, and isn't recorded with any of them (/project server)." />
+    <TextBlock Classes="meta" TextWrapping="TextWrapping.Wrap" Text="@_found" />
+</StackPanel>
+
+@code {
+    [Parameter] public ProjectForm Form { get; set; } = default!;
+    /// <summary>Told when something else was found: the models to choose from follow the address.</summary>
+    [Parameter] public EventCallback Found { get; set; }
+
+    const string Looking = "Looking for Lemonade…";
+
+    string _found = Looking;
+    string? _asked;
+    CancellationTokenSource? _look;
+
+    protected override void OnParametersSet() => Look(wait: 0);
+
+    void Typed(string? text)
+    {
+        if ((text ?? "") == Form.Server) return;
+        Form.Server = text ?? "";
+        Look(wait: 500);
+    }
+
+    /// <param name="wait">How long nothing more has to be typed, so that half an address isn't asked.</param>
+    async void Look(int wait)
+    {
+        if (_asked == Form.Server) return;
+        _asked = Form.Server;
+        _look?.Cancel();
+        var look = _look = new CancellationTokenSource();
+        var server = LocalServer.IsUsual(Form.Server) ? Lemonade.Usual : Lemonade.At(Form.Server);
+        _found = server is null ? LocalServer.Problem(Form.Server) : Looking;
+        if (server is null) return;
+        try
+        {
+            if (wait > 0) await Task.Delay(wait, look.Token);
+            await server.LookUp();
+        }
+        catch (OperationCanceledException) { return; }
+        if (look.IsCancellationRequested) return;
+        _found = server.Found;
+        Form.LookedAt = server;
+        await InvokeAsync(StateHasChanged);
+        await InvokeAsync(Found.InvokeAsync);
+    }
+
+    public void Dispose() => _look?.Cancel();
+}

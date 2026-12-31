@@ -6,6 +6,8 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <!-- Blazonia's components carry no nullable annotations, so Razor markup would warn on every optional parameter. -->
     <NoWarn>$(NoWarn);CA2252;CS8669</NoWarn>
+    <!-- Microsoft marks parts of its agent harness (files, shortening) as experimental: they may change with a new version. -->
+    <NoWarn>$(NoWarn);MAAI001</NoWarn>
     <!-- A tag Razor cannot resolve to a component is emitted as markup, which Blazonia cannot render: fail the build instead. -->
     <WarningsAsErrors>$(WarningsAsErrors);RZ10012</WarningsAsErrors>
     <!-- A project of its own, referenced below: without the window, so that the programs in src/Tools can use it too. -->
@@ -45,6 +47,9 @@
     <PackageReference Include="Avalonia.Desktop" />
     <PackageReference Include="Avalonia.Fonts.Inter" />
     <PackageReference Include="Avalonia.Themes.Fluent" />
+    <!-- The agent for local models: Microsoft's working loop, and a client for servers that speak OpenAI's API. -->
+    <PackageReference Include="Microsoft.Agents.AI.Harness" />
+    <PackageReference Include="Microsoft.Extensions.AI.OpenAI" />
   </ItemGroup>
 
   <ItemGroup>

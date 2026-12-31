@@ -7,7 +7,7 @@ By the end of this page you'll have a project in spaice and one finished task in
 ## 1. What you need
 
 - **A 64-bit Windows computer.** That is what the download is made for.
-- **A coding agent, signed in.** Claude Code, Codex or Antigravity. spaice runs the agent's own program, so the work counts against your own account with it.
+- **A coding agent, signed in.** Claude Code, Codex or Antigravity. spaice runs the agent's own program, so the work counts against your own account with it. Or, without any account, [a model on your own computer](Choosing-an-agent.md#use-a-model-on-your-own-computer).
 - **A GitHub sign-in**, only if you want to push to GitHub. You can add that later.
 
 ### Sign in your agent

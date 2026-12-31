@@ -37,10 +37,11 @@ window.plays = {};
     claude: { name: 'Claude Code', models: ['fable', 'opus', 'sonnet', 'haiku'], efforts: ['low', 'medium', 'high', 'xhigh', 'max'], note: 'Each allows that command with any arguments. Claude Code may always edit the solution\'s files; any other command is refused.' },
     codex: { name: 'Codex', models: ['gpt-6.3-astra', 'gpt-6.2-sol', 'gpt-6.1-terra', 'gpt-6-luna'], efforts: ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'], note: 'Codex is told to run only these, but doesn\'t enforce it: what holds it back is its own sandbox, where commands can only change files in the solution\'s folder and can\'t use the network.' },
     antigravity: { name: 'Antigravity', models: ['gemini-4-neon', 'gemini-4-carbon', 'gemini-helium', 'gemini-4-hydrogen'], efforts: ['low', 'medium', 'high', 'xhigh', 'max'], note: 'Each allows that command with plain arguments. Antigravity may always edit the solution\'s files; other commands are refused, unless your own Antigravity settings allow them or its sandbox runs them.' },
+    local: { name: 'Local model', text: 'the local model', works: 'Qwen4-35B-A3B', server: 'Lemonade', models: ['Qwen4-35B-A3B-GGUF'], efforts: [], note: 'Each allows that command with any arguments. The model may always edit the solution\'s files; any other command is refused, and it can reach nothing outside the task\'s folder. Lemonade runs the model on your computer, and spaice itself does the agent\'s part.' },
   };
   const redraw = {};      // each piece's own drawing, by its section
   let agent = 'claude';   // chosen under "Choice not Lock-in", and named by the others
-  const who = () => agents[agent].name;
+  const who = () => agents[agent].works ?? agents[agent].name;
 
   // ---- what the app draws with ----
   const icons = {
@@ -610,7 +611,7 @@ window.plays = {};
     let s;
     const waiting = ['Let visitors close the banner', 'Show prices with tax', 'Add directions from the station', 'Use a wider photo in the hero'];
     const mine = () => s.kept[agent] ??= {};
-    const set = (what, value, known) => { const v = !value || value === 'default' ? undefined : value; if (v && known && !known.includes(v)) throw `${who()} knows ${known.join(', ')}.`; mine()[what] = v; };
+    const set = (what, value, known) => { const v = !value || value === 'default' ? undefined : value; if (v && known && !known.includes(v)) throw known.length ? `${who()} knows ${known.join(', ')}.` : `${who()} takes no effort: only default.`; mine()[what] = v; };
     return {
       hint: 'Change the agent, then add a task. The ones already there keep theirs.',
       start() { agent = 'claude'; s = { kept: {}, other: false, tasks: [{ title: 'Add a banner to the home page', by: 'claude', done: true }, { title: waiting[0], by: 'claude' }], next: 1 }; others(); },
@@ -620,7 +621,7 @@ window.plays = {};
           <label><b class="label">Coding agent</b>${pick('/project agent', Object.entries(agents).map(([id, x]) => [id, x.name]), agent, 'Coding agent')}</label>
           <label><b class="label">Model</b>${pick('/project model', [['default', 'Its default'], ...models.map(m => [m, m]), ['…', 'Other…']], s.other ? '…' : model ?? 'default', 'Model')}</label>
           <label><b class="label">Effort</b>${pick('/project effort', [['default', 'Its default'], ...a.efforts.map(m => [m, m])], effort ?? 'default', 'Effort')}</label></div>
-          ${s.other ? `<form class="other"><input type="text" data-input="model" aria-label="Model name" maxlength="40" autocomplete="off" spellcheck="false" placeholder="The model’s name, as ${a.name} calls it" value="${esc(s.typed ?? '')}">${btn('Use it', '/project model ' + (s.typed ?? ''), { main: true, off: !s.typed })}</form>` : ''}</div>
+          ${s.other ? `<form class="other"><input type="text" data-input="model" aria-label="Model name" maxlength="40" autocomplete="off" spellcheck="false" placeholder="The model’s name, as ${a.server ?? a.name} calls it" value="${esc(s.typed ?? '')}">${btn('Use it', '/project model ' + (s.typed ?? ''), { main: true, off: !s.typed })}</form>` : ''}</div>
           ${blade('tasks', 'Tasks', 'In Banner', `<div class="rows">${s.tasks.map(t => `<div class="task"><span class="tick ${t.done ? 'on' : ''}">[<i>${t.done ? '✔' : ' '}</i>]</span><span><b class="${t.done ? 'over' : ''}">${t.title}</b><small>${t.done ? 'recorded' : 'started'} · ${agents[t.by].name}${t.how ? ' · ' + esc(t.how) : ''}</small></span></div>`).join('')}</div>`, btn('+ Task', '/new', { off: s.next >= waiting.length, tip: 'Start the next task' }))}`;
       },
       input(_, value) { s.typed = value.trim(); },
@@ -629,12 +630,12 @@ window.plays = {};
           const [what, ...rest] = to.split(/\s+/), value = rest.join(' ');
           if (what === 'agent') {
             const id = Object.keys(agents).find(k => k === value.toLowerCase() || agents[k].name.toLowerCase() === value.toLowerCase());
-            if (!id) throw 'There are claude, codex and antigravity.';
+            if (!id) throw 'There are claude, codex, antigravity and local.';
             agent = id; s.other = false; others();
             const { model, effort } = mine();
-            return `New tasks go to ${who()}${model || effort ? ', with ' + [model, effort].filter(Boolean).map(esc).join(' and ') + ' as you had it' : ''}. Everything recorded so far stays.`;
+            return `New tasks go to ${agents[agent].text ?? who()}${model || effort ? ', with ' + [model, effort].filter(Boolean).map(esc).join(' and ') + ' as you had it' : ''}. Everything recorded so far stays.`;
           }
-          if (what === 'model') { s.other = value === '…'; if (s.other) { s.typed = ''; return ''; } set('model', value); return value === 'default' ? `${who()} chooses its model.` : `${who()} uses ${esc(value)}.`; }
+          if (what === 'model') { s.other = value === '…'; if (s.other) { s.typed = ''; return ''; } set('model', value); const runs = agents[agent].server; return value === 'default' ? (runs ? `${runs} uses the model that is loaded.` : `${who()} chooses its model.`) : `${runs ? runs + ' runs' : who() + ' uses'} ${esc(value)}.`; }
           if (what === 'effort') { set('effort', value, agents[agent].efforts); return ''; }
           throw 'Say /project agent, /project model or /project effort.';
         }, () => [...Object.keys(agents).map(a => 'agent ' + a), ...agents[agent].models.map(m => 'model ' + m), ...agents[agent].efforts.map(m => 'effort ' + m)]],

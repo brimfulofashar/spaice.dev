@@ -75,7 +75,7 @@ public sealed class Planning(AppData data, Activity activity, Notices notices, S
         {
             Ends();
             task.Plans(parts, text);
-            task.Say("note", $"This work spreads beyond /{feature}. Review where {agent.Name} suggests each part goes: nothing is made until you go ahead.");
+            task.Say("note", $"This work spreads beyond /{feature}. Review where {agent.InText} suggests each part goes: nothing is made until you go ahead.");
             jobs.JobEnds(task, JobEnd.Plan);
             data.Commit();
             return false;

@@ -20,8 +20,10 @@ public enum AgentMode { Edit, ReadOnly }
 /// <param name="Read">Another folder it may read.</param>
 /// <param name="Also">Another folder it may change files in, when it may in its own.</param>
 /// <param name="Keep">Keep the session of a run that only reads, so that a later one can continue it; one that edits is always kept.</param>
+/// <param name="Home">The app's own data folder, for an agent whose sessions nobody else keeps.</param>
 public sealed record AgentRequest(string Folder, string Prompt, string? Session, IReadOnlyList<string> Commands, AgentMode Mode,
-    string? System = null, bool Fork = false, string? Schema = null, string? Model = null, string? Effort = null, string? Read = null, bool Keep = false, string? Also = null)
+    string? System = null, bool Fork = false, string? Schema = null, string? Model = null, string? Effort = null, string? Read = null, bool Keep = false, string? Also = null,
+    string? Home = null)
 {
     /// <summary>The folders besides its own that it is told of: the one to read, and the one it may change too.</summary>
     public IReadOnlyList<string> Others => new[] { Read, Mode == AgentMode.Edit ? Also : null }.Where(x => x is { Length: > 0 }).ToList()!;
@@ -29,7 +31,8 @@ public sealed record AgentRequest(string Folder, string Prompt, string? Session,
 
 /// <summary>
 /// Something the agent did while it worked: "session" (its id), "text" (what it said), "tool" (a tool it used) or
-/// "commands" (its slash commands, one per line). An agent's reader also gives, for <see cref="CliAgent"/> only,
+/// "commands" (its slash commands, one per line). spaice's own agent also gives "model" (which one works) and "note"
+/// (what spaice does for it). An agent's reader also gives, for <see cref="CliAgent"/> only,
 /// "result" (its final reply), "structured" (the answer that follows the schema), "failed" (why the run failed) and
 /// "trouble" (an error it may get over: the reason only if the run then fails).
 /// </summary>
@@ -39,13 +42,14 @@ public sealed record AgentEvent(string Kind, string Text);
 /// <param name="Error">Why the run failed, when it did.</param>
 public sealed record AgentResult(string? Session, string? Reply, string? Error);
 
-/// <summary>Runs prompts. The app uses a coding agent's CLI; tests use a stand-in.</summary>
+/// <summary>Runs prompts. The app uses a coding agent's CLI, or its own agent for local models; tests use a stand-in.</summary>
 public interface IAgent
 {
     Task<AgentResult> RunAsync(AgentRequest request, Action<AgentEvent> onEvent, CancellationToken cancel);
 }
 
 /// <summary>A coding agent a project can use.</summary>
+/// <param name="Name">What it is called; one for local models goes by the model's name where that is known (see <see cref="Roles.Called"/>).</param>
 /// <param name="Id">What the project's data and /project agent call it.</param>
 /// <param name="Models">Models to offer; any other name can be typed.</param>
 /// <param name="Efforts">The effort levels it takes, lowest first. Which of them work depends on the model.</param>
@@ -55,6 +59,21 @@ public interface IAgent
 public sealed record AgentInfo(string Id, string Name, IReadOnlyList<string> Models, IReadOnlyList<string> Efforts,
     string CommandsNote, string Setup, bool SlashCommands, Func<string?> Locate, Func<IAgent> Create)
 {
+    /// <summary>What it is called within a sentence, where that differs.</summary>
+    public string InText { get => field ?? Name; init; }
+
+    /// <summary>The server its models run on, for spaice's own agent; null for one that is a program of its own.</summary>
+    public Func<Lemonade>? Server { get; init; }
+
+    /// <summary>Finds out which models there are to offer now, for an agent with a <see cref="Server"/>.</summary>
+    public Task LookUp() => Server?.Invoke().LookUp() ?? Task.CompletedTask;
+
+    /// <summary>Models to offer; any other name can be typed.</summary>
+    public IReadOnlyList<string> Models { get => Server?.Invoke().Offered ?? field; init; } = Models;
+
+    /// <summary>What to do when it isn't on this computer; null when it is.</summary>
+    public string? Missing => Locate() is null ? $"{(Server is null ? Name : "Lemonade")} wasn't found on this computer. {Setup}" : null;
+
     /// <summary>Slash commands to offer for an agent that doesn't list its own as it starts; null when it does. It may have others.</summary>
     public IReadOnlyList<string>? OfferedCommands { get; init; }
 
@@ -87,12 +106,22 @@ public static partial class AgentCatalog
         NotFromHere = AntigravityAgent.NotFromHere,
     };
 
-    public static readonly IReadOnlyList<AgentInfo> All = [Claude, Codex, Antigravity];
+    /// <summary>spaice itself, with a model that Lemonade runs.</summary>
+    public static readonly AgentInfo Local = new("local", "Local model", [], [],
+        "Each allows that command with any arguments. The model may always edit the solution's files; any other command is refused, and it can reach nothing outside the task's folder. Lemonade runs the model, and spaice itself does the agent's part. This is new: look at its work closely.",
+        "Install Lemonade (lemonade-server.ai) and start it, then download a model in it that is marked for tool calling, such as Qwen4-35B-A3B-GGUF.",
+        SlashCommands: false, () => Lemonade.Here.Locate(), () => new LocalAgent(Lemonade.Here))
+    {
+        InText = "the local model",
+        Server = () => Lemonade.Here,
+    };
+
+    public static readonly IReadOnlyList<AgentInfo> All = [Claude, Codex, Antigravity, Local];
 
     /// <summary>The agent with this id; Claude Code when there is none, as for the data from before there was a choice.</summary>
     public static AgentInfo Of(string? id) => All.FirstOrDefault(a => a.Id == id) ?? Claude;
 
-    /// <summary>The agent someone means by "codex", "Claude Code" or "agy"; null when it is none of them.</summary>
+    /// <summary>The agent someone means by "codex", "Claude Code", "agy" or "local"; null when it is none of them.</summary>
     public static AgentInfo? Find(string text)
     {
         text = text.Trim();
@@ -243,7 +272,7 @@ public abstract class CliAgent : IAgent
     }
 
     /// <summary>The first of these programs in a folder on PATH, or in one of the other folders.</summary>
-    protected static string? OnPath(string[] names, params string?[] otherFolders)
+    public static string? OnPath(string[] names, params string?[] otherFolders)
     {
         var folders = (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries);
         foreach (var dir in folders.Concat(otherFolders.OfType<string>()))
