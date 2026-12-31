@@ -101,4 +101,70 @@ public static partial class Tests
         }
         InOrder(r, "in the end");
     }
+
+    public static void ALockThatIsJustBeingRemovedIsWaitedFor()
+    {
+        using var folder = new TempFolder("cglock-");
+        var git = GitRepo.Init(folder.Path);
+        var name = Path.Combine(folder.Path, ".git", "config.lock");
+        File.WriteAllText(name, "");
+        // Removed by one while another still has it open: on Windows the name stays until then, and opening it is denied.
+        var open = new FileStream(name, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        if (OperatingSystem.IsWindows()) new FileStream(name, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1, FileOptions.DeleteOnClose).Dispose();
+        else File.Delete(name);
+        // Longer than the lock itself is tried for.
+        var gone = Task.Run(() => { Thread.Sleep(600); open.Dispose(); });
+        git.Set("spaice", "was", "set");
+        gone.Wait();
+        Check.Contains(File.ReadAllText(Path.Combine(folder.Path, ".git", "config")), "was = \"set\"", "it waited, and then wrote");
+        Check.True(!File.Exists(name), "and left no lock");
+    }
+
+    public static void FoldersOfOneRepositoryThatAreResetAtOnceTakeTurns()
+    {
+        using var folder = WithOldBranches();
+        var commit = GitRepo.Open(folder.Path).Branches()["main"];
+        var made = Enumerable.Range(0, 8).Select(i =>
+        {
+            var (dir, link) = (Path.Combine(folder.Path, "folders", "f" + i), Path.Combine(folder.Path, ".git", "worktrees", "f" + i));
+            Directory.CreateDirectory(dir);
+            Directory.CreateDirectory(link);
+            File.WriteAllText(Path.Combine(link, "HEAD"), commit + "\n");
+            File.WriteAllText(Path.Combine(link, "commondir"), "../..\n");
+            File.WriteAllText(Path.Combine(link, "gitdir"), Path.Combine(dir, ".git").Replace('\\', '/') + "\n");
+            File.WriteAllText(Path.Combine(dir, ".git"), "gitdir: " + link.Replace('\\', '/') + "\n");
+            return dir;
+        }).ToList();
+        // Each takes the repository's config.lock for a moment, and removes it.
+        Task.WaitAll(made.Select(dir => Task.Factory.StartNew(() =>
+        {
+            for (var round = 0; round < 25; round++) GitRepo.Open(dir).Discard(commit);
+        }, TaskCreationOptions.LongRunning)).ToArray());
+        foreach (var dir in made) Check.Equal("two\n", File.ReadAllText(Path.Combine(dir, "n.txt")), "with its files");
+        Check.True(!File.Exists(Path.Combine(folder.Path, ".git", "config.lock")), "and no lock is left");
+    }
+
+    public static void AFolderThatMayNotBeWrittenToIsSaidAtOnce()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        using var folder = new TempFolder("cglock-");
+        var git = GitRepo.Init(folder.Path);
+        var dir = new DirectoryInfo(Path.Combine(folder.Path, ".git"));
+        var rule = new System.Security.AccessControl.FileSystemAccessRule(System.Security.Principal.WindowsIdentity.GetCurrent().User!,
+            System.Security.AccessControl.FileSystemRights.CreateFiles, System.Security.AccessControl.AccessControlType.Deny);
+        var rights = dir.GetAccessControl();
+        rights.AddAccessRule(rule);
+        dir.SetAccessControl(rights);
+        try
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            Check.Throws<UnauthorizedAccessException>(() => git.Set("spaice", "was", "set"), "config.lock");
+            Check.True(watch.Elapsed < TimeSpan.FromSeconds(3), $"no lock is waited for that isn't there, but it took {watch.Elapsed}");
+        }
+        finally
+        {
+            rights.RemoveAccessRule(rule);
+            dir.SetAccessControl(rights);
+        }
+    }
 }

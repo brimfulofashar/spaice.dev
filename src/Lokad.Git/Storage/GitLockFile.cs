@@ -23,24 +23,39 @@ internal sealed class GitLockFile : IDisposable
         int fileExists = OperatingSystem.IsWindows() ? unchecked((int)0x80070050) : 17;
         _destination = destination;
         _path = (temporary ?? destination) + ".lock";
-        try
+        for (int attempt = 0; ; attempt++)
         {
-            if (preservePermissions && !OperatingSystem.IsWindows())
+            try
             {
-                var mode = File.Exists(destination) ? File.GetUnixFileMode(destination) :
-                    UnixFileMode.UserRead | UnixFileMode.UserWrite;
-                _stream = new FileStream(_path, new FileStreamOptions
+                if (preservePermissions && !OperatingSystem.IsWindows())
                 {
-                    Mode = FileMode.CreateNew, Access = FileAccess.Write, Share = FileShare.None,
-                    UnixCreateMode = mode & (UnixFileMode)0x1ff
-                });
+                    var mode = File.Exists(destination) ? File.GetUnixFileMode(destination) :
+                        UnixFileMode.UserRead | UnixFileMode.UserWrite;
+                    _stream = new FileStream(_path, new FileStreamOptions
+                    {
+                        Mode = FileMode.CreateNew, Access = FileAccess.Write, Share = FileShare.None,
+                        UnixCreateMode = mode & (UnixFileMode)0x1ff
+                    });
+                }
+                else _stream = new FileStream(_path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+                _owned = true;
+                return;
             }
-            else _stream = new FileStream(_path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
-            _owned = true;
-        }
-        catch (IOException e) when (e.HResult == fileExists || File.Exists(_path) || Directory.Exists(_path))
-        {
-            throw new GitLockException();
+            catch (IOException e) when (e.HResult == fileExists || File.Exists(_path) || Directory.Exists(_path))
+            {
+                throw new GitLockException();
+            }
+            // Windows denies access to a name whose file is being deleted:
+            // its owner is releasing the lock. Once the name is gone, only
+            // another try tells that from a directory we may not write to.
+            catch (UnauthorizedAccessException) when (OperatingSystem.IsWindows() && File.Exists(_path))
+            {
+                throw new GitLockException();
+            }
+            catch (UnauthorizedAccessException) when (OperatingSystem.IsWindows() && attempt < 8)
+            {
+                Thread.Sleep(4);
+            }
         }
     }
 

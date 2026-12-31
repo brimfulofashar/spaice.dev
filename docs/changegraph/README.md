@@ -102,7 +102,7 @@ Needs only the .NET 10 SDK, on any OS. ChangeGraph uses no NuGet packages and no
 
 ```sh
 dotnet build src/ChangeGraph.Cli
-dotnet run --project tests/ChangeGraph.Tests        # 163 tests, incl. randomized ones (25 of them compare with git, and are skipped without it)
+dotnet run --project tests/ChangeGraph.Tests        # 166 tests, incl. randomized ones (25 of them compare with git, and are skipped without it)
 src/ChangeGraph.Cli/demo.sh                           # walkthrough with the CLI
 ```
 

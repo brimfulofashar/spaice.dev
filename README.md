@@ -122,7 +122,7 @@ dotnet test external/BlazorTextDiff/tests/BlazorTextDiff.Blazonia.Tests
 | `src/AIWorkspace.App/Controls` | `RangeSlider`, `BladeGrip` (a blade's resize handle) and `BladeRow` (blades side by side, one of them filling the width), Avalonia controls; their Blazonia components are generated into `src/AIWorkspace.App/generated` |
 | `src/AIWorkspace.App/Styles/Workspace.axaml` | The style classes the pages use; the colours (light and dark), those of the diff, the Markdown and Fluent's own controls included, are in `App.axaml` |
 | `src/ChangeGraph.Core` | ChangeGraph: features as git branches, what each change means, and what uses what. Its language grammars are in `grammars` |
-| `src/Lokad.Git` | The implementation of git that ChangeGraph uses, from [Lokad/Git](https://github.com/Lokad/Git) (MIT) |
+| `src/Lokad.Git` | The implementation of git that ChangeGraph uses, from [Lokad/Git](https://github.com/Lokad/Git) (MIT). Changed here: `Storage/GitLockFile.cs` takes a lock that is just being removed on Windows for a lock, not for a missing permission |
 | `src/ChangeGraph.Cli`, `src/ChangeGraph.Server` | ChangeGraph's own command-line program, `cg`, and its server. The app needs neither |
 | `docs/changegraph` | How ChangeGraph works, and a guide for agents that use `cg` |
 | `tests/AIWorkspace.App.Tests`, `tests/ChangeGraph.Tests` | The tests of the app and of ChangeGraph |
