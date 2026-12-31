@@ -8,13 +8,14 @@ namespace spaice.dev.App.Shipping;
 /// <summary>The commands that send work to GitHub.</summary>
 [Part]
 public sealed class ShippingCommands(AppData data, Notices notices, Solutions solutions, Tree tree, TaskBook book, Places places, CommandLog log, Picks picks,
-    Publishing publishing, Releases releases, ChatSharing sharing, Finder finder) : ICommands
+    Publishing publishing, Releases releases, Teammates teammates, ChatSharing sharing, Finder finder) : ICommands
 {
     public IEnumerable<SpaiceCommand> Commands =>
     [
         new(400, "tick", "[feature]", "Tick a feature (and those under it) to publish or release", a => CmdTick(a, true), Features),
         new(410, "untick", "[feature | all]", "Untick a feature, or all of them", a => CmdTick(a, false), a => Features(a).Append("all")),
         new(420, "share", "", "Let the task's chat go to GitHub with the next push (asks first); without it, chats stay on this computer", CmdShare),
+        new(425, "get", "", "Get what others have sent to GitHub: their features, releases and tasks", CmdGet),
         new(430, "push", "", "Push the task's feature, and those it builds on, to GitHub", CmdPush),
         new(440, "publish", "", "Publish the ticked features (or this one), each as its own branch", CmdPublish),
         new(450, "release", "<name> [on <release>]", "Release the ticked features (or this one) as <name>, on the original code or on an earlier release", CmdRelease, a => a.IndexOf(' ') is > 0 and var end ? (solutions.Sol(data.U.Project)?.Releases() ?? []).Select(r => $"{a[..end]} on {r.Name}") : []),
@@ -56,6 +57,13 @@ public sealed class ShippingCommands(AppData data, Notices notices, Solutions so
         await publishing.PushTask(t.Id);
     }
 
+    private Task CmdGet(string args)
+    {
+        if (solutions.Proj(data.U.Project) is not { } p) { log.Err("Pick a project first."); return Done; }
+        if (!teammates.CanGet(p)) { log.Err(p.Remote is null ? "Set the project's GitHub repository in its settings first." : "Wait for the work in progress to finish."); return Done; }
+        return teammates.Ask(p);
+    }
+
     private Task CmdShare(string args)
     {
         if (book.Task(data.U.Task) is not { } t) { log.Err("Open a task first: /share shares its chat."); return Done; }
@@ -85,7 +93,7 @@ public sealed class ShippingCommands(AppData data, Notices notices, Solutions so
     private async Task CmdRelease(string args)
     {
         var words = args.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        var (name, on) = (args.Trim(), (string?)null);
+        var (name, on, named) = (args.Trim(), (string?)null, false);
         if (name.Length == 0) { log.Err("Name the release: /release <name>, e.g. /release v1.2"); return; }
         if (words.Length is 2 or 3 && words[1].ToLowerInvariant() is "on" or "--on")
         {
@@ -97,10 +105,11 @@ public sealed class ShippingCommands(AppData data, Notices notices, Solutions so
                 return;
             }
             // The original code is what a release builds on anyway.
-            (name, on) = (words[0], solutions.Sol(data.U.Project)!.IsStart(below) ? null : below.Name);
+            (name, on, named) = (words[0], solutions.Sol(data.U.Project)!.IsStart(below) ? null : below.Name, true);
         }
         if (!TickIfNone()) return;
-        releases.BeginRelease(on);
+        if (named) releases.BeginRelease(on);
+        else releases.BeginRelease();
         if (releases.RForm is null) { log.Err("Nothing to release."); return; }
         if (releases.ReleaseNameProblem(name) is { } problem) { releases.CancelRelease(); log.Err(problem); return; }
         await releases.Release(name);

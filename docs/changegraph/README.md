@@ -37,7 +37,7 @@ git client and shows which features fit together.
 | Scoped (forward) undo | `cg withdraw` removes a change from one feature. Features that pulled it keep it and one of them becomes its owner. |
 | Undo with a reason | `revoke` (it is wrong) and `supersede` (use this fix) notify every holder without removing anything silently. |
 | Changed under you | Editing a symbol notifies other features that carry or use it. |
-| Conflicts | Stored, not blocking. A resolution is recorded for the pair of changes and reused automatically in every later combination that contains both. |
+| Conflicts | Stored, not blocking. A resolution is recorded for the changes that conflicted there and reused automatically in every later combination that contains them. |
 | Concurrent members | Two features adding members at the same spot both land; no conflict. |
 | Same symbol, created twice | When two features each create the same file, namespace or class independently, combining them links the two into one symbol instead of duplicating or replacing it. Members such as methods link only when their text is identical, so overloads stay separate. `pull` shows linked changes as "already there". |
 | Nested features | `FeatureA/SubFeature1` sees everything in `FeatureA` plus its own work, with no rebase when the parent moves on. `cg feature land` moves its changes up into the parent. If the parent withdraws a change the sub-feature's work depends on, the sub-feature adopts it instead of breaking. Releasing a sub-feature brings its parents. |

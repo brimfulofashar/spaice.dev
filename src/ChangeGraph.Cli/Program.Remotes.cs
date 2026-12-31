@@ -49,7 +49,7 @@ public static partial class Program
         catch (Exception e) when (Fails(e)) { return default; } // it is all worked out here, then
     }
 
-    private static bool Fails(Exception e) => e is CgException or HttpRequestException or IOException or InvalidDataException or System.Text.Json.JsonException;
+    private static bool Fails(Exception e) => Exchange.Fails(e);
 
     private static void Marks(Repository repo, CgServer server, string remote, TextWriter o)
     {
@@ -215,22 +215,18 @@ public static partial class Program
         var logins = new Logins(git);
         remote = Exchange.RemoteOf(git, remote, git.HeadBranch);
         var last = repo.Store.OplogHead;
-        using var server = Exchange.ServerOf(git, remote, toPush: false, logins);
-        var data = server == null ? HiddenData.Of(git, remote, toPush: false) : null;
-        var (moved, _) = git.Fetch(remote, Ways(logins), prune, hidden: data?.Look);
+        using var there = Exchange.Fetch(git, remote, logins, Ways(logins), prune);
+        var (moved, server, data, trouble) = there;
         if (moved.Count > 0) o.WriteLine($"From {git.ShownAddressOf(remote)}");
         Say(moved, o);
-        if (server != null)
-            try { Exchange.Bring(GitRepo.Open(git.WorkDir ?? git.Dir), server); }
-            catch (Exception e) when (Fails(e)) { Console.Error.WriteLine($"note: what was fetched is read here: {e.Message.Split('\n')[0]}"); }
+        if (trouble != null) Console.Error.WriteLine($"note: what others have worked out is worked out here again: {trouble}");
         repo = Repository.Open(cwd);
         try
         {
             repo.ReadAhead();
             foreach (var op in repo.Store.Operations().TakeWhile(op => op.Id != last).Reverse()) o.WriteLine("  " + op.Description);
             if (server != null && server.Start == repo.Start) Marks(repo, server, remote, o);
-            if (data?.Trouble is { } why) Console.Error.WriteLine($"note: what others have worked out is worked out here again: {why}");
-            else if (data != null) Marks(repo, data, remote, o);
+            if (data != null && trouble == null) Marks(repo, data, remote, o);
             // The current feature, and those it is part of.
             bool Meant(string name) => all || repo.Head == name || repo.Head.StartsWith(name + "/", StringComparison.Ordinal);
             var conflicts = false;

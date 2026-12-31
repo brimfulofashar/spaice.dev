@@ -324,7 +324,7 @@ A conflict appears in a feature that holds two changes editing the same unit dif
 ```
 To resolve: edit the file to the correct code (remove all marker lines), then
 `cg record -m "Resolve Total: keep discount"`. `cg status` should then show no conflict. The
-resolution is stored and reused wherever the same two changes meet (also for teammates after a
+resolution is stored and reused wherever the same changes meet (also for teammates after a
 `cg push`). To resolve a release conflict, pull one side into the feature that has the other
 (`cg pull /Other --symbol Total`), resolve there, then trial the release again.
 

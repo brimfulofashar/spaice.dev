@@ -85,6 +85,17 @@ public sealed partial class GitRepo
         Reopen();
     }
 
+    /// <summary>Whether a fetch leaves a branch of another repository alone. What is known of it here stays as it is.</summary>
+    public void LeaveOut(string remote, string branch, bool leave)
+    {
+        var (specs, mark) = (SettingsOf(remote, "fetch"), "^" + Heads + branch);
+        if (specs.Contains(mark) == leave) return;
+        if (specs.Count == 0) specs = [$"+{Heads}*:{Remotes}{remote}/*"];
+        var now = leave ? specs.Append(mark) : specs.Where(s => s != mark);
+        Guard(() => Patiently(() => _repo.SetConfigValues("remote", remote, "fetch", now.ToArray())));
+        Reopen();
+    }
+
     /// <summary>Settings are read when a repository is opened.</summary>
     private void Reopen() => _repo = Guard(() => GitStore.Open(WorkDir ?? Dir, _user));
 
@@ -245,7 +256,9 @@ public sealed partial class GitRepo
     /// <param name="force">Also when that loses something there.</param>
     /// <param name="follow">Sends annotated tags along that are on the way to these.</param>
     /// <param name="hidden">Is told which commit holds the data that cg keeps there.</param>
-    public List<RefMoved> Push(string remote, IEnumerable<(string Ref, string? To)> orders, TransferWays ways, bool force = false, bool follow = false, Action<string?>? hidden = null)
+    /// <param name="whole">All of it or, when one of them is refused, nothing.</param>
+    /// <param name="only">With force: the commit the first of them may be at there. At any other, it is refused.</param>
+    public List<RefMoved> Push(string remote, IEnumerable<(string Ref, string? To)> orders, TransferWays ways, bool force = false, bool follow = false, Action<string?>? hidden = null, bool whole = false, string? only = null)
     {
         using var there = Connect(AddressOf(remote, toPush: true), GitService.Receive, ways);
         hidden?.Invoke(there.Offered.Refs.TryGetValue(HiddenRef, out var data) ? data.ToString() : null);
@@ -264,10 +277,11 @@ public sealed partial class GitRepo
             var forced = now != null && to != null && (name.StartsWith(Tags, StringComparison.Ordinal) || !Has(now) || !IsAncestor(now, to));
             moved.Add(new(name, now, to, forced, !forced || force ? null : name.StartsWith(Tags, StringComparison.Ordinal) ? "there is another one of this name" : NotHere));
         }
-        var go = moved.Where(m => m.No == null).ToList();
+        if (only != null && moved.FirstOrDefault(m => m.Ref == all[0].Ref) is { From: { } from } first && from != only && first.Forced) moved[moved.IndexOf(first)] = first with { No = NotHere };
+        var go = whole && moved.Any(m => m.No != null) ? [] : moved.Where(m => m.No == null).ToList();
         if (go.Count > 0)
         {
-            var no = there.Client.Put(go.Select(m => (m.Ref, m.From is { } f ? ObjectId.Parse(f) : (ObjectId?)null, m.To is { } t ? ObjectId.Parse(t) : (ObjectId?)null)).ToList(), there.Offered.Refs.Values);
+            var no = there.Client.Put(go.Select(m => (m.Ref, m.From is { } f ? ObjectId.Parse(f) : (ObjectId?)null, m.To is { } t ? ObjectId.Parse(t) : (ObjectId?)null)).ToList(), there.Offered.Refs.Values, whole);
             moved = moved.Select(m => no.TryGetValue(m.Ref, out var why) ? m with { No = why } : m).ToList();
         }
         there.To.End();

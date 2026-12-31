@@ -17,6 +17,7 @@
 @inject RoleDialogs RoleDialogs
 @inject SolutionFolder SolutionFolder
 @inject Solutions Solutions
+@inject Teammates Teammates
 @inject Tree Tree
 @inject Workers Workers
 @{
@@ -32,6 +33,10 @@
             @if (N.IsTrunk)
             {
                 <Button Classes="ghost" ToolTip.Tip="Describe the project and have the agent propose its features, with the files that belong to each, for you to review (/project plan)" IsEnabled="@(Solutions.Sol(N.Project) is not null)" OnClick='() => CommandList.Click("/project plan")'><Icon Of="Icons.Send" Text="Plan features…" /></Button>
+                @if (P is { Remote: not null } shared)
+                {
+                    <Button Classes="ghost" ToolTip.Tip="Get what others have sent to GitHub: their features, releases and tasks (/get)" IsEnabled="@Teammates.CanGet(shared)" OnClick='() => CommandList.Click("/get")'><Icon Of="Icons.Get" Text="Get" /></Button>
+                }
             }
             <Button Classes="ghost" ToolTip.Tip="Add a sub-feature to the picked feature, built on it" IsEnabled="@(Solutions.Sol(N.Project) is not null)" OnClick="() => InlineNames.BeginEdit(new InlineEdit('n', true, Parent: nid))"><Icon Of="Icons.Add" Text="Sub-feature" /></Button>
             @if (Solutions.Sol(N.Project) is { } shown && shown.Head != N.Feature)
@@ -291,7 +296,7 @@
 
     Task MakeRelease()
     {
-        CommandLog.Echo("/release " + _release.Trim() + (Releases.RForm?.On is { } on ? " on " + on : ""));
+        CommandLog.Echo("/release " + _release.Trim() + (Releases.RForm is { } d ? Releases.OnOf(d) : ""));
         return Releases.Release(_release);
     }
 

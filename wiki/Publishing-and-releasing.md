@@ -57,6 +57,8 @@ A release holds the features you ticked and what they need. **Nothing is carried
 
 It also means you tick everything you want, every time. The ticks are remembered, so usually you only change what's different.
 
+**One exception:** if the latest release was made by a teammate, yours builds on it, so that their work isn't dropped by accident. To start from the original code anyway, choose `r0` under **Build on**. The box then says what is left out.
+
 ### Add to an earlier release
 
 To keep everything from a release and add to it, choose it under **Build on**, or type `/release v1.1 on v1.0`. Use this for a fix or a small addition.
@@ -75,3 +77,5 @@ spaice checks that the code fits together, not that it works. Build and test the
 ### If someone committed to `main` on GitHub
 
 spaice shows you their commits and asks before it replaces them. If you want to keep one, cancel, and make a branch of it on GitHub first. Until you decide, your release stays in the project's folder.
+
+This is only about commits made by hand. A teammate's release is never replaced: see [Working at the same time](Working-with-others.md#working-at-the-same-time).

@@ -13,6 +13,14 @@ Features are ordinary git branches and releases are ordinary tags, so people who
 
 They get the features, the finished tasks and the reason for every change.
 
+## Get what others have sent
+
+spaice looks for it by itself when you open it and while you work, at most every ten minutes. A line at the top says what came: new features, more work in features you already have, releases, and the tasks that go with them.
+
+To look right away, press **Get** on `main` in the Features blade, or type `/get`.
+
+This only reads from GitHub. Nothing of yours is sent. A project that you have never pushed isn't looked up.
+
 ## What others can see
 
 | | Goes to GitHub |
@@ -22,7 +30,7 @@ They get the features, the finished tasks and the reason for every change.
 | Your chats | Only the ones you share |
 | Your settings, allowed commands and the layout of your window | Never |
 
-**Check what you call your tasks** if the repository is public: the names go along.
+**Mind the first line you type** if the repository is public. A task is named after it, up to 80 characters, and the name goes along, also for tasks you reject and for questions you ask on `main`. Renaming or deleting the task later doesn't take the first name back. The rest of what you type stays here.
 
 ## Share a chat
 
@@ -37,7 +45,9 @@ A chat holds everything you and the agent said, so it stays on your computer unl
 
 ## Working at the same time
 
-- **Work in different features.** spaice can't bring other people's commits into a feature branch yet. If GitHub has commits in a feature that you don't have, sending that feature is refused, and nothing is overwritten.
-- **Leave `main` to releases.** Commits made there by hand are replaced by the next release, after a question.
+- **You can work in the same feature.** When you push and a teammate has sent work to it, spaice puts both together and sends the result.
+- **If you both changed the same place,** nothing is sent and both versions are kept. Press **Bring both together**, then start a task in that feature and ask the agent to make one version of them. Push again when it's done.
+- **Releases follow each other.** If a teammate has released since you last looked, yours isn't sent and theirs stays. The release box opens again with yours on top of theirs, for you to look at and release.
+- **Leave `main` to releases.** Commits made there by hand are replaced by the next release, after a question. Releases never are.
 - **Use the same version.** If someone still uses v2.0.0, their push takes the task names, reasons and file descriptions off GitHub until someone with a newer version pushes.
 - In a clone, sub-tasks show as ordinary tasks.

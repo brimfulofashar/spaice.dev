@@ -126,6 +126,7 @@ In the lists below, `< >` is something you fill in, `[ ]` is optional, and `|` m
 | Command | What it does |
 |---|---|
 | `/push` | Sends the task's feature to GitHub |
+| `/get` | Gets what others have sent to GitHub |
 | `/tick [feature]`, `/untick [feature \| all]` | Ticks or unticks a feature, with those under it |
 | `/publish` | Sends the ticked features, after asking |
 | `/release <name>` | Releases the ticked features |

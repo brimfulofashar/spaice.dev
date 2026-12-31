@@ -185,7 +185,8 @@ public sealed class TaskChanges(AppData data, Activity activity, Solutions solut
             var first = g.Changes[0];
             var task = book.TaskOfGroup(g.Group);
             all.Add(new FileVersion(g.Group, s.ActsOf(s.Group(g.Group)).GetValueOrDefault(path, "M"),
-                book.RecordingOf(g.Group)?.Time ?? Millis(g.Changes[^1].Time), task?.Id,
+                // ChangeGraph gives the original files no time of their own, so that everyone has the same ones.
+                first.Origin == Imported ? Millis(s.StartTime) : book.RecordingOf(g.Group)?.Time ?? Millis(g.Changes[^1].Time), task?.Id,
                 first.Origin == Imported ? "The original file" : task?.Title ?? first.Intent, first.Origin));
         }
         if (all.Count == 0) return null;
@@ -291,7 +292,7 @@ public sealed class TaskChanges(AppData data, Activity activity, Solutions solut
                    + (t?.Reply is { } reply ? "\n\n" + reply : "");
         if (solutions.Sol(data.U.Project) is not { } s || data.U.File is not { } path || ChangesOf(s, v, path) is not [var first, ..] cs) return "";
         if (first.Origin == Imported)
-            return $"## The original file\nAs it was when the solution's ChangeGraph repository was made (release {s.StartName}), {When(Millis(first.Time))}.";
+            return $"## The original file\nAs it was when the solution's ChangeGraph repository was made (release {s.StartName}), {When(v.Time)}.";
         var units = string.Join("\n", cs.Select(c => "- " + Cap(c.Summary)).Distinct());
         var footer = $"\n\n**In this file**\n{units}\n\n*Recorded in **/{first.Origin}** by {first.Author}, {When(v.Time)}.*";
         return t is not null

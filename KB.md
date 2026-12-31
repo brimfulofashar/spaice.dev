@@ -188,7 +188,10 @@ Files, History, the diff, "Why it changed" and "About this file" are all in this
 | Release | Makes one tagged commit from `r0`, the ticked features and what they build on, and moves `main` to it. With a GitHub repository, it is published too | `/release <name>` |
 | Build on | Starts from an earlier release instead: everything in that one stays, ticked or not | `/release <name> on <release>` |
 | Check before releasing | Shows whether the features fit together. Two that changed the same thing are named, and Release stays off until that is settled | in the release box |
-| Commits on GitHub's `main` | Commits that spaice didn't make are listed, and replaced only when you say so | asks first |
+| Get what others sent | Brings teammates' new features, their work in features you have too, their releases and their tasks. spaice also looks by itself when it opens and as you go, at most every ten minutes, and only once the project has been to GitHub | `/get` |
+| Both changed the same feature | Work in different places is put together, also when a push needs it. Where both changed the same place, both versions are kept, and a button puts them into the feature for a task to make one of them | automatic, `/problem fix` |
+| Someone released first | Your release isn't sent and theirs stays. The release box opens again, with yours on top of theirs | automatic |
+| Commits on GitHub's `main` | Commits that spaice didn't make are listed, and replaced only when you say so. A release is never replaced | asks first |
 | Commits on the local `main` | Commits made by hand are kept as a feature named `main-before-<release>` | automatic |
 | Progress | The top bar shows what is being sent, and the window stays usable | automatic |
 | Tasks travel along | Task names, final replies and file descriptions go with every push, so a clone has them | automatic |
@@ -222,7 +225,7 @@ What is kept where:
 | History | Earlier lines, and a search through them | ↑ ↓, Ctrl+R |
 | Problem bar | What went wrong, sometimes with something to do about it | `/problem [fix or dismiss]` |
 
-All commands: `/help` `/cd` `/ls` `/project` `/feature` `/period` `/assign` `/task` `/new` `/plan` `/handover` `/done` `/reject` `/reopen` `/stop` `/discard` `/log` `/files` `/diff` `/version` `/compare` `/diffview` `/why` `/tick` `/untick` `/share` `/push` `/publish` `/release` `/yes` `/no` `/problem` `/peek` `/close` `/fold` `/unfold` `/chat` `/theme` `/jobs` `/folder` `/check` `/more` `/clear`
+All commands: `/help` `/cd` `/ls` `/project` `/feature` `/period` `/assign` `/task` `/new` `/plan` `/handover` `/done` `/reject` `/reopen` `/stop` `/discard` `/log` `/files` `/diff` `/version` `/compare` `/diffview` `/why` `/tick` `/untick` `/share` `/push` `/get` `/publish` `/release` `/yes` `/no` `/problem` `/peek` `/close` `/fold` `/unfold` `/chat` `/theme` `/jobs` `/folder` `/check` `/more` `/clear`
 
 ### 3.10 The window
 
@@ -340,11 +343,13 @@ All commands: `/help` `/cd` `/ls` `/project` `/feature` `/period` `/assign` `/ta
 | 49 | You name a release yourself, and it goes to `main` with a tag of that name | Agreed | |
 | 50 | A release holds only the ticked features and what they depend on. Nothing comes from earlier releases | Owner | Each release used to build on the one before, so a feature that had shipped couldn't be taken out |
 | 51 | Only tagged releases are on `main`. Everything else is in a feature | Owner | Nothing is ever pulled from `main`. ChangeGraph would put releases on a branch called `latest` and treat `main` as a feature, so spaice moves `main` itself |
-| 52 | Ask before replacing commits on GitHub's `main` | Owner | Publishing used to be refused, with no way forward. The replaced commits also leave the branch's history |
+| 52 | Ask before replacing commits on GitHub's `main`, and never replace a release | Owner | Publishing used to be refused, with no way forward. The replaced commits also leave the branch's history. A teammate's release counted as such commits, so one click could remove it |
 | 53 | Binary files are recorded and released like any other file | Owner | They were skipped without a word, so pages were released without their images |
 | 54 | Publishing never holds up the window, and shows how far it is | Owner | The window used to hang |
-| 55 | An optional "Build on" an earlier release, with `r0` as the default | Owner | For adding to a release or fixing an old one, without giving up decision 50 |
+| 55 | An optional "Build on" an earlier release, with `r0` as the default | Owner | For adding to a release or fixing an old one, without giving up decision 50. Decision 116 is the exception |
 | 56 | Two features that change the same thing stop the release until it is settled | Owner | Accepted as it is; the release box shows it beforehand |
+| 116 | When the latest release is a teammate's, a new one builds on it unless you choose otherwise | Agent | On the original code, the next release would drop the teammate's features without anyone having decided it. The box says what is left out when you choose `r0` |
+| 117 | What teammates sent is brought in without being asked for, but only read. Nothing is sent, and where two people changed the same place, nothing is mixed until you say so | Agent | New work of others showed up only with `cg` or in a new clone |
 
 ### 4.5 What is kept, and privacy
 
@@ -481,7 +486,7 @@ All commands: `/help` `/cd` `/ls` `/project` `/feature` `/period` `/assign` `/ta
 - ChangeGraph can miss a link it can't see in the code: reflection, configuration, ids shared between files.
 - When a newer ChangeGraph reads a file better than the one that recorded it, the first edit of that file lists more changes than were made. Nothing is lost, but two features that both do this to one file get a conflict.
 - Two features that work alone can still break each other. Nothing builds or tests the combination before it is released. The check could run there, too.
-- There is no way in spaice to bring in commits that someone else pushed to a feature. The message points to `cg fetch --merge --all`.
+- A feature that a teammate deleted on GitHub stays in your project until you delete it there too.
 - Bringing back a deleted feature needs `cg op undo`.
 - A release that wasn't published before spaice was closed can't be published by itself afterwards. It goes along with the next one.
 - An SSH key with a passphrase needs `ssh-agent`.
@@ -495,6 +500,7 @@ All commands: `/help` `/cd` `/ls` `/project` `/feature` `/period` `/assign` `/ta
 **Working together**
 - If someone still on v2.0.0 pushes, task names, replies and descriptions disappear from GitHub until someone on v2.1.0 pushes again.
 - In a clone, sub-tasks are ordinary tasks.
+- A task's name is the first line of its first prompt. It goes to GitHub with the next push even if the task was rejected or is a question, and the first name goes along even after the task is renamed.
 - Projects from v1.4.0 or earlier start afresh.
 
 **The program**
@@ -510,7 +516,7 @@ All commands: `/help` `/cd` `/ls` `/project` `/feature` `/period` `/assign` `/ta
 - **Moving a made feature to another parent.** Agreed as the next step after rearranging the proposal and the order. A feature with work needs its work moved along.
 - **Every agent's brief, kept current.** Tell Codex and Antigravity about work recorded since a long task began. Suggested, not started.
 - **A real task that hands work over, and a real plan with parts at the same time**, with Codex and with Antigravity.
-- **Fetching others' commits and undoing a deletion inside spaice**, so that nobody needs `cg`. ChangeGraph can do both.
+- **Undoing a deletion inside spaice**, so that nobody needs `cg`. ChangeGraph can do it.
 - **A real task with Codex and with Antigravity**, after which the caution on the website can go.
 - **`/peek`** is named after the removed prompt view; `/show` would say better what it does.
 

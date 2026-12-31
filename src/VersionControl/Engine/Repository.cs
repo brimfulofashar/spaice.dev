@@ -1080,7 +1080,8 @@ public sealed partial class Repository
 
     /// <param name="on">The release to build on; the latest one if none is named.</param>
     /// <param name="latest">Makes it the latest one also when it does not build on the one that was.</param>
-    public ReleaseReport ReleaseCreate(string name, IReadOnlyList<string> features, string? on = null, bool allowConflicts = false, bool latest = false, IReadOnlyList<string>? changes = null, IReadOnlyList<string>? with = null)
+    /// <param name="after">The commits of other releases that its own is to follow as well, so that a branch which is there can go on to it.</param>
+    public ReleaseReport ReleaseCreate(string name, IReadOnlyList<string> features, string? on = null, bool allowConflicts = false, bool latest = false, IReadOnlyList<string>? changes = null, IReadOnlyList<string>? with = null, IReadOnlyList<string>? after = null)
     {
         using var _ = Lock("release create");
         if (Store.HasRelease(name)) throw new CgException($"Release '{name}' already exists");
@@ -1102,7 +1103,8 @@ public sealed partial class Repository
             // It follows the release it builds on. The features are named, not merged: a later release may leave one out, and
             // nobody's branch loses its code by that. What takes the place of the latest one follows that, too, so that
             // whoever follows the branch only ever goes forward.
-            r.Commit = Git.WriteCommit(TreeOf(report.Snapshot, r.Features.Values.Select(f => f.Commit).Where(c => c.Length > 0).Prepend(below).ToList()), new[] { below }.Concat((r.With ?? []).Select(w => Store.GetRelease(w).Commit)).Concat(r.Latest ? [last.Commit] : []).Distinct().ToList(), ReleaseMessage(r, false), CommitAuthor, time);
+            r.Commit = Git.WriteCommit(TreeOf(report.Snapshot, r.Features.Values.Select(f => f.Commit).Where(c => c.Length > 0).Prepend(below).ToList()), new[] { below }.Concat((r.With ?? []).Select(w => Store.GetRelease(w).Commit)).Concat(r.Latest ? [last.Commit] : [])
+                .Concat((after ?? []).Where(c => Store.AllReleases().Any(x => x.Commit == c))).Distinct().ToList(), ReleaseMessage(r, false), CommitAuthor, time);
             r.Tag = Git.WriteTag(name, r.Commit, ReleaseMessage(r, true, report.Loose), time);
             r.Created = time.ToUniversalTime();
             Store.SaveCommit(r.Commit, new KnownCommit { Base = name });
@@ -1110,6 +1112,21 @@ public sealed partial class Repository
             return 0;
         });
         return report;
+    }
+
+    /// <summary>Takes a release back that nobody has yet, and nothing here builds on. Its name is free again.</summary>
+    public void ReleaseDelete(string name)
+    {
+        using var _ = Lock("release delete");
+        var release = Store.GetRelease(name);
+        if (release.On == null) throw new CgException($"{name} is where ChangeGraph's history starts");
+        if (Store.AllReleases().FirstOrDefault(r => r.On == name || r.With?.Contains(name) == true) is { } above) throw new CgException($"{above.Name} builds on {name}");
+        if (Store.AllFeatures().FirstOrDefault(f => f.BaseRelease == name) is { } user) throw new CgException($"/{user.Name} builds on {name}");
+        Mutate("release delete", $"take back release {name}", () =>
+        {
+            Store.DeleteRelease(name);
+            return 0;
+        });
     }
 
     public void Export(string release, string directory)

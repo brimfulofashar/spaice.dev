@@ -41,7 +41,7 @@ public sealed class RepositoryNotes(AppData data, Activity activity, Solutions s
             var said = told.Descriptions.GetValueOrDefault(g.Key);
             var task = said?.Task is { } id ? told.Tasks.GetValueOrDefault(id) : null;
             var chat = task is null ? [] : ChatOf(s, told, said!.Task!, feature).Messages;
-            var recording = new Recording { Group = g.Key, Time = time, Reply = said?.Text is { Length: > 0 } reply ? reply : null, Pushed = p.Remote is not null && s.IsPushed(feature) };
+            var recording = new Recording { Group = g.Key, Time = time, Reply = said?.Text is { Length: > 0 } reply ? reply : null, Pushed = p.Remote is not null && s.IsThere(feature, changes) };
             var note = new Message
             {
                 Who = "note", Time = time,

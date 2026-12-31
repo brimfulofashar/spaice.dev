@@ -39,6 +39,33 @@ public static class Exchange
         finally { File.Delete(pack); }
     }
 
+    /// <summary>
+    /// Fetches, with what the others have worked out about the commits: it is laid ready for whoever reads them next.
+    /// Nothing here changes but what is known of the other repository, so a repository that is open need not be closed.
+    /// </summary>
+    public static Fetched Fetch(GitRepo git, string remote, ILogins logins, TransferWays ways, bool prune = false)
+    {
+        var server = ServerOf(git, remote, toPush: false, logins);
+        try
+        {
+            var data = server == null ? HiddenData.Of(git, remote, toPush: false) : null;
+            var (moved, _) = git.Fetch(remote, ways, prune, hidden: data?.Look);
+            string? trouble = null;
+            if (server != null)
+                try { Bring(GitRepo.Open(git.WorkDir ?? git.Dir), server); }
+                catch (Exception e) when (Fails(e)) { trouble = e.Message.Split('\n')[0]; }
+            return new Fetched(moved, server, data, trouble ?? data?.Trouble);
+        }
+        catch
+        {
+            server?.Dispose();
+            throw;
+        }
+    }
+
+    /// <summary>What can go wrong with another repository or the way to it.</summary>
+    public static bool Fails(Exception e) => e is CgException or HttpRequestException or IOException or InvalidDataException or System.Text.Json.JsonException;
+
     /// <summary>Lays ready what the server knows about commits that have been fetched and not read here.</summary>
     public static int Bring(GitRepo git, CgServer server) => server.Start == null ? 0 : Repository.Bring(git, server.Get);
 
@@ -73,4 +100,28 @@ public static class Exchange
             return news;
         }
     });
+}
+
+/// <summary>What a fetch got.</summary>
+/// <param name="Moved">The branches and tags that are new or have moved.</param>
+/// <param name="Server">The cg-server it came from, if it is one.</param>
+/// <param name="Data">What is kept there for cg otherwise.</param>
+/// <param name="Trouble">Why what others have worked out has to be worked out here again, if so.</param>
+public sealed record Fetched(List<RefMoved> Moved, CgServer? Server, HiddenData? Data, string? Trouble) : IDisposable
+{
+    /// <summary>Takes over marks and notes, once the repository has read what was fetched. Those that are only here go to a server.</summary>
+    /// <returns>What is new here, and how many notes were sent.</returns>
+    public (int Sent, List<string> News) TakeOver(Repository repo, string remote)
+    {
+        if (Server != null)
+        {
+            if (Server.Start != repo.Start) return (0, []);
+            var marks = Exchange.ShareMarks(repo, Server, remote);
+            var (sent, news) = Exchange.ShareNotes(repo, Server);
+            return (sent, [.. marks, .. news]);
+        }
+        return (0, Data == null || Trouble != null ? [] : Data.TakeMarks(repo));
+    }
+
+    public void Dispose() => Server?.Dispose();
 }

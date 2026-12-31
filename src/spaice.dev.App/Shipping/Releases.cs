@@ -13,6 +13,9 @@ public sealed record ReleaseDraft(string Project, string Name)
     /// <summary>The release it builds on; null for the original code.</summary>
     public string? On { get; init; }
 
+    /// <summary>The release main was at when this began.</summary>
+    public string? Latest { get; init; }
+
     public ReleaseTrial? Trial { get; init; }
 
     /// <summary>Why it couldn't be put together to look at.</summary>
@@ -21,7 +24,7 @@ public sealed record ReleaseDraft(string Project, string Name)
 
 /// <summary>Puts the ticked features together as a release on main, and publishes it.</summary>
 [Part]
-public sealed class Releases(AppData data, Notices notices, Solutions solutions, Tree tree, RepositoryNotes notes, Picks picks, Publishing publishing)
+public sealed class Releases(AppData data, Notices notices, Solutions solutions, Tree tree, RepositoryNotes notes, Picks picks, Publishing publishing, Teammates teammates)
 {
     // ---------- checking features ----------
 
@@ -39,19 +42,32 @@ public sealed class Releases(AppData data, Notices notices, Solutions solutions,
     // ---------- releasing ----------
 
     /// <summary>
-    /// Opens the box to name a release of the ticked features. It builds on the original code, unless an earlier release
-    /// is named or picked (<see cref="BuildOn"/>).
+    /// Opens the box to name a release of the ticked features. It builds on the original code, or on the latest release when
+    /// someone else made that one, so that their work isn't left out without a word. Another one can be picked
+    /// (<see cref="BuildOn"/>).
     /// </summary>
-    public void BeginRelease(string? on = null)
+    public void BeginRelease()
     {
-        if (data.U.Project is not { } pid || picks.Selection(pid).Checked.Count == 0) return;
-        PutTogether(new ReleaseDraft(pid, "") { On = on });
+        if (solutions.Sol(data.U.Project) is { } s) BeginRelease(Safely(s.LatestRelease, null) is { Other: not null } latest ? latest.Release.Name : null);
     }
+
+    /// <summary>The same, on a release that was named; null for the original code.</summary>
+    public void BeginRelease(string? on)
+    {
+        if (data.U.Project is not { } pid || solutions.Sol(pid) is not { } s || picks.Selection(pid).Checked.Count == 0) return;
+        PutTogether(new ReleaseDraft(pid, "") { On = on, Latest = LatestOf(s) });
+    }
+
+    /// <summary>How /release says what the release being named builds on: nothing where that is what it does anyway.</summary>
+    public string OnOf(ReleaseDraft d)
+        => solutions.Sol(d.Project) is not { } s ? "" : d.On is { } on ? " on " + on : Safely(s.LatestRelease, null) is { Other: not null } ? " on " + s.StartName : "";
+
+    private static string? LatestOf(Solution s) => Safely(s.LatestRelease, null)?.Release.Name;
 
     /// <summary>Picks what the release being named builds on: an earlier release, or null for the original code.</summary>
     public void BuildOn(string? release)
     {
-        if (RForm is { } d && d.On != release) PutTogether(new ReleaseDraft(d.Project, d.Name) { On = release });
+        if (RForm is { } d && d.On != release) PutTogether(new ReleaseDraft(d.Project, d.Name) { On = release, Latest = d.Latest });
     }
 
     private void PutTogether(ReleaseDraft draft)
@@ -69,12 +85,27 @@ public sealed class Releases(AppData data, Notices notices, Solutions solutions,
         {
             ReleaseTrial? trial = null;
             string? problem = null;
-            try { trial = await Task.Run(() => s.Trial(features, draft.On)); }
+            try
+            {
+                trial = await Task.Run(() =>
+                {
+                    var it = s.Trial(features, draft.On);
+                    return LeftOut(s, features, draft.On) is { } left ? it with { Warnings = [left, .. it.Warnings] } : it;
+                });
+            }
             catch (Exception ex) when (IsTrouble(ex)) { problem = ex.Message; }
             if (RForm != draft) return;
             RForm = draft with { Trial = trial, Problem = problem };
             data.Refresh();
         }
+    }
+
+    /// <summary>What someone else has released that a release of these features would take off main again; null when nothing.</summary>
+    private static string? LeftOut(Solution s, List<string> features, string? on)
+    {
+        if (s.LatestRelease() is not { Other: { } who } latest || latest.Release.Name == on) return null;
+        var left = s.Holds(latest.Release.Name).Except(features).Except(on is null ? [] : s.Holds(on)).Select(f => "/" + f).ToList();
+        return left.Count == 0 ? null : $"{latest.Release.Name}, which {who} released, has {string.Join(", ", left)}, and this one won't: build on {latest.Release.Name} to keep that";
     }
 
     public void CancelRelease()
@@ -111,6 +142,7 @@ public sealed class Releases(AppData data, Notices notices, Solutions solutions,
         var (picked, uses) = picks.Selection(p.Id);
         if (picked.Count == 0) return;
         var features = picked.Concat(uses).ToList();
+        if (p.Remote is not null && s.HasMetGitHub && !await IsLatest(p, s, d)) return;
         RForm = null;
         var steps = p.Remote is null ? 1 : 2;
         publishing.Progress(0, steps, $"Releasing {name}: putting together {Plural(features.Count, "feature")}…");
@@ -129,13 +161,14 @@ public sealed class Releases(AppData data, Notices notices, Solutions solutions,
             {
                 publishing.Progress(1, steps, $"Releasing {name}: publishing it to GitHub…");
                 var unkept = await notes.Keep(p, s);
-                var sent = RepositoryNotes.Told(await Task.Run(() => s.PublishRelease(name, replace: false)), unkept);
+                var sent = RepositoryNotes.Told(await Send(p, s, name), unkept);
                 notes.MarkPushed(p, s, created);
                 Safely(() => notes.Learn(p, s), false);
                 notices.Problem = new Problem(what + $" Published to {p.Remote} as {s.Trunk}, tagged {name}." + (sent.Note is { } note ? " " + note : ""), Good: true);
             }
         }
         catch (OutsideChangesException ex) { AskReplace(p, s, name, ex); }
+        catch (OvertakenException ex) { await StartOver(p, s, name, ex); }
         catch (Exception ex) when (IsTrouble(ex))
         {
             notices.Problem = created is not null
@@ -144,6 +177,58 @@ public sealed class Releases(AppData data, Notices notices, Solutions solutions,
         }
         notices.Busy = null;
         data.Commit();
+    }
+
+    /// <summary>
+    /// Sees whether someone else has released since the box was opened: then it shows the release on top of theirs, to be
+    /// looked at first. Without a connection the release is made here, and publishing it says what is wrong.
+    /// </summary>
+    private async Task<bool> IsLatest(Project p, Solution s, ReleaseDraft draft)
+    {
+        notices.Busy = "Looking for what others released…";
+        data.Commit();
+        try { await teammates.Get(p, s); }
+        catch (Exception ex) when (IsTrouble(ex)) { /* publishing says so */ }
+        notices.Busy = null;
+        if (Safely(s.LatestRelease, null) is not { Other: { } who } latest || latest.Release.Name == draft.Latest)
+        {
+            data.Commit();
+            return true;
+        }
+        notices.Problem = new Problem($"Not released yet: {who} has released {latest.Release.Name} meanwhile. Yours builds on it now, so nothing of theirs is lost. Look at it, then release it.");
+        BeginRelease();
+        return false;
+    }
+
+    /// <summary>Publishes a release. A feature someone else has gone on with gets their work first, and goes with both.</summary>
+    private async Task<Sent> Send(Project p, Solution s, string name, string? replace = null, Action<long>? sending = null)
+    {
+        try { return await Task.Run(() => s.PublishRelease(name, replace, sending)); }
+        catch (BehindException)
+        {
+            // The release itself is there.
+            var got = await teammates.Get(p, s);
+            var clashes = got.Clashes.Where(c => s.Holds(name).Contains(c.Feature)).ToList();
+            if (clashes.Count == 0) return await Task.Run(() => s.PublishRelease(name, progress: sending));
+            return new Sent([], 0, teammates.Settle(p, s, clashes, "").Text);
+        }
+    }
+
+    /// <summary>Someone else's release got to GitHub first: takes this one back, gets theirs, and opens the box again on top of it.</summary>
+    private async Task StartOver(Project p, Solution s, string name, OvertakenException e)
+    {
+        var first = string.Join(", ", e.Theirs.Select(t => $"{t.Name} by {t.By}"));
+        try
+        {
+            await Task.Run(() => s.TakeBack(name, e.Theirs.Select(t => t.Name)));
+            await teammates.Get(p, s);
+            notices.Problem = new Problem($"{name} wasn't released: {first} came first. Yours builds on it now, so nothing of theirs is lost. Look at it, then release it.");
+            BeginRelease();
+        }
+        catch (Exception ex) when (IsTrouble(ex))
+        {
+            notices.Problem = new Problem($"{name} isn't published: {first} came first, and it couldn't be put on top of that. {ex.Message}", "Try again", () => _ = PublishRelease(p, s, name));
+        }
     }
 
     /// <summary>
@@ -160,10 +245,10 @@ public sealed class Releases(AppData data, Notices notices, Solutions solutions,
             + string.Join("\n", e.Items.Take(shown).Select(x => "• " + x))
             + (e.Items.Count > shown ? $"\n• and {e.Items.Count - shown} more" : "")
             + $"\n\n{s.Trunk} only holds releases, so publishing {name} replaces them: they go from {s.Trunk}, and from its history on GitHub. To keep one, make a branch of it there first.",
-            () => _ = PublishRelease(p, s, name, replace: true), "Publish anyway");
+            () => _ = PublishRelease(p, s, name, e.Tip), "Publish anyway");
     }
 
-    private async Task PublishRelease(Project p, Solution s, string name, bool replace = false)
+    private async Task PublishRelease(Project p, Solution s, string name, string? replace = null)
     {
         var what = $"Publishing {name}…";
         notices.Busy = what;
@@ -172,13 +257,14 @@ public sealed class Releases(AppData data, Notices notices, Solutions solutions,
         {
             var sending = publishing.Sending(what);
             var unkept = await notes.Keep(p, s);
-            var sent = RepositoryNotes.Told(await Task.Run(() => s.PublishRelease(name, replace, sending)), unkept);
+            var sent = RepositoryNotes.Told(await Send(p, s, name, replace, sending), unkept);
             notes.MarkPushed(p, s, s.WorkFeatures().Select(f => f.Name));
             Safely(() => notes.Learn(p, s), false);
             notices.Problem = new Problem($"Published {name} to {p.Remote} as {s.Trunk}, tagged {name}."
-                + (replace ? " It replaced the commits made there outside spaice." : "") + (sent.Note is { } note ? " " + note : ""), Good: true);
+                + (replace is not null ? " It replaced the commits made there outside spaice." : "") + (sent.Note is { } note ? " " + note : ""), Good: true);
         }
         catch (OutsideChangesException ex) { AskReplace(p, s, name, ex); }
+        catch (OvertakenException ex) { await StartOver(p, s, name, ex); }
         catch (Exception ex) when (IsTrouble(ex))
         {
             notices.Problem = new Problem($"{name} is not all published: {ex.Message}", "Try again", () => _ = PublishRelease(p, s, name));
