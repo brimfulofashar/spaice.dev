@@ -141,7 +141,7 @@ public sealed partial class WorkspaceStore
     private void MarkPushed(Project p, Solution s, IEnumerable<string> features)
     {
         var there = features.Where(s.IsPushed).ToHashSet(StringComparer.Ordinal);
-        foreach (var r in D.Tasks.Where(t => ProjectOf(t) == p.Id && there.Contains(FeatureOf(t))).SelectMany(t => t.Recordings)) r.Pushed = true;
+        foreach (var r in D.Tasks.Where(t => t.Project == p.Id && there.Contains(t.Feature)).SelectMany(t => t.Recordings)) r.Pushed = true;
     }
 
     /// <summary>Says in the top bar how much has been sent, a few times a second: "Publishing 3 features…  1.4 MB".</summary>
@@ -328,10 +328,10 @@ public sealed partial class WorkspaceStore
     // ---------- pushing ----------
 
     /// <summary>Whether a task has recordings, and a GitHub repository to push them to.</summary>
-    public bool CanPush(WorkTask t) => t.Recordings.Count > 0 && Proj(ProjectOf(t))?.Remote is not null && Busy is null;
+    public bool CanPush(WorkTask t) => t.Recordings.Count > 0 && Proj(t.Project)?.Remote is not null && Busy is null;
 
     /// <summary>Whether a task has recordings that are not on GitHub yet.</summary>
-    public bool NotPushed(WorkTask t) => Proj(ProjectOf(t))?.Remote is not null && t.Recordings.Any(r => !r.Pushed);
+    public bool NotPushed(WorkTask t) => Proj(t.Project)?.Remote is not null && t.Recordings.Any(r => !r.Pushed);
 
     /// <summary>
     /// Pushes the task's recordings to the project's GitHub repository: its feature's branch, and those of the features it
@@ -339,23 +339,23 @@ public sealed partial class WorkspaceStore
     /// </summary>
     public async Task PushTask(string id)
     {
-        if (Task(id) is not { } t || Proj(ProjectOf(t)) is not { } p || Sol(p.Id) is not { } s || !CanPush(t)) return;
-        var what = $"Pushing /{FeatureOf(t)}…";
+        if (Task(id) is not { } t || Proj(t.Project) is not { } p || Sol(p.Id) is not { } s || !CanPush(t)) return;
+        var what = $"Pushing /{t.Feature}…";
         Busy = what;
         Commit();
         try
         {
             var sending = Sending(what);
-            List<string> features = [FeatureOf(t), .. Brings(s, [FeatureOf(t)])];
+            List<string> features = [t.Feature, .. Brings(s, [t.Feature])];
             var unkept = await Keep(p, s);
             var sent = Told(await System.Threading.Tasks.Task.Run(() => s.Push(features, sending)), unkept);
             MarkPushed(p, s, features);
             Safely(() => Learn(p, s), false);
-            Say(t, "note", $"Pushed to {p.Remote}: " + string.Join(", ", features.Select(f => $"/{f} → {s.BranchOf(f)}")) + "." + (sent.Note is { } note ? " " + note : ""));
+            t.Say("note", $"Pushed to {p.Remote}: " + string.Join(", ", features.Select(f => $"/{f} → {s.BranchOf(f)}")) + "." + (sent.Note is { } note ? " " + note : ""));
         }
         catch (Exception ex) when (IsTrouble(ex))
         {
-            Say(t, "error", "Not pushed: " + ex.Message);
+            t.Say("error", "Not pushed: " + ex.Message);
             Problem = new Problem("Not pushed: " + ex.Message, "Try again", () => _ = PushTask(id));
         }
         Busy = null;

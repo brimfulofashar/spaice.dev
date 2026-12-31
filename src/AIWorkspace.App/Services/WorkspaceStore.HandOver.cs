@@ -32,9 +32,6 @@ public sealed partial class WorkspaceStore
     /// <summary>The requests that went on by themselves when what they waited for ended: done when none is under way.</summary>
     public Task HandingOver { get; private set; } = System.Threading.Tasks.Task.CompletedTask;
 
-    /// <summary>The tasks whose last run failed or was stopped.</summary>
-    private readonly HashSet<string> _troubled = new(StringComparer.Ordinal);
-
     // ---------- the request ----------
 
     [GeneratedRegex(@"^[ \t]*(?<fence>`{3,}|~{3,})[ \t]*hand-?over[ \t]*\r?\n(?<in>.*?)(?:^[ \t]*\k<fence>[ \t]*\r?$|\z)", RegexOptions.Multiline | RegexOptions.Singleline | RegexOptions.IgnoreCase)]
@@ -83,11 +80,11 @@ public sealed partial class WorkspaceStore
 
     /// <summary>The task in another feature whose change this one makes itself, in that task's folder.</summary>
     private WorkTask? MakesFor(WorkTask t)
-        => t.Handing is { Self: true } h && Task(h.Task) is { Done: false } r && !_running.ContainsKey(r.Id) && !_recording.Contains(r.Id) ? r : null;
+        => t.Handing is { Self: true } h && Task(h.Task) is { Done: false } r && !Activity.IsRunning(r.Id) && !Activity.IsRecording(r.Id) ? r : null;
 
     /// <summary>The task whose agent is at work in this one's folder, making the change it asked for.</summary>
     private WorkTask? MakerOf(WorkTask t)
-        => t.AskedBy is { } by && _running.ContainsKey(by) && Task(by) is { Handing: { Self: true } h } asker && h.Task == t.Id ? asker : null;
+        => t.AskedBy is { } by && Activity.IsRunning(by) && Task(by) is { Handing: { Self: true } h } asker && h.Task == t.Id ? asker : null;
 
     /// <summary>The task the user prompted, that this one followed from.</summary>
     private WorkTask Root(WorkTask t)
@@ -125,11 +122,11 @@ public sealed partial class WorkspaceStore
     public HandOverStatus? HandOverOf(WorkTask t)
     {
         if (WaitsFor(t) is not { } r) return null;
-        var (agent, there) = (AgentOf(t).Name, "/" + FeatureOf(r));
+        var (agent, there) = (AgentOf(t).Name, "/" + r.Feature);
         if (r.Queued is not { } work)
         {
-            if (IsBusy(r)) return new($"“{r.Title}” is being {(_recording.Contains(r.Id) ? "recorded" : "worked on")} in {there}. {agent} goes on here when it is done.", r, true, false, false);
-            if (WaitsFor(r) is { } next) return new($"“{r.Title}” in {there} waits itself, for a change in /{FeatureOf(next)}. {agent} goes on here when both are done.", r, true, false, false);
+            if (IsBusy(r)) return new($"“{r.Title}” is being {(Activity.IsRecording(r.Id) ? "recorded" : "worked on")} in {there}. {agent} goes on here when it is done.", r, true, false, false);
+            if (WaitsFor(r) is { } next) return new($"“{r.Title}” in {there} waits itself, for a change in /{next.Feature}. {agent} goes on here when both are done.", r, true, false, false);
             return new($"Waiting for “{r.Title}” in {there}: it isn't marked as done (it was stopped, had a problem, or needs a look). Check it and mark it as done to record it; {agent} then goes on here by itself.", r, true, true, false);
         }
         var what = $"{agent} needs a change in {there}: {OneLine(work, 400)}";
@@ -156,32 +153,32 @@ public sealed partial class WorkspaceStore
     private (WorkTask? Made, string? Answer) TakeRequest(WorkTask t, (string Said, string Feature, string Work)? ask, Project p, Solution s)
     {
         var made = MakesFor(t);
-        if (made is not null) t.Handing = null;
+        if (made is not null) t.StopWaiting();
         if (ask is not var (_, name, work)) return (made, null);
         var features = s.WorkFeatures().Select(f => f.Name).ToList();
         var feature = features.Find(f => f.Equals(name, StringComparison.OrdinalIgnoreCase));
-        if (made is { Edited: false } && feature == FeatureOf(made))
+        if (made is { Edited: false } && feature == made.Feature)
         {
             // It couldn't change files in the other folder, so an agent that works there does.
             made.Queued = work;
-            t.Handing = new HandOver { Task = made.Id, Way = "theirs" };
-            Say(t, "note", $"{AgentOf(t).Name} couldn't make the change itself, so it is made in /{feature} on its own.");
+            t.WaitFor(made, way: "theirs");
+            t.Say("note", $"{AgentOf(t).Name} couldn't make the change itself, so it is made in /{feature} on its own.");
             return (null, null);
         }
         var root = Root(t);
         root.Asked++;
-        if (feature is null || feature == FeatureOf(t))
+        if (feature is null || feature == t.Feature)
         {
-            var why = feature is null ? $"There is no feature /{name}. The features are: {string.Join(", ", features.Where(f => f != FeatureOf(t)).Take(60).Select(f => "/" + f))}." : $"/{feature} is the feature you are working in: change its code in your own folder.";
+            var why = feature is null ? $"There is no feature /{name}. The features are: {string.Join(", ", features.Where(f => f != t.Feature).Take(60).Select(f => "/" + f))}." : $"/{feature} is the feature you are working in: change its code in your own folder.";
             if (root.Asked <= HandOversMost) return (made, why + " Nothing was done. Go on with your task, and ask again only if it still needs a change in another feature.");
-            Say(t, "note", $"{AgentOf(t).Name} asked for a change in another feature that can't be made. {why}");
+            t.Say("note", $"{AgentOf(t).Name} asked for a change in another feature that can't be made. {why}");
             return (made, null);
         }
         var r = new WorkTask { Id = NewId("t-"), Node = NodeId(p.Id, feature), Title = TitleOf(work), Time = Now, AskedBy = t.Id, Queued = work, Own = true };
-        Say(r, "note", $"Asked for by “{t.Title}” in /{FeatureOf(t)}: {work}");
+        r.Say("note", $"Asked for by “{t.Title}” in /{t.Feature}: {work}");
         D.Tasks.Add(r);
-        t.Handing = new HandOver { Task = r.Id, Hold = root.Asked > HandOversMost ? "many" : null };
-        Say(t, "note", $"Needs a change in /{feature}: {work}");
+        t.WaitFor(r, hold: root.Asked > HandOversMost ? "many" : null);
+        t.Say("note", $"Needs a change in /{feature}: {work}");
         return (made, null);
     }
 
@@ -197,14 +194,14 @@ public sealed partial class WorkspaceStore
         if (made is { Edited: true }) await ToggleDone(made.Id, "here");
         else if (made is not null)
         {
-            Say(t, "note", $"Nothing was changed in /{FeatureOf(made)} after all.");
+            t.Say("note", $"Nothing was changed in /{made.Feature} after all.");
             RemoveTasks([made.Id]);
             Commit();
         }
         if (answer is not null) await Begin(t, p, s, answer, silent: true);
         else if (IsHanding(t)) await Advance(t);
         else if (t is { Auto: true, Done: false }) await ToggleDone(t.Id, "here");
-        return !_troubled.Contains(t.Id);
+        return !Activity.IsTroubled(t.Id);
     }
 
     /// <summary>The change can't go on by itself: the task that waits for it says so.</summary>
@@ -219,23 +216,23 @@ public sealed partial class WorkspaceStore
     /// <param name="but">A task that is seen to already.</param>
     private void NextAsked(string projectId, WorkTask? but = null)
     {
-        foreach (var t in D.Tasks.Where(t => t != but && t.Handing is not null && ProjectOf(t) == projectId && WaitsFor(t) is { Queued: not null }).ToList())
+        foreach (var t in D.Tasks.Where(t => t != but && t.Handing is not null && t.Project == projectId && WaitsFor(t) is { Queued: not null }).ToList())
             HandingOver = System.Threading.Tasks.Task.WhenAll(HandingOver, Advance(t));
     }
 
     /// <summary>Has the change made that a task waits for, unless something is in its way.</summary>
     private async Task Advance(WorkTask t)
     {
-        if (WaitsFor(t) is not { Queued: { } work } r || IsBusy(t) || Proj(ProjectOf(t)) is not { } p || Sol(p.Id) is not { } s) return;
+        if (WaitsFor(t) is not { Queued: { } work } r || IsBusy(t) || Proj(t.Project) is not { } p || Sol(p.Id) is not { } s) return;
         var h = t.Handing!;
-        if (h.Hold is null && Shaping(p.Id) is not null) h.Hold = "paused";
+        if (h.Hold is null && Activity.Shaping(p.Id) is not null) h.Hold = "paused";
         var (why, by) = HeldBy(t, r);
         switch (why)
         {
             case Held.No: break;
             case Held.Busy:
                 // While the other one is only being recorded, nobody works there: this is looked at again right after.
-                if (!_recording.Contains(by!.Id)) h.Way = "theirs";
+                if (!Activity.IsRecording(by!.Id)) h.Way = "theirs";
                 JobStarts(t);
                 Commit();
                 return;
@@ -257,17 +254,17 @@ public sealed partial class WorkspaceStore
             return;
         }
         var beside = InTheWay(r);
-        var (agent, there) = (AgentOf(t).Name, FeatureOf(r));
+        var (agent, there) = (AgentOf(t).Name, r.Feature);
         (h.Self, r.Queued, r.Reply) = (true, null, work);
-        Say(r, "note", $"{agent} makes this change while working on “{t.Title}”.");
-        Say(t, "note", (beside.Count > 0 ? $"Goes ahead beside the edits in /{there}" : $"Nobody is working in /{there}") + $": {agent} makes the change itself, in a folder with the files of /{there}. It is recorded there.");
+        r.Say("note", $"{agent} makes this change while working on “{t.Title}”.");
+        t.Say("note", (beside.Count > 0 ? $"Goes ahead beside the edits in /{there}" : $"Nobody is working in /{there}") + $": {agent} makes the change itself, in a folder with the files of /{there}. It is recorded there.");
         await Begin(t, p, s, ToMake(r, work, beside, p, s), silent: true);
     }
 
     /// <summary>What the agent that asked is told, to make the change itself.</summary>
     private string ToMake(WorkTask r, string work, List<WorkTask> beside, Project p, Solution s)
     {
-        var there = FeatureOf(r);
+        var there = r.Feature;
         var sb = new StringBuilder($"You asked for this change in /{there}:\n{work}\n\nMake it yourself now, in the folder {FolderPath(r)}. It holds the files of /{there} for this change alone, without the work of your own feature. "
             + "Change only what was asked for there, and keep what is there working: it is recorded in that feature. Everything else of your task stays in the folder you work in. Then go on with your task.");
         AppendRole(sb, there, p, s);
@@ -295,20 +292,18 @@ public sealed partial class WorkspaceStore
     private async Task HandBack(WorkTask r, bool recorded, Project p, Solution s)
     {
         if (Task(r.AskedBy) is not { } t) return;
-        var (feature, there) = (FeatureOf(t), FeatureOf(r));
+        var (feature, there) = (t.Feature, r.Feature);
         if (recorded && s.HasFeature(feature) && Usable(feature, there))
         {
             try
             {
-                if (s.Link(feature, [there]).Count > 0) Say(t, "note", $"/{feature} uses /{there} from now on: it goes along when /{feature} is published or released.");
+                if (s.Link(feature, [there]).Count > 0) t.Say("note", $"/{feature} uses /{there} from now on: it goes along when /{feature} is published or released.");
             }
-            catch (CgException ex) { Say(t, "error", $"/{feature} couldn't be linked to /{there}: {ex.Message}"); }
+            catch (CgException ex) { t.Say("error", $"/{feature} couldn't be linked to /{there}: {ex.Message}"); }
         }
         if (t.Handing?.Task != r.Id) { Commit(); return; }
-        var self = t.Handing.Self;
-        t.Handing = null;
-        if (self || t.Done || IsBusy(t)) { Commit(); return; }
-        Say(t, "note", (recorded ? $"“{r.Title}” is recorded in /{there}." : $"“{r.Title}” ended with nothing changed in /{there}.") + $" {AgentOf(t).Name} goes on here.");
+        if (!t.StopWaiting() || t.Done || IsBusy(t)) { Commit(); return; }
+        t.Say("note", (recorded ? $"“{r.Title}” is recorded in /{there}." : $"“{r.Title}” ended with nothing changed in /{there}.") + $" {AgentOf(t).Name} goes on here.");
         var text = (recorded ? $"The change you asked for in /{there} is made and recorded there." : $"Nothing was changed in /{there}: what you asked for isn't needed there, or can't be done that way.")
             + (r.Reply is { Length: > 0 } reply ? $"\n\nWhoever works there said:\n{reply}" : "");
         if (recorded)
@@ -336,7 +331,7 @@ public sealed partial class WorkspaceStore
     public async Task HandOverGo(string id)
     {
         if (Task(id) is not { } t || WaitsFor(t) is not { Queued: not null }) return;
-        if (Shaping(ProjectOf(t)) is { } why) { Fail(why); return; }
+        if (Activity.Shaping(t.Project) is { } why) { Fail(why); return; }
         var h = t.Handing!;
         if (h.Hold is null) h.Way = "go";
         else (h.Hold, Root(t).Asked) = (null, 1);
@@ -356,12 +351,12 @@ public sealed partial class WorkspaceStore
     /// <summary>The task makes the change in its own feature after all.</summary>
     public async Task HandOverHere(string id)
     {
-        if (Task(id) is not { } t || WaitsFor(t) is not { Queued: { } work } r || Proj(ProjectOf(t)) is not { } p || Sol(p.Id) is not { } s) return;
-        if (Shaping(p.Id) is { } why) { Fail(why); return; }
-        var there = FeatureOf(r);
-        t.Handing = null;
+        if (Task(id) is not { } t || WaitsFor(t) is not { Queued: { } work } r || Proj(t.Project) is not { } p || Sol(p.Id) is not { } s) return;
+        if (Activity.Shaping(p.Id) is { } why) { Fail(why); return; }
+        var there = r.Feature;
+        t.StopWaiting();
         RemoveTasks([r.Id]);
-        Say(t, "note", $"{AgentOf(t).Name} makes the change here, as you said: it is recorded in /{FeatureOf(t)}, not in /{there}.");
+        t.Say("note", $"{AgentOf(t).Name} makes the change here, as you said: it is recorded in /{t.Feature}, not in /{there}.");
         await Begin(t, p, s, $"The user wants this change made in your own folder, with your task, and not in /{there}:\n{work}\n\nMake it there, as small as it can be. Then go on with your task.", silent: true);
     }
 
@@ -369,9 +364,9 @@ public sealed partial class WorkspaceStore
     public void HandOverDrop(string id)
     {
         if (Task(id) is not { } t || WaitsFor(t) is not { } r) return;
-        t.Handing = null;
+        t.StopWaiting();
         if (r.Queued is not null) RemoveTasks([r.Id]);
-        Say(t, "note", r.Queued is not null ? $"The change in /{FeatureOf(r)} isn't made. Say how to go on." : $"Doesn't wait for “{r.Title}” in /{FeatureOf(r)} any more. Say how to go on.");
+        t.Say("note", r.Queued is not null ? $"The change in /{r.Feature} isn't made. Say how to go on." : $"Doesn't wait for “{r.Title}” in /{r.Feature} any more. Say how to go on.");
         JobEnds(t, null);
         Commit();
     }
@@ -387,7 +382,7 @@ public sealed partial class WorkspaceStore
         {
             case "":
                 Out(status.Text + (status.Begun ? "\n/handover open goes there; /handover drop stops waiting for it."
-                    : $"\nAnswer with /handover go{(status.CanWait ? ", /handover wait" : "")}, /handover here (in /{FeatureOf(t)} after all) or /handover drop."));
+                    : $"\nAnswer with /handover go{(status.CanWait ? ", /handover wait" : "")}, /handover here (in /{t.Feature} after all) or /handover drop."));
                 break;
             case "go": await HandOverGo(t.Id); break;
             case "wait" when !status.CanWait: Err("There are no edits to wait for, or their task waits for this one."); break;
@@ -409,8 +404,8 @@ public sealed partial class WorkspaceStore
     /// <summary>Which edits of a task are in files that mainly belong to a feature beside its own, and that its feature hasn't changed before.</summary>
     private List<(string Path, string Feature)> FindStrays(WorkTask t, TaskFolder folder, Solution s)
     {
-        var feature = FeatureOf(t);
-        var owners = OwnersOf(ProjectOf(t));
+        var feature = t.Feature;
+        var owners = OwnersOf(t.Project);
         if (owners.Count == 0) return [];
         return Safely(() =>
         {
@@ -438,10 +433,8 @@ public sealed partial class WorkspaceStore
     private async Task<bool> MoveStrays(WorkTask t, TaskFolder folder, List<(string Path, string Feature)> strays, Project p, Solution s)
     {
         var made = new List<WorkTask>();
-        _recording.Add(t.Id);
         // The window doesn't close while edits are between two folders.
-        var moved = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        Recording = System.Threading.Tasks.Task.WhenAll(Recording, moved.Task);
+        using var recording = Activity.Records(t.Id);
         try
         {
             Commit();
@@ -456,11 +449,11 @@ public sealed partial class WorkspaceStore
             }
             foreach (var r in made)
             {
-                var files = strays.Where(x => x.Feature == FeatureOf(r)).Select(x => x.Path).ToList();
+                var files = strays.Where(x => x.Feature == r.Feature).Select(x => x.Path).ToList();
                 await System.Threading.Tasks.Task.Run(() => folder.Give(_folders[r.Id], files));
                 r.Edited = true;
-                Say(r, "note", $"Moved here from “{t.Title}” in /{FeatureOf(t)}: {string.Join(", ", files.Take(10))}{(files.Count > 10 ? ", …" : "")}.");
-                Say(t, "note", $"Moved to /{FeatureOf(r)}, and recorded there: {string.Join(", ", files.Take(10))}{(files.Count > 10 ? ", …" : "")}.");
+                r.Say("note", $"Moved here from “{t.Title}” in /{t.Feature}: {string.Join(", ", files.Take(10))}{(files.Count > 10 ? ", …" : "")}.");
+                t.Say("note", $"Moved to /{r.Feature}, and recorded there: {string.Join(", ", files.Take(10))}{(files.Count > 10 ? ", …" : "")}.");
                 D.Tasks.Add(r);
             }
             await LookAt(t);
@@ -473,11 +466,6 @@ public sealed partial class WorkspaceStore
             foreach (var r in made.Where(r => !D.Tasks.Contains(r))) DropFolder(r);
             Fail(ex.Message);
             return false;
-        }
-        finally
-        {
-            _recording.Remove(t.Id);
-            moved.SetResult();
         }
     }
 }

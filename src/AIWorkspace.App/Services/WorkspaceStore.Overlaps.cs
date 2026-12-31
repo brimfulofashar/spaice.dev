@@ -24,12 +24,12 @@ public sealed partial class WorkspaceStore
 
     /// <summary>The files that another open task changes too, those in the same places first.</summary>
     public IReadOnlyList<Overlap> OverlapsOf(WorkTask t)
-        => _overlaps.GetValueOrDefault(ProjectOf(t)) is not { } all ? []
+        => _overlaps.GetValueOrDefault(t.Project) is not { } all ? []
             : all.Where(o => (o.One == t.Id || o.Other == t.Id) && Task(o.One) is { } a && Task(o.Other) is { } b && MayOverlap(a) && MayOverlap(b))
                 .Select(o => o.One == t.Id ? o : o with { One = o.Other, Other = o.One }).OrderBy(o => !o.Clash).ToList();
 
     /// <summary>Whether a task has a folder with edits in it, as far as is known, or somebody making them.</summary>
-    private bool MayOverlap(WorkTask t) => t is { Done: false, Own: true, Base: not null } && (t.Edited || _running.ContainsKey(t.Id) || MakerOf(t) is not null);
+    private bool MayOverlap(WorkTask t) => t is { Done: false, Own: true, Base: not null } && (t.Edited || Activity.IsRunning(t.Id) || MakerOf(t) is not null);
 
     /// <summary>Compares the folders of a project's open tasks, in the background; while that is going on, once more after it.</summary>
     /// <param name="live">Whether an agent is still at work, and more will follow: then not at once, when it was only just done.</param>
@@ -48,7 +48,7 @@ public sealed partial class WorkspaceStore
             {
                 if (live && _compareFrom.GetValueOrDefault(projectId) - Environment.TickCount64 is > 0 and var wait) await System.Threading.Tasks.Task.Delay((int)wait);
                 _compareAgain.Remove(projectId);
-                var open = D.Tasks.Where(t => ProjectOf(t) == projectId && MayOverlap(t)).Select(t => (t.Id, Folder: FolderOf(t)!, Busy: IsBusy(t))).Where(x => x.Folder is not null).ToList();
+                var open = D.Tasks.Where(t => t.Project == projectId && MayOverlap(t)).Select(t => (t.Id, Folder: FolderOf(t)!, Busy: IsBusy(t))).Where(x => x.Folder is not null).ToList();
                 var began = Environment.TickCount64;
                 var found = open.Count < 2 ? [] : await System.Threading.Tasks.Task.Run(() => FindOverlaps(open));
                 var now = Environment.TickCount64;
@@ -110,9 +110,9 @@ public sealed partial class WorkspaceStore
         var where = string.Join(", ", paths.Take(3)) + (paths.Count > 3 ? $" and {Plural(paths.Count - 3, "more file")}" : "");
         foreach (var (t, x) in new[] { (a, b), (b, a) })
         {
-            var begins = $"“{x.Title}”{(x.Node == t.Node ? "" : $" in /{FeatureOf(x)}")} changes the same places in ";
+            var begins = $"“{x.Title}”{(x.Node == t.Node ? "" : $" in /{x.Feature}")} changes the same places in ";
             if (t.Messages.Exists(m => m.Who == "note" && m.Text.StartsWith(begins, StringComparison.Ordinal))) continue;
-            Say(t, "note", $"{begins}{where}, and isn't recorded yet either. "
+            t.Say("note", $"{begins}{where}, and isn't recorded yet either. "
                 + (x.Node == t.Node ? "Both can go on: whichever you mark as done second has to be put together with the first." : "Both can go on, but the two have to be settled before a release can hold both.")
                 + " To avoid that, stop one of them and discard its edits.");
         }
@@ -122,6 +122,6 @@ public sealed partial class WorkspaceStore
     public string OverlapText(Overlap o)
     {
         if (Task(o.One) is not { } t || Task(o.Other) is not { } other) return "";
-        return $"“{OneLine(other.Title, 60)}”{(other.Node == t.Node ? "" : " in /" + FeatureOf(other))} changes {(o.Clash ? "the same places in " + o.Path : o.Path + " too")}";
+        return $"“{OneLine(other.Title, 60)}”{(other.Node == t.Node ? "" : " in /" + other.Feature)} changes {(o.Clash ? "the same places in " + o.Path : o.Path + " too")}";
     }
 }

@@ -272,11 +272,6 @@ public sealed partial class WorkspaceStore
 
     public WorkTask? Task(string? id) => id is null ? null : D.Tasks.Find(t => t.Id == id);
 
-    public static string ProjectOf(WorkTask t) => t.Node[..t.Node.IndexOf(':')];
-
-    /// <summary>The ChangeGraph feature a task works in.</summary>
-    public static string FeatureOf(WorkTask t) => t.Node[(t.Node.IndexOf(':') + 1)..];
-
     /// <summary>A task's sub-tasks, oldest first.</summary>
     public List<WorkTask> TaskKids(string id) => D.Tasks.Where(t => t.Parent == id).OrderBy(t => t.Time).ToList();
 
@@ -304,7 +299,7 @@ public sealed partial class WorkspaceStore
     /// <summary>Every change a task and its sub-tasks recorded.</summary>
     public List<Change> RecordedChanges(WorkTask t)
     {
-        if (Sol(ProjectOf(t)) is not { } s) return [];
+        if (Sol(t.Project) is not { } s) return [];
         return TaskSubtree(t.Id).Select(Task).OfType<WorkTask>().SelectMany(x => x.Recordings).SelectMany(r => s.Group(r.Group)).ToList();
     }
 
@@ -357,7 +352,7 @@ public sealed partial class WorkspaceStore
     {
         if (project is null) return null;
         var ts = new List<long>();
-        foreach (var t in D.Tasks.Where(t => ProjectOf(t) == project))
+        foreach (var t in D.Tasks.Where(t => t.Project == project))
         {
             ts.Add(t.Time);
             ts.AddRange(t.Messages.Select(m => m.Time));

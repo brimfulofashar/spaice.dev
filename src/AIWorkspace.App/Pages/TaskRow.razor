@@ -16,7 +16,7 @@
             <TextBlock Classes="@(Row.Rejected ? "rejected" : Row.Done ? "done" : "")" Text="@Row.Title" TextWrapping="TextWrapping.Wrap" />
             @if (Row.From is { } from && S.Task(from) is { } whole)
             {
-                <Button Classes="goto from" HorizontalAlignment="HorizontalAlignment.Left" ToolTip.Tip="@($"Go to “{whole.Title}” in /{FeatureOf(whole)} (/cd /{FeatureOf(whole)}; /task {whole.Title})")" OnClick="() => S.Visit(from)"><TextBlock Text="@Row.FromText" /></Button>
+                <Button Classes="goto from" HorizontalAlignment="HorizontalAlignment.Left" ToolTip.Tip="@($"Go to “{whole.Title}” in /{whole.Feature} (/cd /{whole.Feature}; /task {whole.Title})")" OnClick="() => S.Visit(from)"><TextBlock Text="@Row.FromText" /></Button>
             }
             <TextBlock Classes="meta" Text="@Row.Meta" />
         </StackPanel>

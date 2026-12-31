@@ -1,0 +1,75 @@
+{
+  "v": 2,
+  "projects": [
+    {
+      "id": "p-shop001", "name": "Shop", "folder": "C:\\not-there\\shop", "remote": "https://github.com/example/shop",
+      "cmds": ["dotnet build"], "copies": [".env"], "prepare": ["npm install"], "checks": ["dotnet test"],
+      "checked": { "Home/Banner": { "commit": "abc123", "t": 1790000000000, "with": "npm install\ndotnet test", "failed": "dotnet test", "code": 1, "said": "1 failed", "tasks": ["t-done001"] } },
+      "agent": "codex",
+      "agents": { "codex": { "model": "gpt-5", "effort": "high" }, "claude": { "model": "opus", "effort": null } },
+      "purposes": { "Home": "The home page.", "main": "A shop." },
+      "roles": { "Home": { "agent": "claude", "agents": { "claude": { "model": "sonnet", "effort": "low" } }, "notes": ["Colours are in css/site.css."] } },
+      "files": { "Home": ["src/Home/"], "main": ["src/Home/README.md"] },
+      "links": { "Home": ["Cart"] },
+      "order": ["Home", "Cart"],
+      "editing": "t-old0001",
+      "adopted": ["g-1"]
+    }
+  ],
+  "tasks": [
+    {
+      "id": "t-open001", "node": "p-shop001:Home", "parent": null, "title": "Make it red", "t": 1790000000001, "done": false, "rejected": false, "rejectedWith": null,
+      "rejectedFor": "Too bright", "kept": null,
+      "msgs": [
+        { "who": "you", "text": "Make it red", "t": 1790000000002 }, { "who": "step", "text": "Looking.", "t": 1790000000003 },
+        { "who": "tool", "text": "Edit site.css", "t": 1790000000004 }, { "who": "claude", "text": "Done.", "t": 1790000000005 },
+        { "who": "note", "text": "Recorded.", "t": 1790000000006 }, { "who": "error", "text": "No.", "t": 1790000000007 }
+      ],
+      "session": "s-1", "agent": "codex", "own": true, "base": null, "edited": false, "reply": "Done.", "plan": null,
+      "parts": [
+        { "feature": "Cart", "new": true, "purpose": "The cart.", "files": ["src/Cart/"], "work": "Build it.", "uses": ["Home"], "after": ["Home"], "task": "t-part001" },
+        { "feature": "Home", "new": false, "purpose": "", "files": [], "work": "Use it.", "uses": ["Cart"], "after": [], "task": "t-open001" }
+      ],
+      "partOf": null, "askedBy": null, "handing": { "task": "t-ask0001", "way": "wait", "self": false, "hold": "paused" }, "asked": 2, "auto": false, "queued": null, "uses": ["Cart"],
+      "cg": "T1", "cgTitle": "Make it red", "cgChat": "chat-1", "recs": []
+    },
+    {
+      "id": "t-part001", "node": "p-shop001:Cart", "parent": null, "title": "Build it", "t": 1790000000010, "done": false, "rejected": false, "rejectedWith": null, "rejectedFor": null, "kept": null,
+      "msgs": [], "session": null, "agent": null, "own": true, "base": null, "edited": false, "reply": null, "plan": null, "parts": null, "partOf": "t-open001", "askedBy": null, "handing": null,
+      "asked": 0, "auto": false, "queued": "Build the cart.", "uses": ["Home"], "cg": null, "cgTitle": null, "cgChat": null, "recs": []
+    },
+    {
+      "id": "t-ask0001", "node": "p-shop001:Cart", "parent": null, "title": "Show the total", "t": 1790000000011, "done": false, "rejected": false, "rejectedWith": null, "rejectedFor": null, "kept": null,
+      "msgs": [], "session": null, "agent": null, "own": true, "base": null, "edited": false, "reply": null, "plan": null, "parts": null, "partOf": null, "askedBy": "t-open001", "handing": null,
+      "asked": 1, "auto": false, "queued": "Show the total.", "uses": [], "cg": null, "cgTitle": null, "cgChat": null, "recs": []
+    },
+    {
+      "id": "t-plan001", "node": "p-shop001:Home", "parent": null, "title": "Sell gift cards", "t": 1790000000012, "done": false, "rejected": false, "rejectedWith": null, "rejectedFor": null, "kept": null,
+      "msgs": [{ "who": "you", "text": "Sell gift cards", "t": 1790000000012 }], "session": null, "agent": null, "own": true, "base": null, "edited": false, "reply": null,
+      "plan": [{ "feature": "GiftCards", "new": true, "purpose": "Gift cards.", "files": [], "work": "Sell them.", "uses": [], "after": [], "task": null }],
+      "parts": null, "partOf": null, "askedBy": null, "handing": null, "asked": 0, "auto": false, "queued": null, "uses": [], "cg": null, "cgTitle": null, "cgChat": null, "recs": []
+    },
+    {
+      "id": "t-old0001", "node": "p-shop001:Home", "parent": null, "title": "Begun before tasks had folders", "t": 1780000000000, "done": false, "rejected": false, "rejectedWith": null, "rejectedFor": null, "kept": null,
+      "msgs": [], "session": "s-0", "agent": null, "own": false, "base": null, "edited": false, "reply": null, "plan": null, "parts": null, "partOf": null, "askedBy": null, "handing": null,
+      "asked": 0, "auto": false, "queued": null, "uses": [], "cg": null, "cgTitle": null, "cgChat": null, "recs": []
+    },
+    {
+      "id": "t-done001", "node": "p-shop001:Home/Banner", "parent": null, "title": "Add a banner", "t": 1780000000001, "done": true, "rejected": false, "rejectedWith": null, "rejectedFor": null, "kept": null,
+      "msgs": [], "session": "s-2", "agent": "claude", "own": true, "base": null, "edited": false, "reply": "Added.", "plan": null, "parts": null, "partOf": null, "askedBy": null, "handing": null,
+      "asked": 0, "auto": false, "queued": null, "uses": [], "cg": "T2", "cgTitle": "Add a banner", "cgChat": null,
+      "recs": [{ "group": "g-2", "t": 1780000000002, "reply": "Added.", "about": { "css/banner.css": "The banner's look." }, "pushed": true }]
+    },
+    {
+      "id": "t-reje001", "node": "p-shop001:Home/Banner", "parent": "t-done001", "title": "Make it blink", "t": 1780000000003, "done": true, "rejected": true, "rejectedWith": "t-done001", "rejectedFor": "It hurts the eyes", "kept": "def456",
+      "msgs": [], "session": "s-3", "agent": "claude", "own": true, "base": null, "edited": false, "reply": "It blinks.", "plan": null, "parts": null, "partOf": null, "askedBy": null, "handing": null,
+      "asked": 0, "auto": false, "queued": null, "uses": [], "cg": null, "cgTitle": null, "cgChat": null, "recs": []
+    }
+  ],
+  "ui": {
+    "p": "p-shop001", "n": "p-shop001:Home", "t": "t-open001", "f": "css/site.css", "h": "pending", "cmp": "c-1",
+    "folded": ["p-shop001:Home"], "checked": ["p-shop001:Cart"], "tfold": ["t-done001"], "full": true, "atOnce": 5,
+    "widths": { "Features": 312.5 }, "shut": ["Changes"], "shutBefore": ["Projects"], "inline": true, "fview": "tree", "dopen": { "p-shop001:css": false },
+    "ctxShut": { "about": true }, "range": { "p-shop001": [1780000000000, null] }, "theme": "dark", "hist": ["/help"], "agentCmds": ["compact"]
+  }
+}

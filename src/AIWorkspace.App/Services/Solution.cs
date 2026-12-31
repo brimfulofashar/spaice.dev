@@ -533,7 +533,4 @@ public sealed partial class Solution : IWorkFolder
                 .Distinct().Select(ChangeById).OfType<Change>().GroupBy(c => c.Group).Select(g => g.OrderBy(c => c.Time).First())
                 .OrderBy(c => c.Time).Select(c => c.Intent is { Length: > 0 } i ? i : c.Summary).ToList();
         });
-
-    /// <summary>ChangeGraph's own errors, for showing to the user.</summary>
-    public static bool IsChangeGraphError(Exception e) => e is CgException;
 }

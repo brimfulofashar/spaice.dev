@@ -34,7 +34,6 @@ public sealed partial class WorkspaceStore
     private List<string> _listedTasks = [], _listedFiles = [];
     private CancellationTokenSource? _command;
     private const int ShellMax = 400, HistoryMax = 200, OutputMax = 400;
-    private static readonly char[] ShellMeta = ['&', '|', ';', '<', '>', '^', '%', '$', '`', '\n', '\r'];
 
     /// <summary>The prompt's lines in the stream, oldest first.</summary>
     public IReadOnlyList<ShellLine> Shell => _shell;
@@ -218,16 +217,16 @@ public sealed partial class WorkspaceStore
         if (t is { Queued: not null }) return QueuedText(t);
         if (t is not null && WaitsFor(t) is { } waited) return HandingText(waited);
         if (t is not null && MakerOf(t) is not null) return AtWork(n.Project, x => x == t);
-        if (t is not null && _running.ContainsKey(t.Id)) return "The agent is working on this task. Wait for it, or /stop it; /new starts another task beside it.";
-        if (t is not null && _recording.Contains(t.Id)) return AtWork(n.Project, x => x == t);
-        return t is not null && InPlace(t) ? InUse(n.Project) : Shaping(n.Project);
+        if (t is not null && Activity.IsRunning(t.Id)) return "The agent is working on this task. Wait for it, or /stop it; /new starts another task beside it.";
+        if (t is not null && Activity.IsRecording(t.Id)) return AtWork(n.Project, x => x == t);
+        return t is not null && InPlace(t) ? InUse(n.Project) : Activity.Shaping(n.Project);
     }
 
     private static string QueuedText(WorkTask t)
         => t.AskedBy is null ? "This task waits for its turn in the plan." : "This change hasn't been begun yet: the task that asked for it says what it waits for.";
 
     private static string HandingText(WorkTask waited)
-        => $"This task waits for a change in /{FeatureOf(waited)}. /handover says how far it is; /handover drop goes on without it.";
+        => $"This task waits for a change in /{waited.Feature}. /handover says how far it is; /handover drop goes on without it.";
 
     /// <summary>The slash commands of the agent in use, as far as they're known: those kept are Claude Code's, the one that lists them.</summary>
     private IReadOnlyList<string> AgentCommands => !CurrentAgent.SlashCommands ? [] : CurrentAgent.OfferedCommands ?? U.AgentCommands;
@@ -550,7 +549,7 @@ public sealed partial class WorkspaceStore
         for (var i = 0; i < tasks.Count; i++)
         {
             var t = tasks[i];
-            var mark = t.Rejected ? "×" : t.Done ? "✔" : _running.ContainsKey(t.Id) || IsPlanning(t.Id) ? "●" : "○";
+            var mark = t.Rejected ? "×" : t.Done ? "✔" : Activity.IsRunning(t.Id) || Activity.IsPlanning(t.Id) ? "●" : "○";
             sb.AppendLine($"{i + 1,3} {mark} {(t.Parent is not null ? "↳ " : "")}{t.Title}{(t.Rejected ? "   (rejected)" : "")}{(t.Id == U.Task ? "   ← open" : "")}");
         }
         if (n.IsTrunk && Sol(n.Project) is { } sol) sb.AppendLine("Releases: " + string.Join(", ", Safely(sol.Releases, []).Select(r => r.Name)));
@@ -586,7 +585,7 @@ public sealed partial class WorkspaceStore
         else
         {
             var subtree = Node(U.Node) is { } n ? Subtree(n.Id).ToHashSet() : null;
-            var pool = D.Tasks.Where(t => subtree?.Contains(t.Node) ?? ProjectOf(t) == U.Project).OrderBy(t => t.Time).ToList();
+            var pool = D.Tasks.Where(t => subtree?.Contains(t.Node) ?? t.Project == U.Project).OrderBy(t => t.Time).ToList();
             pick = pool.FirstOrDefault(t => t.Title.Equals(a, StringComparison.OrdinalIgnoreCase))
                    ?? pool.FirstOrDefault(t => t.Title.StartsWith(a, StringComparison.OrdinalIgnoreCase))
                    ?? pool.FirstOrDefault(t => t.Title.Contains(a, StringComparison.OrdinalIgnoreCase));
@@ -770,8 +769,8 @@ public sealed partial class WorkspaceStore
             if (StopWorkOn(waiting) is { Length: > 0 } said) Out(said);
             return Done;
         }
-        var keys = !all && Task(U.Task) is { } t && _running.ContainsKey(t.Id) ? [t.Id]
-            : _running.Keys.Where(k => Task(k) is { } x && ProjectOf(x) == U.Project).ToList();
+        var keys = !all && Task(U.Task) is { } t && Activity.IsRunning(t.Id) ? [t.Id]
+            : Activity.Running.Where(k => Task(k) is { } x && x.Project == U.Project).ToList();
         var checking = (all || keys.Count == 0) && U.Project is { } here && StopChecks(here);
         if (keys.Count == 0) { Out(checking ? "The check is stopped." : "Nothing is running."); return Done; }
         if (keys.Count > 1 && !all)
@@ -780,8 +779,8 @@ public sealed partial class WorkspaceStore
             return Done;
         }
         // A plan whose parts are stopped begins no others.
-        foreach (var plan in keys.Select(k => Task(k)?.PartOf).OfType<string>().Where(x => all && _building.Contains(x))) _halted.Add(plan);
-        foreach (var k in keys) Stop(k);
+        foreach (var plan in keys.Select(k => Task(k)?.PartOf).OfType<string>().Where(x => all && Activity.IsBuilding(x))) _halted.Add(plan);
+        foreach (var k in keys) Activity.Stop(k);
         Out($"Stopping {(keys.Count == 1 ? "the agent" : Plural(keys.Count, "agent"))}. What {(keys.Count == 1 ? "it" : "they")} already changed stays in the task's folder.");
         return Done;
     }
@@ -791,7 +790,7 @@ public sealed partial class WorkspaceStore
         if (Task(U.Task) is not { } t) { Err("Open a task first."); return; }
         if (!CanPush(t))
         {
-            Err(Proj(ProjectOf(t))?.Remote is null ? "Set the project's GitHub repository in its settings first."
+            Err(Proj(t.Project)?.Remote is null ? "Set the project's GitHub repository in its settings first."
                 : t.Recordings.Count == 0 ? "Nothing is recorded yet: /done records the task first." : "Wait for the work in progress to finish.");
             return;
         }
@@ -857,7 +856,7 @@ public sealed partial class WorkspaceStore
             case "":
                 if (t.Plan is { } plan)
                     Out("Where this work goes, in build order:\n"
-                        + string.Join("\n", Steps(plan, FeatureOf(t)).Select(x => $"{(x.Number > 0 ? x.Number + "." : ""),4} /{x.Part.Feature}{(x.Part.New ? " (new)" : "")}: {(x.Part.Work.Length > 0 ? x.Part.Work : "holds the new features below")}{(x.Begins is null ? "" : $" ({x.Begins})")}"))
+                        + string.Join("\n", Steps(plan, t.Feature).Select(x => $"{(x.Number > 0 ? x.Number + "." : ""),4} /{x.Part.Feature}{(x.Part.New ? " (new)" : "")}: {(x.Part.Work.Length > 0 ? x.Part.Work : "holds the new features below")}{(x.Begins is null ? "" : $" ({x.Begins})")}"))
                         + "\nAnswer with /plan go, /plan here (all in this feature) or /plan cancel.");
                 else if (PlanStatus(t) is var (status, _)) Out(status);
                 else Out("This task has no plan.");
@@ -873,11 +872,11 @@ public sealed partial class WorkspaceStore
             {
                 var (num, where) = Word(args.Trim()[5..]);
                 // The numbers are those the plan shows: a new feature that only holds others has none.
-                var steps = Steps(parts, FeatureOf(t));
+                var steps = Steps(parts, t.Feature);
                 if (!int.TryParse(num, out var i) || i < 1 || steps.Find(x => x.Number == i).Part is not { } part || where.Length == 0) { Err($"/plan move <1–{steps.Max(x => x.Number)}> <feature>"); break; }
-                if (part.Feature == FeatureOf(t)) { Err("That part is this task's own: it stays in its feature."); break; }
+                if (part.Feature == t.Feature) { Err("That part is this task's own: it stays in its feature."); break; }
                 var to = where.Trim('/');
-                var all = Sol(ProjectOf(t))?.Features().Select(f => f.Name).ToList() ?? [];
+                var all = Sol(t.Project)?.Features().Select(f => f.Name).ToList() ?? [];
                 var match = all.FirstOrDefault(f => f.Equals(to, StringComparison.OrdinalIgnoreCase))
                             ?? all.FirstOrDefault(f => f.EndsWith("/" + to, StringComparison.OrdinalIgnoreCase));
                 if (match is null) { Err($"There's no feature “{where}”."); break; }
@@ -937,19 +936,19 @@ public sealed partial class WorkspaceStore
         var list = allowed.Count > 0 ? string.Join(", ", allowed) : "none yet; add them in the project's settings";
         if (line.Length == 0) { Out("Allowed here: " + list); Commit(); return Done; }
         if (CommandRunning is not null) return No($"“{CommandRunning}” is running. /stop it first.");
-        if (line.IndexOfAny(ShellMeta) >= 0) return No("One plain command only: no & | ; < > ^ % $ ` or line breaks.");
+        if (PlainCommand.Problem(line) is { } not) return No(Cap(not));
         if (!allowed.Any(c => line == c || line.StartsWith(c + " ", StringComparison.Ordinal)))
             return No($"“{line}” isn't one of the project's allowed commands ({list}).");
-        if (Task(U.Task) is { } its && _running.ContainsKey(its.Id)) return No("The agent is working on this task. Wait for it, or /stop it.");
+        if (Task(U.Task) is { } its && Activity.IsRunning(its.Id)) return No("The agent is working on this task. Wait for it, or /stop it.");
         if (Task(U.Task) is { Own: true, Base: not null } own && FolderOf(own) is not null)
         {
-            if (_recording.Contains(own.Id)) return No("This task is being recorded. Wait a moment for it to finish.");
+            if (Activity.IsRecording(own.Id)) return No("This task is being recorded. Wait a moment for it to finish.");
             return Runs(own.Id, FolderPath(own));
         }
         if (InUse(p.Id) is { } use) return No(use);
         // The folder holds the picked task's feature (or the picked feature), as for a prompt.
         s.Touch();
-        var feature = Task(U.Task) is { } t ? FeatureOf(t) : Node(U.Node) is { Feature.Length: > 0 } n ? n.Feature : null;
+        var feature = Task(U.Task) is { } t ? t.Feature : Node(U.Node) is { Feature.Length: > 0 } n ? n.Feature : null;
         if (feature is not null && s.Head != feature)
         {
             if (s.IsDirty && !s.CanCarryTo(feature)) return No($"The folder has edits not recorded yet in /{s.Head}. Finish or discard them before running in /{feature}.");
@@ -964,7 +963,7 @@ public sealed partial class WorkspaceStore
             _command = cancel;
             CommandRunning = line;
             Commit();
-            await RunProcess(folder, SplitArgs(line), cancel);
+            await RunProcess(folder, PlainCommand.Split(line), cancel);
             if (Task(task) is not { } t) return;
             await LookAt(t);
             Commit();
@@ -973,44 +972,16 @@ public sealed partial class WorkspaceStore
 
     private async Task RunProcess(string folder, List<string> args, CancellationTokenSource cancel)
     {
-        var start = new ProcessStartInfo(LocateIn(folder, args[0]))
-        {
-            WorkingDirectory = folder,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-        };
-        foreach (var a in args.Skip(1)) start.ArgumentList.Add(a);
         var output = Add("out", "");
         var queue = new ConcurrentQueue<string>();
-        using var process = new Process { StartInfo = start };
-        process.OutputDataReceived += (_, e) => { if (e.Data is not null) queue.Enqueue(e.Data); };
-        process.ErrorDataReceived += (_, e) => { if (e.Data is not null) queue.Enqueue(e.Data); };
         try
         {
-            try
-            {
-                process.Start();
-            }
-            catch (Exception e) when (e is Win32Exception or InvalidOperationException)
-            {
-                output.Text = $"Couldn't start {args[0]}: {e.Message}";
-                return;
-            }
-            process.BeginOutputReadLine();
-            process.BeginErrorReadLine();
-            using var stop = cancel.Token.Register(() =>
-            {
-                try { process.Kill(entireProcessTree: true); }
-                catch (Exception e) when (e is InvalidOperationException or Win32Exception) { }
-            });
+            var run = PlainCommand.Run(folder, args, queue.Enqueue, cancel.Token);
             var text = new StringBuilder();
             var lines = 0;
-            var exit = process.WaitForExitAsync();
             while (true)
             {
-                var finished = await System.Threading.Tasks.Task.WhenAny(exit, System.Threading.Tasks.Task.Delay(150)) == exit;
+                var finished = await System.Threading.Tasks.Task.WhenAny(run, System.Threading.Tasks.Task.Delay(150)) == run;
                 var more = false;
                 while (queue.TryDequeue(out var l))
                 {
@@ -1021,9 +992,11 @@ public sealed partial class WorkspaceStore
                 if (more) { output.Text = text.ToString().Replace("\r\n", "\n").TrimEnd(); Commit(); }
                 if (finished) break;
             }
-            var end = cancel.IsCancellationRequested ? "Stopped." : process.ExitCode != 0 ? $"Exited with code {process.ExitCode}." : lines == 0 ? "Done (no output)." : "";
+            var (code, notStarted) = await run;
+            if (notStarted is not null) { output.Text = $"Couldn't start {args[0]}: {notStarted}"; return; }
+            var end = cancel.IsCancellationRequested ? "Stopped." : code != 0 ? $"Exited with code {code}." : lines == 0 ? "Done (no output)." : "";
             if (end.Length > 0) output.Text = (output.Text.Length > 0 ? output.Text + "\n" : "") + end;
-            if (process.ExitCode != 0 && !cancel.IsCancellationRequested) Add("err", end);
+            if (code != 0 && !cancel.IsCancellationRequested) Add("err", end);
         }
         finally
         {
@@ -1033,59 +1006,5 @@ public sealed partial class WorkspaceStore
             Sol(U.Project)?.Touch();
             Commit();
         }
-    }
-
-    /// <summary>Splits a command line at spaces, keeping "quoted parts" together.</summary>
-    public static List<string> SplitArgs(string line)
-    {
-        var args = new List<string>();
-        var current = new StringBuilder();
-        var quoted = false;
-        var any = false;
-        foreach (var ch in line)
-        {
-            if (ch == '"') { quoted = !quoted; any = true; }
-            else if (char.IsWhiteSpace(ch) && !quoted)
-            {
-                if (any) args.Add(current.ToString());
-                current.Clear();
-                any = false;
-            }
-            else { current.Append(ch); any = true; }
-        }
-        if (any) args.Add(current.ToString());
-        return args;
-    }
-
-    /// <summary>A program's full path: one given with folders, such as "./gradlew", is in the folder the command runs in, as in a shell.</summary>
-    private static string LocateIn(string folder, string program)
-    {
-        if (Path.IsPathRooted(program) || !program.Contains('/') && !program.Contains('\\')) return Locate(program);
-        var path = Path.GetFullPath(Path.Combine(folder, program));
-        // On Windows, "gradlew" beside "gradlew.bat" is the script for other systems.
-        return Extensions.Select(e => path + e).FirstOrDefault(File.Exists) ?? path;
-    }
-
-    /// <summary>What a program's file may end with.</summary>
-    private static string[] Extensions => OperatingSystem.IsWindows()
-        ? (Environment.GetEnvironmentVariable("PATHEXT") ?? ".EXE;.CMD;.BAT").Split(';', StringSplitOptions.RemoveEmptyEntries)
-        : [""];
-
-    /// <summary>A program's full path from PATH (with PATHEXT on Windows, so "npm" finds npm.cmd); else the name.</summary>
-    private static string Locate(string program)
-    {
-        if (Path.IsPathRooted(program) || program.Contains('/') || program.Contains('\\')) return program;
-        var exts = Extensions;
-        foreach (var dir in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
-            foreach (var ext in exts)
-            {
-                try
-                {
-                    var path = Path.Combine(dir.Trim('"'), program + ext);
-                    if (File.Exists(path)) return path;
-                }
-                catch (ArgumentException) { }
-            }
-        return program;
     }
 }

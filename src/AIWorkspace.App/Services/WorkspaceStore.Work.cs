@@ -36,22 +36,22 @@ public sealed partial class WorkspaceStore
     /// <summary>How a task is doing, when it belongs in the list.</summary>
     private (WorkKind Kind, string State, string? Why)? HowIs(WorkTask t)
     {
-        if (_recording.Contains(t.Id)) return (WorkKind.Working, "recording", null);
-        if (_closing.Contains(t.Id)) return (WorkKind.Working, ClosingText(t), null);
+        if (Activity.IsRecording(t.Id)) return (WorkKind.Working, "recording", null);
+        if (Activity.IsClosing(t.Id)) return (WorkKind.Working, ClosingText(t), null);
         if (t.Rejected) return null;
         if (IsWaiting(t.Id)) return (WorkKind.Waiting, "waiting for its turn", TurnText(t));
-        if (_running.ContainsKey(t.Id))
+        if (Activity.IsRunning(t.Id))
         {
-            var part = t.PartOf is { } id && Task(id) is { } whole ? $"part of the plan of “{whole.Title}”" : Task(t.AskedBy) is { } asker && WaitsFor(asker) == t ? $"“{asker.Title}” in /{FeatureOf(asker)} waits for it" : null;
-            return (WorkKind.Working, IsPreparing(t.Id) ? "making its folder ready" : IsPlanning(t.Id) ? "planning" : IsQuestion(t) ? "answering" : "working",
-                MakesFor(t) is { } made ? $"makes the change it needs in /{FeatureOf(made)}, “{made.Title}”" : part);
+            var part = t.PartOf is { } id && Task(id) is { } whole ? $"part of the plan of “{whole.Title}”" : Task(t.AskedBy) is { } asker && WaitsFor(asker) == t ? $"“{asker.Title}” in /{asker.Feature} waits for it" : null;
+            return (WorkKind.Working, Activity.IsPreparing(t.Id) ? "making its folder ready" : Activity.IsPlanning(t.Id) ? "planning" : IsQuestion(t) ? "answering" : "working",
+                MakesFor(t) is { } made ? $"makes the change it needs in /{made.Feature}, “{made.Title}”" : part);
         }
-        if (MakerOf(t) is { } maker) return (WorkKind.Working, "working", $"made by “{maker.Title}” in /{FeatureOf(maker)}, which needs it");
-        if (_building.Contains(t.Id))
-            return (WorkKind.Waiting, BuildingText(t), PartsOf(t).Where(x => _inHand.Contains(x.Id)).ToList() is { Count: > 0 } going ? "waits for " + Listed(going.Select(x => $"“{x.Title}” in /{FeatureOf(x)}").ToList()) : null);
+        if (MakerOf(t) is { } maker) return (WorkKind.Working, "working", $"made by “{maker.Title}” in /{maker.Feature}, which needs it");
+        if (Activity.IsBuilding(t.Id))
+            return (WorkKind.Waiting, BuildingText(t), PartsOf(t).Where(x => _inHand.Contains(x.Id)).ToList() is { Count: > 0 } going ? "waits for " + Listed(going.Select(x => $"“{x.Title}” in /{x.Feature}").ToList()) : null);
         if (HandOverOf(t) is { } asked)
         {
-            var there = FeatureOf(asked.Task);
+            var there = asked.Task.Feature;
             if (asked.Asks) return (WorkKind.You, $"needs an answer about /{there}", asked.Begun ? $"“{asked.Task.Title}” there isn't marked as done" : OneLine(asked.Task.Queued ?? asked.Task.Title, 160));
             var (_, by) = asked.Begun ? default : HeldBy(t, asked.Task);
             return (WorkKind.Waiting, $"waiting for a change in /{there}", $"waits for “{asked.Task.Title}” there" + (by is null ? "" : $", which starts when “{by.Title}” is out of the way"));
@@ -62,11 +62,11 @@ public sealed partial class WorkspaceStore
         if (!t.Done && PlanStatus(t) is var (status, waiting)) return (WorkKind.You, waiting is null ? "its plan can go on" : "its plan waits", OneLine(status, 200));
         if (StraysOf(t).Count > 0) return (WorkKind.You, "changed other features' files", string.Join(", ", StraysOf(t).Take(3).Select(x => $"{x.Path} (/{x.Feature})")));
         // While the plan goes on with other parts, the plan itself doesn't say that this one needs a look.
-        if (t.PartOf is { } plan && _building.Contains(plan) && LeftOff(t))
-            return (WorkKind.You, "its plan waits for it", _troubled.Contains(t.Id) && t.Messages.FindLast(m => m.Who == "error") is { } trouble && trouble.Text != StoppedText ? OneLine(trouble.Text, 160) : "check it, and mark it as done");
+        if (t.PartOf is { } plan && Activity.IsBuilding(plan) && LeftOff(t))
+            return (WorkKind.You, "its plan waits for it", Activity.IsTroubled(t.Id) && t.Messages.FindLast(m => m.Who == "error") is { } trouble && trouble.Text != StoppedText ? OneLine(trouble.Text, 160) : "check it, and mark it as done");
         var job = _jobs.Find(j => j.Task == t.Id);
         if (job?.End == JobEnd.Problem) return (WorkKind.You, "problem", t.Messages.FindLast(m => m.Who == "error") is { } e ? OneLine(e.Text, 160) : null);
-        if (!t.Done && HasEdits(t)) return (WorkKind.You, _troubled.Contains(t.Id) ? "stopped, with edits not recorded yet" : "edits not recorded yet", null);
+        if (!t.Done && HasEdits(t)) return (WorkKind.You, Activity.IsTroubled(t.Id) ? "stopped, with edits not recorded yet" : "edits not recorded yet", null);
         return job?.End switch
         {
             null => null,
@@ -97,8 +97,8 @@ public sealed partial class WorkspaceStore
     /// <summary>Where a task is, seen from the picked project: "/Banner", or "shop:/Banner" in another. Null for a question about this one.</summary>
     public string? WhereIs(WorkTask t)
     {
-        var other = ProjectOf(t) != U.Project ? Proj(ProjectOf(t))?.Name : null;
-        return IsQuestion(t) ? other : (other is null ? "" : other + ":") + "/" + FeatureOf(t);
+        var other = t.Project != U.Project ? Proj(t.Project)?.Name : null;
+        return IsQuestion(t) ? other : (other is null ? "" : other + ":") + "/" + t.Feature;
     }
 
     /// <summary>How much there is of each kind of work, for the window's top bar: "2 working", "1 for you".</summary>
@@ -107,7 +107,7 @@ public sealed partial class WorkspaceStore
             .Select(g => (g.Key, $"{g.Count()} {g.Key switch { WorkKind.Working => "working", WorkKind.Waiting => "waiting", WorkKind.You => "for you", _ => "ended" }}")).ToList();
 
     /// <summary>Whether something is going on for a task that can be stopped.</summary>
-    private bool CanStop(WorkTask t) => _running.ContainsKey(t.Id) || WaitsFor(t) is not null || CanStopPlan(t);
+    private bool CanStop(WorkTask t) => Activity.IsRunning(t.Id) || WaitsFor(t) is not null || CanStopPlan(t);
 
     /// <summary>
     /// Stops what goes on for a task. One that waits for another isn't at work itself: the parts of its plan, or the change
@@ -115,25 +115,25 @@ public sealed partial class WorkspaceStore
     /// </summary>
     private string? StopWorkOn(WorkTask t)
     {
-        if (_running.ContainsKey(t.Id))
+        if (Activity.IsRunning(t.Id))
         {
-            Stop(t.Id);
+            Activity.Stop(t.Id);
             return "Stopping the agent. What it already changed stays in the task's folder.";
         }
         if (PartsAtWork(t) is { Count: > 0 } parts)
         {
             _halted.Add(t.Id);
-            foreach (var part in parts) Stop(part.Id);
-            return $"Stopping the work on {Listed(parts.Select(x => $"“{x.Title}” in /{FeatureOf(x)}").ToList())}. The rest of the plan waits.";
+            foreach (var part in parts) Activity.Stop(part.Id);
+            return $"Stopping the work on {Listed(parts.Select(x => $"“{x.Title}” in /{x.Feature}").ToList())}. The rest of the plan waits.";
         }
         if (WaitsFor(t) is not { } waited) return null;
-        if (!_running.ContainsKey(waited.Id))
+        if (!Activity.IsRunning(waited.Id))
         {
             HandOverDrop(t.Id);
             return "";
         }
-        Stop(waited.Id);
-        return $"Stopping the work on “{waited.Title}” in /{FeatureOf(waited)}.";
+        Activity.Stop(waited.Id);
+        return $"Stopping the work on “{waited.Title}” in /{waited.Feature}.";
     }
 
     /// <summary>Whether the drawer with the list of work is open. It isn't kept: spaice opens without it.</summary>

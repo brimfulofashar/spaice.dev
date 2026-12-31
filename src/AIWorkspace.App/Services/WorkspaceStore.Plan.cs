@@ -8,9 +8,6 @@ namespace AIWorkspace.App.Services;
 /// <summary>A new project: describing it, the agent proposing its first features, and creating them.</summary>
 public sealed partial class WorkspaceStore
 {
-    /// <summary>The key of the agent planning a new project's features.</summary>
-    public const string PlanKey = "plan";
-
     /// <summary>The schema of the agent's proposed features.</summary>
     public const string PlanSchema = """
         {"type":"object","properties":{"features":{"type":"array","items":{"type":"object","properties":{
@@ -27,12 +24,6 @@ public sealed partial class WorkspaceStore
         "and put a feature inside another when that is the only one it builds on. " +
         "Two levels are the rule; use a third only where the parts of a sub-feature have nothing to do with each other.";
 
-    /// <summary>Whether the agent is planning the project's features.</summary>
-    public bool Planning => _running.ContainsKey(PlanKey);
-
-    /// <summary>Whether the project of the dialog, or its features, are being made.</summary>
-    public bool Making { get; private set; }
-
     /// <summary>What the planning is doing now, for the dialog.</summary>
     public string PlanningNow { get; private set; } = "";
 
@@ -43,14 +34,13 @@ public sealed partial class WorkspaceStore
     /// </summary>
     public async Task PlanFeatures()
     {
-        if (PForm is not { Step: "describe" or "review" } f || Planning || Making) return;
+        if (PForm is not { Step: "describe" or "review" } f || Activity.PlansFeatures || Activity.MakesFeatures) return;
         var description = f.Description.Trim();
         if (description.Length == 0) { Fail("Describe the project first: what it is and what it should do."); return; }
         if (f.ProjectId is { } id && InUse(id) is { } use) { Fail(use); return; }
         var agent = Agents.Of(f.Agent);
         var s = f.Opened;
-        var cancel = new CancellationTokenSource();
-        _running[PlanKey] = cancel;
+        var cancel = Activity.Runs(Activity.PlanKey);
         Problem = null;
         Step($"Reading the code in {f.Folder}…");
         void Step(string now) { PlanningNow = now; Commit(); }
@@ -92,8 +82,7 @@ public sealed partial class WorkspaceStore
         {
             error = ex.Message;
         }
-        _running.Remove(PlanKey);
-        cancel.Dispose();
+        Activity.Ran(Activity.PlanKey);
         if (PForm != f) return;   // closed meanwhile
         if (plan is null or { Count: 0 })
         {
@@ -217,9 +206,7 @@ public sealed partial class WorkspaceStore
     /// </summary>
     public static List<PlannedFeature>? ParsePlan(string? reply)
     {
-        if (reply is null) return null;
-        int a = reply.IndexOf('{'), b = reply.LastIndexOf('}');
-        if (a < 0 || b < a) return null;
+        if (JsonReply.List(reply, "features") is not { } features) return null;
         var found = new Dictionary<string, PlannedFeature>(StringComparer.Ordinal);
         var order = new List<PlannedFeature>();
         PlannedFeature At(string at)
@@ -228,30 +215,20 @@ public sealed partial class WorkspaceStore
             order.Add(found[at] = x = new PlannedFeature { Path = at });
             return x;
         }
-        static List<string> Texts(JsonElement e, string name)
-            => e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Array ? v.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String).Select(x => x.GetString()!).ToList() : [];
         var files = new HashSet<string>(StringComparer.Ordinal);
-        try
+        foreach (var item in features)
         {
-            using var doc = JsonDocument.Parse(reply[a..(b + 1)]);
-            if (!doc.RootElement.TryGetProperty("features", out var list) || list.ValueKind != JsonValueKind.Array) return null;
-            foreach (var item in list.EnumerateArray())
-            {
-                if (!item.TryGetProperty("path", out var p) || p.ValueKind != JsonValueKind.String) continue;
-                var segments = p.GetString()!.Trim().Trim('/').Split('/', StringSplitOptions.TrimEntries);
-                if (segments.Length is 0 or > 3 || segments.Any(x => x.Length == 0 || FeatureNameProblem(x) is not null)) continue;
-                if (segments[0] == "main") { segments = segments[1..]; if (segments.Length == 0) continue; }
-                var path = string.Join('/', segments);
-                var purpose = item.TryGetProperty("purpose", out var u) && u.ValueKind == JsonValueKind.String ? u.GetString()!.Trim() : "";
-                for (var i = 1; i < segments.Length; i++) At(string.Join('/', segments[..i]));
-                var x = At(path);
-                if (x.Purpose.Length == 0) x.Purpose = purpose;
-                // A file belongs to one feature: the first that names it.
-                x.Files.AddRange(Texts(item, "files").Select(FileOwners.Clean).OfType<string>().Where(files.Add));
-                x.Uses.AddRange(Texts(item, "uses").Select(u => u.Trim().Trim('/')).Select(u => u.StartsWith("main/", StringComparison.Ordinal) ? u[5..] : u));
-            }
+            if (JsonReply.Text(item, "path") is not { } named) continue;
+            var segments = named.Trim().Trim('/').Split('/', StringSplitOptions.TrimEntries);
+            if (segments.Length is 0 or > 3 || segments.Any(x => x.Length == 0 || FeatureNameProblem(x) is not null)) continue;
+            if (segments[0] == "main") { segments = segments[1..]; if (segments.Length == 0) continue; }
+            for (var i = 1; i < segments.Length; i++) At(string.Join('/', segments[..i]));
+            var x = At(string.Join('/', segments));
+            if (x.Purpose.Length == 0) x.Purpose = JsonReply.Text(item, "purpose")?.Trim() ?? "";
+            // A file belongs to one feature: the first that names it.
+            x.Files.AddRange(JsonReply.Texts(item, "files").Select(FileOwners.Clean).OfType<string>().Where(files.Add));
+            x.Uses.AddRange(JsonReply.Texts(item, "uses").Select(u => u.Trim().Trim('/')).Select(u => u.StartsWith("main/", StringComparison.Ordinal) ? u[5..] : u));
         }
-        catch (JsonException) { return null; }
         foreach (var x in order) x.Uses = x.Uses.Distinct().Where(u => found.ContainsKey(u) && Usable(x.Path, u)).ToList();
         return InTreeOrder(order);
     }
@@ -274,7 +251,7 @@ public sealed partial class WorkspaceStore
     /// </summary>
     public bool MovePlanned(string path, string where, string target)
     {
-        if (PForm is not { Step: "review" } f || Planning || Making || f.Plan.Find(x => x.Path == path) is not { } x) return false;
+        if (PForm is not { Step: "review" } f || Activity.PlansFeatures || Activity.MakesFeatures || f.Plan.Find(x => x.Path == path) is not { } x) return false;
         var top = target.Length == 0 || f.Plan.TrueForAll(y => y.Path != target);
         if (top && (where != "under" || target.Length > 0 && target != (f.Opened?.Trunk ?? "main"))) return false;
         bool In(string p, string at) => p == at || p.StartsWith(at + "/", StringComparison.Ordinal);
@@ -328,7 +305,7 @@ public sealed partial class WorkspaceStore
     public void BackToDetails()
     {
         // A cloned folder has its files now, and a project that is there has its settings elsewhere: neither goes back.
-        if (Making || PForm is not { Mode: "new" or "open" } f) return;
+        if (Activity.MakesFeatures || PForm is not { Mode: "new" or "open" } f) return;
         f.Opened = null;
         UnmakeFolder(f);
         f.Step = "details";
@@ -338,7 +315,7 @@ public sealed partial class WorkspaceStore
     /// <summary>Back from the review to the description, to change it and ask again.</summary>
     public void BackToDescription()
     {
-        if (Making || PForm is not { } f) return;
+        if (Activity.MakesFeatures || PForm is not { } f) return;
         f.Step = "describe";
         Changed?.Invoke();
     }
@@ -351,15 +328,15 @@ public sealed partial class WorkspaceStore
     /// </summary>
     public async Task CreateProject(bool withPlan)
     {
-        if (PForm is not { Step: "describe" or "review" } f || Planning || Making || Busy is not null) return;
+        if (PForm is not { Step: "describe" or "review" } f || Activity.PlansFeatures || Activity.MakesFeatures || Busy is not null) return;
         if (f.ProjectId is { } id && InUse(id) is { } use) { Fail(use); return; }
         var commands = f.Commands.Split('\n').Select(c => c.Trim()).Where(c => c.Length > 0).Distinct().ToList();
         var plan = withPlan ? f.Plan.Where(x => x.Keep).ToList() : [];
         var missing = plan.Where(x => !x.Exists).Select(x => x.Path).ToList();
         var (name, folder, remote, description) = (f.Name, f.Folder, f.Remote.Trim(), f.Description.Trim());
         var ui = SynchronizationContext.Current;
-        void Now(string what) => Post(ui, () => { if (Making) { Busy = what; CommitSoon(); } });
-        Making = true;
+        void Now(string what) => Post(ui, () => { if (Activity.MakesFeatures) { Busy = what; CommitSoon(); } });
+        Activity.MakesFeatures = true;
         Busy = f.Opened is null ? "Starting ChangeGraph in the folder…" : "Making the features…";
         Problem = null;
         Commit();
@@ -381,8 +358,8 @@ public sealed partial class WorkspaceStore
                 return s;
             });
         }
-        catch (Exception ex) when (IsTrouble(ex)) { Making = false; Busy = null; Fail(ex.Message); return; }
-        Making = false;
+        catch (Exception ex) when (IsTrouble(ex)) { Activity.MakesFeatures = false; Busy = null; Fail(ex.Message); return; }
+        Activity.MakesFeatures = false;
         Busy = null;
         var isNew = f.Mode != "plan";
         var p = isNew ? AddProject(name, folder, remote, commands, s, f) : Proj(f.ProjectId)!;

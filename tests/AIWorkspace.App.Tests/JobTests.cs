@@ -181,7 +181,7 @@ public class JobTests
         };
         app.Agent.Hold = new TaskCompletionSource();
         var plan = app.Store.Submit("/plan go")!;
-        while (app.Store.Running.Count == 0) app.Pump(1);
+        while (app.Store.Activity.Running.Count == 0) app.Pump(1);
         app.Pump();
 
         // Under the task: the part being built, then the one that waits, each with its feature and no heading for it.
@@ -243,7 +243,7 @@ public class JobTests
         app.Agent.Hold = new TaskCompletionSource();
         app.Agent.Error = "Too many turns.";
         var plan = app.Store.Submit("/plan go")!;
-        while (app.Store.Running.Count == 0) app.Pump(1);
+        while (app.Store.Activity.Running.Count == 0) app.Pump(1);
         Run(app, "/cd /Menu");
         Finish(app, plan);
         app.Agent.Error = null;

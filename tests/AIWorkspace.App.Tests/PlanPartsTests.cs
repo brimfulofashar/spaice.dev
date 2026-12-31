@@ -148,9 +148,9 @@ public sealed class PlanPartsTests
         runs.UntilBegun("Build an icon", "Build a photo");
         var (icon, photo) = (Part(app, "Icon"), Part(app, "Photo"));
 
-        app.Store.Stop(icon.Id);
-        runs.Until(() => !app.Store.Running.Contains(icon.Id));
-        Assert.Contains(photo.Id, app.Store.Running);
+        app.Store.Activity.Stop(icon.Id);
+        runs.Until(() => !app.Store.Activity.IsRunning(icon.Id));
+        Assert.Contains(photo.Id, app.Store.Activity.Running);
         Assert.True(app.Store.IsBuilding(photo) && app.Store.IsBuilding(t) && !app.Store.IsBuilding(icon));
         Assert.StartsWith("Building part 3 of 4: “Build a photo” in /Photo…\nWaiting for “Build an icon” in /Icon: it isn't marked as done", Status(app, t));
         Assert.Same(icon, app.Store.PlanStatus(t)!.Value.Waiting);
@@ -166,7 +166,7 @@ public sealed class PlanPartsTests
         runs.Until(() => runs.Begun.Count == 3);
         Assert.Equal("Build a button", runs.Begun[2]);
         Assert.True(icon.Done);
-        Assert.Contains(photo.Id, app.Store.Running);
+        Assert.Contains(photo.Id, app.Store.Activity.Running);
         app.Wait(done);
 
         // A part that is done stays so while the plan builds.
@@ -206,7 +206,7 @@ public sealed class PlanPartsTests
         app.Pump();
         Assert.Contains(app.Store.Shell, l => l.Text == "Stopping the work on “Build one” in /One and “Build two” in /Two. The rest of the plan waits.");
         Assert.Equal(["Build one"], runs.Begun);
-        Assert.Empty(app.Store.Running);
+        Assert.Empty(app.Store.Activity.Running);
 
         // The one that was at work has to be looked at. The one that wasn't begun can go on, and the one that needs the first can't.
         Assert.Equal((null, "Build two"), (one.Queued, two.Queued));
@@ -255,7 +255,7 @@ public sealed class PlanPartsTests
         app.Agent.Work = r => { runs.Begun.Add(r.Prompt.Split('\n')[0]); app.Agent.Hold = null; app.Write($"parts/{runs.Begun.Count}.js", "// more\n"); return "Went on."; };
         runs.End("Build two");
         app.Wait(plan);
-        runs.Until(() => runs.Begun.Contains("Make the page") && app.Store.Running.Count == 0);
+        runs.Until(() => runs.Begun.Contains("Make the page") && app.Store.Activity.Running.Count == 0);
         app.WaitIdle();
         Assert.True(one.Done && two.Done);
         Assert.Equal("Add help", runs.Begun[2]);

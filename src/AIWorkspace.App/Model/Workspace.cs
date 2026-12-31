@@ -197,6 +197,87 @@ public sealed class WorkTask
     [JsonPropertyName("cgChat")] public string? CgChat { get; set; }
     /// <summary>The file changes recorded into the feature each time the task was completed.</summary>
     [JsonPropertyName("recs")] public List<Recording> Recordings { get; set; } = [];
+
+    /// <summary>The project it is in, by its id.</summary>
+    [JsonIgnore] public string Project => Node[..Node.IndexOf(':')];
+
+    /// <summary>The ChangeGraph feature it works in.</summary>
+    [JsonIgnore] public string Feature => Node[(Node.IndexOf(':') + 1)..];
+
+    // ---------- its chat ----------
+
+    /// <summary>Adds to its chat; for <paramref name="who"/>, see <see cref="Message.Who"/>.</summary>
+    public void Say(string who, string text) => Messages.Add(new Message { Who = who, Text = text, Time = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() });
+
+    /// <summary>The agent's final reply: what it said along the way is shown small, and this is the answer.</summary>
+    /// <param name="shown">What of it is shown, where some of it is told another way.</param>
+    public void Answered(string reply, string shown)
+    {
+        if (shown.Length > 0) Reply = shown;
+        if (Messages.LastOrDefault(m => m.Who is "step" or "claude") is { Who: "step" } last && last.Text.Trim() == reply.Trim())
+        {
+            if (shown.Length > 0) (last.Who, last.Text) = ("claude", shown);
+            else Messages.Remove(last);
+        }
+        else if (shown.Length > 0) Say("claude", shown);
+    }
+
+    /// <summary>Keeps the agent's session, so that its next prompt goes on from there: only that agent can.</summary>
+    public void KeepSession(string agent, string? session)
+    {
+        if (session is not null) (Session, Agent) = (session, agent);
+    }
+
+    public void ForgetSession() => Session = Agent = null;
+
+    /// <summary>The user has a say now: what follows from here is counted anew, and recorded when they say so.</summary>
+    public void Prompted() => (Asked, Auto) = (0, false);
+
+    // ---------- its folder ----------
+
+    /// <summary>It works in a folder, whose edits are made on that commit of its feature.</summary>
+    public void WorksOn(string commit, bool edited) => (Base, Edited) = (commit, edited);
+
+    public void LeavesFolder() => (Base, Edited) = (null, false);
+
+    // ---------- how it ends ----------
+
+    /// <summary>Whether it was closed and nothing of it was recorded, ever.</summary>
+    [JsonIgnore] public bool LeftNothing => this is { Rejected: true, Recordings.Count: 0 };
+
+    /// <summary>Closes it, with what it changed recorded. A change it made elsewhere itself stays a task of its own.</summary>
+    public void Complete() => (Done, Auto, RejectedFor, Handing) = (true, false, null, null);
+
+    /// <summary>Closes it without recording what it changed.</summary>
+    /// <param name="with">The task it is rejected along with, if it is.</param>
+    /// <param name="why">The user's reason, empty when they didn't say.</param>
+    /// <param name="kept">Whether the edits it had are kept beside the app's data.</param>
+    public void Reject(WorkTask? with, string why, bool kept)
+        => (Done, Rejected, RejectedWith, RejectedFor, Auto, Kept) = (true, true, with?.Id, why, false, kept ? Base : null);
+
+    /// <summary>Opens it again. Why it was rejected stays until its agent was told.</summary>
+    public void Reopen() => (Done, Rejected, RejectedWith) = (false, false, null);
+
+    // ---------- its plan ----------
+
+    /// <summary>A plan for its prompt waits for approval; the prompt is sent when that comes.</summary>
+    public void Plans(List<PlanPart> plan, string prompt) => (Plan, Queued) = (plan, prompt);
+
+    /// <summary>The plan is approved: this task does its own part, last.</summary>
+    public void Follows(List<PlanPart> plan) => (Parts, Plan) = (plan, null);
+
+    // ---------- a change it needs in another feature ----------
+
+    /// <summary>It waits for a change made by another task.</summary>
+    public void WaitFor(WorkTask change, string? way = null, string? hold = null) => Handing = new HandOver { Task = change.Id, Way = way, Hold = hold };
+
+    /// <summary>It waits for nothing any more; returns whether it did, and didn't make that change itself.</summary>
+    public bool StopWaiting()
+    {
+        var waited = Handing is { Self: false };
+        Handing = null;
+        return waited;
+    }
 }
 
 /// <summary>One completion of a task: the ChangeGraph recording (group of changes) it made.</summary>

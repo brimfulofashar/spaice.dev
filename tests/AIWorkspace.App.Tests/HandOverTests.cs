@@ -117,7 +117,7 @@ public sealed class HandOverTests
         Settle(app);
 
         var r = AskedOf(app, t);
-        Assert.Equal(("Footer", true, "Add a class .note to the footer's styles."), (WorkspaceStore.FeatureOf(r), r.Done, r.Title));
+        Assert.Equal(("Footer", true, "Add a class .note to the footer's styles."), (r.Feature, r.Done, r.Title));
         Assert.Contains("css/footer.css", FilesIn(app, "Footer"));
         Assert.DoesNotContain("css/footer.css", FilesIn(app, "Banner"));
         Assert.True(Uses(app, "Banner", "Footer"));
@@ -162,7 +162,7 @@ public sealed class HandOverTests
 
         var r = AskedOf(app, t);
         Assert.NotNull(r.Queued);
-        Assert.DoesNotContain(t.Id, app.Store.Running);
+        Assert.DoesNotContain(t.Id, app.Store.Activity.Running);
         Assert.Equal("waits for a change in /Footer", app.Store.StateOf(t));
         Assert.Contains("In line: it starts when the work on “Make the footer grey” there ends.", app.Store.HandOverOf(t)!.Text);
         Assert.Equal("This task waits for a change in /Footer. /handover says how far it is; /handover drop goes on without it.", app.Store.PromptBlocked());
@@ -560,7 +560,7 @@ public sealed class HandOverTests
         app.Store.SelectNode(app.BannerNode);
         app.Store.SelectTask(t.Id);
         app.Wait(app.Store.Submit("/stop")!);
-        Assert.Contains(grey.Id, app.Store.Running);
+        Assert.Contains(grey.Id, app.Store.Activity.Running);
         Assert.Null(t.Handing);
         Assert.Null(app.Store.PromptBlocked());
         hold.SetResult();

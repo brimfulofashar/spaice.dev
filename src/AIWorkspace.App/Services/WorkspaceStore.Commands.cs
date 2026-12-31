@@ -80,7 +80,7 @@ public sealed partial class WorkspaceStore
 
             case "clone":
             {
-                var parts = SplitArgs(rest);
+                var parts = PlainCommand.Split(rest);
                 BeginProjectForm("clone");
                 if (parts.Count == 0) { Out("Fill in the dialog, or: /project clone <url> <folder>"); return; }
                 PForm!.Remote = parts[0];
@@ -167,7 +167,7 @@ public sealed partial class WorkspaceStore
                 var (stop, what) = Word(rest);
                 var off = stop.Equals("not", StringComparison.OrdinalIgnoreCase);
                 if (off) rest = what;
-                if (verb != "copy" && rest.Length > 0 && !off && CommandProblem(rest) is { } no) { Err(Cap(no)); return; }
+                if (verb != "copy" && rest.Length > 0 && !off && PlainCommand.Problem(rest) is { } no) { Err(Cap(no)); return; }
                 if (off) list.RemoveAll(c => c.Equals(rest, StringComparison.OrdinalIgnoreCase));
                 else if (rest.Length > 0 && !list.Contains(rest)) list.Add(rest);
                 if (verb == "check")
@@ -219,7 +219,7 @@ public sealed partial class WorkspaceStore
             case "move":
             {
                 if (PForm is not { Step: "review" } r2) { Err("There are no proposed features to move. For one that is there: /feature move."); return; }
-                var words = SplitArgs(rest);
+                var words = PlainCommand.Split(rest);
                 var how = words.Count == 3 ? words[1].ToLowerInvariant() : "";
                 if (how is not ("under" or "before" or "after")) { Err("/project move <feature> <under | before | after> <feature | main>"); return; }
                 string? Planned(string name)
@@ -402,7 +402,7 @@ public sealed partial class WorkspaceStore
     internal Task CmdAssign(string args)
     {
         if (U.Project is not { } pid || Sol(pid) is not { } s) { Err("Pick a project first: /cd <project>:"); return Done; }
-        var words = SplitArgs(args);
+        var words = PlainCommand.Split(args);
         if (words.Count == 0)
         {
             if (Here is not { } n) { Err("Pick a feature first: /cd <feature>"); return Done; }

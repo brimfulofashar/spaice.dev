@@ -62,7 +62,7 @@ public sealed partial class WorkspaceStore
     /// <summary>Where the chat and its prompt are: in the picked task, else the picked feature, else the project's root.</summary>
     public Place Place => Task(U.Task) is { } t ? PlaceOf(t) : new(U.Project, U.Node ?? RootOf(U.Project)?.Id, null);
 
-    public static Place PlaceOf(WorkTask t) => new(ProjectOf(t), t.Node, t.Id);
+    public static Place PlaceOf(WorkTask t) => new(t.Project, t.Node, t.Id);
 
     /// <summary>
     /// The feature the prompt is in: the open task's, which can be one below the feature picked in the tree, else that one.
@@ -73,18 +73,18 @@ public sealed partial class WorkspaceStore
     /// <summary>What a task is waiting for or doing, in a few words; null when nothing is going on.</summary>
     public string? StateOf(WorkTask t)
     {
-        var running = _running.ContainsKey(t.Id);
-        if (_closing.Contains(t.Id)) return ClosingText(t);
+        var running = Activity.IsRunning(t.Id);
+        if (Activity.IsClosing(t.Id)) return ClosingText(t);
         if (t.Rejected) return "rejected";
         var states = new[]
         {
-            IsWaiting(t.Id) ? "waits for its turn" : IsPreparing(t.Id) ? "its folder is being made" : IsPlanning(t.Id) ? "planning" : running ? AgentOf(t).Name + " is working" : MakerOf(t) is not null ? AgentOf(t).Name + " is making it" : null,
-            HandOverOf(t) is { } asked ? (asked.Asks ? "needs an answer about /" : "waits for a change in /") + FeatureOf(asked.Task) : null,
+            IsWaiting(t.Id) ? "waits for its turn" : Activity.IsPreparing(t.Id) ? "its folder is being made" : Activity.IsPlanning(t.Id) ? "planning" : running ? AgentOf(t).Name + " is working" : MakerOf(t) is not null ? AgentOf(t).Name + " is making it" : null,
+            HandOverOf(t) is { } asked ? (asked.Asks ? "needs an answer about /" : "waits for a change in /") + asked.Task.Feature : null,
             t.Plan is not null ? "plan to review" : null,
             t is { Queued: not null, Done: false } && t.Plan is null && !running ? t.AskedBy is null ? "waits for its turn in the plan" : "not begun yet" : null,
             StraysOf(t).Count > 0 ? "changed other features' files" : null,
             OverlapsOf(t) is [{ Clash: true } same, ..] ? $"changes the same places as “{Task(same.Other)!.Title}”" : null,
-            IsRecording(t.Id) ? "being recorded" : HasEdits(t) ? "edits not recorded yet" : null,
+            Activity.IsRecording(t.Id) ? "being recorded" : HasEdits(t) ? "edits not recorded yet" : null,
         }.OfType<string>().ToList();
         return states.Count == 0 ? null : string.Join(" · ", states);
     }

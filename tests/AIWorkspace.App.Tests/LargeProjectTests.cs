@@ -86,16 +86,16 @@ public class LargeProjectTests
         // This test holds the window's thread, so what waits for it can't go on until Wait lets it.
         var run = app.Store.Send("Make it slide");
         Assert.Equal(before, app.Agent.Prompts.Count);
-        Assert.Contains(task, app.Store.Running);
+        Assert.Contains(task, app.Store.Activity.Running);
         app.Wait(run);
         Assert.Equal(before + 1, app.Agent.Prompts.Count);
 
         run = app.Store.Send("Make it faster");
-        app.Store.Stop(task);
+        app.Store.Activity.Stop(task);
         app.Wait(run);
         Assert.Equal(before + 1, app.Agent.Prompts.Count);
         Assert.Equal("Stopped.", app.Store.Task(task)!.Messages[^1].Text);
-        Assert.DoesNotContain(task, app.Store.Running);
+        Assert.DoesNotContain(task, app.Store.Activity.Running);
     }
 
     [AvaloniaFact]
@@ -118,7 +118,7 @@ public class LargeProjectTests
         {
             var recording = store.ToggleDone(task.Id);
             Assert.False(recording.IsCompleted);
-            Assert.True(store.IsRecording(task.Id));
+            Assert.True(store.Activity.IsRecording(task.Id));
             app.Pump();
             Assert.Contains(app.All<TextBlock>(), t => t.Text?.StartsWith("being recorded", StringComparison.Ordinal) == true);
             app.Screenshot("31-being-recorded");

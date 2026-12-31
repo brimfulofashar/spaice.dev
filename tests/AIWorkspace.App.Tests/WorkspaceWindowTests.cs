@@ -134,7 +134,7 @@ public class WorkspaceWindowTests
         app.Pump();
         app.Screenshot("14-describe");
         app.Click(app.ButtonWithText("Suggest features"));
-        app.Wait(Task.Run(() => { while (app.Store.Planning) Thread.Sleep(5); }));
+        app.Wait(Task.Run(() => { while (app.Store.Activity.PlansFeatures) Thread.Sleep(5); }));
         app.Pump();
 
         // Claude Code read the folder, changing nothing, and answered to the plan's schema.

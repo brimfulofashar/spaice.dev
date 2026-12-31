@@ -95,8 +95,8 @@ else
         var kids = _kids[id].ToList();
         var counted = kids.Where(k => !k.Rejected).ToList();
         var recs = t.Recordings.Count;
-        var running = S.Running.Contains(id);
-        var recording = S.IsRecording(id) || S.IsClosing(id);
+        var running = S.Activity.IsRunning(id);
+        var recording = S.Activity.IsRecording(id) || S.Activity.IsClosing(id);
         var meta = string.Join(" · ", new[]
         {
             t.Parent is null && t.Node != Node.Id ? S.Node(t.Node)?.Name : null,
@@ -106,7 +106,7 @@ else
             counted.Count > 0 ? $"{counted.Count(k => k.Done)}/{counted.Count} sub-tasks done" : null,
             When(t.Time),
         }.Where(x => !string.IsNullOrEmpty(x)));
-        return new(id, t.Title, FeatureOf(t), meta, t.Done, !running && !recording && !S.IsBuilding(t),
+        return new(id, t.Title, t.Feature, meta, t.Done, !running && !recording && !S.IsBuilding(t),
             filtering && !S.TaskSubtree(id).Any(x => S.Task(x) is { } y && S.TaskInPeriod(y)),
             S.Edit is { Kind: 't', IsNew: false } e && e.Id == id, S.IsQuestion(t),
             S.MadeFor(t)?.Id, S.MadeForText(t), t.Rejected);

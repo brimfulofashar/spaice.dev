@@ -11,7 +11,7 @@
     var draft = Draft;
     var command = draft.TrimStart().StartsWith('/') || draft.TrimStart().StartsWith('!');
     var suggestions = Shown(draft);
-    var running = T is not null && S.Running.Contains(T.Id);
+    var running = T is not null && S.Activity.IsRunning(T.Id);
     var jobs = S.JobsElsewhere();
     var failing = S.FailingHere();
     var checking = failing is null ? S.CheckingHere() : null;
@@ -149,11 +149,11 @@
                     {
                         <TextBlock Classes="meta" TextWrapping="TextWrapping.Wrap" Text="@($"Waits for another agent to finish: {Plural(S.U.AtOnce, "agent")} may work at once (/jobs most <n>). Esc or /stop takes it back.")" />
                     }
-                    else if (S.IsPreparing(T.Id))
+                    else if (S.Activity.IsPreparing(T.Id))
                     {
                         <TextBlock Classes="meta" Text="Making this task's folder ready…" />
                     }
-                    else if (S.IsPlanning(T.Id))
+                    else if (S.Activity.IsPlanning(T.Id))
                     {
                         <TextBlock Classes="meta" Text="@(S.CurrentAgent.Name + " is planning where this work goes among the features…")" />
                     }
@@ -161,7 +161,7 @@
                     {
                         <TextBlock Classes="meta" Text="@(S.CurrentAgent.Name + " is working… (Esc or /stop stops it)")" />
                     }
-                    else if (S.IsRecording(T.Id))
+                    else if (S.Activity.IsRecording(T.Id))
                     {
                         <TextBlock Classes="meta" Text="Recording its edits…" />
                     }
@@ -211,7 +211,7 @@
                                 <Button Classes="primary" OnClick='() => { S.Echo("/done move"); return S.ToggleDone(tid, "move"); }'
                                         ToolTip.Tip="@($"Record these edits in {string.Join(" and ", places)}, and the rest of the task here (/done move)")"><Icon Of="Icons.Check" Text="@(places.Count == 1 ? "Move to " + places[0] : "Move them there")" /></Button>
                                 <Button Classes="ghost" OnClick='() => { S.Echo("/done here"); return S.ToggleDone(tid, "here"); }'
-                                        ToolTip.Tip="@($"Record all of it in /{FeatureOf(T)} (/done here)")"><TextBlock Text="Record them here" /></Button>
+                                        ToolTip.Tip="@($"Record all of it in /{T.Feature} (/done here)")"><TextBlock Text="Record them here" /></Button>
                             </WrapPanel>
                         </StackPanel>
                     </Border>
@@ -313,7 +313,7 @@
             var files = b.Depth > 1 && b.Newest ? S.FileCount(t) : 0;
             var about = string.Join(" · ", new[]
             {
-                b.IsPart ? (t.PartOf is null ? "asked for in /" : "part in /") + FeatureOf(t) : null,
+                b.IsPart ? (t.PartOf is null ? "asked for in /" : "part in /") + t.Feature : null,
                 b.Newest ? S.StateOf(t) : null,
                 b.Depth > 1 && b.Prompts > 0 ? Plural(b.Prompts, "prompt") : null,
                 files > 0 ? Plural(files, "file") : null,
@@ -374,7 +374,7 @@
     /// </summary>
     ImmutableList<PlaceOption> PlaceOptions(string taskId, PlanPart part)
     {
-        var all = S.Sol(S.Task(taskId) is { } t ? ProjectOf(t) : null)?.WorkFeatures().Select(f => f.Name).Order(StringComparer.Ordinal).ToList() ?? [];
+        var all = S.Sol(S.Task(taskId) is { } t ? t.Project : null)?.WorkFeatures().Select(f => f.Name).Order(StringComparer.Ordinal).ToList() ?? [];
         var list = new List<PlaceOption> { new(part.Feature, "/" + part.Feature + (part.New ? "  (new)" : "")) };
         list.AddRange(all.Where(f => f != part.Feature).Select(f => new PlaceOption(f, "/" + f)));
         var key = taskId + "|" + part.Feature;
@@ -395,7 +395,7 @@
     {
         var id = t.Id;
         var other = status.Task;
-        var there = "/" + FeatureOf(other);
+        var there = "/" + other.Feature;
         var by = S.AgentOf(t).Name;
         <Border Classes="planstatus">
             <StackPanel Spacing="6">
@@ -411,7 +411,7 @@
                                     ToolTip.Tip="@($"Hold it until the edits in {there} are recorded; then it goes on by itself (/handover wait)")"><TextBlock Text="Wait" /></Button>
                         }
                         <Button Classes="ghost" OnClick='() => { S.Echo("/handover here"); return S.HandOverHere(id); }'
-                                ToolTip.Tip="@($"{by} makes the change in this task, recorded in /{FeatureOf(t)} (/handover here)")"><TextBlock Text="Do it here" /></Button>
+                                ToolTip.Tip="@($"{by} makes the change in this task, recorded in /{t.Feature} (/handover here)")"><TextBlock Text="Do it here" /></Button>
                     }
                     else
                     {
@@ -428,7 +428,7 @@
     RenderFragment PlanCard(WorkTask t, List<PlanPart> plan) => __builder =>
     {
         var id = t.Id;
-        var own = FeatureOf(t);
+        var own = t.Feature;
         <Border Classes="plan">
             <StackPanel Spacing="6">
                 <TextBlock Classes="h3" Text="Where this work goes" />
@@ -494,8 +494,8 @@
             : t is { Plan: not null } ? "Review the plan above first."
             : t is { Queued: not null } ? (t.AskedBy is null ? "This task waits for its turn in the plan." : "This change hasn't been begun yet.")
             : t is not null && S.IsHanding(t) ? "Waits for a change in another feature: see above."
-            : t is not null && S.IsRecording(t.Id) ? $"This {Kind(t)} is being recorded…"
-            : t is not null && S.Running.Contains(t.Id) ? "The agent is working on this task…"
+            : t is not null && S.Activity.IsRecording(t.Id) ? $"This {Kind(t)} is being recorded…"
+            : t is not null && S.Activity.IsRunning(t.Id) ? "The agent is working on this task…"
             : t is not null && S.IsQuestion(t) ? "Ask something else about the project… (Enter sends)"
             : t is not null ? $"Add to this {Kind(t)}… (Enter sends, Shift+Enter for a new line)"
             : n is { IsTrunk: false } ? "Describe a new task…"

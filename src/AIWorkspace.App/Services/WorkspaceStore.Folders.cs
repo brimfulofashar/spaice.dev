@@ -15,27 +15,27 @@ public sealed partial class WorkspaceStore
     private string FoldersOf(string projectId) => Path.Combine(DataFolder, "tasks", projectId.Replace(':', '-'));
 
     /// <summary>Where a task's folder is, or will be: always the same, since its agent finds their conversation again only there.</summary>
-    public string FolderPath(WorkTask t) => Path.Combine(FoldersOf(ProjectOf(t)), t.Id);
+    public string FolderPath(WorkTask t) => Path.Combine(FoldersOf(t.Project), t.Id);
 
     /// <summary>The task's folder, or null when it has none now.</summary>
     private TaskFolder? FolderOf(WorkTask t)
     {
         if (t.Base is not { } commit) return null;
         if (_folders.TryGetValue(t.Id, out var had)) return had;
-        return Sol(ProjectOf(t))?.OpenFolder(FolderPath(t), commit) is { } folder ? _folders[t.Id] = folder : null;
+        return Sol(t.Project)?.OpenFolder(FolderPath(t), commit) is { } folder ? _folders[t.Id] = folder : null;
     }
 
     /// <summary>Whether a task still works in the solution folder: it was begun before tasks had folders of their own.</summary>
-    private bool InPlace(WorkTask t) => !t.Own && (t.Session is not null || Proj(ProjectOf(t))?.Editing == t.Id);
+    private bool InPlace(WorkTask t) => !t.Own && (t.Session is not null || Proj(t.Project)?.Editing == t.Id);
 
     /// <summary>Whether a task has edits that aren't recorded yet, as far as is known.</summary>
-    public bool HasEdits(WorkTask t) => t.Own ? t is { Base: not null, Edited: true } : Proj(ProjectOf(t))?.Editing == t.Id;
+    public bool HasEdits(WorkTask t) => t.Own ? t is { Base: not null, Edited: true } : Proj(t.Project)?.Editing == t.Id;
 
     /// <summary>Whether something is going on for a task that needs its files left alone.</summary>
-    private bool IsBusy(WorkTask t) => _running.ContainsKey(t.Id) || _recording.Contains(t.Id) || _closing.Contains(t.Id) || MakerOf(t) is not null;
+    private bool IsBusy(WorkTask t) => Activity.IsRunning(t.Id) || Activity.IsRecording(t.Id) || Activity.IsClosing(t.Id) || MakerOf(t) is not null;
 
     /// <summary>The folder a task's files are in: its own, or the solution's.</summary>
-    public string WorkFolder(WorkTask t) => t is { Own: true, Base: not null } ? FolderPath(t) : Proj(ProjectOf(t))?.Folder ?? "";
+    public string WorkFolder(WorkTask t) => t is { Own: true, Base: not null } ? FolderPath(t) : Proj(t.Project)?.Folder ?? "";
 
     /// <summary>The edits not recorded yet of a task and its sub-tasks, each with the task that made them.</summary>
     private List<(WorkTask Task, IWorkFolder Folder)> PendingOf(WorkTask t)
@@ -43,7 +43,7 @@ public sealed partial class WorkspaceStore
         var found = new List<(WorkTask, IWorkFolder)>();
         foreach (var x in TaskSubtree(t.Id).Select(Task).OfType<WorkTask>().Where(HasEdits))
         {
-            IWorkFolder? folder = x.Own ? FolderOf(x) : Sol(ProjectOf(x)) is { } s && s.Head == FeatureOf(x) ? s : null;
+            IWorkFolder? folder = x.Own ? FolderOf(x) : Sol(x.Project) is { } s && s.Head == x.Feature ? s : null;
             if (folder is not null && Safely(() => folder.DirtyFiles().Count > 0, false)) found.Add((x, folder));
         }
         return found;
@@ -68,9 +68,9 @@ public sealed partial class WorkspaceStore
     {
         if (TaskChain(t).Select(x => x.Id).Union(TaskSubtree(t.Id)).Where(id => id != t.Id).Select(Task).OfType<WorkTask>().FirstOrDefault(x => IsBusy(x) || HasEdits(x)) is not { } other) return false;
         var which = $"“{other.Title}”, {(TaskChain(t).Contains(other) ? "which this is a sub-task of" : "a sub-task of this one")},";
-        if (_recording.Contains(other.Id)) Fail($"{which} is being recorded. Wait a moment for it to finish.");
-        else if (_closing.Contains(other.Id)) Fail($"{which} {ClosingText(other)}. Wait a moment for it to finish.");
-        else if (_running.ContainsKey(other.Id)) Fail($"{AgentOf(other).Name} is working on {which.TrimEnd(',')}. Wait for it to finish, then mark that task as done.", "Open that task", () => GoTo(other));
+        if (Activity.IsRecording(other.Id)) Fail($"{which} is being recorded. Wait a moment for it to finish.");
+        else if (Activity.IsClosing(other.Id)) Fail($"{which} {ClosingText(other)}. Wait a moment for it to finish.");
+        else if (Activity.IsRunning(other.Id)) Fail($"{AgentOf(other).Name} is working on {which.TrimEnd(',')}. Wait for it to finish, then mark that task as done.", "Open that task", () => GoTo(other));
         else Fail($"{which} has edits not recorded yet. Mark it as done to record them, or discard them, first.", "Open that task", () => GoTo(other));
         return true;
     }
@@ -85,11 +85,6 @@ public sealed partial class WorkspaceStore
 
     /// <summary>Whether a task's prompt waits until another agent has finished.</summary>
     public bool IsWaiting(string taskId) => _turns.Exists(x => x.Task == taskId);
-
-    /// <summary>The tasks whose folder is being made ready.</summary>
-    private readonly HashSet<string> _preparing = new(StringComparer.Ordinal);
-
-    public bool IsPreparing(string taskId) => _preparing.Contains(taskId);
 
     /// <summary>Waits until the task's agent may work: at once, unless as many as may are at work. False when it is stopped before.</summary>
     private async Task<bool> Turn(WorkTask t, CancellationToken cancel)
@@ -132,10 +127,10 @@ public sealed partial class WorkspaceStore
     private async Task Prepare(WorkTask t, Project p, Solution s, CancellationToken cancel)
     {
         if (!t.Own || cancel.IsCancellationRequested) return;
-        var (feature, path, had, free) = (FeatureOf(t), FolderPath(t), FolderOf(t), p.Editing is null && t.AskedBy is null);
+        var (feature, path, had, free) = (t.Feature, FolderPath(t), FolderOf(t), p.Editing is null && t.AskedBy is null);
         if (t.Base is not null && had is null)
-            Say(t, "note", "This task's folder was not there any more, so it is made anew." + (t.Edited ? " The edits in it that weren't recorded are gone with it." : ""));
-        _preparing.Add(t.Id);
+            t.Say("note", "This task's folder was not there any more, so it is made anew." + (t.Edited ? " The edits in it that weren't recorded are gone with it." : ""));
+        var preparing = Activity.Prepares(t.Id);
         CommitSoon();
         try
         {
@@ -152,17 +147,17 @@ public sealed partial class WorkspaceStore
                 return (had, [], []);
             });
             _folders[t.Id] = folder;
-            (t.Base, t.Edited) = (folder.Commit, moved.Count > 0 || t.Edited && had is not null);
+            t.WorksOn(folder.Commit, edited: moved.Count > 0 || t.Edited && had is not null);
             if (moved.Count > 0)
-                Say(t, "note", $"The solution folder had edits not recorded yet ({string.Join(", ", moved.Take(5))}{(moved.Count > 5 ? $" and {moved.Count - 5} more" : "")}). They are in this task's folder now, and are recorded with it.");
-            if (missing.Count > 0) Say(t, "note", $"Not copied to this task's folder: {string.Join(", ", missing)}. The project's settings say what to copy.");
+                t.Say("note", $"The solution folder had edits not recorded yet ({string.Join(", ", moved.Take(5))}{(moved.Count > 5 ? $" and {moved.Count - 5} more" : "")}). They are in this task's folder now, and are recorded with it.");
+            if (missing.Count > 0) t.Say("note", $"Not copied to this task's folder: {string.Join(", ", missing)}. The project's settings say what to copy.");
             // Saved before anything is done in it, so that it is known for this task's whatever happens.
             Commit();
             if (had is null) await RunPrepare(t, p, cancel);
         }
         finally
         {
-            _preparing.Remove(t.Id);
+            preparing.Dispose();
             CommitSoon();
         }
     }
@@ -172,74 +167,17 @@ public sealed partial class WorkspaceStore
     {
         foreach (var command in p.Prepare.ToList())
             if (!cancel.IsCancellationRequested && await RunQuietly(FolderPath(t), command, cancel) is { } why)
-                Say(t, "note", $"“{command}” didn't work in this task's folder: {why} {AgentOf(t).Name} goes on without it.");
+                t.Say("note", $"“{command}” didn't work in this task's folder: {why} {AgentOf(t).Name} goes on without it.");
     }
 
     /// <summary>Runs a command to its end, for its effect; returns what went wrong, with the last it said, or null.</summary>
     private static async Task<string?> RunQuietly(string folder, string line, CancellationToken cancel)
     {
-        if (CommandProblem(line) is { } not) return not;
-        var (code, said) = await RunToEnd(folder, line, cancel);
+        if (PlainCommand.Problem(line) is { } not) return not;
+        var (code, said) = await PlainCommand.Run(folder, line, cancel);
         var last = said.FindLast(l => !string.IsNullOrWhiteSpace(l))?.Trim();
         return cancel.IsCancellationRequested || code == 0 ? null : code is null ? last : $"it ended with code {code}{(last is null ? "" : $" ({OneLine(last, 200)})")}.";
     }
-
-    /// <summary>The most lines kept of what a command says: its last ones.</summary>
-    private const int SaidMost = 200;
-
-    /// <summary>
-    /// Runs one plain command to its end, or until it is stopped, with all it started. Returns what it ended with (null
-    /// when it couldn't be started: why is what it said then) and the end of what it said.
-    /// </summary>
-    /// <param name="unattended">Whether to tell it that nobody watches: test runners that would wait for changes run once then.</param>
-    private static async Task<(int? Code, List<string> Said)> RunToEnd(string folder, string line, CancellationToken cancel, bool unattended = false)
-    {
-        var args = SplitArgs(line);
-        if (args.Count == 0) return (null, ["there is no command."]);
-        var start = new ProcessStartInfo(LocateIn(folder, args[0])) { WorkingDirectory = folder, RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true, UseShellExecute = false, CreateNoWindow = true };
-        foreach (var a in args.Skip(1)) start.ArgumentList.Add(a);
-        if (unattended)
-        {
-            start.Environment["CI"] = "true";
-            // Told so, .NET's own command waits for its usage statistics to be sent: some ten seconds each time.
-            start.Environment["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1";
-            // .NET builds leave helpers behind for the next one, which keep the folder from being removed.
-            start.Environment["MSBUILDDISABLENODEREUSE"] = "1";
-        }
-        using var process = new Process { StartInfo = start, EnableRaisingEvents = true };
-        var said = new Queue<string>();
-        void Said(object _, DataReceivedEventArgs e)
-        {
-            if (e.Data is null) return;
-            lock (said)
-            {
-                said.Enqueue(e.Data);
-                if (said.Count > SaidMost) said.Dequeue();
-            }
-        }
-        var gone = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        process.OutputDataReceived += Said;
-        process.ErrorDataReceived += Said;
-        process.Exited += (_, _) => gone.TrySetResult();
-        try { process.Start(); }
-        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) { return (null, [e.Message]); }
-        process.StandardInput.Close();
-        process.BeginOutputReadLine();
-        process.BeginErrorReadLine();
-        using var stop = cancel.Register(() =>
-        {
-            try { process.Kill(entireProcessTree: true); }
-            catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) { }
-        });
-        await gone.Task;
-        // The rest of what it said. Not for ever: a program it left running may hold on to the output.
-        await System.Threading.Tasks.Task.WhenAny(process.WaitForExitAsync(CancellationToken.None), System.Threading.Tasks.Task.Delay(3000, CancellationToken.None));
-        lock (said) return (process.ExitCode, [.. said]);
-    }
-
-    /// <summary>Why a line isn't one plain command, or null when it is.</summary>
-    public static string? CommandProblem(string line)
-        => line.IndexOfAny(ShellMeta) >= 0 ? "one plain command only: no & | ; < > ^ % $ ` or line breaks." : null;
 
     /// <summary>Looks at the folders of open tasks when the app starts: an agent may have been at work when it was closed.</summary>
     private async Task LookAtAll(List<WorkTask> tasks)
@@ -267,7 +205,7 @@ public sealed partial class WorkspaceStore
             });
         }
         catch (Exception e) when (IsTrouble(e)) { /* what reads it next says so */ }
-        CompareSoon(ProjectOf(t));
+        CompareSoon(t.Project);
     }
 
     // ---------- when work clashes ----------
@@ -280,7 +218,7 @@ public sealed partial class WorkspaceStore
     {
         var agent = AgentOf(t).Name;
         var where = $"{string.Join(", ", files.Take(5))}{(files.Count > 5 ? $" and {files.Count - 5} more" : "")}";
-        Say(t, "note", $"Not recorded yet: other work recorded in /{FeatureOf(t)} meanwhile changed the same places ({where}). {agent} is putting the two together in this task's folder. Look at the result, then mark the task as done again.");
+        t.Say("note", $"Not recorded yet: other work recorded in /{t.Feature} meanwhile changed the same places ({where}). {agent} is putting the two together in this task's folder. Look at the result, then mark the task as done again.");
         return AskToCombine(t, p, s, files);
     }
 
@@ -306,7 +244,7 @@ public sealed partial class WorkspaceStore
     {
         _folders.Remove(t.Id);
         if (!t.Own) return;
-        (t.Base, t.Edited) = (null, false);
+        t.LeavesFolder();
         var path = FolderPath(t);
         Tidying = Then(Tidying, () => TaskFolder.Remove(path));
     }
@@ -345,9 +283,9 @@ public sealed partial class WorkspaceStore
         var all = PendingOf(t);
         if (all.Count == 0) return;
         if (all.Exists(x => IsBusy(x.Task))) { Fail("The task is at work. Wait for it to finish, or stop it, first."); return; }
-        if (all.Find(x => !x.Task.Own).Task is not null) { AskDiscardEdits(ProjectOf(t)); return; }
+        if (all.Find(x => !x.Task.Own).Task is not null) { AskDiscardEdits(t.Project); return; }
         var files = all.SelectMany(x => x.Folder.DirtyFiles()).Distinct(StringComparer.Ordinal).ToList();
-        Ask("Discard edits", $"The edits not recorded yet in {Plural(files.Count, "file")} ({string.Join(", ", files.Take(5))}{(files.Count > 5 ? ", …" : "")}) will be thrown away: this task's files go back to those of /{FeatureOf(t)}. This can't be undone.", () =>
+        Ask("Discard edits", $"The edits not recorded yet in {Plural(files.Count, "file")} ({string.Join(", ", files.Take(5))}{(files.Count > 5 ? ", …" : "")}) will be thrown away: this task's files go back to those of /{t.Feature}. This can't be undone.", () =>
         {
             foreach (var (task, folder) in all)
                 try
@@ -357,8 +295,8 @@ public sealed partial class WorkspaceStore
                 }
                 catch (Exception ex) when (IsTrouble(ex)) { Fail(ex.Message); return; }
             Commit();
-            CompareSoon(ProjectOf(t));
-            NextAsked(ProjectOf(t));
+            CompareSoon(t.Project);
+            NextAsked(t.Project);
         }, "Discard");
     }
 
@@ -411,7 +349,7 @@ public sealed partial class WorkspaceStore
     /// and the folder has no edits of its own.
     /// </summary>
     private bool MayFollow(WorkTask t)
-        => !D.Tasks.Exists(x => x != t && ProjectOf(x) == ProjectOf(t) && !IsQuestion(x) && (IsBusy(x) || HasEdits(x)));
+        => !D.Tasks.Exists(x => x != t && x.Project == t.Project && !IsQuestion(x) && (IsBusy(x) || HasEdits(x)));
 
     /// <summary>Opens a folder in the system's file manager.</summary>
     public void OpenFolder(string folder)

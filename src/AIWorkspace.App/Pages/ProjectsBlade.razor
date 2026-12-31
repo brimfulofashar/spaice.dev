@@ -23,7 +23,7 @@
                 @foreach (var p in S.D.Projects)
                 {
                     var id = p.Id;
-                    var count = S.D.Tasks.Count(t => ProjectOf(t) == id);
+                    var count = S.D.Tasks.Count(t => t.Project == id);
                     var problem = S.ProjectProblem(id);
                     <Button Classes="@(id == S.U.Project ? "row on" : "row")" OnClick='() => { S.Echo("/cd " + S.Proj(id)?.Name + ":"); S.SelectProject(id); }'
                             ToolTip.Tip="@(problem ?? p.Folder)">

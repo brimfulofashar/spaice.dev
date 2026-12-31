@@ -10,7 +10,7 @@ namespace AIWorkspace.App.Services;
 public sealed partial class WorkspaceStore
 {
     /// <summary>Whether a task is a question asked on main, not work.</summary>
-    public bool IsQuestion(WorkTask t) => Sol(ProjectOf(t)) is { } s && s.IsTrunk(FeatureOf(t));
+    public bool IsQuestion(WorkTask t) => Sol(t.Project) is { } s && s.IsTrunk(t.Feature);
 
     /// <summary>Asks the agent something about the project, starting a conversation or going on with the picked one.</summary>
     private Task Question(WorkTask? task, FeatureNode main, Project p, Solution s, string text)
@@ -22,9 +22,8 @@ public sealed partial class WorkspaceStore
             U.Task = task.Id;
             U.File = U.Version = U.Compare = null;
         }
-        Say(task, "you", text);
-        var cancel = new CancellationTokenSource();
-        _running[task.Id] = cancel;
+        task.Say("you", text);
+        var cancel = Activity.Runs(task.Id);
         JobStarts(task);
         Problem = null;
         Commit();
@@ -33,20 +32,8 @@ public sealed partial class WorkspaceStore
 
     private async Task Answer(WorkTask task, Project p, Solution s, string text, CancellationTokenSource cancel)
     {
-        var ui = SynchronizationContext.Current;
         var agent = AgentOf(task);
         var fresh = task.Session is null;
-        void OnEvent(AgentEvent e) => Post(ui, () =>
-        {
-            switch (e.Kind)
-            {
-                case "session": KeepSession(task, agent, e.Text); break;
-                case "text": Say(task, "step", e.Text); break;
-                case "tool": Say(task, "tool", e.Text); break;
-                case "commands": SetAgentCommands(e.Text); break;
-            }
-            CommitSoon();
-        });
         AgentResult result;
         try
         {
@@ -55,24 +42,18 @@ public sealed partial class WorkspaceStore
             var brief = QuestionBrief(p, s, copy);
             if (copy is not null) await System.Threading.Tasks.Task.Run(() => s.ExportStart(copy, trunk: true));
             result = cancel.IsCancellationRequested ? new AgentResult(task.Session, null, "Stopped.")
-                : await Ask(agent, p, new AgentRequest(p.Folder, text, task.Session, [], AgentMode.ReadOnly, System: brief, Read: copy, Keep: true), OnEvent, cancel.Token);
+                : await Ask(agent, p, new AgentRequest(p.Folder, text, task.Session, [], AgentMode.ReadOnly, System: brief, Read: copy, Keep: true), Shows(task, agent), cancel.Token);
         }
         catch (Exception ex)
         {
             result = new AgentResult(task.Session, null, ex.Message);
         }
         var stopped = cancel.IsCancellationRequested;
-        _running.Remove(task.Id);
-        cancel.Dispose();
-        if (fresh && result is { Error: not null, Reply: null }) task.Session = task.Agent = null;
-        else KeepSession(task, agent, result.Session);
-        if (result.Reply is { Length: > 0 } reply)
-        {
-            task.Reply = reply;
-            if (task.Messages.LastOrDefault(m => m.Who is "step" or "claude") is { Who: "step" } last && last.Text.Trim() == reply.Trim()) last.Who = "claude";
-            else Say(task, "claude", reply);
-        }
-        if (result.Error is { } error) Say(task, "error", error);
+        Activity.Ran(task.Id);
+        if (fresh && result is { Error: not null, Reply: null }) task.ForgetSession();
+        else task.KeepSession(agent.Id, result.Session);
+        if (result.Reply is { Length: > 0 } reply) task.Answered(reply, reply);
+        if (result.Error is { } error) task.Say("error", error);
         JobEnds(task, stopped ? null : result.Error is null ? JobEnd.Answered : JobEnd.Problem);
         Commit();
     }

@@ -29,7 +29,7 @@ public sealed partial class WorkspaceStore
     private const string NoWork = "Nothing is going on, and nothing waits for you.";
 
     /// <summary>The task a job is kept under: a part of a plan that is building belongs to that plan's job.</summary>
-    private string JobOf(WorkTask t) => t.PartOf is { } whole && _building.Contains(whole) ? whole : t.Id;
+    private string JobOf(WorkTask t) => t.PartOf is { } whole && Activity.IsBuilding(whole) ? whole : t.Id;
 
     private void JobStarts(WorkTask t)
     {
@@ -83,14 +83,14 @@ public sealed partial class WorkspaceStore
             JobEnd.Answered => "answered",
             JobEnd.Recorded => "recorded",
             JobEnd.Plan => "plan to review",
-            JobEnd.Waiting when WaitsFor(t) is { } asked => $"needs an answer about /{FeatureOf(asked)}",
+            JobEnd.Waiting when WaitsFor(t) is { } asked => $"needs an answer about /{asked.Feature}",
             JobEnd.Waiting => PlanStatus(t) is { Waiting: { } part } ? $"plan waits for “{OneLine(part.Title, 40)}”" : "plan can go on",
             JobEnd.Problem => "problem",
-            _ when _building.Contains(t.Id) => BuildingText(t),
-            _ when WaitsFor(t) is { } asked => $"waiting for a change in /{FeatureOf(asked)}",
+            _ when Activity.IsBuilding(t.Id) => BuildingText(t),
+            _ when WaitsFor(t) is { } asked => $"waiting for a change in /{asked.Feature}",
             _ when IsWaiting(t.Id) => "waiting for its turn",
-            _ when IsPlanning(t.Id) => "planning",
-            _ when IsRecording(t.Id) => "recording",
+            _ when Activity.IsPlanning(t.Id) => "planning",
+            _ when Activity.IsRecording(t.Id) => "recording",
             _ => IsQuestion(t) ? "answering" : "working",
         };
         return $"{state}: {OneLine(t.Title, 60)}" + (where is null ? "" : " in " + where);
@@ -100,9 +100,9 @@ public sealed partial class WorkspaceStore
     public void GoTo(WorkTask t)
     {
         // A feature picked above the task's stays picked, as when the task is picked in its list.
-        if (ProjectOf(t) != U.Project || Node(U.Node) is not { } n || !Subtree(n.Id).Contains(t.Node))
+        if (t.Project != U.Project || Node(U.Node) is not { } n || !Subtree(n.Id).Contains(t.Node))
         {
-            U.Project = ProjectOf(t);
+            U.Project = t.Project;
             U.Node = t.Node;
             foreach (var above in Chain(t.Node).SkipLast(1)) U.Folded.Remove(above.Id);
         }
@@ -126,7 +126,7 @@ public sealed partial class WorkspaceStore
 
     /// <summary>The command that opens a task from here: one elsewhere needs its feature first.</summary>
     public string GoToCommand(WorkTask t)
-        => (Node(U.Node) is { } n && Subtree(n.Id).Contains(t.Node) ? "" : $"/cd /{FeatureOf(t)}; ") + "/task " + t.Title;
+        => (Node(U.Node) is { } n && Subtree(n.Id).Contains(t.Node) ? "" : $"/cd /{t.Feature}; ") + "/task " + t.Title;
 
     /// <summary>/jobs: lists all work, goes to one of them, opens or closes the drawer with them, drops the reports of what ended, or says how many agents may work at once.</summary>
     internal Task CmdJobs(string args)

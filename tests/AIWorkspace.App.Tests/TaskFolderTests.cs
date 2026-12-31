@@ -52,7 +52,7 @@ public class TaskFolderTests
         var (list, second) = Begin(app, "Add a menu");
         // Asked where the work goes first, both wait for the answer at the same time.
         Until(app, () => app.Agent.Requests.Count(r => r.Schema == WorkspaceStore.TaskPlanSchema && r.Prompt.Contains("Add a ")) >= 2);
-        Assert.Equal(2, app.Store.Running.Count);
+        Assert.Equal(2, app.Store.Activity.Running.Count);
         app.Agent.Hold.SetResult();
         app.Wait(first);
         app.Wait(second);
@@ -106,7 +106,7 @@ public class TaskFolderTests
         app.Screenshot("81-waits-its-turn");
 
         // One that is stopped gives up its place.
-        app.Store.Stop(two.Id);
+        app.Store.Activity.Stop(two.Id);
         app.Wait(second);
         Assert.StartsWith("Stopped while planning", two.Messages[^1].Text);
         Assert.True(app.Store.IsWaiting(three.Id));

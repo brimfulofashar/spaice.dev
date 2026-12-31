@@ -50,9 +50,9 @@ public sealed class MainWindow : Window
         base.OnClosing(e);
         if (e.Cancel) return;
         App.Store.StopChecks();
-        if (App.Store.Recording is { IsCompleted: true }) return;
+        if (App.Store.Activity.Saving is { IsCompleted: true }) return;
         e.Cancel = true;
-        await App.Store.Recording;
+        await App.Store.Activity.Saving;
         Close();
     }
 }

@@ -9,8 +9,6 @@ namespace AIWorkspace.App.Services;
 // task's feature with ChangeGraph and pushes them; once every task of a feature is done, the feature is published.
 public sealed partial class WorkspaceStore
 {
-    private readonly Dictionary<string, CancellationTokenSource> _running = new(StringComparer.Ordinal);
-
     // ---------- which agent ----------
 
     /// <summary>The agent a project's new tasks work with.</summary>
@@ -21,7 +19,7 @@ public sealed partial class WorkspaceStore
     /// prompt has run, its feature's. While the task that asked for its change makes it, that one's.
     /// </summary>
     public AgentInfo AgentOf(WorkTask t)
-        => MakerOf(t) is { } maker ? AgentOf(maker) : t.Session is null ? AgentOf(Proj(ProjectOf(t)), FeatureOf(t)) : Agents.Of(t.Agent);
+        => MakerOf(t) is { } maker ? AgentOf(maker) : t.Session is null ? AgentOf(Proj(t.Project), t.Feature) : Agents.Of(t.Agent);
 
     /// <summary>The picked task's agent, else the picked feature's, else the project's.</summary>
     public AgentInfo CurrentAgent => Task(U.Task) is { } t ? AgentOf(t) : AgentOf(Proj(U.Project), Node(U.Node)?.Feature);
@@ -33,36 +31,41 @@ public sealed partial class WorkspaceStore
         return Runner(agent).RunAsync(request with { Model = setup.Model, Effort = setup.Effort }, onEvent, cancel);
     }
 
-    private static void KeepSession(WorkTask t, AgentInfo agent, string? session)
+    /// <summary>What an agent says and does while it works on a task: shown in its chat as it comes.</summary>
+    /// <param name="step">How something it does is told.</param>
+    /// <param name="after">What else follows from it.</param>
+    private Action<AgentEvent> Shows(WorkTask task, AgentInfo agent, Func<string, string>? step = null, Action<AgentEvent>? after = null)
     {
-        if (session is null) return;
-        t.Session = session;
-        t.Agent = agent.Id;
+        var ui = SynchronizationContext.Current;
+        return e => Post(ui, () =>
+        {
+            switch (e.Kind)
+            {
+                case "session": task.KeepSession(agent.Id, e.Text); break;
+                case "text": task.Say("step", e.Text); break;
+                case "tool": task.Say("tool", step?.Invoke(e.Text) ?? e.Text); break;
+                case "commands": SetAgentCommands(e.Text); break;
+            }
+            after?.Invoke(e);
+            CommitSoon();
+        });
     }
 
-    /// <summary>What the agent is working on: task ids, and "about:project:path" for file descriptions.</summary>
-    public IReadOnlyCollection<string> Running => _running.Keys;
+    /// <summary>What is going on with tasks now.</summary>
+    public Activity Activity { get; } = new();
 
     /// <summary>Something slow the app is doing, such as cloning or pushing, shown in the top bar.</summary>
     public string? Busy { get; private set; }
 
     /// <summary>Whether an agent is working in the solution folder itself: for a task begun before tasks had folders of their own.</summary>
-    public bool IsRunningIn(string projectId) => _running.Keys.Any(k => Task(k) is { Own: false } t && ProjectOf(t) == projectId && !IsQuestion(t));
+    public bool IsRunningIn(string projectId) => Activity.Running.Any(k => Task(k) is { Own: false } t && t.Project == projectId && !IsQuestion(t));
 
     /// <summary>What goes on in a project that its features have to be left alone for, for a message; null when nothing does.</summary>
     private string? AtWork(string projectId, Func<WorkTask, bool>? among = null)
-        => D.Tasks.Find(t => ProjectOf(t) == projectId && !IsQuestion(t) && IsBusy(t) && among?.Invoke(t) != false) is not { } t ? null
-            : _recording.Contains(t.Id) ? $"“{t.Title}” is being recorded. Wait a moment for it to finish."
-            : _closing.Contains(t.Id) ? $"“{t.Title}” {ClosingText(t)}. Wait a moment for it to finish."
+        => D.Tasks.Find(t => t.Project == projectId && !IsQuestion(t) && IsBusy(t) && among?.Invoke(t) != false) is not { } t ? null
+            : Activity.IsRecording(t.Id) ? $"“{t.Title}” is being recorded. Wait a moment for it to finish."
+            : Activity.IsClosing(t.Id) ? $"“{t.Title}” {ClosingText(t)}. Wait a moment for it to finish."
             : $"{AgentOf(t).Name} is working on “{(MakerOf(t) ?? t).Title}”. Wait for it to finish, or stop it.";
-
-    /// <summary>The tasks whose edits are being recorded, in the background: some seconds in a large project.</summary>
-    private readonly HashSet<string> _recording = new(StringComparer.Ordinal);
-
-    public bool IsRecording(string taskId) => _recording.Contains(taskId);
-
-    /// <summary>The recordings under way: done when none is. The window waits for it before it closes.</summary>
-    public Task Recording { get; private set; } = System.Threading.Tasks.Task.CompletedTask;
 
     /// <summary>
     /// Whether the solution folder is in use, by an agent or by a recording: nothing else may change its files then. Tasks
@@ -73,19 +76,8 @@ public sealed partial class WorkspaceStore
     /// <summary>What uses the solution folder now, for a message; null when nothing does.</summary>
     private string? InUse(string projectId)
         => IsRunningIn(projectId) ? "An agent is already working in the solution folder. Wait for it to finish, or stop it."
-            : Shaping(projectId) ?? (_recording.Select(Task).OfType<WorkTask>().FirstOrDefault(t => !t.Own && ProjectOf(t) == projectId) is { } t ? $"“{t.Title}” is being recorded. Wait a moment for it to finish." : null);
+            : Activity.Shaping(projectId) ?? (Activity.Recording.Select(Task).OfType<WorkTask>().FirstOrDefault(t => !t.Own && t.Project == projectId) is { } t ? $"“{t.Title}” is being recorded. Wait a moment for it to finish." : null);
 
-    /// <summary>Whether the project's features are being planned or made, for a message; null when they aren't.</summary>
-    private string? Shaping(string projectId)
-        => Making && PForm?.ProjectId == projectId ? "The project's features are being made. Wait a moment for it to finish."
-            : Planning && PForm?.ProjectId == projectId ? "The agent is planning this project's features. Wait for it to finish, or cancel it."
-            : null;
-
-    /// <summary>The key of the agent describing a recording's files.</summary>
-    public static string AboutKey(string group) => "about:" + group;
-
-    private void Say(WorkTask t, string who, string text)
-        => t.Messages.Add(new Message { Who = who, Text = text, Time = Now });
 
     /// <summary>Starts a new task: the next chat message starts it.</summary>
     public void ClearTask() => SelectTask(null);
@@ -114,9 +106,9 @@ public sealed partial class WorkspaceStore
         if (task is { Queued: not null }) { Fail(QueuedText(task)); return null; }
         if (task is not null && WaitsFor(task) is { } waited) { Fail(HandingText(waited)); return null; }
         if (task is not null && MakerOf(task) is not null) { Fail(AtWork(p.Id, x => x == task)!); return null; }
-        if (task is not null && (_recording.Contains(task.Id) || _closing.Contains(task.Id))) { Fail(AtWork(p.Id, x => x == task)!); return null; }
-        if (task is not null && _running.ContainsKey(task.Id)) { Fail($"{AgentOf(task).Name} is already working on this task. Wait for it to finish, or stop it."); return null; }
-        if (Shaping(p.Id) is { } shaping) { Fail(shaping); return null; }
+        if (task is not null && (Activity.IsRecording(task.Id) || Activity.IsClosing(task.Id))) { Fail(AtWork(p.Id, x => x == task)!); return null; }
+        if (task is not null && Activity.IsRunning(task.Id)) { Fail($"{AgentOf(task).Name} is already working on this task. Wait for it to finish, or stop it."); return null; }
+        if (Activity.Shaping(p.Id) is { } shaping) { Fail(shaping); return null; }
         // main takes no work: what is typed there is a question about the project.
         if (task is not null ? IsQuestion(task) : n.IsTrunk) return Question(task, n, p, s, text);
         if (task is not null && InPlace(task)) return StartInPlace(task, p, s, text);
@@ -131,12 +123,11 @@ public sealed partial class WorkspaceStore
             U.Task = task.Id;
             U.File = U.Version = U.Compare = null;
         }
-        if (note is not null) Say(task, "note", note);
+        if (note is not null) task.Say("note", note);
         else
         {
-            // The user has a say now: what follows from here is counted anew, and recorded when they say so.
-            (task.Asked, task.Auto) = (0, false);
-            if (Task(task.AskedBy) is { Handing: { Self: true } h } asker && h.Task == task.Id) asker.Handing = null;
+            task.Prompted();
+            if (Task(task.AskedBy) is { Handing: { Self: true } h } asker && h.Task == task.Id) asker.StopWaiting();
         }
         return Begin(task, p, s, text, plan: isNew, silent: note is not null);
     }
@@ -147,9 +138,8 @@ public sealed partial class WorkspaceStore
     {
         if (!InPlace(task)) task.Own = true;
         _strays.Remove(task.Id);
-        if (!silent) Say(task, "you", text);
-        var cancel = new CancellationTokenSource();
-        _running[task.Id] = cancel;
+        if (!silent) task.Say("you", text);
+        var cancel = Activity.Runs(task.Id);
         JobStarts(task);
         Problem = null;
         Commit();
@@ -166,7 +156,7 @@ public sealed partial class WorkspaceStore
         if (!FolderIsFree(task, p, s)) return null;
         StretchPeriodToNow();
         if (s.IsDirty && p.Editing is null)
-            Say(task, "note", $"The folder already had edits not recorded yet ({string.Join(", ", s.DirtyFiles().Take(5))}); they'll be recorded with this task.");
+            task.Say("note", $"The folder already had edits not recorded yet ({string.Join(", ", s.DirtyFiles().Take(5))}); they'll be recorded with this task.");
         p.Editing = task.Id;
         return Begin(task, p, s, text);
     }
@@ -183,7 +173,7 @@ public sealed partial class WorkspaceStore
                 "Open that task", () => { SelectNode(owner.Node); SelectTask(owner.Id); });
             return false;
         }
-        var feature = FeatureOf(task);
+        var feature = task.Feature;
         if (s.Head == feature) return true;
         if (s.IsDirty && !s.CanCarryTo(feature))
         {
@@ -199,24 +189,15 @@ public sealed partial class WorkspaceStore
     /// <summary>Has the agent work on a prompt of the task; returns whether it finished without a problem (or being stopped).</summary>
     private async Task<bool> Run(WorkTask task, Project p, Solution s, string text, CancellationTokenSource cancel)
     {
-        var ui = SynchronizationContext.Current;
         var agent = AgentOf(task);
         var fresh = task.Session is null;
         // The change it asked for in another feature is made in the folder of that change's own task.
         var also = MakesFor(task);
         var did = false;
-        void OnEvent(AgentEvent e) => Post(ui, () =>
+        var shows = Shows(task, agent, also is null ? null : e => CliAgent.Within(FolderPath(also), e, $"/{also.Feature}: "), e =>
         {
             did |= e.Kind is "text" or "tool";
-            switch (e.Kind)
-            {
-                case "session": KeepSession(task, agent, e.Text); break;
-                case "text": Say(task, "step", e.Text); break;
-                case "tool": Say(task, "tool", also is null ? e.Text : CliAgent.Within(FolderPath(also), e.Text, $"/{FeatureOf(also)}: ")); break;
-                case "commands": SetAgentCommands(e.Text); break;
-            }
-            if (e.Kind == "tool" && _running.ContainsKey(task.Id)) CompareSoon(p.Id, live: true);
-            CommitSoon();
+            if (e.Kind == "tool" && Activity.IsRunning(task.Id)) CompareSoon(p.Id, live: true);
         });
 
         // The agent doesn't wait for this: a publish under way would hold it up.
@@ -232,7 +213,7 @@ public sealed partial class WorkspaceStore
             var copy = cancel.IsCancellationRequested ? null : await CopyWithUses(task, p, s);
             var brief = await System.Threading.Tasks.Task.Run(PrepareBrief(task, copy));
             var request = new AgentRequest(WorkFolder(task), WithRejection(task, text), task.Session, p.Commands, AgentMode.Edit, System: brief, Read: copy, Also: also is null ? null : FolderPath(also));
-            result = cancel.IsCancellationRequested ? new AgentResult(task.Session, null, "Stopped.") : await Ask(agent, p, request, OnEvent, cancel.Token, FeatureOf(task));
+            result = cancel.IsCancellationRequested ? new AgentResult(task.Session, null, "Stopped.") : await Ask(agent, p, request, shows, cancel.Token, task.Feature);
         }
         catch (Exception ex)
         {
@@ -246,12 +227,11 @@ public sealed partial class WorkspaceStore
             try { await System.Threading.Tasks.Task.Run(s.LookAgain); }
             catch (Exception) { /* what reads it next says so; the task has to end either way */ }
         if (also is not null) await LookAt(also);
-        _running.Remove(task.Id);
+        Activity.Ran(task.Id);
         EndTurn(task);
-        cancel.Dispose();
         // A first prompt that failed before it did anything (it isn't signed in, say) doesn't tie the task to the agent.
-        if (fresh && !did && result is { Error: not null, Reply: null }) task.Session = task.Agent = null;
-        else KeepSession(task, agent, result.Session);
+        if (fresh && !did && result is { Error: not null, Reply: null }) task.ForgetSession();
+        else task.KeepSession(agent.Id, result.Session);
         var ok = result.Error is null && !stopped;
         // It was told now, unless it never got to read it.
         if ((did || result.Error is null) && !text.StartsWith('/')) task.RejectedFor = null;
@@ -259,19 +239,10 @@ public sealed partial class WorkspaceStore
         if (result.Reply is { Length: > 0 } whole)
         {
             // What it asks for in another feature is told in a note of its own.
-            var reply = ask is var (said, _, _) ? said : whole;
-            if (reply.Length > 0) task.Reply = reply;
-            // What it said along the way is shown small; its final reply is the answer.
-            if (task.Messages.LastOrDefault(m => m.Who is "step" or "claude") is { Who: "step" } last && last.Text.Trim() == whole.Trim())
-            {
-                if (reply.Length > 0) (last.Who, last.Text) = ("claude", reply);
-                else task.Messages.Remove(last);
-            }
-            else if (reply.Length > 0) Say(task, "claude", reply);
+            task.Answered(whole, ask is var (said, _, _) ? said : whole);
         }
-        if (result.Error is { } error) Say(task, "error", error);
-        if (ok) _troubled.Remove(task.Id);
-        else _troubled.Add(task.Id);
+        if (result.Error is { } error) task.Say("error", error);
+        Activity.Went(task.Id, ok);
         var (made, answer) = ok ? TakeRequest(task, ask, p, s) : (null, null);
         if (p.Editing == task.Id && !s.IsDirty) p.Editing = null;
         // Show the first file it changed, if nothing was picked.
@@ -294,34 +265,28 @@ public sealed partial class WorkspaceStore
     /// </summary>
     private async Task<string?> CopyWithUses(WorkTask t, Project p, Solution s)
     {
-        if (Safely(() => AllUses(s, FeatureOf(t)).Count, 0) == 0 && AskedOf(t).Count == 0) return null;
+        if (Safely(() => AllUses(s, t.Feature).Count, 0) == 0 && AskedOf(t).Count == 0) return null;
         // One for each feature: tasks in several may be at work.
-        var folder = CopyFolder(p.Id, FeatureOf(t));
+        var folder = CopyFolder(p.Id, t.Feature);
         try
         {
-            await System.Threading.Tasks.Task.Run(() => s.Export(folder, FeatureOf(t)));
+            await System.Threading.Tasks.Task.Run(() => s.Export(folder, t.Feature));
             return folder;
         }
         catch (Exception ex) when (ex is CgException or IOException or UnauthorizedAccessException)
         {
-            Say(t, "note", $"{AgentOf(t).Name} works without seeing the code of the features this one uses: {ex.Message}");
+            t.Say("note", $"{AgentOf(t).Name} works without seeing the code of the features this one uses: {ex.Message}");
             return null;
         }
     }
 
     /// <summary>The features that changes this task asked for were recorded in. One it is in isn't among those it uses, and its folder has the change only once its own edits are recorded.</summary>
     private List<string> AskedOf(WorkTask t)
-        => D.Tasks.Where(x => x.AskedBy == t.Id && x.Recordings.Count > 0).Select(FeatureOf).Distinct(StringComparer.Ordinal).ToList();
+        => D.Tasks.Where(x => x.AskedBy == t.Id && x.Recordings.Count > 0).Select(x => x.Feature).Distinct(StringComparer.Ordinal).ToList();
 
     /// <summary>What a feature uses, itself and through the features it is in and those it uses, all the way down.</summary>
     private static List<string> AllUses(Solution s, string feature)
         => Brings(s, [feature]).Where(f => !feature.StartsWith(f + "/", StringComparison.Ordinal)).ToList();
-
-    /// <summary>Stops the agent working on a task (or on a file description).</summary>
-    public void Stop(string key)
-    {
-        if (_running.TryGetValue(key, out var c)) c.Cancel();
-    }
 
     /// <summary>
     /// Marks a task as done: records its edits into its feature with the task's title as the intent, and has the agent
@@ -333,24 +298,24 @@ public sealed partial class WorkspaceStore
     public async Task ToggleDone(string id, string? strays = null)
     {
         if (Task(id) is not { } t) return;
-        if (MakerOf(t) is not null) { Fail(AtWork(ProjectOf(t), x => x == t)!); return; }
-        if (_running.ContainsKey(id)) { Fail(AgentOf(t).Name + " is working on this task. Wait for it to finish, or stop it."); return; }
-        if (_recording.Contains(id) || _closing.Contains(id)) return;   // already on its way
+        if (MakerOf(t) is not null) { Fail(AtWork(t.Project, x => x == t)!); return; }
+        if (Activity.IsRunning(id)) { Fail(AgentOf(t).Name + " is working on this task. Wait for it to finish, or stop it."); return; }
+        if (Activity.IsRecording(id) || Activity.IsClosing(id)) return;   // already on its way
         if (IsBuilding(t) && !_recordingPart.Contains(id))
         {
             Fail("Its plan is building now: each part is marked as done when the agent finishes it. Wait for the plan to finish (or stop it) before marking its tasks as done or not done.");
             return;
         }
-        var p = Proj(ProjectOf(t));
-        var s = Sol(ProjectOf(t));
+        var p = Proj(t.Project);
+        var s = Sol(t.Project);
 
         if (t.Rejected) { await TakeUp(t); return; }
         if (t.Done)
         {
             if (Task(t.Parent) is { } above && SubTaskRefused(above, "reopening its sub-task")) return;
             // Reopened: so are the tasks above it, which are no longer complete.
-            foreach (var x in TaskChain(t).Where(x => x.Done)) Open(x);
-            Say(t, "note", "Marked as not done. Its next completion records what it changes as a new recording.");
+            foreach (var x in TaskChain(t).Where(x => x.Done)) x.Reopen();
+            t.Say("note", "Marked as not done. Its next completion records what it changes as a new recording.");
             Commit();
             return;
         }
@@ -363,7 +328,7 @@ public sealed partial class WorkspaceStore
         }
         if (WaitsFor(t) is { } waited) { Fail(HandingText(waited)); return; }
         if (t is { AskedBy: not null, Queued: not null }) { Fail(QueuedText(t)); return; }
-        if (p is null || s is null) { Fail(ProjectProblem(ProjectOf(t)) ?? "The project can't be opened."); return; }
+        if (p is null || s is null) { Fail(ProjectProblem(t.Project) ?? "The project can't be opened."); return; }
 
         Recording? rec = null;
         var folder = FolderOf(t);
@@ -386,10 +351,7 @@ public sealed partial class WorkspaceStore
             // Not on the window's thread: checking and recording a large project takes some seconds. Until it is done,
             // the task's files are left alone, and so is the task.
             var (notes, reply) = (NotesOf(t, start: true)!, t.Reply);
-            // Asynchronously: whoever waits goes on once the task has its recording and is saved.
-            var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            Recording = System.Threading.Tasks.Task.WhenAll(Recording, finished.Task);
-            _recording.Add(id);
+            var recording = Activity.Records(id);
             JobStarts(t);
             try
             {
@@ -398,38 +360,34 @@ public sealed partial class WorkspaceStore
                 var recorded = await System.Threading.Tasks.Task.Run(() => folder is null ? s.Record(notes, reply) : s.RecordFrom(folder, notes, reply, follow));
                 if (recorded?.Id is { } cg && t.Cg != cg) (t.Cg, t.CgTitle) = (cg, notes.Title);
                 clashing = recorded?.Clashing ?? [];
-                if (folder is not null) (t.Base, t.Edited) = (folder.Commit, clashing.Count > 0);
+                if (folder is not null) t.WorksOn(folder.Commit, clashing.Count > 0);
                 if (recorded is { Files: var files, Result: { Changes.Count: > 0 } result })
                 {
                     rec = new Recording { Group = result.Changes[0].Group, Time = Now, Reply = reply };
                     t.Recordings.Add(rec);
-                    Say(t, "note", RecordedNote + $"{Plural(result.Changes.Count, "change")} to {Plural(files, "file")} in /{FeatureOf(t)}."
+                    t.Say("note", RecordedNote + $"{Plural(result.Changes.Count, "change")} to {Plural(files, "file")} in /{t.Feature}."
                                    + (result.Linked.Count > 0 ? $" It uses other features' work: {string.Join("; ", result.Linked)}." : "")
                                    + (result.Clashes.Count > 0 ? $" Check these, they no longer fit together: {string.Join("; ", result.Clashes)}." : "")
                                    + (result.Drift.Count > 0 ? " " + string.Join(" ", result.Drift) : "")
-                                   + (folder is not null && s.Head != FeatureOf(t) ? $" The solution folder has the files of /{s.Head}: /folder show puts these there." : "")
+                                   + (folder is not null && s.Head != t.Feature ? $" The solution folder has the files of /{s.Head}: /folder show puts these there." : "")
                                    + (p.Remote is not null ? " Push the task to send it to GitHub." : ""));
                 }
             }
             catch (Exception ex) when (IsTrouble(ex))
             {
-                _recording.Remove(id);
+                recording.OverFor(id);
                 t.Auto = false;
-                Say(t, "error", "Not recorded: " + ex.Message);
+                t.Say("error", "Not recorded: " + ex.Message);
                 JobEnds(t, JobEnd.Problem);
                 Stuck(t);
                 if (Safely(() => folder?.Marked() ?? [], []) is { Count: > 0 } marked)
                     Fail($"{ex.Message} Prompt {AgentOf(t).Name} to put them together, or do it in the task's folder, then mark the task as done again.",
                         $"Ask {AgentOf(t).Name}", () => { if (!IsBusy(t) && !t.Done) _ = AskToCombine(t, p, s, marked); });
-                else if (folder is not null && s.Head == FeatureOf(t) && Safely(() => s.IsDirty, false)) Fail(ex.Message, "Discard them…", () => AskDiscardEdits(p.Id));
+                else if (folder is not null && s.Head == t.Feature && Safely(() => s.IsDirty, false)) Fail(ex.Message, "Discard them…", () => AskDiscardEdits(p.Id));
                 else Fail(ex.Message);
                 return;
             }
-            finally
-            {
-                _recording.Remove(id);
-                finished.SetResult();
-            }
+            finally { recording.Dispose(); }
             if (folder is null) p.Editing = null;
             if (clashing.Count > 0)
             {
@@ -439,8 +397,7 @@ public sealed partial class WorkspaceStore
                 return;
             }
         }
-        (t.Done, t.Auto, t.RejectedFor) = (true, false, null);
-        if (t.Handing is not null) t.Handing = null;   // it made a change elsewhere itself, which stays a task of its own
+        t.Complete();
         JobEnds(t, rec is null ? null : JobEnd.Recorded);
         if (U.Task == id) U.Version = U.Compare = null;
         Commit();
@@ -450,7 +407,7 @@ public sealed partial class WorkspaceStore
 
         if (rec is not null && p.Remote is null)
         {
-            Say(t, "note", "No GitHub repository is set for this project, so the recording stays in this folder.");
+            t.Say("note", "No GitHub repository is set for this project, so the recording stays in this folder.");
             Commit();
         }
         // The agent describes the files the recording created or changed.
@@ -504,16 +461,15 @@ public sealed partial class WorkspaceStore
             .AppendLine();
         foreach (var (path, act, was) in files)
             prompt.AppendLine($"- `{path}` ({(act == "A" ? "created" : "changed")}): " + (was is null ? "no description yet" : "current description: " + OneLine(was, 600)));
-        var feature = FeatureOf(t);
+        var feature = t.Feature;
         prompt.AppendLine().AppendLine($"Also give a \"note\" for whoever works in /{feature} next: something you found that they should know and that neither the code nor these descriptions say, such as why something is done the way it is, or a trap. " +
                                        "One or two sentences. Most work leaves nothing of the kind: null then.");
         if (NotesFor(p, feature).Take(20).ToList() is { Count: > 0 } known) prompt.AppendLine("Noted already: " + string.Join(" ", known.Select(x => "- " + x.Note)));
         prompt.AppendLine().Append("""Reply with JSON only: {"files":[{"path":"...","about":"... or null"}],"note":null}""");
 
         var agent = AgentOf(t);
-        var key = AboutKey(rec.Group);
-        var cancel = new CancellationTokenSource();
-        _running[key] = cancel;
+        var key = Activity.AboutKey(rec.Group);
+        var cancel = Activity.Runs(key);
         Commit();
         AgentResult result;
         try
@@ -525,50 +481,30 @@ public sealed partial class WorkspaceStore
         {
             result = new AgentResult(null, null, ex.Message);
         }
-        _running.Remove(key);
-        cancel.Dispose();
+        Activity.Ran(key);
         var answers = result.Error is null ? ParseAbout(result.Reply) : null;
         if (answers is null)
             Problem = new Problem(agent.Name + " couldn't describe the files “" + t.Title + "” changed: " + (result.Error ?? "its answer wasn't readable."));
         else
             foreach (var (path, _, _) in files)
                 if (answers.GetValueOrDefault(path) is { Length: > 0 } about) rec.About[path] = about.Trim();
-        if (answers is not null && ParseNote(result.Reply) is { } note && Sol(p.Id)?.HasFeature(FeatureOf(t)) == true && AddNote(p, FeatureOf(t), note))
-            Say(t, "note", $"Noted for later work in /{FeatureOf(t)}: {OneLine(note, NoteLimit)} (/feature note lists the notes and takes one away)");
+        if (answers is not null && ParseNote(result.Reply) is { } note && Sol(p.Id)?.HasFeature(t.Feature) == true && AddNote(p, t.Feature, note))
+            t.Say("note", $"Noted for later work in /{t.Feature}: {OneLine(note, NoteLimit)} (/feature note lists the notes and takes one away)");
         Commit();
     }
 
     /// <summary>What the agent wants whoever works in the feature next to know; null when it is nothing.</summary>
     public static string? ParseNote(string? reply)
-    {
-        if (reply is null) return null;
-        int a = reply.IndexOf('{'), b = reply.LastIndexOf('}');
-        if (a < 0 || b < a) return null;
-        try
-        {
-            using var doc = JsonDocument.Parse(reply[a..(b + 1)]);
-            return doc.RootElement.TryGetProperty("note", out var note) && note.ValueKind == JsonValueKind.String && note.GetString()!.Trim() is { Length: > 0 } text && text != "null" ? text : null;
-        }
-        catch (JsonException) { return null; }
-    }
+        => JsonReply.Text(reply, "note")?.Trim() is { Length: > 0 } text && text != "null" ? text : null;
 
     /// <summary>The agent's descriptions: path → text, or null to keep the old one. Null when the answer isn't JSON.</summary>
     public static Dictionary<string, string?>? ParseAbout(string? reply)
     {
-        if (reply is null) return null;
-        int a = reply.IndexOf('{'), b = reply.LastIndexOf('}');
-        if (a < 0 || b < a) return null;
-        try
-        {
-            using var doc = JsonDocument.Parse(reply[a..(b + 1)]);
-            if (!doc.RootElement.TryGetProperty("files", out var list) || list.ValueKind != JsonValueKind.Array) return null;
-            var answers = new Dictionary<string, string?>(StringComparer.Ordinal);
-            foreach (var item in list.EnumerateArray())
-                if (item.TryGetProperty("path", out var path) && path.ValueKind == JsonValueKind.String)
-                    answers[path.GetString()!.Trim('`')] = item.TryGetProperty("about", out var about) && about.ValueKind == JsonValueKind.String ? about.GetString() : null;
-            return answers;
-        }
-        catch (JsonException) { return null; }
+        if (JsonReply.List(reply, "files") is not { } files) return null;
+        var answers = new Dictionary<string, string?>(StringComparer.Ordinal);
+        foreach (var item in files)
+            if (JsonReply.Text(item, "path") is { } path) answers[path.Trim('`')] = JsonReply.Text(item, "about");
+        return answers;
     }
 
     /// <summary>
@@ -585,9 +521,9 @@ public sealed partial class WorkspaceStore
     /// </summary>
     private Func<string> PrepareBrief(WorkTask t, string? copy)
     {
-        var feature = FeatureOf(t);
-        var s = Sol(ProjectOf(t));
-        var project = D.Tasks.Where(x => x.Recordings.Count > 0 && ProjectOf(x) == ProjectOf(t)).ToList();
+        var feature = t.Feature;
+        var s = Sol(t.Project);
+        var project = D.Tasks.Where(x => x.Recordings.Count > 0 && x.Project == t.Project).ToList();
         var top = new StringBuilder();
         top.AppendLine($"You are working on the task “{t.Title}” in the feature /{feature} of this solution. The folder holds that feature's own files, on the solution's original code."
                        + (t.Own ? " It is a copy for this task alone: work only in it. Other tasks may be at work in copies of their own, and what each did is put together when it is recorded." : ""));
@@ -596,7 +532,7 @@ public sealed partial class WorkspaceStore
         if (t.PartOf is not null && Task(t.PartOf) is { } whole)
         {
             var asked = whole.Messages.FirstOrDefault(m => m.Who == "you")?.Text ?? whole.Title;
-            top.AppendLine($"It is one part of the task “{whole.Title}” (in /{FeatureOf(whole)}), whose work was split between the features it belongs in. " +
+            top.AppendLine($"It is one part of the task “{whole.Title}” (in /{whole.Feature}), whose work was split between the features it belongs in. " +
                            "Build only this part, so the other parts can use it.")
                .AppendLine($"The whole task: {OneLine(asked, 600)}");
             var others = (whole.Parts ?? []).Where(x => x.Task != t.Id && x.Work.Length > 0 && !rejected.Exists(r => r.Id == x.Task)).ToList();
@@ -604,26 +540,26 @@ public sealed partial class WorkspaceStore
         }
         if (rejected.Count > 0)
             top.AppendLine($"The user rejected {(rejected.Count == 1 ? "a part" : "parts")} of the plan for this work, so nothing of it is there: "
-                           + string.Join(" ", rejected.Select(x => $"“{x.Title}” in /{FeatureOf(x)}{Saying(x)}.")) + " " + NotAnotherWay);
+                           + string.Join(" ", rejected.Select(x => $"“{x.Title}” in /{x.Feature}{Saying(x)}.")) + " " + NotAnotherWay);
         if (Task(t.AskedBy) is { } asker)
-            top.AppendLine($"The task “{asker.Title}” in /{FeatureOf(asker)} needs this change, and waits for it. Do only what is asked, as small as it can be, so that what is there keeps working. " +
+            top.AppendLine($"The task “{asker.Title}” in /{asker.Feature} needs this change, and waits for it. Do only what is asked, as small as it can be, so that what is there keeps working. " +
                            "If it isn't needed or shouldn't be done that way, change nothing and say why. Your reply goes to whoever works there: say the names to use, and how." +
                            Beside(InTheWay(t)));
-        var project_ = Proj(ProjectOf(t));
+        var project_ = Proj(t.Project);
         var notes = project_ is null ? [] : NotesFor(project_, feature);
         var (whatFor, whose) = (new Dictionary<string, string>(project_?.Purposes ?? []), (project_?.Files ?? []).ToDictionary(x => x.Key, x => x.Value.ToList()));
         var brought = AskedOf(t);
-        var used = t.Uses.Select(u => (Feature: u, Built: project.Where(x => FeatureOf(x) == u).OrderByDescending(x => x.Recordings[^1].Time).Select(Finished).ToList())).ToList();
-        var rejectedIn = rejected.Select(FeatureOf).ToHashSet(StringComparer.Ordinal);
+        var used = t.Uses.Select(u => (Feature: u, Built: project.Where(x => x.Feature == u).OrderByDescending(x => x.Recordings[^1].Time).Select(Finished).ToList())).ToList();
+        var rejectedIn = rejected.Select(x => x.Feature).ToHashSet(StringComparer.Ordinal);
         var purposes = Chain(t.Node).Select(n => (n.Feature, Purpose: PurposeOf(n))).Where(x => x.Purpose is not null).ToList();
         var segments = feature.Split('/');
         var chain = Enumerable.Range(1, segments.Length).Select(n => string.Join('/', segments[..n])).ToHashSet();
-        var done = project.Where(x => x.Id != t.Id && chain.Contains(FeatureOf(x))).OrderByDescending(x => x.Recordings[^1].Time).Select(Finished).ToList();
+        var done = project.Where(x => x.Id != t.Id && chain.Contains(x.Feature)).OrderByDescending(x => x.Recordings[^1].Time).Select(Finished).ToList();
         var said = SaidHere();
-        var theirs = Proj(ProjectOf(t)) is { } own && own.Files.GetValueOrDefault(feature) is { Count: > 0 } mine ? mine.ToList() : [];
-        var near = Proj(ProjectOf(t))?.Links.GetValueOrDefault(feature)?.Select(u => (Feature: u, Files: Proj(ProjectOf(t))!.Files.GetValueOrDefault(u, []).ToList())).Where(x => x.Files.Count > 0).ToList() ?? [];
+        var theirs = Proj(t.Project) is { } own && own.Files.GetValueOrDefault(feature) is { Count: > 0 } mine ? mine.ToList() : [];
+        var near = Proj(t.Project)?.Links.GetValueOrDefault(feature)?.Select(u => (Feature: u, Files: Proj(t.Project)!.Files.GetValueOrDefault(u, []).ToList())).Where(x => x.Files.Count > 0).ToList() ?? [];
         // The files described last come first, so that they are the ones that fit.
-        var lately = project.Where(x => chain.Contains(FeatureOf(x))).SelectMany(x => x.Recordings).OrderByDescending(r => r.Time).SelectMany(r => r.About.Keys)
+        var lately = project.Where(x => chain.Contains(x.Feature)).SelectMany(x => x.Recordings).OrderByDescending(r => r.Time).SelectMany(r => r.About.Keys)
             .Distinct(StringComparer.Ordinal).Select((path, i) => (path, i)).ToDictionary(x => x.path, x => x.i, StringComparer.Ordinal);
 
         return () =>
@@ -716,7 +652,7 @@ public sealed partial class WorkspaceStore
         static string Some(List<string> files) => string.Join(", ", files.Take(20)) + (files.Count > 20 ? $" and {files.Count - 20} more" : "");
 
         (string Feature, string Title, string Reply, List<string> Groups) Finished(WorkTask x)
-            => (FeatureOf(x), x.Title, x.Recordings[^1].Reply ?? "", x.Recordings.Select(r => r.Group).ToList());
+            => (x.Feature, x.Title, x.Recordings[^1].Reply ?? "", x.Recordings.Select(r => r.Group).ToList());
     }
 
     /// <summary>How long a brief may be: some agents get it on their command line.</summary>

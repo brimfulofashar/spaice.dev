@@ -23,7 +23,7 @@ public class PromptTests
     {
         Assert.Equal(("cd", "Banner"), SpaiceCommands.Split("/CD  Banner "));
         Assert.Equal(("ls", ""), SpaiceCommands.Split("/ls"));
-        Assert.Equal(["dotnet", "test", "--filter", "Name~Banner closes"], WorkspaceStore.SplitArgs("dotnet test --filter \"Name~Banner closes\""));
+        Assert.Equal(["dotnet", "test", "--filter", "Name~Banner closes"], PlainCommand.Split("dotnet test --filter \"Name~Banner closes\""));
         Assert.All(SpaiceCommands.All, c => Assert.False(string.IsNullOrWhiteSpace(c.Help)));
         Assert.Equal(SpaiceCommands.All.Count, SpaiceCommands.All.Select(c => c.Name).Distinct().Count());
     }

@@ -48,7 +48,7 @@ public sealed partial class WorkspaceStore
     private List<FileRow> ReadFilesOf(WorkTask t)
     {
         var rows = new Dictionary<string, FileRow>(StringComparer.Ordinal);
-        if (Sol(ProjectOf(t)) is not { } s) return [];
+        if (Sol(t.Project) is not { } s) return [];
         foreach (var x in TaskSubtree(t.Id).Select(Task).OfType<WorkTask>())
             foreach (var r in x.Recordings)
                 foreach (var (path, act) in s.ActsOf(s.Group(r.Group)))
@@ -65,8 +65,8 @@ public sealed partial class WorkspaceStore
 
     private HashSet<string> ReadSolutionFiles(WorkTask t)
     {
-        if (Sol(ProjectOf(t)) is not { } s) return [];
-        var files = s.FilesOf(FeatureOf(t)).ToHashSet(StringComparer.Ordinal);
+        if (Sol(t.Project) is not { } s) return [];
+        var files = s.FilesOf(t.Feature).ToHashSet(StringComparer.Ordinal);
         foreach (var (_, folder) in EditsOf(t))
             foreach (var (path, act) in folder.PendingActs()) if (act == "A") files.Add(path);
         return files;
@@ -85,7 +85,7 @@ public sealed partial class WorkspaceStore
 
     private (string? Before, string? After) ReadTaskTexts(WorkTask t, string path)
     {
-        if (Sol(ProjectOf(t)) is not { } s) return (null, null);
+        if (Sol(t.Project) is not { } s) return (null, null);
         var recorded = RecordedChanges(t).Where(c => s.PathsOf(c).Contains(path)).OrderBy(c => c.Time).ToList();
         var pending = PendingIn(t, path)?.Folder;
         string? before = recorded.Count > 0 ? s.TextAt(s.SetAt(recorded[0], including: false), path)
@@ -113,11 +113,11 @@ public sealed partial class WorkspaceStore
     {
         // With no task picked, a file of the picked feature: its history is the same, whoever looks.
         var t = Task(U.Task);
-        if (U.File is not { } path || t is null && Node(U.Node) is null || Sol(t is null ? U.Project : ProjectOf(t)) is not { } s) return null;
+        if (U.File is not { } path || t is null && Node(U.Node) is null || Sol(t is null ? U.Project : t.Project) is not { } s) return null;
         var subs = t is null ? [] : TaskSubtree(t.Id).ToHashSet();
         var all = new List<FileVersion>();
         if (t is not null && PendingIn(t, path) is var (by, folder))
-            all.Add(new FileVersion(Pending, folder.PendingActs().GetValueOrDefault(path, "M"), Now, by.Id, by.Rejected ? "Rejected edits" : "Edits not recorded yet", FeatureOf(by)));
+            all.Add(new FileVersion(Pending, folder.PendingActs().GetValueOrDefault(path, "M"), Now, by.Id, by.Rejected ? "Rejected edits" : "Edits not recorded yet", by.Feature));
         foreach (var g in RecordingsOfFile(s, path))
         {
             var first = g.Changes[0];
@@ -156,7 +156,7 @@ public sealed partial class WorkspaceStore
 
     private (string? Before, string? After) ReadTextsOf(FileVersion v)
     {
-        if (U.File is not { } path || Sol(Task(U.Task) is { } t ? ProjectOf(t) : U.Project) is not { } s) return (null, null);
+        if (U.File is not { } path || Sol(Task(U.Task) is { } t ? t.Project : U.Project) is not { } s) return (null, null);
         if (v.Id == Pending) return Task(U.Task) is { } its && PendingIn(its, path) is var (_, folder) ? (folder.BaseText(path), folder.DiskText(path)) : (null, null);
         var cs = ChangesOf(s, v, path);
         if (cs.Count == 0) return (null, null);
@@ -217,7 +217,7 @@ public sealed partial class WorkspaceStore
     }
 
     /// <summary>Whether the agent is describing the files a version's recording changed.</summary>
-    public bool IsDescribing(FileVersion v) => _running.ContainsKey(AboutKey(v.Id));
+    public bool IsDescribing(FileVersion v) => Activity.IsRunning(Activity.AboutKey(v.Id));
 
     /// <summary>Why a version changed the file: the task and the agent's final reply, and what changed in the file.</summary>
     public string WhyOf(FileVersion v)

@@ -172,7 +172,7 @@
             // Other text boxes (a name being edited) keep Esc for themselves.
             var fromPrompt = e.Source is AC.TextBox box && box.Classes.Contains("chat-in");
             if (e.Source is AC.TextBox && !fromPrompt) return;
-            if (fromPrompt && (S.CommandRunning is not null || S.Task(S.U.Task) is { } t && S.Running.Contains(t.Id)))
+            if (fromPrompt && (S.CommandRunning is not null || S.Task(S.U.Task) is { } t && S.Activity.IsRunning(t.Id)))
             {
                 e.Handled = true;
                 S.Echo("/stop");

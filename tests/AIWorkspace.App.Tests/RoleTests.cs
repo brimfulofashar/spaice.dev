@@ -201,7 +201,7 @@ public sealed class RoleTests
         Assert.True(t.Done);
         Assert.Null(app.Store.Problem);
         var moved = app.Store.D.Tasks.Single(x => x.AskedBy == t.Id);
-        Assert.Equal(("Scripts", true, "Log more", "It logs more."), (WorkspaceStore.FeatureOf(moved), moved.Done, moved.Title, moved.Recordings.Single().Reply));
+        Assert.Equal(("Scripts", true, "Log more", "It logs more."), (moved.Feature, moved.Done, moved.Title, moved.Recordings.Single().Reply));
         var s = app.Store.Sol(app.Project.Id)!;
         Assert.Equal(["js/app.js"], s.OwnFiles("Scripts").Keys);
         Assert.DoesNotContain("js/app.js", s.OwnFiles("Banner").Keys);

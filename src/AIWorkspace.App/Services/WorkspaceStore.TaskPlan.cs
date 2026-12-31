@@ -23,11 +23,6 @@ public sealed partial class WorkspaceStore
         "files":{"type":"array","items":{"type":"string"}},"uses":{"type":"array","items":{"type":"string"}}},"required":["feature","work"]}}},"required":["parts"]}
         """;
 
-    /// <summary>The tasks the agent is planning (it reads; nothing is made).</summary>
-    private readonly HashSet<string> _planning = new(StringComparer.Ordinal);
-
-    public bool IsPlanning(string taskId) => _planning.Contains(taskId);
-
     /// <summary>The one line of the brief and the plan that keeps files out of folders named after features.</summary>
     private const string LayoutRule =
         "Feature names are not folder names: put files where the solution's own layout and conventions say (for example a components folder), " +
@@ -36,15 +31,14 @@ public sealed partial class WorkspaceStore
     /// <summary>Plans a new task, then starts it in its feature, or leaves the plan for approval when it spreads.</summary>
     private async Task<bool> PlanThenRun(WorkTask task, Project p, Solution s, string text, CancellationTokenSource cancel)
     {
-        _planning.Add(task.Id);
+        var planning = Activity.Plans(task.Id);
         Commit();
         var agent = AgentOf(task);
         void Ends()
         {
-            _planning.Remove(task.Id);
-            _running.Remove(task.Id);
+            planning.Dispose();
+            Activity.Ran(task.Id);
             EndTurn(task);
-            cancel.Dispose();
         }
         try
         {
@@ -53,7 +47,7 @@ public sealed partial class WorkspaceStore
         catch (Exception ex) when (IsTrouble(ex))
         {
             Ends();
-            Say(task, "error", ex.Message);
+            task.Say("error", ex.Message);
             JobEnds(task, JobEnd.Problem);
             Commit();
             return false;
@@ -62,32 +56,31 @@ public sealed partial class WorkspaceStore
         try
         {
             var request = new AgentRequest(WorkFolder(task), TaskPlanPrompt(task, p, s, text), null, [], AgentMode.ReadOnly, Schema: TaskPlanSchema);
-            result = cancel.IsCancellationRequested ? new AgentResult(null, null, "Stopped.") : await Ask(agent, p, request, _ => { }, cancel.Token, FeatureOf(task));
+            result = cancel.IsCancellationRequested ? new AgentResult(null, null, "Stopped.") : await Ask(agent, p, request, _ => { }, cancel.Token, task.Feature);
         }
         catch (Exception ex)
         {
             result = new AgentResult(null, null, ex.Message);
         }
-        _planning.Remove(task.Id);
+        planning.Dispose();
         if (cancel.IsCancellationRequested)
         {
             Ends();
-            Say(task, "note", "Stopped while planning: nothing was made. Send a prompt to work on it here.");
+            task.Say("note", "Stopped while planning: nothing was made. Send a prompt to work on it here.");
             JobEnds(task, null);
             Commit();
             return false;
         }
-        var feature = FeatureOf(task);
+        var feature = task.Feature;
         var parts = result.Error is null ? Safely(() => ParseTaskPlan(result.Reply, feature, s.WorkFeatures().Select(f => f.Name).ToHashSet(StringComparer.Ordinal), s.Trunk), null) : null;
         if (parts is not null) parts = Safely(() => WithUsesNow(parts, feature, f => s.HasFeature(f) ? AllUses(s, f) : []), parts);
         if (parts is null)
-            Say(task, "note", $"{agent.Name} couldn't plan where this work goes ({result.Error ?? "its answer had no plan"}), so it works on it all in /{feature}.");
+            task.Say("note", $"{agent.Name} couldn't plan where this work goes ({result.Error ?? "its answer had no plan"}), so it works on it all in /{feature}.");
         else if (Spreads(parts))
         {
             Ends();
-            task.Plan = parts;
-            task.Queued = text;
-            Say(task, "note", $"This work spreads beyond /{feature}. Review where {agent.Name} suggests each part goes: nothing is made until you go ahead.");
+            task.Plans(parts, text);
+            task.Say("note", $"This work spreads beyond /{feature}. Review where {agent.Name} suggests each part goes: nothing is made until you go ahead.");
             JobEnds(task, JobEnd.Plan);
             Commit();
             return false;
@@ -100,7 +93,7 @@ public sealed partial class WorkspaceStore
 
     private string TaskPlanPrompt(WorkTask task, Project p, Solution s, string text)
     {
-        var feature = FeatureOf(task);
+        var feature = task.Feature;
         var sb = new StringBuilder()
             .AppendLine("Plan where the work of a new task belongs in this solution, before anyone changes a file. Read only: change nothing.")
             .AppendLine().AppendLine($"The task, started in the feature /{feature}:").AppendLine(text).AppendLine()
@@ -149,17 +142,7 @@ public sealed partial class WorkspaceStore
     /// </summary>
     public static List<PlanPart>? ParseTaskPlan(string? reply, string feature, IReadOnlySet<string> features, string trunk = "main")
     {
-        if (reply is null) return null;
-        int a = reply.IndexOf('{'), b = reply.LastIndexOf('}');
-        if (a < 0 || b <= a) return null;
-        JsonElement items;
-        try
-        {
-            using var doc = JsonDocument.Parse(reply[a..(b + 1)]);
-            if (!doc.RootElement.TryGetProperty("parts", out var parts) || parts.ValueKind != JsonValueKind.Array) return null;
-            items = parts.Clone();
-        }
-        catch (JsonException) { return null; }
+        if (JsonReply.List(reply, "parts") is not { } items) return null;
 
         string? Path(string? raw)
         {
@@ -172,17 +155,15 @@ public sealed partial class WorkspaceStore
             var segments = path.Split('/');
             return segments.Any(x => x.Length == 0 || FeatureNameProblem(x) is not null) ? null : path;
         }
-        static string Str(JsonElement e, string name) => e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString()!.Trim() : "";
+        static string Str(JsonElement e, string name) => JsonReply.Text(e, name)?.Trim() ?? "";
 
         var list = new List<PlanPart>();
-        foreach (var e in items.EnumerateArray())
+        foreach (var e in items)
         {
-            if (e.ValueKind != JsonValueKind.Object || Path(Str(e, "feature")) is not { } path) continue;
-            var uses = e.TryGetProperty("uses", out var u) && u.ValueKind == JsonValueKind.Array
-                ? u.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String).Select(x => Path(x.GetString())).OfType<string>().ToList() : [];
+            if (Path(Str(e, "feature")) is not { } path) continue;
+            var uses = JsonReply.Texts(e, "uses").Select(Path).OfType<string>().ToList();
             var work = Str(e, "work");
-            var files = e.TryGetProperty("files", out var fs) && fs.ValueKind == JsonValueKind.Array
-                ? fs.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String).Select(x => FileOwners.Clean(x.GetString())).OfType<string>().Distinct().ToList() : [];
+            var files = JsonReply.Texts(e, "files").Select(FileOwners.Clean).OfType<string>().Distinct().ToList();
             if (list.FirstOrDefault(x => x.Feature == path) is { } same)
             {
                 same.Work = (same.Work + "\n" + work).Trim();
@@ -330,8 +311,8 @@ public sealed partial class WorkspaceStore
     /// </summary>
     public async Task ApproveTaskPlan(string id)
     {
-        if (Task(id) is not { Plan: { } plan } t || Proj(ProjectOf(t)) is not { } p || Sol(p.Id) is not { } s) return;
-        if (Shaping(p.Id) is { } use) { Fail(use); return; }
+        if (Task(id) is not { Plan: { } plan } t || Proj(t.Project) is not { } p || Sol(p.Id) is not { } s) return;
+        if (Activity.Shaping(p.Id) is { } use) { Fail(use); return; }
         var made = plan.Where(x => x.New).ToList();
         if (made.Count > 0)
         {
@@ -351,21 +332,20 @@ public sealed partial class WorkspaceStore
         }
         foreach (var x in plan)
         {
-            if (x.Feature == FeatureOf(t)) { x.Task = t.Id; t.Uses = x.Uses; continue; }
+            if (x.Feature == t.Feature) { x.Task = t.Id; t.Uses = x.Uses; continue; }
             if (x.Work.Length == 0) continue;   // a new feature made only as a parent, or whose code is there already
             var part = new WorkTask
             {
                 Id = NewId("t-"), Node = NodeId(p.Id, x.Feature), Title = TitleOf(x.Work), Time = Now,
                 PartOf = t.Id, Queued = x.Work, Uses = x.Uses,
             };
-            Say(part, "note", $"Part of “{t.Title}”, planned from /{FeatureOf(t)}.");
+            part.Say("note", $"Part of “{t.Title}”, planned from /{t.Feature}.");
             D.Tasks.Add(part);
             x.Task = part.Id;
         }
-        t.Parts = plan;
-        t.Plan = null;
+        t.Follows(plan);
         var steps = plan.Where(x => x.Task is not null && x.Task != t.Id).ToList();
-        Say(t, "note", (made.Count > 0 ? $"Made {Plural(made.Count, "feature")}: {string.Join(", ", made.Select(x => "/" + x.Feature))}. " : "")
+        t.Say("note", (made.Count > 0 ? $"Made {Plural(made.Count, "feature")}: {string.Join(", ", made.Select(x => "/" + x.Feature))}. " : "")
                        + (steps.Count > 0
                            ? $"Building {Plural(steps.Count, "part")} first, each as its own task in its feature and recorded there when {AgentOf(t).Name} finishes it: "
                              + string.Join("; ", steps.Select(x => $"/{x.Feature}")) + "." + (ReadyParts(t).Count > 1 ? " Those that don't need each other are built at the same time." : "") + " Then this task, building on them."
@@ -379,9 +359,9 @@ public sealed partial class WorkspaceStore
     {
         if (Task(id) is not { Plan: not null } t) return;
         t.Plan = null;
-        Say(t, "note", $"Working on it all in /{FeatureOf(t)}, as planned by you.");
+        t.Say("note", $"Working on it all in /{t.Feature}, as planned by you.");
         Commit();
-        if (Proj(ProjectOf(t)) is { } p && Sol(p.Id) is { } s) await RunQueued(t, p, s);
+        if (Proj(t.Project) is { } p && Sol(p.Id) is { } s) await RunQueued(t, p, s);
     }
 
     /// <summary>Drops a task whose plan wasn't approved: nothing was made.</summary>
@@ -399,7 +379,7 @@ public sealed partial class WorkspaceStore
     /// </summary>
     public void MovePart(string taskId, string from, string to)
     {
-        if (Task(taskId) is not { Plan: { } plan } t || from == to || from == FeatureOf(t) || Sol(ProjectOf(t)) is not { } s) return;
+        if (Task(taskId) is not { Plan: { } plan } t || from == to || from == t.Feature || Sol(t.Project) is not { } s) return;
         if (plan.FirstOrDefault(x => x.Feature == from) is not { } part) return;
         if (plan.FirstOrDefault(x => x.Feature == to) is { } same)
         {
@@ -419,15 +399,12 @@ public sealed partial class WorkspaceStore
         // A new feature that only held the moved one goes too.
         plan.RemoveAll(x => x.New && x.Work.Length == 0 && !plan.Any(y => y.Feature.StartsWith(x.Feature + "/", StringComparison.Ordinal)));
         // What the parts use may have changed, and with it which come first.
-        t.Plan = Safely(() => WithUsesNow(plan, FeatureOf(t), f => s.HasFeature(f) ? AllUses(s, f) : []), plan);
+        t.Plan = Safely(() => WithUsesNow(plan, t.Feature, f => s.HasFeature(f) ? AllUses(s, f) : []), plan);
         Commit();
     }
 
     /// <summary>The part the plan is marking as done itself (its done box is shut to everyone else while the plan builds).</summary>
     private readonly HashSet<string> _recordingPart = new(StringComparer.Ordinal);
-
-    /// <summary>The tasks whose plan is building its parts now (running, recording, describing).</summary>
-    private readonly HashSet<string> _building = new(StringComparer.Ordinal);
 
     /// <summary>The parts being built now, from when a plan begins them until they are recorded or left off.</summary>
     private readonly HashSet<string> _inHand = new(StringComparer.Ordinal);
@@ -442,7 +419,7 @@ public sealed partial class WorkspaceStore
     /// Whether this task's plan is building now, or the plan it is a part of. A part that was left off is out of it, though
     /// others are still being built: it takes prompts and can be marked as done.
     /// </summary>
-    public bool IsBuilding(WorkTask t) => _building.Contains(t.Id) || t.PartOf is { } whole && _building.Contains(whole) && !LeftOff(t);
+    public bool IsBuilding(WorkTask t) => Activity.IsBuilding(t.Id) || t.PartOf is { } whole && Activity.IsBuilding(whole) && !LeftOff(t);
 
     /// <summary>Whether a part was begun and nobody goes on with it for the plan: it was stopped, had a problem, was reopened, or waits for another feature.</summary>
     private bool LeftOff(WorkTask part) => part is { Done: false, Queued: null } && !_inHand.Contains(part.Id);
@@ -461,7 +438,7 @@ public sealed partial class WorkspaceStore
 
     /// <summary>Whether a task's approved plan can go on: a part can begin, or the task itself can, and the plan isn't building.</summary>
     public bool CanContinuePlan(WorkTask t)
-        => t is { Parts: not null, Rejected: false } && !_building.Contains(t.Id) && Shaping(ProjectOf(t)) is null && !IsBusy(t) && (ReadyParts(t).Count > 0 || PartsDone(t) && t.Queued is not null);
+        => t is { Parts: not null, Rejected: false } && !Activity.IsBuilding(t.Id) && Activity.Shaping(t.Project) is null && !IsBusy(t) && (ReadyParts(t).Count > 0 || PartsDone(t) && t.Queued is not null);
 
     /// <summary>
     /// Where a task's plan is, for its chat: the parts being built, the next ones, and those that have to be marked as done
@@ -472,24 +449,24 @@ public sealed partial class WorkspaceStore
         if (t.Parts is null || t.Rejected) return null;
         var tasks = PartsOf(t);
         var open = tasks.Where(x => x != t && !x.Done).ToList();
-        var building = _building.Contains(t.Id);
+        var building = Activity.IsBuilding(t.Id);
         var lines = new List<string>();
         if (building)
         {
             var going = tasks.Where(x => _inHand.Contains(x.Id)).ToList();
             string Number(WorkTask x) => $"part {tasks.IndexOf(x) + 1}";
             if (going is [var one])
-                lines.Add(Running.Contains(one.Id)
-                    ? $"Building {Number(one)} of {tasks.Count}: “{one.Title}” in /{FeatureOf(one)}…"
-                    : $"Recording {Number(one)} of {tasks.Count}, “{one.Title}”, in /{FeatureOf(one)}…");
+                lines.Add(Activity.IsRunning(one.Id)
+                    ? $"Building {Number(one)} of {tasks.Count}: “{one.Title}” in /{one.Feature}…"
+                    : $"Recording {Number(one)} of {tasks.Count}, “{one.Title}”, in /{one.Feature}…");
             else if (going.Count > 1)
                 lines.Add($"Building {going.Count} of {tasks.Count} parts at the same time:"
-                    + string.Concat(going.Select(x => $"\n- {Number(x)}, “{x.Title}” in /{FeatureOf(x)}: {(IsWaiting(x.Id) ? "waits for its turn" : Running.Contains(x.Id) ? "being built" : "being recorded")}")));
+                    + string.Concat(going.Select(x => $"\n- {Number(x)}, “{x.Title}” in /{x.Feature}: {(IsWaiting(x.Id) ? "waits for its turn" : Activity.IsRunning(x.Id) ? "being built" : "being recorded")}")));
         }
         else if (open.Count == 0) return t.Queued is not null ? (tasks.Exists(x => x.Rejected) ? "No part is left to build: this task is next." : "The parts are built: this task is next.", null) : null;
         var left = open.Where(LeftOff).ToList();
         var idle = left.Where(x => !IsHanding(x) && !IsBusy(x)).ToList();
-        string Named(IEnumerable<WorkTask> some) => Listed(some.Select(x => $"“{x.Title}” in /{FeatureOf(x)}").ToList());
+        string Named(IEnumerable<WorkTask> some) => Listed(some.Select(x => $"“{x.Title}” in /{x.Feature}").ToList());
         foreach (var x in left.Except(idle))
             lines.Add($"{Named([x])} {(IsHanding(x) ? "waits for a change in another feature" : "is being worked on")}. The plan goes on when it is done.");
         if (idle.Count == 1)
@@ -498,7 +475,7 @@ public sealed partial class WorkspaceStore
             lines.Add($"Waiting for {Named(idle)}: they aren't marked as done (they were stopped, had a problem, or were reopened). Check each and mark it as done to record it; the plan then goes on by itself.");
         if (!building && ReadyParts(t) is { Count: > 0 } next)
             lines.Add($"Next{(next.Count > 1 ? ", at the same time" : "")}: {Named(next)}."
-                + string.Concat(next.Where(x => _troubled.Contains(x.Id)).Select(x => x.Messages.FindLast(m => m.Who == "error")).OfType<Message>().Select(m => m.Text).Where(why => why != StoppedText).Distinct().Select(why => "\nIt couldn't begin: " + OneLine(why, 200))));
+                + string.Concat(next.Where(x => Activity.IsTroubled(x.Id)).Select(x => x.Messages.FindLast(m => m.Who == "error")).OfType<Message>().Select(m => m.Text).Where(why => why != StoppedText).Distinct().Select(why => "\nIt couldn't begin: " + OneLine(why, 200))));
         return lines.Count == 0 ? null : (string.Join('\n', lines), idle.FirstOrDefault() ?? left.FirstOrDefault());
     }
 
@@ -511,8 +488,8 @@ public sealed partial class WorkspaceStore
     /// </summary>
     public async Task ContinuePlan(string id)
     {
-        if (Task(id) is not { Parts: not null } t || Proj(ProjectOf(t)) is not { } p || Sol(p.Id) is not { } s) return;
-        if (!_building.Add(t.Id)) return;   // already going
+        if (Task(id) is not { Parts: not null } t || Proj(t.Project) is not { } p || Sol(p.Id) is not { } s) return;
+        if (Activity.Builds(t.Id) is not { } building) return;   // already going
         _halted.Remove(t.Id);
         JobStarts(t);
         var (begun, going) = (new HashSet<string>(StringComparer.Ordinal), new List<Task>());
@@ -535,12 +512,12 @@ public sealed partial class WorkspaceStore
             }
             if (_halted.Contains(t.Id) || !PartsDone(t) || t.Queued is null) return;
             // The task's own turn: it isn't a part being built, and takes prompts from here as any task does.
-            _building.Remove(t.Id);
+            building.Dispose();
             await RunQueued(t, p, s);
         }
         finally
         {
-            _building.Remove(t.Id);
+            building.Dispose();
             _lookAgain.Remove(t.Id);
             // The task's own turn has told how it ended; before that, the plan stopped at a part.
             if (!IsHanding(t) && !IsBusy(t) && _jobs.Exists(j => j.Task == t.Id && j.End is null)) JobEnds(t, PlanStatus(t) is null ? null : JobEnd.Waiting);
@@ -576,12 +553,12 @@ public sealed partial class WorkspaceStore
     private async Task GoOnWithPlan(WorkTask part)
     {
         if (Task(part.PartOf) is not { } whole) return;
-        if (_building.Contains(whole.Id)) _lookAgain.GetValueOrDefault(whole.Id)?.TrySetResult();
+        if (Activity.IsBuilding(whole.Id)) _lookAgain.GetValueOrDefault(whole.Id)?.TrySetResult();
         else if (CanContinuePlan(whole)) await ContinuePlan(whole.Id);
     }
 
     /// <summary>The parts of a plan that agents are on, or that wait for their turn.</summary>
-    private List<WorkTask> PartsAtWork(WorkTask t) => _building.Contains(t.Id) ? PartsOf(t).Where(x => _inHand.Contains(x.Id) && _running.ContainsKey(x.Id)).ToList() : [];
+    private List<WorkTask> PartsAtWork(WorkTask t) => Activity.IsBuilding(t.Id) ? PartsOf(t).Where(x => _inHand.Contains(x.Id) && Activity.IsRunning(x.Id)).ToList() : [];
 
     /// <summary>Whether a task's plan is building parts that can be stopped.</summary>
     public bool CanStopPlan(WorkTask t) => PartsAtWork(t).Count > 0;
@@ -602,7 +579,7 @@ public sealed partial class WorkspaceStore
     private async Task<bool> RunQueued(WorkTask t, Project p, Solution s)
     {
         if (t.Queued is not { } text) return false;
-        if (Shaping(p.Id) is { } shaping) { Fail(shaping); return false; }
+        if (Activity.Shaping(p.Id) is { } shaping) { Fail(shaping); return false; }
         if (InPlace(t))
         {
             if (InUse(p.Id) is { } use) { Fail(use); return false; }
@@ -610,11 +587,11 @@ public sealed partial class WorkspaceStore
             p.Editing = t.Id;
         }
         else if (BusyInChain(t)) return false;
-        var feature = FeatureOf(t);
+        var feature = t.Feature;
         // What it was to build on may have been rejected since the plan was made. A feature with nothing in it isn't used.
         var without = DoesWithout(t);
-        var empty = without.Select(FeatureOf).Where(f => Safely(() => s.OwnFiles(f).Count == 0, false)).ToList();
-        foreach (var x in without) text += $"\n\n“{x.Title}” in /{FeatureOf(x)} was to come before this. The user rejected it{Saying(x)}. So it isn't there: do without it. {NotAnotherWay}";
+        var empty = without.Select(x => x.Feature).Where(f => Safely(() => s.OwnFiles(f).Count == 0, false)).ToList();
+        foreach (var x in without) text += $"\n\n“{x.Title}” in /{x.Feature} was to come before this. The user rejected it{Saying(x)}. So it isn't there: do without it. {NotAnotherWay}";
         List<string> linked;
         try
         {
@@ -622,12 +599,12 @@ public sealed partial class WorkspaceStore
         }
         catch (CgException ex)
         {
-            Say(t, "error", ex.Message);
+            t.Say("error", ex.Message);
             Fail(ex.Message);
             Commit();
             return false;
         }
-        if (linked.Count > 0) Say(t, "note", $"/{feature} uses {string.Join(", ", linked.Select(f => "/" + f))} from now on: their work stays in their own features, and goes along when /{feature} is published or released.");
+        if (linked.Count > 0) t.Say("note", $"/{feature} uses {string.Join(", ", linked.Select(f => "/" + f))} from now on: their work stays in their own features, and goes along when /{feature} is published or released.");
         t.Queued = null;
         return await Begin(t, p, s, text, silent: t.AskedBy is not null || t.Messages.Exists(m => m.Who == "you"));
     }

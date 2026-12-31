@@ -138,7 +138,7 @@ public class TaskPlanTests
         app.Screenshot("25-task-plan");
 
         app.Click(app.ButtonWithText("Go ahead"));
-        app.Wait(Task.Run(() => { while (app.Store.Running.Count > 0 || Prompts().Count < 3) Thread.Sleep(5); }));
+        app.Wait(Task.Run(() => { while (app.Store.Activity.Running.Count > 0 || Prompts().Count < 3) Thread.Sleep(5); }));
         app.WaitIdle();
         app.Pump();
 
@@ -230,7 +230,7 @@ public class TaskPlanTests
         };
         app.Agent.Error = "Claude Code stopped: too many turns.";
         app.Click(app.ButtonWithText("Go ahead"));
-        app.Wait(Task.Run(() => { while (app.Store.Running.Count > 0) Thread.Sleep(5); }));
+        app.Wait(Task.Run(() => { while (app.Store.Activity.Running.Count > 0) Thread.Sleep(5); }));
         app.WaitIdle();
         app.Agent.Error = null;
         Assert.False(app.Store.Sol(app.Project.Id)!.HasFeature("Components/Button"));
@@ -249,7 +249,7 @@ public class TaskPlanTests
 
         // Marking the part as done records it, and the plan goes on by itself: the hero takes it in and starts.
         app.Done(cta.Id);
-        app.Wait(Task.Run(() => { while (app.Store.Running.Count > 0) Thread.Sleep(5); }));
+        app.Wait(Task.Run(() => { while (app.Store.Activity.Running.Count > 0) Thread.Sleep(5); }));
         app.WaitIdle();
         Assert.True(cta.Done);
         Assert.Equal(1, cta.Recordings.Count);

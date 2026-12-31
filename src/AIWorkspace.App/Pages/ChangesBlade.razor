@@ -28,7 +28,7 @@
             @if (T is not null && view!.Rows.Exists(r => r.Pending && S.Task(r.Task) is { Rejected: false }))
             {
                 var task = T;
-                <Button Classes="ghost" ToolTip.Tip="Throw away the edits not recorded yet: the files go back to the feature's (asks first)" IsEnabled="@(!S.TaskSubtree(T.Id).Exists(x => S.Running.Contains(x) || S.IsRecording(x)))" OnClick="() => S.AskDiscardEdits(task)"><Icon Of="Icons.Reset" Text="Discard edits" /></Button>
+                <Button Classes="ghost" ToolTip.Tip="Throw away the edits not recorded yet: the files go back to the feature's (asks first)" IsEnabled="@(!S.TaskSubtree(T.Id).Exists(x => S.Activity.IsRunning(x) || S.Activity.IsRecording(x)))" OnClick="() => S.AskDiscardEdits(task)"><Icon Of="Icons.Reset" Text="Discard edits" /></Button>
             }
         }
     </Actions>
@@ -141,7 +141,7 @@
                                 }
                                 else
                                 {
-                                    <TextBlock Classes="empty" Text="@(S.IsQuestion(T) ? "A question changes no files." : view.Hidden > 0 ? "No file changes in this period." : S.Running.Contains(T.Id) ? S.AgentOf(T).Name + " is working: the files it changes appear here." : "No files changed by this task yet.")" />
+                                    <TextBlock Classes="empty" Text="@(S.IsQuestion(T) ? "A question changes no files." : view.Hidden > 0 ? "No file changes in this period." : S.Activity.IsRunning(T.Id) ? S.AgentOf(T).Name + " is working: the files it changes appear here." : "No files changed by this task yet.")" />
                                 }
                                 @if (view is { Hidden: > 0 })
                                 {

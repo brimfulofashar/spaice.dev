@@ -197,7 +197,7 @@ public sealed class WorkListTests
         Assert.Equal((WorkKind.You, "plan to review"), (ItemOf(app, whole).Kind, ItemOf(app, whole).State));
         app.Agent.Hold = new TaskCompletionSource();
         var plan = app.Store.Submit("/plan go")!;
-        Until(app, () => app.Store.Running.Count > 0);
+        Until(app, () => app.Store.Activity.Running.Count > 0);
         var part = app.Store.D.Tasks.Single(t => t.Title == "Build an icon.");
         Assert.Equal((WorkKind.Waiting, "building part 1 of 2", "waits for “Build an icon.” in /Icons"), (ItemOf(app, whole).Kind, ItemOf(app, whole).State, ItemOf(app, whole).Why));
         Assert.Equal((WorkKind.Working, "part of the plan of “Add an icon”"), (ItemOf(app, part).Kind, ItemOf(app, part).Why));
@@ -287,7 +287,7 @@ public sealed class WorkListTests
         app.Agent.Hold = new TaskCompletionSource();
         planned.SetResult();
         Until(app, () => Notes(blue).Count > 0);
-        Assert.Contains(red.Id, app.Store.Running);
+        Assert.Contains(red.Id, app.Store.Activity.Running);
         Assert.True(ItemOf(app, red).Overlaps[0].Clash);
 
         // Stopped from the list, with its edits discarded, nothing is in the way any more.

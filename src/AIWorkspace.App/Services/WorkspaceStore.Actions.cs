@@ -92,7 +92,7 @@ public sealed partial class WorkspaceStore
 {
     public InlineEdit? Edit { get; private set; }
 
-    public ProjectForm? PForm { get; private set; }
+    public ProjectForm? PForm { get; private set { field = value; Activity.Shaped = value?.ProjectId; } }
 
     public Confirmation? Confirm { get; private set; }
 
@@ -181,12 +181,6 @@ public sealed partial class WorkspaceStore
 
     // ---------- folding and view toggles ----------
 
-    public void ToggleFold(string nodeId)
-    {
-        if (!U.Folded.Remove(nodeId)) U.Folded.Add(nodeId);
-        Commit();
-    }
-
     /// <summary>Opens or closes a feature's node in the tree.</summary>
     public void SetFold(string nodeId, bool open)
     {
@@ -204,12 +198,6 @@ public sealed partial class WorkspaceStore
         if (list.Contains(id)) return false;
         list.Add(id);
         return true;
-    }
-
-    public void ToggleTaskFold(string taskId)
-    {
-        if (!U.TaskFolded.Remove(taskId)) U.TaskFolded.Add(taskId);
-        Commit();
     }
 
     public void ToggleDir(string key, bool isOpen)
@@ -396,16 +384,16 @@ public sealed partial class WorkspaceStore
             return true;
         }
         if (TaskChain(above).Find(x => IsBusy(x) || HasEdits(x)) is not { } owner) return false;
-        if (_running.ContainsKey(owner.Id))
+        if (Activity.IsRunning(owner.Id))
         {
             Fail($"{AgentOf(owner).Name} is working on “{owner.Title}”. Wait for it to finish, then mark the task as done before {doing}.");
             return true;
         }
-        if (_recording.Contains(owner.Id)) { Fail($"“{owner.Title}” is being recorded. Wait a moment for it to finish before {doing}."); return true; }
-        if (_closing.Contains(owner.Id)) { Fail($"“{owner.Title}” {ClosingText(owner)}. Wait a moment for it to finish before {doing}."); return true; }
+        if (Activity.IsRecording(owner.Id)) { Fail($"“{owner.Title}” is being recorded. Wait a moment for it to finish before {doing}."); return true; }
+        if (Activity.IsClosing(owner.Id)) { Fail($"“{owner.Title}” {ClosingText(owner)}. Wait a moment for it to finish before {doing}."); return true; }
         if (!owner.Own)
         {
-            var s = Sol(ProjectOf(above));
+            var s = Sol(above.Project);
             s?.Touch();
             if (s is not { IsDirty: true }) return false;
         }
@@ -497,13 +485,13 @@ public sealed partial class WorkspaceStore
     {
         if (Proj(U.Project) is not { } p) return;
         if (AtWork(p.Id) is { } busy) { Fail(busy); return; }
-        var nt = D.Tasks.Count(t => ProjectOf(t) == p.Id);
-        var edited = D.Tasks.Count(t => ProjectOf(t) == p.Id && t.Own && HasEdits(t));
+        var nt = D.Tasks.Count(t => t.Project == p.Id);
+        var edited = D.Tasks.Count(t => t.Project == p.Id && t.Own && HasEdits(t));
         Ask("Remove project", $"{p.Name} and its {Plural(nt, "task")} will be removed from the workspace. The folder {p.Folder} and its ChangeGraph repository stay as they are."
             + (edited > 0 ? $" {Plural(edited, "task has", "tasks have")} edits not recorded yet in {(edited == 1 ? "its own folder: they go with it" : "their own folders: they go with them")}, and that can't be undone." : ""), () =>
         {
             if (AtWork(p.Id) is { } now) { Fail(now); return; }
-            RemoveTasks(D.Tasks.Where(t => ProjectOf(t) == p.Id).Select(t => t.Id).ToList());
+            RemoveTasks(D.Tasks.Where(t => t.Project == p.Id).Select(t => t.Id).ToList());
             D.Projects.Remove(p);
             U.Range.Remove(p.Id);
             _solutions.Remove(p.Id);
@@ -562,17 +550,17 @@ public sealed partial class WorkspaceStore
     public void AskDeleteTask()
     {
         if (Task(U.Task) is not { } t) return;
-        if (Running.Contains(t.Id)) { Fail(AgentOf(t).Name + " is working on this task. Stop it first."); return; }
+        if (Activity.IsRunning(t.Id)) { Fail(AgentOf(t).Name + " is working on this task. Stop it first."); return; }
         var ids = TaskSubtree(t.Id);
-        if (AtWork(ProjectOf(t), x => ids.Contains(x.Id)) is { } busy) { Fail(busy); return; }
+        if (AtWork(t.Project, x => ids.Contains(x.Id)) is { } busy) { Fail(busy); return; }
         var ns = ids.Count - 1;
         var subs = ns > 0 ? $" and its {Plural(ns, "sub-task")}" : "";
-        var p = Proj(ProjectOf(t));
+        var p = Proj(t.Project);
         var pending = PendingOf(t);
         var recorded = ids.Select(Task).OfType<WorkTask>().Sum(x => x.Recordings.Count);
         var kept = ids.Select(Task).Any(x => x?.Kept is not null);
         var text = $"{t.Title}{subs} will be deleted."
-                   + (recorded > 0 ? $" What it recorded ({Plural(recorded, "recording")}) stays in /{FeatureOf(t)}." : "")
+                   + (recorded > 0 ? $" What it recorded ({Plural(recorded, "recording")}) stays in /{t.Feature}." : "")
                    + (ids.Select(Task).Any(x => x?.Cg is not null) ? " ChangeGraph keeps its name, the replies and the chat with the repository." : "")
                    + (pending.Count > 0 ? $" Its edits not recorded yet ({Plural(pending.SelectMany(x => x.Folder.DirtyFiles()).Distinct().Count(), "file")}) are thrown away." : "")
                    + (kept ? " The rejected edits kept with it go too." : "")
@@ -580,11 +568,11 @@ public sealed partial class WorkspaceStore
                    + (t.Done || IsQuestion(t) ? "" : " To keep it in the list with its chat and its edits, reject it instead.");
         Ask("Delete task", text, () =>
         {
-            if (AtWork(ProjectOf(t), x => ids.Contains(x.Id)) is { } now) { Fail(now); return; }
+            if (AtWork(t.Project, x => ids.Contains(x.Id)) is { } now) { Fail(now); return; }
             // Those in folders of their own go with the folders.
             if (pending.Exists(x => !x.Task.Own))
             {
-                try { Sol(ProjectOf(t))!.Change(r => r.Discard()); }
+                try { Sol(t.Project)!.Change(r => r.Discard()); }
                 catch (CgException ex) { Fail(ex.Message); return; }
             }
             if (p is not null && p.Editing is { } editing && ids.Contains(editing)) p.Editing = null;
@@ -614,7 +602,7 @@ public sealed partial class WorkspaceStore
         var s = ids.ToHashSet();
         // What a task only asked for goes with it; what was begun stays.
         s.UnionWith(D.Tasks.Where(t => t is { AskedBy: { } by, Queued: not null } && s.Contains(by)).Select(t => t.Id).ToList());
-        var projects = D.Tasks.Where(t => s.Contains(t.Id)).Select(ProjectOf).Distinct().ToList();
+        var projects = D.Tasks.Where(t => s.Contains(t.Id)).Select(t => t.Project).Distinct().ToList();
         foreach (var t in D.Tasks.Where(t => s.Contains(t.Id)))
         {
             DropFolder(t);
@@ -622,10 +610,8 @@ public sealed partial class WorkspaceStore
         }
         foreach (var t in D.Tasks.Where(t => t.Handing is { } h && s.Contains(h.Task) && !s.Contains(t.Id)).ToList())
         {
-            var waited = !t.Handing!.Self;
-            t.Handing = null;
-            if (!waited) continue;
-            Say(t, "note", "The task with the change this one waited for was deleted. Say how to go on.");
+            if (!t.StopWaiting()) continue;
+            t.Say("note", "The task with the change this one waited for was deleted. Say how to go on.");
             JobEnds(t, null);
         }
         D.Tasks.RemoveAll(t => s.Contains(t.Id));
@@ -657,7 +643,7 @@ public sealed partial class WorkspaceStore
             Step = mode == "plan" ? "describe" : "details",
             Opened = s,
             Description = s is null ? "" : p!.Purposes.GetValueOrDefault(s.Trunk, ""),
-            Asked = s is not null && Task(U.Task) is { } asked && s.IsTrunk(FeatureOf(asked)) ? asked.Id : null,
+            Asked = s is not null && Task(U.Task) is { } asked && s.IsTrunk(asked.Feature) ? asked.Id : null,
         };
         Changed?.Invoke();
     }
@@ -708,8 +694,8 @@ public sealed partial class WorkspaceStore
 
     public void CancelProjectForm()
     {
-        if (Making) return;   // it is done in a moment, and half a project is no use
-        Stop(PlanKey);
+        if (Activity.MakesFeatures) return;   // it is done in a moment, and half a project is no use
+        Activity.Stop(Activity.PlanKey);
         if (PForm is { } made) UnmakeFolder(made);
         PForm = null;
         Changed?.Invoke();
@@ -747,9 +733,9 @@ public sealed partial class WorkspaceStore
         {
             if (Proj(f.ProjectId) is not { } p) return;
             var prepare = CommandCatalog.Lines(f.Prepare).Distinct().ToList();
-            if (prepare.Find(c => CommandProblem(c) is not null) is { } bad) { Fail($"“{bad}” can't be run in new task folders: {CommandProblem(bad)}"); return; }
+            if (prepare.Find(c => PlainCommand.Problem(c) is not null) is { } bad) { Fail($"“{bad}” can't be run in new task folders: {PlainCommand.Problem(bad)}"); return; }
             var checks = CommandCatalog.Lines(f.Checks).Distinct().ToList();
-            if (checks.Find(c => CommandProblem(c) is not null) is { } not) { Fail($"“{not}” can't be a check: {CommandProblem(not)}"); return; }
+            if (checks.Find(c => PlainCommand.Problem(c) is not null) is { } not) { Fail($"“{not}” can't be a check: {PlainCommand.Problem(not)}"); return; }
             p.Commands = commands;
             SetChecks(p, checks);
             p.Copies = CommandCatalog.Lines(f.Copies).Distinct().ToList();

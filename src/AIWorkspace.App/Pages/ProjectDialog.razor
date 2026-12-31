@@ -172,7 +172,7 @@
 
     RenderFragment Describe(ProjectForm f) => __builder =>
     {
-        var planning = S.Planning || S.Making;
+        var planning = S.Activity.PlansFeatures || S.Activity.MakesFeatures;
         <TextBlock TextWrapping="TextWrapping.Wrap" Text="@(f.Mode == "plan"
             ? $"{Agents.Of(f.Agent).Name} maps {f.Name}: the features it has and those it needs, with the files that belong to each. The features there already stay as they are, and nothing is made until you have reviewed it."
             : f.Opened is not null
@@ -195,7 +195,7 @@
         }
         @if (planning)
         {
-            <TextBlock Classes="muted" Margin="@(new A.Thickness(0, 8, 0, 0))" Text="@(S.Making ? S.Busy : S.PlanningNow)" />
+            <TextBlock Classes="muted" Margin="@(new A.Thickness(0, 8, 0, 0))" Text="@(S.Activity.MakesFeatures ? S.Busy : S.PlanningNow)" />
         }
         <DockPanel Margin="@(new A.Thickness(0, 14, 0, 0))">
             @if (f.Mode is "new" or "open")
@@ -203,7 +203,7 @@
                 <Button DockPanel.Dock="@AC.Dock.Left" Classes="ghost" IsEnabled="@(!planning)" OnClick='() => { S.Echo("/project back"); S.BackToDetails(); }' ToolTip.Tip="Back to the folder, name and commands"><TextBlock Text="Back" /></Button>
             }
             <StackPanel Orientation="Orientation.Horizontal" Spacing="6" HorizontalAlignment="HorizontalAlignment.Right">
-                <Button Classes="ghost" IsCancel="true" IsEnabled="@(!S.Making)" OnClick='() => { S.Echo("/project cancel"); S.CancelProjectForm(); }' ToolTip.Tip="Close without creating anything (Esc)"><Icon Of="Icons.Dismiss" Text="Cancel" /></Button>
+                <Button Classes="ghost" IsCancel="true" IsEnabled="@(!S.Activity.MakesFeatures)" OnClick='() => { S.Echo("/project cancel"); S.CancelProjectForm(); }' ToolTip.Tip="Close without creating anything (Esc)"><Icon Of="Icons.Dismiss" Text="Cancel" /></Button>
                 @if (f.Mode != "plan")
                 {
                     <Button Classes="ghost" IsEnabled="@(!planning)" OnClick='() => { S.Echo("/project create bare"); return S.CreateProject(false); }' ToolTip.Tip="Create the project without features; add them yourself later, or plan them from main"><Icon Of="Icons.Add" Text="Create without features" /></Button>
@@ -215,7 +215,7 @@
 
     RenderFragment Review(ProjectForm f) => __builder =>
     {
-        var planning = S.Planning || S.Making;
+        var planning = S.Activity.PlansFeatures || S.Activity.MakesFeatures;
         var kept = f.Plan.Count(x => x is { Keep: true, Exists: false });
         LookAt(f);
         <TextBlock Classes="muted" TextWrapping="TextWrapping.Wrap"
@@ -234,12 +234,12 @@
         }
         @if (planning)
         {
-            <TextBlock Classes="muted" Margin="@(new A.Thickness(0, 8, 0, 0))" Text="@(S.Making ? S.Busy : S.PlanningNow)" />
+            <TextBlock Classes="muted" Margin="@(new A.Thickness(0, 8, 0, 0))" Text="@(S.Activity.MakesFeatures ? S.Busy : S.PlanningNow)" />
         }
         <DockPanel Margin="@(new A.Thickness(0, 14, 0, 0))">
             <Button DockPanel.Dock="@AC.Dock.Left" Classes="ghost" IsEnabled="@(!planning)" OnClick='() => { S.Echo("/project back"); S.BackToDescription(); }' ToolTip.Tip="Change the description, then ask again"><TextBlock Text="Back" /></Button>
             <StackPanel Orientation="Orientation.Horizontal" Spacing="6" HorizontalAlignment="HorizontalAlignment.Right">
-                <Button Classes="ghost" IsCancel="true" IsEnabled="@(!S.Making)" OnClick='() => { S.Echo("/project cancel"); S.CancelProjectForm(); }' ToolTip.Tip="Close without creating anything (Esc)"><Icon Of="Icons.Dismiss" Text="Cancel" /></Button>
+                <Button Classes="ghost" IsCancel="true" IsEnabled="@(!S.Activity.MakesFeatures)" OnClick='() => { S.Echo("/project cancel"); S.CancelProjectForm(); }' ToolTip.Tip="Close without creating anything (Esc)"><Icon Of="Icons.Dismiss" Text="Cancel" /></Button>
                 <Button Classes="ghost" IsEnabled="@(!planning)" OnClick='() => { S.Echo("/project suggest"); return S.PlanFeatures(); }' ToolTip.Tip="Ask the agent for another proposal from the same description"><Icon Of="Icons.Reset" Text="Suggest again" /></Button>
                 <Button Classes="primary" IsEnabled="@(!planning)" OnClick='() => { S.Echo("/project create"); return S.CreateProject(true); }'
                         ToolTip.Tip="@(f.Mode == "plan" ? "Make the ticked features, and keep which files belong to which" : "Create the project with the ticked features")"><Icon Of="Icons.Add" Text="@(f.Mode == "plan" ? kept == 0 ? "Keep the files" : $"Add {Plural(kept, "feature")}" : kept == 0 ? "Create without features" : $"Create with {Plural(kept, "feature")}")" /></Button>

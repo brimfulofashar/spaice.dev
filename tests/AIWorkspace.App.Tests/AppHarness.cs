@@ -218,7 +218,7 @@ public sealed class AppHarness : IDisposable
     public void WaitForAgent()
     {
         var until = DateTime.UtcNow.AddSeconds(60);
-        while (Store.Running.Count > 0)
+        while (Store.Activity.Running.Count > 0)
         {
             if (DateTime.UtcNow > until) throw new TimeoutException("The agent did not finish in a minute.");
             Dispatcher.UIThread.RunJobs();
@@ -230,7 +230,7 @@ public sealed class AppHarness : IDisposable
     /// <summary>Waits until a task marked as done with a click or a key is recorded.</summary>
     public void WaitForRecording()
     {
-        Wait(Store.Recording);
+        Wait(Store.Activity.Saving);
         Pump();
     }
 

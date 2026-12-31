@@ -85,8 +85,6 @@ public sealed partial class Solution
     }
 
     /// <summary>What is recorded in the task's feature from now on isn't for the task any more.</summary>
-    public void FinishTask(string id) => Change(r => Finish(r, id));
-
     private static void Finish(Repository r, string? id)
     {
         if (id is not null && r.CurrentTask == id) r.TaskStart(null);

@@ -121,7 +121,7 @@ public sealed partial class WorkspaceStore
     private void CheckAfter(WorkTask t, Project p)
     {
         if (p.Checks.Count == 0) return;
-        var feature = FeatureOf(t);
+        var feature = t.Feature;
         if (!p.Checked.TryGetValue(feature, out var last)) p.Checked[feature] = last = new FeatureCheck();
         last.Tasks.Remove(t.Id);
         last.Tasks.Add(t.Id);
@@ -152,7 +152,7 @@ public sealed partial class WorkspaceStore
             catch (Exception e) when (IsTrouble(e)) { why = e.Message; }
             _checks.Remove(run);
             if (why is not null && !run.Cancel.IsCancellationRequested)
-                foreach (var t in run.Tell.Select(Task).OfType<WorkTask>()) Say(t, "note", $"/{run.Feature} isn't checked: {why}");
+                foreach (var t in run.Tell.Select(Task).OfType<WorkTask>()) t.Say("note", $"/{run.Feature} isn't checked: {why}");
             run.Ended.TrySetResult(why);
             Commit();
         }
@@ -184,7 +184,7 @@ public sealed partial class WorkspaceStore
             if (cancel.IsCancellationRequested) return null;
             run.Command = command;
             Commit();
-            var (code, said) = await RunToEnd(folder, command, cancel, unattended: true);
+            var (code, said) = await PlainCommand.Run(folder, command, cancel, unattended: true);
             if (cancel.IsCancellationRequested) return null;
             if (code == 0) continue;
             failed = (command, code, said);
@@ -222,7 +222,7 @@ public sealed partial class WorkspaceStore
         if (told.Count == 0) return;
         if (last.Failed is null)
         {
-            foreach (var t in told) Say(t, "note", $"Checked /{run.Feature} with this recorded: {string.Join(", ", p.Checks)} {(p.Checks.Count == 1 ? "passes" : "pass")}{(failedBefore ? " again" : "")} ({took}).");
+            foreach (var t in told) t.Say("note", $"Checked /{run.Feature} with this recorded: {string.Join(", ", p.Checks)} {(p.Checks.Count == 1 ? "passes" : "pass")}{(failedBefore ? " again" : "")} ({took}).");
             return;
         }
         var since = tasks.Select(Task).OfType<WorkTask>().Select(t => $"“{t.Title}”").ToList();
@@ -230,7 +230,7 @@ public sealed partial class WorkspaceStore
             : failedBefore ? " It didn't pass before this was recorded, either."
             : since.Count > 1 ? $" Recorded since it last passed: {string.Join(", ", since)}." : "";
         foreach (var t in told)
-            Say(t, "error", $"Checked /{run.Feature} with this recorded: {HowItFailed(last)} ({(last.Code is { } code ? $"code {code}, " : "")}{took}).{more}" + (SaidLast(last) is { Length: > 0 } said ? "\n\n" + said : ""));
+            t.Say("error", $"Checked /{run.Feature} with this recorded: {HowItFailed(last)} ({(last.Code is { } code ? $"code {code}, " : "")}{took}).{more}" + (SaidLast(last) is { Length: > 0 } said ? "\n\n" + said : ""));
         // Not over a dialog, which would take it for its own.
         if (PForm is not null) return;
         var id = p.Id;
@@ -242,7 +242,7 @@ public sealed partial class WorkspaceStore
 
     /// <summary>The task whose agent is asked to make a feature pass: the last one recorded since it did, which knows what it changed.</summary>
     public WorkTask? FixerOf(Project p, string feature)
-        => p.Checked.GetValueOrDefault(feature)?.Tasks.Select(Task).OfType<WorkTask>().LastOrDefault(t => FeatureOf(t) == feature && ProjectOf(t) == p.Id && !IsQuestion(t));
+        => p.Checked.GetValueOrDefault(feature)?.Tasks.Select(Task).OfType<WorkTask>().LastOrDefault(t => t.Feature == feature && t.Project == p.Id && !IsQuestion(t));
 
     /// <summary>
     /// Has the agent make a feature pass its check: in the last task recorded since it did, which is opened again, or in a

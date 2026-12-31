@@ -14,7 +14,7 @@ public sealed partial class WorkspaceStore
     /// </summary>
     private bool Adopt(Project p, Solution s)
     {
-        var owned = D.Tasks.Where(t => ProjectOf(t) == p.Id).SelectMany(t => t.Recordings).Select(r => r.Group).ToHashSet(StringComparer.Ordinal);
+        var owned = D.Tasks.Where(t => t.Project == p.Id).SelectMany(t => t.Recordings).Select(r => r.Group).ToHashSet(StringComparer.Ordinal);
         owned.UnionWith(p.Adopted);
         var features = s.Features();
         var names = features.Select(f => f.Name).ToHashSet(StringComparer.Ordinal);
