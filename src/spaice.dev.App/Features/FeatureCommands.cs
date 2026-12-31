@@ -73,8 +73,7 @@ public sealed class FeatureCommands(AppData data, Notices notices, Solutions sol
                 return Done;
             }
             case "role" or "agent" or "model" or "effort" or "purpose" or "note" or "notes":
-                CmdRole(verb, rest);
-                return Done;
+                return CmdRole(verb, rest);
             default:
                 log.Err("/feature [new <name> | rename <name> | move <up | down | first | last | before <feature> | after <feature>> | role | agent <name> | model <name> | effort <level> | purpose <text> | note [not] <text> | delete]");
                 return Done;
@@ -108,7 +107,7 @@ public sealed class FeatureCommands(AppData data, Notices notices, Solutions sol
     // ---------- the commands ----------
 
     /// <summary>/feature role, agent, model, effort, purpose and note, for the feature the prompt is in.</summary>
-    private void CmdRole(string verb, string rest)
+    private async Task CmdRole(string verb, string rest)
     {
         if (places.Here is not { IsTrunk: false } n || solutions.Proj(n.Project) is not { } p) { log.Err(places.Here is null ? "Pick a feature first: /cd <feature>" : "It holds the releases, and nobody works there: pick a feature."); return; }
         var feature = n.Feature;
@@ -126,12 +125,17 @@ public sealed class FeatureCommands(AppData data, Notices notices, Solutions sol
                 Roles.RoleOf(p, feature).Agent = none ? null : AgentCatalog.Find(rest)!.Id;
                 Roles.TidyRole(p, feature);
                 agent = Roles.AgentOf(p, feature);
-                log.Out($"/{feature}: {Roles.RoleLine(p, feature)}. New tasks there use it; tasks already started keep theirs." + (agent.Locate() is null ? $"\n{agent.Name} wasn't found on this computer. {agent.Setup}" : ""));
+                log.Out($"/{feature}: {Roles.RoleLine(p, feature)}. New tasks there use it; tasks already started keep theirs." + (agent.Missing is { } missing ? "\n" + missing : ""));
                 return;
             }
             case "model" or "effort":
             {
-                if (rest.Length == 0) { log.Out($"/{feature}: {Roles.RoleLine(p, feature)}\n/feature {verb} <{string.Join(" | ", Roles.Known(agent, verb))} | default>"); return; }
+                if (rest.Length == 0)
+                {
+                    await agent.LookUp();
+                    log.Out($"/{feature}: {Roles.RoleLine(p, feature)}\n/feature {verb} <{Roles.Choices(agent, verb)}>");
+                    return;
+                }
                 var had = p.Roles.GetValueOrDefault(feature)?.Setups.GetValueOrDefault(agent.Id) ?? new AgentSetup();
                 if (Roles.With(had, agent, verb, rest, out var problem) is not { } setup) { log.Err(problem!); return; }
                 Roles.RoleOf(p, feature).Setups[agent.Id] = setup;

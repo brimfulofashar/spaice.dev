@@ -32,7 +32,7 @@ public sealed class BuildCommand(AppData data, Solutions solutions, CommandLog l
                 Say(null);
                 return;
             case "stop":
-                log.Out(fix.Stop(p) ? $"Stopping {TogetherFix.AgentOf(p).Name}." : together.Stop(p) ? "Stopping the build." : "Nothing is being built together.");
+                log.Out(fix.Stop(p) ? $"Stopping {TogetherFix.AgentOf(p).InText}." : together.Stop(p) ? "Stopping the build." : "Nothing is being built together.");
                 return;
             case "open":
                 if (!Directory.Exists(together.FolderOf(p))) log.Err("Nothing was built together yet: /build does it.");
@@ -84,7 +84,7 @@ public sealed class BuildCommand(AppData data, Solutions solutions, CommandLog l
             var state = together.StateOf(p, on);
             if (together.TextOf(p, on) is not { } text) log.Out(built is null ? "The ticked features weren't built together as they are now. /build does it." : $"{built} was built, but has changed since, or other features are ticked. /build builds what is ticked now.");
             else if (state != CheckState.Failed) log.Out(text + (state == CheckState.Passed ? "\n/build open opens the folder it was built in." : ""));
-            else log.Err(text + (fix.Problem(p, on) is null ? $" /build fix has {TogetherFix.AgentOf(p).Name} find out where to fix it." : "") + (FeatureChecks.SaidLast(p.Together!, FeatureChecks.CheckTold) is { Length: > 0 } said ? $"\n\n{said}" : ""));
+            else log.Err(text + (fix.Problem(p, on) is null ? $" /build fix has {TogetherFix.AgentOf(p).InText} find out where to fix it." : "") + (FeatureChecks.SaidLast(p.Together!, FeatureChecks.CheckTold) is { Length: > 0 } said ? $"\n\n{said}" : ""));
         }
     }
 }

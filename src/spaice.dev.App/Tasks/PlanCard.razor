@@ -63,7 +63,7 @@
             }
             <StackPanel Orientation="Orientation.Horizontal" Spacing="6" HorizontalAlignment="HorizontalAlignment.Right">
                 <Button Classes="ghost" OnClick='() => { CommandLog.Echo("/plan cancel"); Planning.CancelTaskPlan(id); }' ToolTip.Tip="Drop this task: nothing has been made (/plan cancel)"><Icon Of="Icons.Dismiss" Text="Cancel" /></Button>
-                <Button Classes="ghost" OnClick='() => { CommandLog.Echo("/plan here"); return Planning.AllHere(id); }' ToolTip.Tip="@($"Ignore the plan: {Workers.CurrentAgent.Name} does all of it in /{own} (/plan here)")"><TextBlock Text="@("All in " + (Tree.Node(t.Node)?.Name ?? own))" /></Button>
+                <Button Classes="ghost" OnClick='() => { CommandLog.Echo("/plan here"); return Planning.AllHere(id); }' ToolTip.Tip="@($"Ignore the plan: {Workers.CurrentAgent.InText} does all of it in /{own} (/plan here)")"><TextBlock Text="@("All in " + (Tree.Node(t.Node)?.Name ?? own))" /></Button>
                 <Button Classes="primary" OnClick='() => { CommandLog.Echo("/plan go"); return Planning.ApproveTaskPlan(id); }' ToolTip.Tip="Make the new features and the parts' tasks, and build them (/plan go)"><Icon Of="Icons.Check" Text="Go ahead" /></Button>
             </StackPanel>
         </StackPanel>

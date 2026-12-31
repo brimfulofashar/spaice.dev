@@ -53,9 +53,10 @@ In the lists below, `< >` is something you fill in, `[ ]` is optional, and `|` m
 | `/project settings` | Opens the settings |
 | `/project rename <name>` | Changes its name in spaice |
 | `/project remote <address \| none>` | Sets or removes the GitHub repository |
-| `/project agent <claude \| codex \| antigravity>` | Chooses the agent |
+| `/project agent <claude \| codex \| antigravity \| local>` | Chooses the agent |
 | `/project model <name \| default>` | Chooses the model |
 | `/project effort <level \| default>` | Chooses the effort |
+| `/project server [<address> \| usual]` | Says where Lemonade runs your local models, for all projects. Without an address it shows it, with what was found there |
 | `/project allow <command>`, `/project deny <command>` | Adds or removes a command the agent may run |
 | `/project copy [not] <file or folder>` | Adds or removes something that git ignores and each task's folder gets a copy of |
 | `/project prepare [not] <command>` | Adds or removes a command that is run in each task's new folder |

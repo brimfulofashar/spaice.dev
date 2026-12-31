@@ -28,7 +28,12 @@ public sealed class TogetherFix(AppData data, Activity activity, Notices notices
 
     private static string Key(Project p) => "build:" + p.Id;
 
-    public static AgentInfo AgentOf(Project p) => Roles.AgentOf(p);
+    /// <summary>Who is asked: the project's agent, since the question belongs to no one feature.</summary>
+    public static AgentInfo AgentOf(Project p)
+    {
+        var agent = Roles.AgentOf(p);
+        return Roles.Called(agent, Roles.SetupOf(p, null, agent).Model);
+    }
 
     // ---------- finding out ----------
 
@@ -297,7 +302,7 @@ public sealed class TogetherFix(AppData data, Activity activity, Notices notices
             Say("error", text + (why is null && FeatureChecks.SaidLast(p.Together!) is { Length: > 0 } said ? "\n\n" + said : ""));
             // Not over a dialog, which would take it for its own.
             var on = releases.Below(p);
-            if (!activity.InDialog) notices.Problem = why is null && Problem(p, on) is null ? new Problem(text, $"Ask {AgentOf(p).Name} to fix it", () => _ = FindOrSay(p, on)) : new Problem(text);
+            if (!activity.InDialog) notices.Problem = why is null && Problem(p, on) is null ? new Problem(text, $"Ask {AgentOf(p).InText} to fix it", () => _ = FindOrSay(p, on)) : new Problem(text);
         }
         data.Commit();
     }

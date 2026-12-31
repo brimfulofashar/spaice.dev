@@ -468,7 +468,7 @@ public class AgentTests
         {
             // As the app opens a workspace: every other test gives it a stand-in.
             var agents = new Spaice(Path.Combine(folder, "workspace.json")).Get<AgentTurns>();
-            Assert.Equal([typeof(ClaudeCodeAgent), typeof(CodexAgent), typeof(AntigravityAgent)], AgentCatalog.All.Select(a => agents.Runner(a).GetType()));
+            Assert.Equal([typeof(ClaudeCodeAgent), typeof(CodexAgent), typeof(AntigravityAgent), typeof(LocalAgent)], AgentCatalog.All.Select(a => agents.Runner(a).GetType()));
         }
         finally { Directory.Delete(folder, true); }
     }

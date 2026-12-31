@@ -41,7 +41,7 @@
         @if (state == CheckState.Failed && Project.Together is { Cause: null } && TogetherFix.Problem(Project, On) is null)
         {
             <Button Classes="ghost" OnClick='() => CommandList.Click("/build fix")'
-                    ToolTip.Tip="@($"{TogetherFix.AgentOf(Project).Name} finds out why they don't pass together and which feature should change. It changes nothing before you agree (/build fix)")"><TextBlock Text="@($"Ask {TogetherFix.AgentOf(Project).Name} to fix it")" /></Button>
+                    ToolTip.Tip="@($"{TogetherFix.AgentOf(Project).Name} finds out why they don't pass together and which feature should change. It changes nothing before you agree (/build fix)")"><TextBlock Text="@($"Ask {TogetherFix.AgentOf(Project).InText} to fix it")" /></Button>
         }
     </WrapPanel>
     @if (state == CheckState.Failed)

@@ -29,7 +29,7 @@ public sealed class PlaceCommands(AppData data, Activity activity, Solutions sol
             if (commands.Find(name.Replace("spaice:", "").ToLowerInvariant()) is { } c) log.Out(("/" + c.Name + " " + c.Args).TrimEnd() + "\n" + c.Help + ".");
             else if (prompt.IsAgentCommand(name)) log.Out($"/{name} is the agent's own command: it goes to the agent as the task's next prompt.");
             else if (workers.CurrentAgent.NotFromHere(name) is { } why) log.Err(why);
-            else if (prompt.MayHave(name)) log.Out($"spaice has no /{name}. If {workers.CurrentAgent.Name} does, it goes to it as the task's next prompt.");
+            else if (prompt.MayHave(name)) log.Out($"spaice has no /{name}. If {workers.CurrentAgent.InText} does, it goes to it as the task's next prompt.");
             else log.Err($"There's no command /{name}.");
             return Done;
         }

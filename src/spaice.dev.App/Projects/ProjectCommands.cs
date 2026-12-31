@@ -13,18 +13,18 @@ namespace spaice.dev.App.Projects;
 /// <summary>The /project command: shows and changes the picked project. Adding one, and planning its features, is in <see cref="ProjectDialogCommands"/>.</summary>
 [Part]
 public sealed class ProjectCommands(AppData data, Solutions solutions, CommandLog log, FeatureChecks checks, FeatureEdits features, ProjectForms forms,
-    ProjectDialogCommands dialog) : ICommands
+    ProjectDialogCommands dialog, LocalServer server) : ICommands
 {
     public IEnumerable<SpaiceCommand> Commands =>
     [
-        new(120, "project", "[<what> …]", "Show the project. new <name> [in <folder>], open <folder>, clone <url> <folder>, settings, rename <name>, remote <url | none>, agent <claude | codex | antigravity>, model <name | default>, effort <level | default>, allow|deny <command>, copy [not] <file> (into each task's folder, for one git ignores), prepare [not] <command> (run in each new one), check [not] <command> (has to pass after each recorded task), plan [<text>] (plan features for it), start [main] (where features start), remove; while adding or planning: describe <text>, suggest, keep|drop <feature>, move <feature> under|before|after <feature>, create [bare], back, cancel", CmdProject, Options),
+        new(120, "project", "[<what> …]", "Show the project. new <name> [in <folder>], open <folder>, clone <url> <folder>, settings, rename <name>, remote <url | none>, agent <claude | codex | antigravity | local>, model <name | default>, effort <level | default>, server <address | usual> (where Lemonade runs local models, for all projects), allow|deny <command>, copy [not] <file> (into each task's folder, for one git ignores), prepare [not] <command> (run in each new one), check [not] <command> (has to pass after each recorded task), plan [<text>] (plan features for it), start [main] (where features start), remove; while adding or planning: describe <text>, suggest, keep|drop <feature>, move <feature> under|before|after <feature>, create [bare], back, cancel", CmdProject, Options),
     ];
 
     /// <summary>What can follow /project.</summary>
     private IEnumerable<string> Options(string typed)
     {
         var agent = Roles.AgentOf(solutions.Proj(data.U.Project));
-        return ["new ", "open ", "clone ", "settings", "rename ", "remote ", .. AgentCatalog.All.Select(a => "agent " + a.Id), "model default", .. agent.Models.Select(m => "model " + m),
+        return ["new ", "open ", "clone ", "settings", "rename ", "remote ", .. AgentCatalog.All.Select(a => "agent " + a.Id), "model default", .. agent.Models.Select(m => "model " + m), "server ", "server usual",
             "effort default", .. agent.Efforts.Select(x => "effort " + x), "allow ", "deny ", "copy ", "copy not ", "prepare ", "prepare not ", "check ", "check not ", "remove", "plan", "start", "start main",
             "describe ", "suggest", .. dialog.Planned(typed), "create", "create bare", "back", "cancel"];
     }
@@ -33,16 +33,17 @@ public sealed class ProjectCommands(AppData data, Solutions solutions, CommandLo
     {
         var (verb, rest) = Word(args);
         if (dialog.Run(verb, rest) is { } doing) return doing;
+        if (verb == "server") return Server(rest);
         var p = solutions.Proj(data.U.Project);
         if (verb is "agent" or "model" or "effort" && (p is not null || forms.PForm is not null))
         {
             if (verb == "agent") Agent(p, rest);
-            else ModelOrEffort(p, verb, rest);
+            else return ModelOrEffort(p, verb, rest);
         }
         else if (verb == "") Show(p);
         else if (verb == "start") Start(rest);
         else if (verb is not ("settings" or "rename" or "remote" or "agent" or "model" or "effort" or "allow" or "deny" or "copy" or "prepare" or "check" or "remove"))
-            log.Err("/project [new | open | clone | settings | rename | remote | agent | model | effort | allow | deny | remove | plan | start | describe | suggest | keep | drop | move | create | back | cancel]");
+            log.Err("/project [new | open | clone | settings | rename | remote | agent | model | effort | server | allow | deny | remove | plan | start | describe | suggest | keep | drop | move | create | back | cancel]");
         else if (p is null) log.Err("Pick a project first.");
         else Change(p, verb, rest);
         return Done;
@@ -79,7 +80,7 @@ public sealed class ProjectCommands(AppData data, Solutions solutions, CommandLo
     {
         if (forms.PForm is { } open) { log.Out(ProjectDialogCommands.Status(open)); return; }
         if (p is null) { log.Out(data.D.Projects.Count == 0 ? "No projects yet: /project new <name>, /project open <folder> or /project clone <url> <folder>." : "No project is picked: /cd <project>:"); return; }
-        log.Out($"{p.Name}:  {p.Folder}\nGitHub: {p.Remote ?? "none (/project remote <url>)"}\nAgent: {Roles.AgentLine(p)}\nAllowed commands: " + (p.Commands.Count > 0 ? string.Join(", ", p.Commands) : "none (/project allow <command>)")
+        log.Out($"{p.Name}:  {p.Folder}\nGitHub: {p.Remote ?? "none (/project remote <url>)"}\nAgent: {Roles.AgentLine(p)}{(Roles.AgentOf(p).Server is null ? "" : $"\nLocal model's address: {Lemonade.Here.Shown}")}\nAllowed commands: " + (p.Commands.Count > 0 ? string.Join(", ", p.Commands) : "none (/project allow <command>)")
             + (p.Copies.Count > 0 ? "\nCopied to each task's folder: " + string.Join(", ", p.Copies) : "") + (p.Prepare.Count > 0 ? "\nRun in each task's new folder: " + string.Join(", ", p.Prepare) : "")
             + (p.Checks.Count > 0 ? "\nChecked after each recorded task with: " + string.Join(", ", p.Checks) : ""));
     }
@@ -102,14 +103,35 @@ public sealed class ProjectCommands(AppData data, Solutions solutions, CommandLo
         if (AgentCatalog.Find(rest) is not { } agent) { log.Err($"There's no agent “{rest}”. One of: {known}"); return; }
         if (forms.PForm is { } form) { form.Agent = agent.Id; log.Out($"Agent: {Roles.AgentLine(form.Agent, form.Setup)}"); return; }
         p!.Agent = agent == AgentCatalog.Claude ? null : agent.Id;
-        log.Out($"Agent: {Roles.AgentLine(p)}. New tasks use it; tasks already started keep theirs." + (agent.Locate() is null ? $"\n{agent.Name} wasn't found on this computer. {agent.Setup}" : ""));
+        log.Out($"Agent: {Roles.AgentLine(p)}. New tasks use it; tasks already started keep theirs." + (agent.Missing is { } missing ? "\n" + missing : ""));
     }
 
-    private void ModelOrEffort(Project? p, string verb, string rest)
+    /// <summary>/project server: where local models run, for all projects. While the dialog is open, it is the one in its box, kept when that is saved.</summary>
+    private async Task Server(string rest)
+    {
+        if (rest.Length > 0 && !LocalServer.IsUsual(rest) && Lemonade.At(rest) is null) { log.Err(LocalServer.Problem(rest)); return; }
+        if (rest.Length > 0 && forms.PForm is { } form)
+        {
+            form.Server = LocalServer.IsUsual(rest) ? Lemonade.Usual.Shown : rest;
+            log.Out($"Local model's address: {form.Server}, once the dialog is saved");
+            return;
+        }
+        if (rest.Length > 0) server.Use(rest);
+        var here = Lemonade.Here;
+        await here.LookUp();
+        log.Out($"Local model's address: {here.Shown}, for all projects on this computer\n{here.Found}");
+    }
+
+    private async Task ModelOrEffort(Project? p, string verb, string rest)
     {
         var agent = forms.PForm is { } form ? AgentCatalog.Of(form.Agent) : Roles.AgentOf(p);
         var setup = forms.PForm?.Setup ?? p!.AgentSetups.GetValueOrDefault(agent.Id) ?? new AgentSetup();
-        if (rest.Length == 0) { log.Out($"{agent.Name}'s {verb}: {(verb == "model" ? setup.Model : setup.Effort) ?? "its default"}\n/project {verb} <{string.Join(" | ", Roles.Known(agent, verb))} | default>"); return; }
+        if (rest.Length == 0)
+        {
+            await agent.LookUp();
+            log.Out($"{(agent.Server is null ? $"{agent.Name}'s {verb}" : verb == "model" ? "Model" : "Effort")}: {(verb == "model" ? setup.Model : setup.Effort) ?? "its default"}\n/project {verb} <{Roles.Choices(agent, verb)}>");
+            return;
+        }
         if (Roles.With(setup, agent, verb, rest, out var problem) is not { } now) { log.Err(problem!); return; }
         if (forms.PForm is { } open) open.Setup = now;
         else if (now == new AgentSetup()) p!.AgentSetups.Remove(agent.Id);

@@ -48,7 +48,7 @@ dotnet publish src/spaice.dev.App -c Release -o <a new folder>
 | `src/spaice.dev.App/Spaice.cs` | An open workspace: finds the parts of all modules and gives them to each other. `MainPage.razor` puts the blades together |
 | `src/spaice.dev.App/Base` | What every module stands on: the saved data (`AppData`), one project's ChangeGraph repository (`Solution*.cs`), the tasks and features as they are (`TaskBook`, `Tree`), what is going on (`Activity`) and the hooks (`Hooks.cs`) |
 | `src/spaice.dev.App/Frame` | The window's own: what is picked, the blades, the commands (`SpaiceCommand.cs`), names typed in place, the places other modules show in (`ShowsIn.cs`) |
-| `src/spaice.dev.App/Agents` | The agents; `ClaudeCode.cs`, `Codex.cs` and `Antigravity.cs` each run one. `Base/CommandShim.cs` finds the program behind a `.cmd` file from npm |
+| `src/spaice.dev.App/Agents` | The agents; `ClaudeCode.cs`, `Codex.cs` and `Antigravity.cs` each run one. `Local` is spaice's own agent, called "Local model", for models that Lemonade runs, on Microsoft's agent harness. Lemonade is only the server (`LocalServer` keeps its address), so nothing calls it the agent, and at work the agent goes by the model's name (`Roles.Called`): `AgentFiles` decides what it can reach and `LocalTools` what it can run, so a new tool goes through `LocalTools.Use` and gets a test in `LocalAgentTests`. `Base/CommandShim.cs` finds the program behind a `.cmd` file from npm |
 | `src/spaice.dev.App/Changes`, `Tasks`, `Checks`, `Shipping`, `Features`, `Projects`, `Chat` | The other modules, each with its logic, its commands and its pages |
 | `src/spaice.dev.App/Controls` | Avalonia controls. Their components in `generated` are generated: don't edit those |
 | `src/spaice.dev.App/Assets/signs.js` | Makes the font with the app's own tick, `✔`. Use that one in the app, not `✓`; a sign the monospace font lacks belongs there too. The website has a copy of the font in `index.html` |
@@ -121,11 +121,12 @@ These are about the app and the projects people make with it, not about this rep
 ## Git, GitHub and releases
 
 - Commit, push, open a pull request, merge or release only when the user asks.
+- **Test once, before the commit:** test, commit, pull request, merge. Don't test again before the pull request, the merge or a release.
 - Work on a new branch from an up-to-date `main`, and open pull requests into `main`. Don't push to a branch whose pull request is merged, and don't force-push.
 - **Add files by name, never `git add -A`.** Some of the user's own files may lie here, untracked but not ignored. `bin`, `obj` and `dist` are ignored.
 - **The repository is public.** Nothing private goes in: no names or addresses, no paths from someone's computer, no keys. Check screenshots too.
 - **The website is live as soon as `main` changes** (GitHub Pages, from the root). Its Download button gives the latest release, so don't leave it describing something no release has: say so when a release should follow.
-- A release is a tag such as `v2.1.0` on `main`, with the published `spaice.dev.exe` attached as `spaice.exe`: the website links to that name. Open that very file and try it before releasing it. The notes say what is new, and what to know before updating.
+- A release is a tag such as `v2.1.0` on `main`, with the published `spaice.dev.exe` attached as `spaice.exe`: the website links to that name. The notes say what is new, and what to know before updating.
 - Leave the `dist` folder alone: it may hold the copy the user runs.
 
 ## Writing for the website

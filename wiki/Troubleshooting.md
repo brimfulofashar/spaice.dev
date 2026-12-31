@@ -26,6 +26,14 @@ The command isn't on the project's list. If you want to allow it, add it in the 
 
 Its sandbox has no network. Download them yourself in a terminal or, if the command is on the project's list, with `!`, for example `!npm install`.
 
+### "Lemonade isn't running", or "What answers there isn't Lemonade"
+
+Start Lemonade, then send the prompt again. If it runs on another computer or with another port, correct **Local model's address** in the project's settings: the line under it says what was found. See [Use a model on your own computer](Choosing-an-agent.md#use-a-model-on-your-own-computer).
+
+### A local model stops, or does the same thing over and over
+
+Small models lose their way sooner. Send **Go on**, or ask for a smaller step and name the file. If it keeps happening, try a larger model or a larger context size in Lemonade.
+
 ## Tasks
 
 ### "… has edits not recorded yet"

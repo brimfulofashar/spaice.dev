@@ -77,11 +77,11 @@
                 }
                 @if (T is null && (TaskOnly || !view.Blocks.Any(b => b.Task is not null)))
                 {
-                    <TextBlock Classes="empty" Text="@(N is { IsTrunk: false } ? $"Type what needs doing, for example “Add a banner to the home page”. Sending it starts a task in {N.Name}, and {Workers.CurrentAgent.Name} makes the changes in the task's own folder. Mark the task as done to record them in the feature." : N is not null ? $"Ask {Workers.CurrentAgent.Name} about the project, for example “How do orders reach the kitchen?” or “Which features does it have?”. It reads the code and answers; nothing changes. /{N.Feature} holds the releases: pick a feature to start work in it." : "Pick a feature first, or type /cd to go to one. /help lists the commands.")" />
+                    <TextBlock Classes="empty" Text="@(N is { IsTrunk: false } ? $"Type what needs doing, for example “Add a banner to the home page”. Sending it starts a task in {N.Name}, and {Workers.CurrentAgent.InText} makes the changes in the task's own folder. Mark the task as done to record them in the feature." : N is not null ? $"Ask {Workers.CurrentAgent.InText} about the project, for example “How do orders reach the kitchen?” or “Which features does it have?”. It reads the code and answers; nothing changes. /{N.Feature} holds the releases: pick a feature to start work in it." : "Pick a feature first, or type /cd to go to one. /help lists the commands.")" />
                 }
                 else if (T is { Messages.Count: 0 })
                 {
-                    <TextBlock Classes="empty" Text="@($"No prompts yet. What you send goes to {Workers.CurrentAgent.Name}, which changes the solution's files for this task.")" />
+                    <TextBlock Classes="empty" Text="@($"No prompts yet. What you send goes to {Workers.CurrentAgent.InText}, which changes the solution's files for this task.")" />
                 }
                 @foreach (var block in view.Blocks)
                 {

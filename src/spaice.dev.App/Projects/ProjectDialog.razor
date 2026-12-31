@@ -85,7 +85,7 @@
         <TextBox Classes="inline" Text="@f.Remote" TextChanged='v => f.Remote = v ?? ""' PlaceholderText="https://github.com/owner/repo.git"
                  ToolTip.Tip="Where a task's recordings are pushed, and features and releases published. Leave empty to keep them in this folder." />
         var agent = AgentCatalog.Of(f.Agent);
-        var models = ModelOptions(agent, f.Setup.Model);
+        var models = ModelOptions(agent.Server is null ? agent.Models : f.LookedAt.Offered, f.Setup.Model);
         var efforts = EffortOptions(agent);
         <Grid ColumnDefinitions="@("*,*,*")" ColumnSpacing="10" Margin="@(new A.Thickness(0, 6, 0, 0))">
             <StackPanel Grid.Column="0" Spacing="2">
@@ -98,7 +98,7 @@
                 <TextBlock Classes="label" Margin="@(new A.Thickness(0))" Text="Model" />
                 <ComboBox T="AgentOption" ItemsSource="@models" SelectedIndex="@(_otherModel ? models.Count - 1 : Math.Max(0, models.FindIndex(o => o.Id == (f.Setup.Model ?? ""))))" HorizontalAlignment="HorizontalAlignment.Stretch"
                           AutomationProperties.Name="Model" OnSelectionChanged="PickModel"
-                          ToolTip.Tip="@($"The model {agent.Name} uses. Which ones you can use depends on your account; Other… takes any name.")" />
+                          ToolTip.Tip="@(agent.Server is null ? $"The model {agent.Name} uses. Which ones you can use depends on your account; Other… takes any name." : "The model that works: one of those Lemonade has that can use tools. Its default is the one that is loaded, or the only one.")" />
             </StackPanel>
             <StackPanel Grid.Column="2" Spacing="2" @key="@("effort " + agent.Id)">
                 <TextBlock Classes="label" Margin="@(new A.Thickness(0))" Text="Effort" />
@@ -110,7 +110,11 @@
         @if (_otherModel)
         {
             <TextBox Classes="inline" Text="@(f.Setup.Model ?? "")" TextChanged='v => f.Setup = f.Setup with { Model = string.IsNullOrWhiteSpace(v) ? null : v.Trim() }'
-                     AutomationProperties.Name="Model name" PlaceholderText="@($"The model's name, as {agent.Name} calls it")" Margin="@(new A.Thickness(0, 4, 0, 0))" />
+                     AutomationProperties.Name="Model name" PlaceholderText="@($"The model's name, as {(agent.Server is null ? agent.Name : "Lemonade")} calls it")" Margin="@(new A.Thickness(0, 4, 0, 0))" />
+        }
+        @if (agent.Server is not null)
+        {
+            <ServerField Form="@f" Found="StateHasChanged" />
         }
         @if (Missing(agent) is { } missing)
         {
@@ -135,7 +139,7 @@
                     </Border>
                 </Popup>
             </Panel>
-            <TextBlock Classes="label" Margin="@(new A.Thickness(0))" VerticalAlignment="VerticalAlignment.Center" Text="@($"Commands {agent.Name} may run")"
+            <TextBlock Classes="label" Margin="@(new A.Thickness(0))" VerticalAlignment="VerticalAlignment.Center" Text="@($"Commands {f.Worker.InText} may run")"
                        ToolTip.Tip="@agent.CommandsNote" />
         </DockPanel>
         @if (agent != AgentCatalog.Claude)
@@ -180,14 +184,14 @@
     {
         var planning = Activity.PlansFeatures || Activity.MakesFeatures;
         <TextBlock TextWrapping="TextWrapping.Wrap" Text="@(f.Mode == "plan"
-            ? $"{AgentCatalog.Of(f.Agent).Name} maps {f.Name}: the features it has and those it needs, with the files that belong to each. The features there already stay as they are, and nothing is made until you have reviewed it."
+            ? $"{f.Worker.Name} maps {f.Name}: the features it has and those it needs, with the files that belong to each. The features there already stay as they are, and nothing is made until you have reviewed it."
             : f.Opened is not null
             ? $"ChangeGraph has been started in {f.Folder} before, and there are no features yet. Each feature you make branches off the original code; main holds the releases."
             : f.Mode == "new"
             ? $"{f.Name} starts in {f.Folder}, with a git repository that ChangeGraph records its features in. Each feature branches off the project as it starts; main holds its releases."
             : $"ChangeGraph hasn't been started in {f.Folder} yet. Creating the project starts it in the folder's git repository (made if there is none): the code there now becomes release r0, which every feature branches off, and main holds the releases." + (Solution.HasEarlierData(f.Folder) ? " The .cg folder of an earlier ChangeGraph isn't read; it is left as it is." : ""))" />
         <TextBlock Classes="muted" TextWrapping="TextWrapping.Wrap" Margin="@(new A.Thickness(0, 6, 0, 0))"
-                   Text="@($"Describe what the project is and what it should do, or name a file that says it (README.md). {AgentCatalog.Of(f.Agent).Name} reads the folder (changing nothing) and proposes {(f.Mode == "plan" ? "features" : "its first features")}, for you to review.")" />
+                   Text="@($"Describe what the project is and what it should do, or name a file that says it (README.md). {f.Worker.Name} reads the folder (changing nothing) and proposes {(f.Mode == "plan" ? "features" : "its first features")}, for you to review.")" />
         <TextBlock Classes="label" Text="The project" />
         <TextBox Classes="inline" Text="@f.Description" TextChanged='v => f.Description = v ?? ""' AcceptsReturn="true" MinHeight="120" MaxHeight="260"
                  TextWrapping="TextWrapping.Wrap" IsEnabled="@(!planning)"
@@ -225,7 +229,7 @@
         var kept = f.Plan.Count(x => x is { Keep: true, Exists: false });
         LookAt(f);
         <TextBlock Classes="muted" TextWrapping="TextWrapping.Wrap"
-                   Text="@($"{AgentCatalog.Of(f.Agent).Name} proposes these features. Untick the ones you don't want (with what is under them). Drag one onto another to put it in there, or between two to change the order (Alt with the arrow keys does it too). Once made, a feature stays under its parent; its place among those beside it can still change.")" />
+                   Text="@($"{f.Worker.Name} proposes these features. Untick the ones you don't want (with what is under them). Drag one onto another to put it in there, or between two to change the order (Alt with the arrow keys does it too). Once made, a feature stays under its parent; its place among those beside it can still change.")" />
         <TreeView T="TreeItem" @ref="_plan" Classes="tree plan" MaxHeight="380" Margin="@(new A.Thickness(0, 8, 0, 0))" IsEnabled="@(!planning)"
                   ScrollViewer.HorizontalScrollBarVisibility="@AC.Primitives.ScrollBarVisibility.Disabled"
                   ItemsSource="@_planTree.Roots" ItemChildren="i => i.Children" IsItemExpanded="i => !_shut.Contains(i.Key)" OnItemExpandedChanged="Fold"
@@ -360,9 +364,9 @@
     ImmutableList<AgentOption> _models = [], _efforts = [];
 
     /// <summary>The agent's default, its known models, the one chosen when it isn't one of them, and "Other…".</summary>
-    ImmutableList<AgentOption> ModelOptions(AgentInfo agent, string? chosen)
+    ImmutableList<AgentOption> ModelOptions(IEnumerable<string> offered, string? chosen)
     {
-        var names = agent.Models.ToList();
+        var names = offered.ToList();
         if (chosen is not null && !_otherModel && !names.Contains(chosen)) names.Add(chosen);
         List<AgentOption> list = [new("", "Its default"), .. names.Select(m => new AgentOption(m, m)), new(Other, "Other…")];
         if (!list.SequenceEqual(_models)) _models = [.. list];
@@ -398,11 +402,11 @@
         f.Setup = f.Setup with { Effort = o.Id.Length > 0 ? o.Id : null };
     }
 
-    /// <summary>What to do when the agent's program isn't on this computer; looked up once for each agent picked.</summary>
+    /// <summary>What to do when the agent's program isn't on this computer; looked up once for each agent picked. For a server, its own field says it.</summary>
     string? Missing(AgentInfo agent)
     {
-        if (_looked?.Agent != agent.Id) _looked = (agent.Id, agent.Locate() is null ? $"{agent.Name} wasn't found on this computer. {agent.Setup}" : null);
-        return _looked?.Missing;
+        if (agent.Server is null && _looked?.Agent != agent.Id) _looked = (agent.Id, agent.Missing);
+        return agent.Server is null ? _looked?.Missing : null;
     }
 
     AutoCompleteBox? _commands;

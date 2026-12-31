@@ -97,7 +97,7 @@ public sealed class ProjectDialogCommands(AppData data, Notices notices, Solutio
         f.Step = "describe";
         f.Description = rest;
         data.Refresh();
-        log.Out(AgentCatalog.Of(f.Agent).Name + " is reading the folder and planning the features…");
+        log.Out(f.Worker.Name + " is reading the folder and planning the features…");
         data.Commit();
         await Suggest();
     }
@@ -170,6 +170,7 @@ public sealed class ProjectDialogCommands(AppData data, Notices notices, Solutio
                 if (name.Length > 0 && name != p.Name) log.Add("cmd", "/project rename " + name);
                 if ((p.Remote ?? "") != remote) log.Add("cmd", "/project remote " + (remote.Length > 0 ? remote : "none"));
                 if (f.Agent != Roles.AgentOf(p).Id) log.Add("cmd", "/project agent " + f.Agent);
+                if (f.Agent == AgentCatalog.Local.Id && f.Server.Trim() != Lemonade.Here.Shown) log.Add("cmd", "/project server " + (LocalServer.IsUsual(f.Server) ? "usual" : f.Server.Trim()));
                 var was = p.AgentSetups.GetValueOrDefault(f.Agent) ?? new AgentSetup();
                 if (f.Setup.Model != was.Model) log.Add("cmd", "/project model " + (f.Setup.Model ?? "default"));
                 if (f.Setup.Effort != was.Effort) log.Add("cmd", "/project effort " + (f.Setup.Effort ?? "default"));

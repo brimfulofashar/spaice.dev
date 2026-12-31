@@ -21,7 +21,7 @@ Every feature spaice has, and every decision behind it: what was decided, why, a
 
 ## 1. What spaice is
 
-A desktop app for building software feature by feature with a coding agent (Claude Code, Codex or Antigravity). Each request to the agent is a **task** inside a **feature**. Marking the task as done records its changes in that feature, with the reason. A release is put together from the features you pick, instead of from whatever was merged.
+A desktop app for building software feature by feature with a coding agent (Claude Code, Codex, Antigravity, or spaice's own for a model on your computer). Each request to the agent is a **task** inside a **feature**. Marking the task as done records its changes in that feature, with the reason. A release is put together from the features you pick, instead of from whatever was merged.
 
 | Word | Meaning |
 |---|---|
@@ -148,23 +148,24 @@ Only new tasks are planned. Later prompts to a task, and sub-tasks, aren't.
 
 | Feature | What it does | Command |
 |---|---|---|
-| Choose the agent | Claude Code (the default), Codex or Antigravity, per project. New tasks use it; a started task keeps its own | `/project agent <claude, codex or antigravity>` |
+| Choose the agent | Claude Code (the default), Codex, Antigravity or a local model (spaice's own agent), per project. New tasks use it; a started task keeps its own | `/project agent <claude, codex, antigravity or local>` |
+| Say where local models run | In a project's settings, below the agent: the local model's address, with what was found there. One for all projects on this computer | `/project server <address or usual>` |
 | Model and effort | Kept separately for each agent. "Its default" leaves it to the agent; any other model name can be typed | `/project model`, `/project effort` |
 | Brief | The feature's purpose, which of the original files belong to it and to the features its code uses, the work recorded in it and in what it builds on, what its files are for, and a request for short replies | automatic |
 | Code of used features | When a feature uses others, the agent gets a separate copy of the solution with them in it, to read only | automatic |
 | About this file | After a task is done, the agent describes the files it created, and those whose purpose or behaviour changed. Each version keeps its own description | automatic |
 | Progress | What the agent says and does shows small while it works; its final reply is the answer | automatic |
 
-How the three differ:
+How they differ:
 
-| | Claude Code | Codex | Antigravity |
-|---|---|---|---|
-| Run as | `claude -p`, streaming JSON | `codex exec --json` | `agy`, streaming JSON |
-| Allowed commands | Enforced: anything else is refused | Only told the list. Its sandbox limits it to the project's folder, without network | Enforced, unless the user's own settings allow more. On Windows, plain arguments only |
-| Brief | With every prompt | With a task's first prompt | With a task's first prompt |
-| Its own slash commands | Yes; it lists them itself | None are sent | Yes; common ones are suggested, others are sent on |
-| Describing files | In a copy of the task's session | In a copy of the task's session | In a new session, without the task's conversation |
-| Tried for real | Yes | No | No |
+| | Claude Code | Codex | Antigravity | Local model |
+|---|---|---|---|---|
+| Run as | `claude -p`, streaming JSON | `codex exec --json` | `agy`, streaming JSON | No program: spaice asks the model itself, on Microsoft's agent harness |
+| Allowed commands | Enforced: anything else is refused | Only told the list. Its sandbox limits it to the project's folder, without network | Enforced, unless the user's own settings allow more. On Windows, plain arguments only | Enforced: spaice runs them itself |
+| Brief | With every prompt | With a task's first prompt | With a task's first prompt | With every prompt |
+| Its own slash commands | Yes; it lists them itself | None are sent | Yes; common ones are suggested, others are sent on | It has none |
+| Describing files | In a copy of the task's session | In a copy of the task's session | In a new session, without the task's conversation | In a copy of the task's conversation |
+| Tried for real | Yes | No | No | No |
 
 ### 3.7 Changes
 
@@ -210,6 +211,7 @@ What is kept where:
 | Questions, tasks that recorded nothing yet, a task's earlier names | The app's own file and `.git/cg` | Never |
 | The first line of a prompt, and why a task was rejected | The app's own file, and in the chat in `.git/cg` | Only with a chat you shared |
 | Chats (prompts and what the agent said) | The app's own file and `.git/cg` | Only a chat you shared |
+| What a local model was asked and did | `conversations`, beside the app's own file. Deleted 180 days after it was last used | Never |
 | Projects, settings, agent sessions, plans, layout, which files belong to which feature, the features' roles and what tasks asked other features for | The app's own file, `%LOCALAPPDATA%\spaice.dev\workspace.json` | Never |
 
 ### 3.9 Chat and commands
@@ -340,10 +342,19 @@ The sections have no screenshots but pieces of the app that work, all with the s
 | 41 | Replies are kept short, and only the final one is shown as the answer | Owner | |
 | 42 | The agent's own slash commands go through to it. If both have a name, the agent's wins | Owner | "Can't agent native commands be passed through to the agent itself?" |
 | 43 | One adapter per agent | Owner | The agent had first recommended one shared protocol (ACP) |
-| 44 | Codex and Antigravity for now. Local models wait | Owner | See section 5 |
+| 44 | Codex and Antigravity beside Claude Code | Owner | People have accounts with different ones |
 | 45 | Agent, model and effort are set per project | Owner | Per feature or per task was discussed and not asked for |
 | 46 | A started task keeps its agent | Agent | No other agent can continue its conversation |
 | 47 | Slash commands go to Antigravity too, but not to Codex | Owner | Codex has them only on its interactive screen |
+| 126 | Local models work through Lemonade alone, with no other agent program in between | Owner | Claude Code or Qwen Code in front of the model was suggested first. Then spaice has to do the agent's part itself |
+| 127 | That part stands on Microsoft's agent harness | Owner | It has the working loop and the tools for files, so only what spaice decides is written here. SharpClawCode, a whole agent of its own, was looked at for ideas |
+| 128 | The built-in agent reads, searches, edits, and runs the listed commands. Nothing else | Agreed | No web, plug-ins, memory or agents of its own: spaice has tasks, plans and recording already, and each more thing is one that can go wrong |
+| 129 | It shortens long conversations in its own way | Agent | The harness's way keeps the texts of earlier steps whole and then drops the oldest messages, so a long task lost what it was asked to do |
+| 130 | It never has a model downloaded, and refuses one that runs in the cloud | Agent | A model can be tens of gigabytes, and "local" has to mean that the code stays on the user's computer |
+| 131 | The agent is called "Local model" and Lemonade only the server. The chat names the model that works | Owner | Lemonade runs the model and spaice does the agent's part, so calling Lemonade the agent was wrong |
+| 132 | The server's address has a field in the settings, kept once for the computer and not with a project | Owner | Without it nothing on screen said where spaice looks, or whether anything answers there |
+| 133 | Its key stays in Lemonade's own variable | Agreed | The app's file is plain text |
+| 134 | The field is called "Local model's address", not Lemonade's | Owner | Microsoft's harness isn't tied to one server, so others can follow under the same name. For now only Lemonade works |
 
 ### 4.4 Releasing and GitHub
 
@@ -428,7 +439,7 @@ The sections have no screenshots but pieces of the app that work, all with the s
 | 95 | No invented quotes, numbers or customers | Agent | |
 | 96 | Section titles of the form "Reuse not Rebuild" | Owner | The one on commands is "Keys or Clicks", because both are fine |
 | 97 | Compare "Merge, then release" with "Pick features, then release", in git-flow diagrams | Owner | The right-hand one shows a buggy feature left out of the next release |
-| 98 | Say plainly that Codex and Antigravity support hasn't been proven | Agent | To come out once each has done a real task |
+| 98 | Say plainly that support for Codex, Antigravity and local models hasn't been proven | Agent | To come out once each has done a real task |
 | 99 | A line over the banner's window, from top to bottom, is dragged left and right: fully left shows all the blades, fully right just the chat, and the blades fold one by one in between | Owner | It was one fixed picture |
 | 100 | That window is HTML made to match the app, not a row of screenshots | Agent | The chat's text wraps differently at every width, so pictures would jump or weigh megabytes. It has to be kept in step with the app by hand |
 | 101 | Three cards under the window, one for each view (everything, chat beside changes, chat alone). The one the line is nearest to is lit, and a click takes the line there | Owner | Notes laid over the window covered the blades and only spoke of one position |
@@ -479,7 +490,7 @@ The sections have no screenshots but pieces of the app that work, all with the s
 | A small model to find links between files by their ids | Only discussed. The advice was to start with an exact search for shared ids, without a model |
 | Rewriting "Pick not Merge" as a fair trade-off | Not taken up. Releases were changed so that the page's claim became true |
 | One shared protocol (ACP) for many agents | Replaced by one adapter per agent |
-| Local models, through Foundry Local, Ollama or LM Studio | Put off. The easiest way found was Codex with Ollama or LM Studio |
+| Local models through Foundry Local, Ollama or LM Studio | Not built: Lemonade is the one there is |
 | An agent per feature or per task | Not built: it is set per project |
 | A second branch per feature with only its own work | Not needed: the newer ChangeGraph keeps branches that way |
 | Converting older projects | Decided against |
@@ -493,12 +504,14 @@ The sections have no screenshots but pieces of the app that work, all with the s
 
 **Agents**
 - Codex and Antigravity have never been run against the real programs. Their adapters follow the published documentation.
+- The agent for local models has never worked with a real model, only with a stand-in that answers as Lemonade's documentation says. How well one does depends on the model, and on how much it can take at once: below about 32,000 tokens there is little room for work on files.
+- Lemonade usually answers one request at a time, so tasks side by side wait for each other there.
 - Codex isn't held to the list of allowed commands. It is only told the list.
 - In a long Codex or Antigravity task, the agent isn't told about work recorded or features linked since the task began.
 - The brief holds at most 16,000 characters. In a feature with many tasks, the older ones are named by their title only, and the oldest are left out. The rules, what the files are for and the newest work always fit.
 - An agent is told not to change the copy it reads from; for Claude Code and Antigravity nothing enforces that.
 - Agents working side by side use up the account's allowance faster. One that hands work over adds at least one run.
-- Handing work over, and plans with parts at the same time, have been tried with Claude Code only. All three agents document `--add-dir` for a second folder. If one can't change files there, spaice has the change made in that folder on its own.
+- Handing work over, and plans with parts at the same time, have been tried with Claude Code only. The three with a program of their own document `--add-dir` for a second folder; a local model gets it under a name. If one can't change files there, spaice has the change made in that folder on its own.
 - An agent decides for itself when to ask. One that edits another feature's files instead is noticed when its task is marked as done, and only for files that have a feature as their label.
 - A task made in the solution folder, from before each had a folder of its own, can't hand work over.
 - A task's folder has only what is recorded. What git ignores has to be named in the project's settings.
@@ -511,7 +524,7 @@ The sections have no screenshots but pieces of the app that work, all with the s
 - ChangeGraph can miss a link it can't see in the code: reflection, configuration, ids shared between files.
 - When a newer ChangeGraph reads a file better than the one that recorded it, the first edit of that file lists more changes than were made. Nothing is lost, but two features that both do this to one file get a conflict.
 - Two features that work alone can still break each other. **Build together** finds that before a release, but only when you press it, and only as far as the project's commands test it.
-- An agent that fixes features that fail together can't run the build on them itself. Whether its fix helped shows when they are built together again, once its task is done.
+- Fixing features that fail together has only been tested with a stand-in for the agent. The agent can't run the build on them itself. Whether its fix helped shows when they are built together again, once its task is done.
 - A release that has been made can't be put into a folder later.
 - A feature that a teammate deleted on GitHub stays in your project until you delete it there too.
 - Bringing back a deleted feature needs `cg op undo`.
@@ -546,7 +559,7 @@ The sections have no screenshots but pieces of the app that work, all with the s
 - **Every agent's brief, kept current.** Tell Codex and Antigravity about work recorded since a long task began. Suggested, not started.
 - **A real task that hands work over, and a real plan with parts at the same time**, with Codex and with Antigravity.
 - **Undoing a deletion inside spaice**, so that nobody needs `cg`. ChangeGraph can do it.
-- **A real task with Codex and with Antigravity**, after which the caution on the website can go.
+- **A real task with Codex, with Antigravity and with a local model**, after which the caution on the website can go.
 - **`/peek`** is named after the removed prompt view; `/show` would say better what it does.
 
 **Out of step**

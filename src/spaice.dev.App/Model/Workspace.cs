@@ -199,6 +199,8 @@ public sealed class WorkTask
     [JsonPropertyName("session")] public string? Session { get; set; }
     /// <summary>The agent whose session it is, by its id: only it can continue it. Null with a session is Claude Code (the only one there was).</summary>
     [JsonPropertyName("agent")] public string? Agent { get; set; }
+    /// <summary>The local model that worked on it last; null when none did.</summary>
+    [JsonPropertyName("model")] public string? Model { get; set; }
     /// <summary>
     /// Whether it works in a folder of its own. A task begun before there were such folders stays in the solution folder:
     /// an agent finds a conversation again only in the folder it was held in.
@@ -257,7 +259,8 @@ public sealed class WorkTask
     // ---------- its chat ----------
 
     /// <summary>Adds to its chat; for <paramref name="who"/>, see <see cref="Message.Who"/>.</summary>
-    public void Say(string who, string text) => Messages.Add(new Message { Who = who, Text = text, Time = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() });
+    public void Say(string who, string text)
+        => Messages.Add(new Message { Who = who, Text = text, Time = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), By = who is "claude" or "step" or "tool" ? Model : null });
 
     /// <summary>The agent's final reply: what it said along the way is shown small, and this is the answer.</summary>
     /// <param name="shown">What of it is shown, where some of it is told another way.</param>
@@ -275,10 +278,12 @@ public sealed class WorkTask
     /// <summary>Keeps the agent's session, so that its next prompt goes on from there: only that agent can.</summary>
     public void KeepSession(string agent, string? session)
     {
-        if (session is not null) (Session, Agent) = (session, agent);
+        if (session is null) return;
+        if (agent != Agent) Model = null;
+        (Session, Agent) = (session, agent);
     }
 
-    public void ForgetSession() => Session = Agent = null;
+    public void ForgetSession() => Session = Agent = Model = null;
 
     /// <summary>The user has a say now: what follows from here is counted anew, and recorded when they say so.</summary>
     public void Prompted() => (Asked, Auto) = (0, false);
@@ -378,6 +383,8 @@ public sealed class Message
     [JsonPropertyName("who")] public string Who { get; set; } = "you";
     [JsonPropertyName("text")] public string Text { get; set; } = "";
     [JsonPropertyName("t")] public long Time { get; set; }
+    /// <summary>The local model that said or did it; null for an agent with a name of its own.</summary>
+    [JsonPropertyName("by"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? By { get; set; }
 }
 
 /// <summary>What is picked and folded, kept with the data so the app opens where it was left.</summary>
@@ -416,6 +423,8 @@ public sealed class UiState
     [JsonPropertyName("range")] public Dictionary<string, long?[]> Range { get; set; } = [];
     /// <summary>The window's colours: "light" or "dark", or null to follow the system.</summary>
     [JsonPropertyName("theme")] public string? Theme { get; set; }
+    /// <summary>Where the server for local models is, when the user chose another place than the usual one.</summary>
+    [JsonPropertyName("server")] public string? Server { get; set; }
     /// <summary>What was typed in the prompt, oldest first: ↑ and ↓ go through it, Ctrl+R searches it.</summary>
     [JsonPropertyName("hist")] public List<string> History { get; set; } = [];
     /// <summary>The slash commands the agent said it has (in its first event), without the "/".</summary>

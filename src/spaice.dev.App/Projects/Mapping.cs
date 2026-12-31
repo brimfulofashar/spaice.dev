@@ -23,7 +23,7 @@ public sealed class Mapping(AppData data, Activity activity, Notices notices, So
         var description = f.Description.Trim();
         if (description.Length == 0) { notices.Fail("Describe the project first: what it is and what it should do."); return; }
         if (f.ProjectId is { } id && workers.InUse(id) is { } use) { notices.Fail(use); return; }
-        var agent = AgentCatalog.Of(f.Agent);
+        var agent = f.Worker;
         var s = f.Opened;
         var cancel = activity.Runs(Activity.PlanKey);
         notices.Problem = null;
@@ -43,9 +43,9 @@ public sealed class Mapping(AppData data, Activity activity, Notices notices, So
             }, cancel.Token);
             Step($"{agent.Name} is planning the features…");
             var there = Existing(f);
-            var asked = book.Task(f.Asked) is { Session: { } session } q && workers.AgentOf(q) == agent ? session : null;
+            var asked = book.Task(f.Asked) is { Session: { } session } q && workers.AgentOf(q).Id == agent.Id ? session : null;
             var request = new AgentRequest(f.Folder, FeaturePlans.PlanPrompt(description, f.Code, there, copy), asked, [], AgentMode.ReadOnly, Fork: asked is not null,
-                Schema: FeaturePlans.PlanSchema, Model: f.Setup.Model, Effort: f.Setup.Effort, Read: copy);
+                Schema: FeaturePlans.PlanSchema, Model: f.Setup.Model, Effort: f.Setup.Effort, Read: copy, Home: data.DataFolder);
             var result = await agents.Runner(agent).RunAsync(request, _ => { }, cancel.Token);
             plan = result.Error is null ? FeaturePlans.ParsePlan(result.Reply) : null;
             error = result.Error;
