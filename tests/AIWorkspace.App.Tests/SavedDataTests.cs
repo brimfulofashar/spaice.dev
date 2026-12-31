@@ -1,5 +1,4 @@
 using System.Text.Json.Nodes;
-using AIWorkspace.App.Services;
 using Avalonia.Headless.XUnit;
 using Xunit;
 
@@ -19,7 +18,7 @@ public class SavedDataTests
             var file = Path.Combine(folder, "workspace.json");
             File.WriteAllText(file, saved);
 
-            new WorkspaceStore(file, new FakeAgent()).Commit();
+            new Parts(file, new FakeAgent()).Data.Commit();
 
             Assert.Empty(Lost(JsonNode.Parse(saved)!, JsonNode.Parse(File.ReadAllText(file)), ""));
         }

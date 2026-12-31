@@ -1,8 +1,7 @@
+using AIWorkspace.App.Changes;
 using AIWorkspace.App.Controls;
-using AIWorkspace.App.Pages;
 using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
@@ -58,15 +57,15 @@ public class LayoutTests
             app.Pump(2);
         }
         Assert.Equal(before + 80, Blade(app, "Features").Bounds.Width);
-        Assert.False(app.Store.U.Widths.ContainsKey("Features"), "the width is saved when the drag ends, not on every move");
+        Assert.False(app.Store.Data.U.Widths.ContainsKey("Features"), "the width is saved when the drag ends, not on every move");
         app.Window.MouseUp(start + new Point(80, 0), MouseButton.Left);
         app.Pump();
-        Assert.Equal(before + 80, app.Store.U.Widths["Features"]);
+        Assert.Equal(before + 80, app.Store.Data.U.Widths["Features"]);
 
         // From the keyboard, Left narrows by 16 px and is saved at once; the blade never goes below its minimum.
         Grip(app, "Features").Focus();
         app.PressKey(Key.Left, PhysicalKey.ArrowLeft);
-        Assert.Equal(before + 64, app.Store.U.Widths["Features"]);
+        Assert.Equal(before + 64, app.Store.Data.U.Widths["Features"]);
         for (var i = 0; i < 40; i++) app.PressKey(Key.Left, PhysicalKey.ArrowLeft);
         Assert.Equal(240, Blade(app, "Features").Bounds.Width);
         Assert.Contains("\"widths\":{\"Features\":240", File.ReadAllText(app.DataFile));
@@ -78,14 +77,14 @@ public class LayoutTests
         using var app = new AppHarness();
         app.Click(Tip(app, "Collapse Projects to a strip"));
 
-        Assert.Contains("Projects", app.Store.U.Collapsed);
+        Assert.Contains("Projects", app.Store.Data.U.Collapsed);
         var strip = Assert.Single(app.All<Border>(), b => b.Classes.Contains("shut"));
         Assert.Equal(34, strip.Bounds.Width);
-        Assert.DoesNotContain(app.All<Button>(), b => b.Classes.Contains("row") && app.Store.D.Projects.Any(p => b.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text == p.Name)));
+        Assert.DoesNotContain(app.All<Button>(), b => b.Classes.Contains("row") && app.Store.Data.D.Projects.Any(p => b.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text == p.Name)));
         app.Screenshot("12-projects-shut");
 
         app.Click(Tip(app, "Expand Projects"));
-        Assert.DoesNotContain("Projects", app.Store.U.Collapsed);
+        Assert.DoesNotContain("Projects", app.Store.Data.U.Collapsed);
         Assert.Equal(210, Blade(app, "Projects").Bounds.Width);
     }
 
@@ -111,20 +110,20 @@ public class LayoutTests
         Assert.True(chat.Bounds.Height > chatBlade.Bounds.Height * 0.75, $"{chat.Bounds.Height} of {chatBlade.Bounds.Height}");
 
         // It folds to a strip like Projects, and the command says so.
-        app.Store.Submit("/fold chat");
+        app.Store.PromptLine.Submit("/fold chat");
         app.Pump();
-        Assert.Contains("Chat", app.Store.U.Collapsed);
+        Assert.Contains("Chat", app.Store.Data.U.Collapsed);
         Assert.Null(app.Prompt());
-        app.Store.Submit("/unfold chat");
+        app.Store.PromptLine.Submit("/unfold chat");
         app.Pump();
         Assert.NotNull(app.Prompt());
 
         // Alt+1 goes to its prompt, opening it first if it is folded.
-        app.Store.Submit("/fold chat");
+        app.Store.PromptLine.Submit("/fold chat");
         app.Pump();
         app.PressKey(Key.D1, PhysicalKey.Digit1, RawInputModifiers.Alt);
         app.Pump();
-        Assert.DoesNotContain("Chat", app.Store.U.Collapsed);
+        Assert.DoesNotContain("Chat", app.Store.Data.U.Collapsed);
         Assert.True(app.Prompt()!.IsFocused);
 
         // The message box is a prompt line: no edge, a › before the text, and [Send ⏎] level with its first line.
@@ -141,8 +140,8 @@ public class LayoutTests
         using var app = new AppHarness(height: 1500);
         var card = app.All<Expander>().Single(e => e.Classes.Contains("diff"));
         var heading = card.GetVisualDescendants().OfType<TextBlock>().ToList();
-        var (before, after) = app.Store.TaskTexts(app.Banner, "index.html");
-        var (added, removed) = Services.WorkspaceStore.LineStat(before, after);
+        var (before, after) = app.Store.TaskChanges.TaskTexts(app.Banner, "index.html");
+        var (added, removed) = TaskChanges.LineStat(before, after);
         Assert.Equal((2, 0), (added, removed));
         Assert.Contains(heading, t => t.Classes.Contains("plus") && t.Text == $"+{added}");
         Assert.Contains(heading, t => t.Classes.Contains("minus") && t.Text == $"−{removed}");
@@ -159,7 +158,7 @@ public class LayoutTests
 
         card.IsExpanded = false;
         app.Pump();
-        Assert.True(app.Store.U.ContextShut["diff"]);
+        Assert.True(app.Store.Data.U.ContextShut["diff"]);
         Assert.DoesNotContain(app.All<Border>(), b => b.Classes.Contains("diff-container") && b.IsEffectivelyVisible);
         app.Screenshot("14-diff-folded");
     }
@@ -210,11 +209,11 @@ public class LayoutTests
         // Room to spare: Changes reaches the right edge, less the 6 px margin, however the room came about.
         app.Window.Width = 2200;
         Assert.Equal(6, Gap(), 0.5);
-        app.Store.Submit("/fold chat");
+        app.Store.PromptLine.Submit("/fold chat");
         Assert.Equal(6, Gap(), 0.5);
-        app.Store.Submit("/fold projects");
+        app.Store.PromptLine.Submit("/fold projects");
         Assert.Equal(6, Gap(), 0.5);
-        app.Store.SetBladeWidth("Tasks", 420);
+        app.Store.Blades.SetBladeWidth("Tasks", 420);
         Assert.Equal(6, Gap(), 0.5);
         Assert.Equal(row.Viewport.Width, row.Extent.Width, 0.5);   // nothing to scroll
     }
@@ -234,7 +233,7 @@ public class LayoutTests
 
         // Without Changes, Tasks takes its place: no gap before the strip, and nothing to scroll.
         app.Click(Tip(app, "Collapse Changes to a strip"));
-        Assert.Equal(["Features", "Changes"], app.Store.U.Collapsed);
+        Assert.Equal(["Features", "Changes"], app.Store.Data.U.Collapsed);
         Assert.Equal(2, app.All<Border>().Count(b => b.Classes.Contains("shut") && b.Classes.Contains("blade")));
         Assert.Equal(6 + 34 + 6, app.Window.ClientSize.Width - Right("Tasks"), 0.5);
         app.Screenshot("32-changes-shut");
@@ -247,7 +246,7 @@ public class LayoutTests
 
         // Going to a folded blade opens it: Alt+3 is Features.
         app.PressKey(Key.D3, PhysicalKey.Digit3, RawInputModifiers.Alt);
-        Assert.Empty(app.Store.U.Collapsed);
+        Assert.Empty(app.Store.Data.U.Collapsed);
     }
 
     [AvaloniaFact]
@@ -277,7 +276,7 @@ public class LayoutTests
         Assert.Equal("/ls", app.Prompt("Tasks")!.Text);
         app.Prompt("Tasks")!.Focus();
         app.PressKey(Key.Enter, PhysicalKey.Enter);
-        Assert.Contains(app.Store.Shell, l => l is { Who: "cmd", Text: "/ls" });
+        Assert.Contains(app.Store.CommandLog.Shell, l => l is { Who: "cmd", Text: "/ls" });
 
         // In the smallest window its prompt is still whole.
         app.Window.Height = 480;
@@ -292,12 +291,12 @@ public class LayoutTests
     public void Chat_goes_across_the_window_and_back_to_the_blades_that_were_open()
     {
         using var app = new AppHarness();
-        app.Store.Submit("/fold projects");
+        app.Store.PromptLine.Submit("/fold projects");
         app.Prompt()!.Text = "half typed";
         app.Pump();
 
         app.Click(Tip(app, "Expand the chat across the window, folding the other blades to strips"));
-        Assert.True(app.Store.ChatFull);
+        Assert.True(app.Store.Blades.ChatFull);
         var chat = Blade(app, "Chat");
         // The four strips, 40 px each with their gaps, are all that's beside it.
         Assert.Equal(app.Window.ClientSize.Width - 6 - 6 - 4 * 40, chat.Bounds.Width, 0.5);
@@ -307,21 +306,21 @@ public class LayoutTests
 
         // Back beside them: Projects was folded before, so it stays folded, and the chat has its own width again.
         app.Click(Tip(app, "Put the chat back beside the other blades"));
-        Assert.Equal(["Projects"], app.Store.U.Collapsed);
+        Assert.Equal(["Projects"], app.Store.Data.U.Collapsed);
         Assert.Equal(420, Blade(app, "Chat").Bounds.Width);
 
         // Folding it from full width opens them too, rather than leaving the window empty.
-        app.Store.SetChatFull(true);
+        app.Store.Blades.SetChatFull(true);
         app.Pump();
         app.Click(Tip(app, "Collapse Chat to a strip"));
-        Assert.Equal(["Chat", "Projects"], app.Store.U.Collapsed.Order());
+        Assert.Equal(["Chat", "Projects"], app.Store.Data.U.Collapsed.Order());
 
         // Opening one blade from its strip ends full width with just that one open.
-        app.Store.SetChatFull(true);
+        app.Store.Blades.SetChatFull(true);
         app.Pump();
         app.Click(Tip(app, "Expand Tasks"));
-        Assert.False(app.Store.ChatFull);
-        Assert.Equal(["Changes", "Features", "Projects"], app.Store.U.Collapsed.Order());
+        Assert.False(app.Store.Blades.ChatFull);
+        Assert.Equal(["Changes", "Features", "Projects"], app.Store.Data.U.Collapsed.Order());
         Assert.Equal(420, Blade(app, "Chat").Bounds.Width);
     }
 

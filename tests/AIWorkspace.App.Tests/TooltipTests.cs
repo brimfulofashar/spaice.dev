@@ -33,7 +33,7 @@ public class TooltipTests
         var tick = app.All<Button>().First(b => b.Classes.Contains("tick"));
         Assert.Equal(plain, Look(tick));
         Assert.Equal(plain, Look(app.All<Button>().First(b => b.Classes.Contains("check") && !b.Classes.Contains("tick"))));   // a task's done box
-        app.Store.SelectNode(app.BannerNode);   // deleting a feature asks first; that dialog's primary button has a tooltip
+        app.Store.Navigation.SelectNode(app.BannerNode);   // deleting a feature asks first; that dialog's primary button has a tooltip
         app.Pump();
         app.Click(app.ButtonWithText("Delete"));
         Assert.Equal(plain, Look(app.All<Button>().First(b => b.Classes.Contains("primary") && ToolTip.GetTip(b) is string)));

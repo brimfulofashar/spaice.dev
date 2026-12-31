@@ -1,5 +1,5 @@
 using AIWorkspace.App.Model;
-using AIWorkspace.App.Services;
+using AIWorkspace.App.Tasks;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Xunit;
@@ -12,9 +12,9 @@ public class TaskFolderTests
     /// <summary>Starts a new task in the picked feature without waiting for it.</summary>
     private static (WorkTask Task, Task Run) Begin(AppHarness app, string text)
     {
-        app.Store.ClearTask();
-        var run = app.Store.Send(text);
-        return (app.Store.Task(app.Store.U.Task)!, run);
+        app.Store.Navigation.ClearTask();
+        var run = app.Store.Prompts.Send(text);
+        return (app.Store.TaskBook.Task(app.Store.Data.U.Task)!, run);
     }
 
     /// <summary>Runs the window's jobs until something is so.</summary>
@@ -25,13 +25,13 @@ public class TaskFolderTests
     /// <summary>Two open tasks in Banner that each set the banner's background.</summary>
     private static (WorkTask Blue, WorkTask Red) TwoColours(AppHarness app)
     {
-        app.Store.SelectNode(app.BannerNode);
-        app.Store.ClearTask();
+        app.Store.Navigation.SelectNode(app.BannerNode);
+        app.Store.Navigation.ClearTask();
         app.Prompt("Make the banner blue", () => app.Write("css/banner.css", ".banner {\n  background: navy;\n  padding: 8px;\n}\n"));
-        var blue = app.Store.Task(app.Store.U.Task)!;
-        app.Store.ClearTask();
+        var blue = app.Store.TaskBook.Task(app.Store.Data.U.Task)!;
+        app.Store.Navigation.ClearTask();
         app.Prompt("Make the banner red", () => app.Write("css/banner.css", ".banner {\n  background: red;\n  padding: 8px;\n}\n"));
-        return (blue, app.Store.Task(app.Store.U.Task)!);
+        return (blue, app.Store.TaskBook.Task(app.Store.Data.U.Task)!);
     }
 
     [AvaloniaFact]
@@ -39,19 +39,19 @@ public class TaskFolderTests
     {
         using var app = new AppHarness();
         app.NewFeature("Menu");
-        var menu = app.Store.U.Node!;
+        var menu = app.Store.Data.U.Node!;
         app.Agent.Work = r =>
         {
             app.Write(r.Prompt.Contains("menu") ? "menu.html" : "footer.html", r.Prompt + "\n");
             return "Done.";
         };
         app.Agent.Hold = new TaskCompletionSource();
-        app.Store.SelectNode(app.BannerNode);
+        app.Store.Navigation.SelectNode(app.BannerNode);
         var (footer, first) = Begin(app, "Add a footer");
-        app.Store.SelectNode(menu);
+        app.Store.Navigation.SelectNode(menu);
         var (list, second) = Begin(app, "Add a menu");
         // Asked where the work goes first, both wait for the answer at the same time.
-        Until(app, () => app.Agent.Requests.Count(r => r.Schema == WorkspaceStore.TaskPlanSchema && r.Prompt.Contains("Add a ")) >= 2);
+        Until(app, () => app.Agent.Requests.Count(r => r.Schema == TaskPlans.TaskPlanSchema && r.Prompt.Contains("Add a ")) >= 2);
         Assert.Equal(2, app.Store.Activity.Running.Count);
         app.Agent.Hold.SetResult();
         app.Wait(first);
@@ -67,10 +67,10 @@ public class TaskFolderTests
         Assert.Equal(["main", "Banner", "Menu"], AppHarness.Git(app.Folder, "branch", "--format=%(refname:short)").Split('\n', StringSplitOptions.RemoveEmptyEntries).Order(StringComparer.Ordinal).OrderBy(b => b != "main"));
 
         // Each shows its own edits.
-        Assert.Equal(["menu.html"], app.Store.Changes()!.Rows.Select(r => r.Path));
-        app.Store.SelectNode(app.BannerNode);
-        app.Store.SelectTask(footer.Id);
-        Assert.Equal(["footer.html"], app.Store.Changes()!.Rows.Select(r => r.Path));
+        Assert.Equal(["menu.html"], app.Store.TaskChanges.Changes()!.Rows.Select(r => r.Path));
+        app.Store.Navigation.SelectNode(app.BannerNode);
+        app.Store.Navigation.SelectTask(footer.Id);
+        Assert.Equal(["footer.html"], app.Store.TaskChanges.Changes()!.Rows.Select(r => r.Path));
         app.Pump();
         app.Screenshot("80-task-folders");
 
@@ -78,8 +78,8 @@ public class TaskFolderTests
         var folders = new[] { app.FolderOf(footer), app.FolderOf(list) };
         app.Done(footer.Id);
         app.Done(list.Id);
-        app.Wait(app.Store.Tidying);
-        var s = app.Store.Sol(app.Project.Id)!;
+        app.Wait(app.Store.Tidier.Tidying);
+        var s = app.Store.Solutions.Sol(app.Project.Id)!;
         Assert.Contains("footer.html", s.FilesOf("Banner"));
         Assert.Contains("menu.html", s.FilesOf("Menu"));
         Assert.All(folders, f => Assert.False(Directory.Exists(f)));
@@ -92,15 +92,15 @@ public class TaskFolderTests
     public void Only_as_many_agents_as_set_work_at_once_and_the_rest_wait_their_turn()
     {
         using var app = new AppHarness();
-        app.Wait(app.Store.Submit("/jobs most 1"));
-        Assert.Equal(1, app.Store.U.AtOnce);
-        app.Store.SelectNode(app.BannerNode);
+        app.Wait(app.Store.PromptLine.Submit("/jobs most 1"));
+        Assert.Equal(1, app.Store.Data.U.AtOnce);
+        app.Store.Navigation.SelectNode(app.BannerNode);
         app.Agent.Hold = new TaskCompletionSource();
         var (one, first) = Begin(app, "Add one");
         var (two, second) = Begin(app, "Add two");
         var (three, third) = Begin(app, "Add three");
-        Assert.False(app.Store.IsWaiting(one.Id));
-        Assert.True(app.Store.IsWaiting(two.Id) && app.Store.IsWaiting(three.Id));
+        Assert.False(app.Store.AgentTurns.IsWaiting(one.Id));
+        Assert.True(app.Store.AgentTurns.IsWaiting(two.Id) && app.Store.AgentTurns.IsWaiting(three.Id));
         app.Pump();
         Assert.Contains(app.All<TextBlock>(), t => t.Text?.StartsWith("Waits for another agent to finish: 1 agent may work at once", StringComparison.Ordinal) == true);
         app.Screenshot("81-waits-its-turn");
@@ -109,7 +109,7 @@ public class TaskFolderTests
         app.Store.Activity.Stop(two.Id);
         app.Wait(second);
         Assert.StartsWith("Stopped while planning", two.Messages[^1].Text);
-        Assert.True(app.Store.IsWaiting(three.Id));
+        Assert.True(app.Store.AgentTurns.IsWaiting(three.Id));
         Assert.DoesNotContain(app.Agent.Prompts, r => r.Prompt is "Add two" or "Add three");
 
         app.Agent.Hold.SetResult();
@@ -117,25 +117,25 @@ public class TaskFolderTests
         app.Wait(third);
         Assert.Equal(["Add one", "Add three"], app.Agent.Prompts.TakeLast(2).Select(r => r.Prompt));
 
-        app.Wait(app.Store.Submit("/jobs most 0"));
-        Assert.Equal(1, app.Store.U.AtOnce);
+        app.Wait(app.Store.PromptLine.Submit("/jobs most 0"));
+        Assert.Equal(1, app.Store.Data.U.AtOnce);
     }
 
     [AvaloniaFact]
     public void Work_in_the_same_file_that_does_not_clash_is_put_together()
     {
         using var app = new AppHarness();
-        app.Store.SelectNode(app.BannerNode);
-        app.Store.ClearTask();
+        app.Store.Navigation.SelectNode(app.BannerNode);
+        app.Store.Navigation.ClearTask();
         app.Prompt("Rename the shop", () => app.Write("index.html", app.Read("index.html").Replace("<title>Shop", "<title>Bakery")));
-        var title = app.Store.U.Task!;
-        app.Store.ClearTask();
+        var title = app.Store.Data.U.Task!;
+        app.Store.Navigation.ClearTask();
         app.Prompt("Move the shop", () => app.Write("index.html", app.Read("index.html").Replace("12 Mill Lane", "14 Mill Lane")));
-        var address = app.Store.U.Task!;
+        var address = app.Store.Data.U.Task!;
         app.Done(title);
         app.Done(address);
 
-        Assert.True(app.Store.Task(title)!.Done && app.Store.Task(address)!.Done);
+        Assert.True(app.Store.TaskBook.Task(title)!.Done && app.Store.TaskBook.Task(address)!.Done);
         var page = app.Read("index.html");
         Assert.Contains("<title>Bakery", page);
         Assert.Contains("14 Mill Lane", page);
@@ -172,16 +172,16 @@ public class TaskFolderTests
         Assert.Contains("navy", app.Read("css/banner.css"));   // the solution folder keeps what is recorded
 
         // What the user sees is what this task changes in the feature as it is now.
-        app.Store.SelectTask(red.Id);
-        app.Store.SelectFile("css/banner.css");
-        var (before, after) = app.Store.TextsOf(app.Store.History()!.Sel);
+        app.Store.Navigation.SelectTask(red.Id);
+        app.Store.Navigation.SelectFile("css/banner.css");
+        var (before, after) = app.Store.TaskChanges.TextsOf(app.Store.TaskChanges.History()!.Sel);
         Assert.Contains("navy", before);
         Assert.Contains("purple", after);
         app.Pump();
         app.Screenshot("82-clash-put-together");
 
         app.Done(red.Id);
-        Assert.True(red.Done, app.Store.Problem?.Text);
+        Assert.True(red.Done, app.Store.Notices.Problem?.Text);
         Assert.Single(red.Recordings);
         Assert.Contains("purple", app.Read("css/banner.css"));
     }
@@ -196,7 +196,7 @@ public class TaskFolderTests
         app.Done(red.Id);
         app.Done(red.Id);
         Assert.False(red.Done);
-        Assert.StartsWith("Both versions are still marked in css/banner.css.", app.Store.Problem!.Text);
+        Assert.StartsWith("Both versions are still marked in css/banner.css.", app.Store.Notices.Problem!.Text);
         Assert.DoesNotContain("<<<<<<<", app.Read("css/banner.css"));
 
         // The message's button asks the agent again.
@@ -205,28 +205,28 @@ public class TaskFolderTests
         app.Click(app.ButtonWithText("Ask Claude Code"));
         app.WaitForAgent();
         app.Done(red.Id);
-        Assert.True(red.Done, app.Store.Problem?.Text);
+        Assert.True(red.Done, app.Store.Notices.Problem?.Text);
     }
 
     [AvaloniaFact]
     public void A_task_goes_on_in_its_folder_after_a_restart_even_when_the_app_was_closed_in_the_middle()
     {
         using var app = new AppHarness();
-        app.Store.SelectNode(app.BannerNode);
-        app.Store.ClearTask();
+        app.Store.Navigation.SelectNode(app.BannerNode);
+        app.Store.Navigation.ClearTask();
         app.Prompt("Make the banner blue", () => app.Write("css/banner.css", ".banner { background: navy; }\n"));
-        var task = app.Store.Task(app.Store.U.Task)!;
+        var task = app.Store.TaskBook.Task(app.Store.Data.U.Task)!;
         task.Edited = false;   // as it is while the agent works for the first time
-        app.Store.Commit();
+        app.Store.Data.Commit();
 
-        var store = new WorkspaceStore(app.DataFile, app.Agent);
-        var same = store.Task(task.Id)!;
+        var store = new Parts(app.DataFile, app.Agent);
+        var same = store.TaskBook.Task(task.Id)!;
         Until(app, () => same.Edited);
         app.Pump();
         Assert.Contains("navy", Css(app, same));
-        app.Wait(store.ToggleDone(same.Id));
-        app.Wait(store.Keeping);
-        app.Wait(store.Tidying);
+        app.Wait(store.Reopening.ToggleDone(same.Id));
+        app.Wait(store.RepositoryNotes.Keeping);
+        app.Wait(store.Tidier.Tidying);
         Assert.True(same.Done);
         Assert.Contains("navy", app.Read("css/banner.css"));
         Assert.False(Directory.Exists(app.FolderOf(task)));
@@ -235,7 +235,7 @@ public class TaskFolderTests
         var left = Path.Combine(Path.GetDirectoryName(app.FolderOf(task))!, "t-left");
         Directory.CreateDirectory(left);
         File.WriteAllText(Path.Combine(left, "rest.txt"), "");
-        app.Wait(new WorkspaceStore(app.DataFile, app.Agent).Tidying);
+        app.Wait(new Parts(app.DataFile, app.Agent).Tidier.Tidying);
         Assert.False(Directory.Exists(left));
     }
 
@@ -247,36 +247,36 @@ public class TaskFolderTests
         app.Write(".env", "MODE=test\n");
         app.Write("keys/a.txt", "a\n");
         foreach (var line in new[] { "/project copy .env", "/project copy keys", "/project copy ../secret.txt", "/project prepare git config --file set.txt a.b c", "/project prepare no-such-program-here" })
-            app.Wait(app.Store.Submit(line));
+            app.Wait(app.Store.PromptLine.Submit(line));
         Assert.Equal([".env", "keys", "../secret.txt"], app.Project.Copies);
-        app.Wait(app.Store.Submit("/project prepare npm install && del x"));
+        app.Wait(app.Store.PromptLine.Submit("/project prepare npm install && del x"));
         Assert.Equal(2, app.Project.Prepare.Count);   // one plain command only
 
-        app.Store.SelectNode(app.BannerNode);
-        app.Store.ClearTask();
+        app.Store.Navigation.SelectNode(app.BannerNode);
+        app.Store.Navigation.ClearTask();
         string? env = null;
         app.Prompt("Anything", () => env = app.Read(".env") + app.Read("keys/a.txt") + app.Read("set.txt"));
-        var task = app.Store.Task(app.Store.U.Task)!;
+        var task = app.Store.TaskBook.Task(app.Store.Data.U.Task)!;
         Assert.True(env?.StartsWith("MODE=test\na\n[a]", StringComparison.Ordinal) == true, env + " | " + string.Join(" | ", task.Messages.Select(m => m.Text)));
         Assert.Contains(task.Messages, m => m.Text.StartsWith("Not copied to this task's folder: ../secret.txt (not in the solution folder)", StringComparison.Ordinal));
         Assert.Contains(task.Messages, m => m.Text.StartsWith("“no-such-program-here” didn't work in this task's folder:", StringComparison.Ordinal));
         // The .gitignore edited by hand goes along, and stays: what it names must never count as work to record.
-        Assert.Equal([".gitignore"], app.Store.Changes()!.Rows.Select(r => r.Path));
+        Assert.Equal([".gitignore"], app.Store.TaskChanges.Changes()!.Rows.Select(r => r.Path));
         Assert.True(File.Exists(Path.Combine(app.Folder, ".env")));
         Assert.DoesNotContain(".env", AppHarness.Git(app.Folder, "status", "--porcelain"));
         app.Done(task.Id);
-        Assert.True(task.Done, app.Store.Problem?.Text);
-        Assert.Equal([".gitignore"], app.Store.Sol(app.Project.Id)!.Group(task.Recordings[^1].Group).SelectMany(c => app.Store.Sol(app.Project.Id)!.ActsOf([c]).Keys).Distinct());
+        Assert.True(task.Done, app.Store.Notices.Problem?.Text);
+        Assert.Equal([".gitignore"], app.Store.Solutions.Sol(app.Project.Id)!.Group(task.Recordings[^1].Group).SelectMany(c => app.Store.Solutions.Sol(app.Project.Id)!.ActsOf([c]).Keys).Distinct());
         Assert.Equal("", AppHarness.Git(app.Folder, "status", "--porcelain").Trim());
 
         // The project's settings have the same.
-        app.Store.BeginProjectForm("settings");
+        app.Store.ProjectForms.BeginProjectForm("settings");
         app.Pump();
         app.Screenshot("83-project-settings");
-        Assert.Equal(".env\nkeys\n../secret.txt", app.Store.PForm!.Copies);
-        app.Store.PForm.Copies = ".env";
-        app.Store.PForm.Prepare = "";
-        app.Store.SaveProjectForm();
+        Assert.Equal(".env\nkeys\n../secret.txt", app.Store.ProjectForms.PForm!.Copies);
+        app.Store.ProjectForms.PForm.Copies = ".env";
+        app.Store.ProjectForms.PForm.Prepare = "";
+        app.Store.ProjectForms.SaveProjectForm();
         Assert.Equal([".env"], app.Project.Copies);
         Assert.Empty(app.Project.Prepare);
     }
@@ -285,23 +285,23 @@ public class TaskFolderTests
     public void Edits_made_by_hand_go_along_with_the_task_started_there_and_no_others()
     {
         using var app = new AppHarness();
-        var s = app.Store.Sol(app.Project.Id)!;
+        var s = app.Store.Solutions.Sol(app.Project.Id)!;
         app.NewFeature("Menu");
         Assert.Equal("Banner", s.Head);
         app.Write("notes.txt", "by hand\n");
 
         app.Prompt("Add a menu", () => app.Write("menu.html", "<nav></nav>\n"));
-        var menu = app.Store.Task(app.Store.U.Task)!;
+        var menu = app.Store.TaskBook.Task(app.Store.Data.U.Task)!;
         Assert.True(File.Exists(Path.Combine(app.Folder, "notes.txt")));   // it's in the folder of another feature
         app.Done(menu.Id);
         Assert.True(menu.Done);
         Assert.Equal("Banner", s.Head);   // the folder with edits stays as it is
         Assert.Contains("/folder show", menu.Messages.Last(m => m.Text.StartsWith("Recorded", StringComparison.Ordinal)).Text);
 
-        app.Store.SelectNode(app.BannerNode);
-        app.Store.ClearTask();
+        app.Store.Navigation.SelectNode(app.BannerNode);
+        app.Store.Navigation.ClearTask();
         app.Prompt("Tidy the notes", () => app.Write("notes.txt", app.Read("notes.txt") + "tidied\n"));
-        var tidy = app.Store.Task(app.Store.U.Task)!;
+        var tidy = app.Store.TaskBook.Task(app.Store.Data.U.Task)!;
         Assert.False(File.Exists(Path.Combine(app.Folder, "notes.txt")));
         Assert.Contains(tidy.Messages, m => m.Text.StartsWith("The solution folder had edits not recorded yet (notes.txt).", StringComparison.Ordinal));
         app.Done(tidy.Id);
@@ -312,22 +312,22 @@ public class TaskFolderTests
     public void Edits_by_hand_in_the_same_file_hold_up_the_recording_until_they_are_settled()
     {
         using var app = new AppHarness();
-        app.Store.SelectNode(app.BannerNode);
-        app.Store.ClearTask();
+        app.Store.Navigation.SelectNode(app.BannerNode);
+        app.Store.Navigation.ClearTask();
         app.Prompt("Make the banner blue", () => app.Write("css/banner.css", ".banner { background: navy; }\n"));
-        var task = app.Store.Task(app.Store.U.Task)!;
+        var task = app.Store.TaskBook.Task(app.Store.Data.U.Task)!;
         app.Write("css/banner.css", ".banner { background: green; }\n");
         app.Done(task.Id);
         Assert.False(task.Done);
-        Assert.Contains("css/banner.css", app.Store.Problem!.Text);
+        Assert.Contains("css/banner.css", app.Store.Notices.Problem!.Text);
         Assert.Contains("green", app.Read("css/banner.css"));
         Assert.Contains("navy", Css(app, task));
 
         app.Pump();
         app.Click(app.ButtonWithText("Discard them…"));
-        app.Store.Answer(true);
+        app.Store.Notices.Answer(true);
         app.Done(task.Id);
-        Assert.True(task.Done, app.Store.Problem?.Text);
+        Assert.True(task.Done, app.Store.Notices.Problem?.Text);
         Assert.Contains("navy", app.Read("css/banner.css"));
     }
 
@@ -336,20 +336,20 @@ public class TaskFolderTests
     {
         using var app = new AppHarness();
         var (blue, red) = TwoColours(app);
-        app.Store.SelectTask(red.Id);
-        app.Wait(app.Store.Submit("/discard"));
-        Assert.Contains("css/banner.css", app.Store.Confirm!.Text);
-        app.Store.Answer(true);
+        app.Store.Navigation.SelectTask(red.Id);
+        app.Wait(app.Store.PromptLine.Submit("/discard"));
+        Assert.Contains("css/banner.css", app.Store.Notices.Confirm!.Text);
+        app.Store.Notices.Answer(true);
         Assert.Contains("gold", Css(app, red));
         Assert.Contains("navy", Css(app, blue));
-        Assert.Empty(app.Store.Changes()!.Rows);
+        Assert.Empty(app.Store.TaskChanges.Changes()!.Rows);
 
         var folder = app.FolderOf(blue);
-        app.Store.SelectTask(blue.Id);
-        app.Store.AskDeleteTask();
-        Assert.Contains("not recorded yet (1 file)", app.Store.Confirm!.Text);
-        app.Store.Answer(true);
-        app.Wait(app.Store.Tidying);
+        app.Store.Navigation.SelectTask(blue.Id);
+        app.Store.SubTasks.AskDeleteTask();
+        Assert.Contains("not recorded yet (1 file)", app.Store.Notices.Confirm!.Text);
+        app.Store.Notices.Answer(true);
+        app.Wait(app.Store.Tidier.Tidying);
         Assert.False(Directory.Exists(folder));
         Assert.True(Directory.Exists(app.FolderOf(red)));
         Assert.Contains("gold", app.Read("css/banner.css"));
@@ -361,19 +361,19 @@ public class TaskFolderTests
         using var app = new AppHarness();
         var task = app.Banner;
         task.Own = false;   // as an earlier version of the app saved it
-        app.Store.SelectNode(app.BannerNode);
-        app.Store.SelectTask(task.Id);
+        app.Store.Navigation.SelectNode(app.BannerNode);
+        app.Store.Navigation.SelectTask(task.Id);
         app.Done(task.Id);   // reopened
         app.Prompt("Make it silver", () => app.Write("css/banner.css", ".banner { background: silver; }\n"));
         Assert.Equal(app.Folder, app.Agent.Prompts[^1].Folder);
         Assert.Equal(task.Id, app.Project.Editing);
         Assert.Contains("silver", app.Read("css/banner.css"));
-        Assert.Equal(["css/banner.css"], app.Store.Changes()!.Rows.Where(r => r.Pending).Select(r => r.Path));
+        Assert.Equal(["css/banner.css"], app.Store.TaskChanges.Changes()!.Rows.Where(r => r.Pending).Select(r => r.Path));
 
         // A new task works beside it, in its own folder, without those edits.
-        app.Store.ClearTask();
+        app.Store.Navigation.ClearTask();
         app.Prompt("Add a footer", () => app.Write("footer.html", "<footer></footer>\n"));
-        var footer = app.Store.Task(app.Store.U.Task)!;
+        var footer = app.Store.TaskBook.Task(app.Store.Data.U.Task)!;
         Assert.Contains("gold", Css(app, footer));
         app.Done(task.Id);
         app.Done(footer.Id);
@@ -386,7 +386,7 @@ public class TaskFolderTests
     public void Folders_made_and_changed_at_the_same_moment_wait_for_each_other()
     {
         using var app = new AppHarness();
-        var s = app.Store.Sol(app.Project.Id)!;
+        var s = app.Store.Solutions.Sol(app.Project.Id)!;
         var dir = Path.Combine(Path.GetDirectoryName(app.DataFile)!, "many");
         var problems = new System.Collections.Concurrent.ConcurrentQueue<Exception>();
         app.Wait(System.Threading.Tasks.Task.Run(() => Parallel.ForEach(Enumerable.Range(0, 8), new ParallelOptions { MaxDegreeOfParallelism = 8 }, i =>
@@ -412,16 +412,16 @@ public class TaskFolderTests
     public void An_agent_that_commits_in_its_folder_does_not_hide_its_work()
     {
         using var app = new AppHarness();
-        app.Store.SelectNode(app.BannerNode);
-        app.Store.ClearTask();
+        app.Store.Navigation.SelectNode(app.BannerNode);
+        app.Store.Navigation.ClearTask();
         app.Prompt("Make the banner blue", () =>
         {
             app.Write("css/banner.css", ".banner { background: navy; }\n");
-            var folder = app.FolderOf(app.Store.Task(app.Store.U.Task)!);
+            var folder = app.FolderOf(app.Store.TaskBook.Task(app.Store.Data.U.Task)!);
             AppHarness.Git(folder, "-c", "user.name=x", "-c", "user.email=x@example.com", "commit", "-am", "by the agent");
         });
-        var task = app.Store.Task(app.Store.U.Task)!;
-        Assert.Equal(["css/banner.css"], app.Store.Changes()!.Rows.Select(r => r.Path));
+        var task = app.Store.TaskBook.Task(app.Store.Data.U.Task)!;
+        Assert.Equal(["css/banner.css"], app.Store.TaskChanges.Changes()!.Rows.Select(r => r.Path));
         app.Done(task.Id);
         Assert.Single(task.Recordings);
         Assert.Contains("navy", app.Read("css/banner.css"));
@@ -431,7 +431,7 @@ public class TaskFolderTests
     public void The_folder_command_says_where_the_files_are_and_shows_a_feature_in_the_solution_folder()
     {
         using var app = new AppHarness();
-        var s = app.Store.Sol(app.Project.Id)!;
+        var s = app.Store.Solutions.Sol(app.Project.Id)!;
         app.NewFeature("Menu");
         app.Pump();
         app.Click(app.Named("Show in folder"));
@@ -439,24 +439,24 @@ public class TaskFolderTests
         Assert.Equal("Menu", s.Head);
         Assert.DoesNotContain("banner", app.Read("index.html"));
 
-        app.Store.SelectNode(app.BannerNode);
-        app.Store.ClearTask();
+        app.Store.Navigation.SelectNode(app.BannerNode);
+        app.Store.Navigation.ClearTask();
         app.Prompt("Make the banner blue", () => app.Write("css/banner.css", ".banner { background: navy; }\n"));
-        var task = app.Store.Task(app.Store.U.Task)!;
-        app.Wait(app.Store.Submit("/folder"));
-        Assert.Contains(app.FolderOf(task), app.Store.Shell[^1].Text);
-        Assert.Contains("with the files of /Menu", app.Store.Shell[^1].Text);
+        var task = app.Store.TaskBook.Task(app.Store.Data.U.Task)!;
+        app.Wait(app.Store.PromptLine.Submit("/folder"));
+        Assert.Contains(app.FolderOf(task), app.Store.CommandLog.Shell[^1].Text);
+        Assert.Contains("with the files of /Menu", app.Store.CommandLog.Shell[^1].Text);
         string? opened = null;
-        app.Store.OpenPath = f => opened = f;
-        app.Wait(app.Store.Submit("/folder open"));
+        app.Store.SolutionFolder.OpenPath = f => opened = f;
+        app.Wait(app.Store.PromptLine.Submit("/folder open"));
         Assert.Equal(app.FolderOf(task), opened);
 
         app.Write("notes.txt", "by hand\n");
-        app.Wait(app.Store.Submit("/folder show"));
+        app.Wait(app.Store.PromptLine.Submit("/folder show"));
         Assert.Equal("Menu", s.Head);
-        Assert.StartsWith("The solution folder has edits not recorded yet in /Menu.", app.Store.Problem?.Text);
+        Assert.StartsWith("The solution folder has edits not recorded yet in /Menu.", app.Store.Notices.Problem?.Text);
         app.Delete("notes.txt");
-        app.Wait(app.Store.Submit("/folder show"));
+        app.Wait(app.Store.PromptLine.Submit("/folder show"));
         Assert.Equal("Banner", s.Head);
     }
 }

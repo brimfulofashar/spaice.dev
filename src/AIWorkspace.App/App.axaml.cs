@@ -1,4 +1,3 @@
-using AIWorkspace.App.Services;
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
@@ -7,7 +6,7 @@ namespace AIWorkspace.App;
 
 public class App : Application
 {
-    private static WorkspaceStore? _store;
+    private static Spaice? _open;
 
     /// <summary>
     /// Where the workspace is saved: the file named by AIWORKSPACE_DATA, else next to the user's other app data.
@@ -18,10 +17,10 @@ public class App : Application
         : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AIWorkspace", "workspace.json");
 
     /// <summary>The one workspace of the app.</summary>
-    public static WorkspaceStore Store
+    public static Spaice Open
     {
-        get => _store ??= new WorkspaceStore(DataFile);
-        set => _store = value;
+        get => _open ??= new Spaice(DataFile);
+        set => _open = value;
     }
 
     public override void Initialize() => AvaloniaXamlLoader.Load(this);

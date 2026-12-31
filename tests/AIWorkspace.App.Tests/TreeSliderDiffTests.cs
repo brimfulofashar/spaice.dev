@@ -1,7 +1,6 @@
+using AIWorkspace.App.Frame;
 using AIWorkspace.App.Controls;
-using AIWorkspace.App.Pages;
 using Avalonia.Controls;
-using Avalonia.Controls.Primitives;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.Headless;
@@ -23,24 +22,24 @@ public class TreeSliderDiffTests
         app.NewFeature("Close", app.BannerNode);
         app.Pump();
         tree = Tree(app, "tree");
-        Assert.Equal(app.Store.U.Node, ((TreeItem)tree.SelectedItem!).Key);
+        Assert.Equal(app.Store.Data.U.Node, ((TreeItem)tree.SelectedItem!).Key);
         var root = Node(app, tree, "main");
         tree.SelectedItem = root.DataContext;
         app.Pump();
-        Assert.Equal("main", app.Store.Node(app.Store.U.Node)!.Feature);
-        Assert.Null(app.Store.U.Task);
+        Assert.Equal("main", app.Store.Tree.Node(app.Store.Data.U.Node)!.Feature);
+        Assert.Null(app.Store.Data.U.Task);
 
         var banner = Node(app, tree, "Banner");
         var id = ((TreeItem)banner.DataContext!).Key;
         Assert.True(banner.IsExpanded);
         banner.IsExpanded = false;
         app.Pump();
-        Assert.Contains(id, app.Store.U.Folded);
+        Assert.Contains(id, app.Store.Data.U.Folded);
 
-        app.Store.SetFold(id, true);
+        app.Store.Navigation.SetFold(id, true);
         app.Pump();
         Assert.True(Node(app, tree, "Banner").IsExpanded);
-        Assert.Equal("Banner/Close", app.Store.Node(((TreeItem)Node(app, tree, "Close").DataContext!).Key)!.Feature);
+        Assert.Equal("Banner/Close", app.Store.Tree.Node(((TreeItem)Node(app, tree, "Close").DataContext!).Key)!.Feature);
     }
 
     [AvaloniaFact]
@@ -53,7 +52,7 @@ public class TreeSliderDiffTests
 
         app.PressKey(Key.F2, PhysicalKey.F2);
 
-        Assert.Equal(new Services.InlineEdit('n', false, app.Store.U.Node), app.Store.Edit);
+        Assert.Equal(new InlineEdit('n', false, app.Store.Data.U.Node), app.Store.Navigation.Edit);
         Assert.Single(app.All<TextBox>(), t => t.Classes.Contains("inline"));
     }
 
@@ -63,9 +62,9 @@ public class TreeSliderDiffTests
         using var app = new AppHarness();
         var t1 = app.Banner.Id;
         app.Done(t1);   // reopened, to take a sub-task
-        app.Store.BeginEdit(new Services.InlineEdit('t', true, Parent: t1));
-        app.Store.CommitEdit("Check the contrast");
-        app.Store.SelectTask(t1);
+        app.Store.InlineNames.BeginEdit(new InlineEdit('t', true, Parent: t1));
+        app.Store.InlineNames.CommitEdit("Check the contrast");
+        app.Store.Navigation.SelectTask(t1);
         app.Pump();
         var tree = Tree(app, "tasks");
 
@@ -73,17 +72,17 @@ public class TreeSliderDiffTests
         Assert.Equal(1, task.ItemCount);
         Assert.Equal(t1, ((TreeItem)tree.SelectedItem!).Key);
 
-        var sub = app.Store.TaskKids(t1).Single().Id;
+        var sub = app.Store.TaskBook.TaskKids(t1).Single().Id;
         tree.SelectedItem = ((TreeItem)task.DataContext!).Children.First(c => c.Key == sub);
         app.Pump();
-        Assert.Equal(sub, app.Store.U.Task);
+        Assert.Equal(sub, app.Store.Data.U.Task);
     }
 
     [AvaloniaFact]
     public void Solution_tree_opens_folders_with_changes_and_picks_changed_files()
     {
         using var app = new AppHarness();
-        app.Store.SetFilesView("tree");
+        app.Store.Blades.SetFilesView("tree");
         app.Pump();
         var tree = Tree(app, "files");
 
@@ -93,10 +92,10 @@ public class TreeSliderDiffTests
         Assert.False(js.IsExpanded, "this task changed nothing in js");
         Assert.Equal("f:index.html", ((TreeItem)tree.SelectedItem!).Key);
 
-        var other = app.Store.Changes()!.Rows.First(c => c.Path != "index.html").Path;
+        var other = app.Store.TaskChanges.Changes()!.Rows.First(c => c.Path != "index.html").Path;
         tree.SelectedItem = Find(tree.ItemsSource!.Cast<TreeItem>(), "f:" + other);
         app.Pump();
-        Assert.Equal(other, app.Store.U.File);
+        Assert.Equal(other, app.Store.Data.U.File);
     }
 
     [AvaloniaFact]
@@ -106,7 +105,7 @@ public class TreeSliderDiffTests
         app.Backdate(app.Banner, 2);
         Assert.Empty(app.All<Slider>());
         var slider = Assert.Single(app.All<RangeSlider>());
-        var span = app.Store.SpanOf(app.Store.U.Project)!;
+        var span = app.Store.Period.SpanOf(app.Store.Data.U.Project)!;
         Assert.Equal((0, span.Days - 1), ((int)slider.LowerValue, (int)slider.UpperValue));
 
         slider.LowerThumb.Focus();
@@ -115,8 +114,8 @@ public class TreeSliderDiffTests
         app.PressKey(Key.Home, PhysicalKey.Home);
 
         // The upper thumb stops at the lower one: the period is the second day only.
-        Assert.Equal((1, 1), app.Store.PeriodDays(span));
-        Assert.True(app.Store.Filtering);
+        Assert.Equal((1, 1), app.Store.Period.PeriodDays(span));
+        Assert.True(app.Store.Period.Filtering);
         Assert.Equal((1d, 1d), (slider.LowerValue, slider.UpperValue));
         app.Screenshot("07-range");
     }
@@ -147,8 +146,8 @@ public class TreeSliderDiffTests
         for (var i = 1; i < seen.Count; i++)
             Assert.True(seen[i] <= seen[i - 1], $"step {i}: {seen[i - 1]} → {seen[i]}");
         Assert.Equal(slider.LowerValue, slider.UpperValue);
-        var span = app.Store.SpanOf(app.Store.U.Project)!;
-        Assert.Equal((0, 0), app.Store.PeriodDays(span));
+        var span = app.Store.Period.SpanOf(app.Store.Data.U.Project)!;
+        Assert.Equal((0, 0), app.Store.Period.PeriodDays(span));
     }
 
     [AvaloniaTheory]
@@ -191,7 +190,7 @@ public class TreeSliderDiffTests
         var folded = diff.GetVisualDescendants().OfType<Button>().Count(b => b.Classes.Contains("diff-show-hidden"));
         Assert.True(folded > 0, "unchanged lines away from the changes are folded");
 
-        app.Store.SetWholeFile(true);
+        app.Store.Blades.SetWholeFile(true);
         app.Pump();
         diff = Assert.Single(app.All<Border>(), b => b.Classes.Contains("diff-container"));
         Assert.DoesNotContain(diff.GetVisualDescendants().OfType<Button>(), b => b.Classes.Contains("diff-show-hidden"));
@@ -202,14 +201,14 @@ public class TreeSliderDiffTests
     public void Inline_switch_shows_the_diff_in_one_column_and_is_saved()
     {
         using var app = new AppHarness(height: 1500);
-        app.Store.SelectTask(app.Close.Id);   // it changes a line of index.html, so the diff has removed lines too
-        app.Store.SelectFile("index.html");
+        app.Store.Navigation.SelectTask(app.Close.Id);   // it changes a line of index.html, so the diff has removed lines too
+        app.Store.Navigation.SelectFile("index.html");
         app.Pump();
-        Assert.False(app.Store.U.InlineDiff);
+        Assert.False(app.Store.Data.U.InlineDiff);
 
         app.Click(app.Named("Inline"));
 
-        Assert.True(app.Store.U.InlineDiff);
+        Assert.True(app.Store.Data.U.InlineDiff);
         var diff = Assert.Single(app.All<Border>(), b => b.Classes.Contains("diff-container"));
         var rows = diff.GetVisualDescendants().OfType<Grid>().Where(g => g.Classes.Contains("diff-row")).ToList();
         Assert.All(rows, r => Assert.Contains("inline", r.Classes));
@@ -220,7 +219,7 @@ public class TreeSliderDiffTests
         app.Screenshot("11-inline");
 
         app.Click(app.Named("Side by side"));
-        Assert.False(app.Store.U.InlineDiff);
+        Assert.False(app.Store.Data.U.InlineDiff);
         Assert.Equal(2, app.All<ScrollViewer>().Count(v => v.Classes.Contains("diff-pane-left") || v.Classes.Contains("diff-pane-right")));
     }
 
@@ -230,7 +229,7 @@ public class TreeSliderDiffTests
     /// <summary>The feature tree's node for the feature with this name.</summary>
     private static TreeViewItem Node(AppHarness app, TreeView tree, string name)
         => tree.GetRealizedTreeContainers().OfType<TreeViewItem>()
-            .Single(n => n.DataContext is TreeItem { Kind: "node" } item && app.Store.Node(item.Key)?.Name == name);
+            .Single(n => n.DataContext is TreeItem { Kind: "node" } item && app.Store.Tree.Node(item.Key)?.Name == name);
 
     private static TreeItem? Find(IEnumerable<TreeItem> items, string key)
     {

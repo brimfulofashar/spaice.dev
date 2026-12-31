@@ -1,4 +1,5 @@
-using AIWorkspace.App.Services;
+using AIWorkspace.App.Agents;
+using AIWorkspace.App.Tasks;
 using Xunit;
 
 namespace AIWorkspace.App.Tests;
@@ -44,8 +45,8 @@ public class ClaudeCodeTests
     public void Descriptions_are_read_from_its_answer_with_null_for_unchanged()
     {
         Assert.Equal(new Dictionary<string, string?> { ["a.cs"] = "Adds.", ["b.cs"] = null },
-            WorkspaceStore.ParseAbout("""Here: {"files":[{"path":"a.cs","about":"Adds."},{"path":"`b.cs`","about":null}]}"""));
-        Assert.Null(WorkspaceStore.ParseAbout("I couldn't."));
+            Descriptions.ParseAbout("""Here: {"files":[{"path":"a.cs","about":"Adds."},{"path":"`b.cs`","about":null}]}"""));
+        Assert.Null(Descriptions.ParseAbout("I couldn't."));
         Assert.Equal([new AgentEvent("session", "s"), new AgentEvent("structured", """{"files":[]}"""), new AgentEvent("result", "")],
             ClaudeCodeAgent.Parse("""{"type":"result","subtype":"success","is_error":false,"result":"","session_id":"s","structured_output":{"files":[]}}"""));
     }
@@ -111,10 +112,10 @@ public class ClaudeCodeTests
             const string v1 = """{"v":1,"projects":[{"id":"p1","name":"Isoblock"}],"changes":[]}""";
             File.WriteAllText(file, v1);
 
-            var store = new WorkspaceStore(file, new FakeAgent());
-            store.Commit();
+            var store = new Parts(file, new FakeAgent());
+            store.Data.Commit();
 
-            Assert.Empty(store.D.Projects);
+            Assert.Empty(store.Data.D.Projects);
             Assert.Equal(v1, File.ReadAllText(Path.Combine(dir, "workspace.v1.json")));
             Assert.Contains("\"v\":2", File.ReadAllText(file));
         }

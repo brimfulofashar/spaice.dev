@@ -1,4 +1,4 @@
-using AIWorkspace.App.Services;
+using AIWorkspace.App.Base;
 using Avalonia.Headless.XUnit;
 using Xunit;
 
@@ -12,7 +12,7 @@ public sealed class StartTests
         app.Write(path, text);
         AppHarness.Git(app.Folder, "add", path);
         AppHarness.Git(app.Folder, "-c", "user.name=Me", "-c", "user.email=me@example.invalid", "commit", "--quiet", "-m", message);
-        app.Store.Sol(app.Project.Id)!.Touch();
+        app.Store.Solutions.Sol(app.Project.Id)!.Touch();
     }
 
     static string[] Files(string folder, string branch) => AppHarness.Git(folder, "ls-tree", "-r", "--name-only", branch).Split('\n', StringSplitOptions.RemoveEmptyEntries);
@@ -24,10 +24,10 @@ public sealed class StartTests
     {
         using var app = new AppHarness(seed: false);
         app.OpenProject();
-        var s = app.Store.Sol(app.Project.Id)!;
+        var s = app.Store.Solutions.Sol(app.Project.Id)!;
         Assert.Null(s.Ahead);
         app.NewFeature("Shop");
-        app.NewFeature("Banner", app.Store.U.Node);
+        app.NewFeature("Banner", app.Store.Data.U.Node);
         s.Switch("main");
         Commit(app, "about.html", "<p>About us</p>\n", "Add an about page");
         Commit(app, "js/app.js", "function start() {\n  console.log('go');\n}\n\nstart();\n", "Say go");
@@ -48,9 +48,9 @@ public sealed class StartTests
         Assert.All(s.WorkFeatures(), f => Assert.Empty(f.Changes));
 
         // Work and a release go on from there, and a second move makes r2.
-        app.Store.SelectNode(WorkspaceStore.NodeId(app.Project.Id, "Hours"));
+        app.Store.Navigation.SelectNode(Tree.NodeId(app.Project.Id, "Hours"));
         app.Prompt("Add the opening hours", () => app.Write("hours.html", "<p>9 to 5</p>\n"));
-        app.Done(app.Store.U.Task!);
+        app.Done(app.Store.Data.U.Task!);
         s.Release("v1", ["Hours"]);
         Assert.Contains("about.html", Files(app.Folder, "main"));
         Assert.Contains("hours.html", Files(app.Folder, "main"));
@@ -62,7 +62,7 @@ public sealed class StartTests
     public void The_start_stays_where_it_is_once_a_feature_has_work()
     {
         using var app = new AppHarness();
-        var s = app.Store.Sol(app.Project.Id)!;
+        var s = app.Store.Solutions.Sol(app.Project.Id)!;
         s.Switch("main");
         Commit(app, "about.html", "<p>About us</p>\n", "Add an about page");
         Assert.False(s.Ahead!.CanMove);
@@ -77,12 +77,12 @@ public sealed class StartTests
     {
         using var app = new AppHarness(seed: false, remote: true);
         app.OpenProject();
-        var s = app.Store.Sol(app.Project.Id)!;
+        var s = app.Store.Solutions.Sol(app.Project.Id)!;
         Commit(app, "about.html", "<p>About us</p>\n", "Add an about page");
         s.StartFromTrunk();
         app.NewFeature("Hours");
         app.Prompt("Add the opening hours", () => app.Write("hours.html", "<p>9 to 5</p>\n"));
-        app.Done(app.Store.U.Task!);
+        app.Done(app.Store.Data.U.Task!);
         s.Push(["Hours"]);
 
         var folder = Path.Combine(Path.GetDirectoryName(app.Folder)!, "clone");

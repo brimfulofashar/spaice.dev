@@ -1,0 +1,128 @@
+@using System.Collections.Immutable
+@inject Activity Activity
+@inject AllWork AllWork
+@inject CommandLog CommandLog
+@inject Conversation Conversation
+@inject InlineNames InlineNames
+@inject Navigation Navigation
+@inject Period Period
+@inject Publishing Publishing
+@inject Reopening Reopening
+@inject Solutions Solutions
+@inject SubTasks SubTasks
+@inject TaskBook TaskBook
+@inject Tree Tree
+@inject Workers Workers
+@* The picked feature's tasks and those of the features below it, as a tree of tasks and sub-tasks. The agent's every step
+   draws the window again; the tree is, only when something in it has changed. *@
+@{ _changed = false; }
+@if (_rows.Count == 0)
+{
+    <TextBlock Classes="empty" Text="@_empty" />
+}
+else
+{
+    <TreeView T="TreeItem" Classes="tree tasks" ScrollViewer.HorizontalScrollBarVisibility="@AC.Primitives.ScrollBarVisibility.Disabled" ItemsSource="@_tree.Roots" ItemChildren="i => i.Children"
+              IsItemExpanded="IsOpen" OnItemExpandedChanged="e => Navigation.SetTaskFold(e.Item.Key, e.IsExpanded)"
+              SelectedItem="@_tree.Find(Data.U.Task)" OnSelectionChanged="Picked" OnKeyDown="Keys"
+              Margin="@(new A.Thickness(2, 4))">
+        <ItemTemplate>
+            @if (context.Kind == "new")
+            {
+                <InlineName Data="Data" Placeholder="Sub-task title" />
+            }
+            else if (_rows.GetValueOrDefault(context.Key) is { } row)
+            {
+                <TaskRow Data="Data" Row="@row" />
+            }
+        </ItemTemplate>
+    </TreeView>
+}
+
+@code {
+    readonly TreeItems _tree = new();
+    Dictionary<string, TaskRow.Shown> _rows = [];
+    ILookup<string?, WorkTask> _kids = Array.Empty<WorkTask>().ToLookup(t => t.Parent);
+    HashSet<string> _folded = [];
+    string _empty = "";
+    string? _picked;
+    bool _changed = true;
+
+    [Parameter] public AppData Data { get; set; } = default!;
+    [Parameter] public FeatureNode Node { get; set; } = default!;
+
+    protected override bool ShouldRender() => _changed;
+
+    /// <summary>Reads what the tree shows now, and whether that is anything new.</summary>
+    protected override void OnParametersSet()
+    {
+        var (roots, rows, folded, empty, picked) = (_tree.Roots, _rows, _folded, _empty, _picked);
+        var under = Tree.Subtree(Node.Id).ToHashSet();
+        var tasks = Data.D.Tasks.Where(t => under.Contains(t.Node)).OrderBy(t => t.Time).ToList();
+        var ids = tasks.Select(t => t.Id).ToHashSet();
+        _kids = tasks.ToLookup(t => t.Parent is { } parent && ids.Contains(parent) ? parent : null);
+        var filtering = Period.Filtering;
+        _rows = tasks.ToDictionary(t => t.Id, t => RowOf(t, filtering));
+        _folded = Data.U.TaskFolded.ToHashSet();
+        _picked = Data.U.Task;
+        _empty = tasks.Count > 0 ? ""
+            : Node.IsTrunk ? $"/{Node.Feature} holds the releases, not work: {string.Join(", ", Solutions.Sol(Node.Project)?.Releases().Select(r => r.Name) ?? [])}. Pick a feature to work in, or ask about the project in the chat: the questions are listed here."
+            : $"No tasks yet. Describe one in the chat to start it: {Workers.CurrentAgent.Name} works on it in the task's own folder.";
+        _tree.Update(_kids[null].SelectMany(Items).ToImmutableList());
+        _changed = !ReferenceEquals(roots, _tree.Roots) || picked != _picked || empty != _empty || !folded.SetEquals(_folded)
+                   || rows.Count != _rows.Count || _rows.Any(r => rows.GetValueOrDefault(r.Key) != r.Value);
+    }
+
+    /// <summary>A task and its sub-tasks as tree items, with a slot for a sub-task being added.</summary>
+    ImmutableList<TreeItem> Items(WorkTask t)
+    {
+        var kids = _kids[t.Id].SelectMany(Items).ToImmutableList();
+        if (Navigation.Edit is { Kind: 't', IsNew: true } e && e.Parent == t.Id)
+            kids = kids.Add(new TreeItem("new", "+" + t.Id));
+        return [new TreeItem("task", t.Id, kids)];
+    }
+
+    bool IsOpen(TreeItem item)
+        => item.Kind == "task" && (!_folded.Contains(item.Key) || Navigation.Edit is { Kind: 't', IsNew: true } e && e.Parent == item.Key);
+
+    void Picked(AC.SelectionChangedEventArgs e)
+    {
+        if (e.AddedItems is [TreeItem { Kind: "task" } item] && item.Key != Data.U.Task)
+        {
+            CommandLog.Echo("/task " + TaskBook.Task(item.Key)?.Title);
+            Navigation.SelectTask(item.Key);
+        }
+    }
+
+    /// <summary>F2 renames the picked task, Space ticks it done, Delete removes it (after asking).</summary>
+    void Keys(AI.KeyEventArgs e)
+    {
+        if (e.Source is AC.TextBox || TaskBook.Task(Data.U.Task) is not { } t) return;
+        if (e.Key == AI.Key.F2) InlineNames.BeginEdit(new InlineEdit('t', false, t.Id));
+        else if (e.Key == AI.Key.Space) _ = Reopening.ToggleDone(t.Id);
+        else if (e.Key == AI.Key.Delete) { CommandLog.Echo("/task delete"); SubTasks.AskDeleteTask(); }
+    }
+
+    TaskRow.Shown RowOf(WorkTask t, bool filtering)
+    {
+        var id = t.Id;
+        var kids = _kids[id].ToList();
+        var counted = kids.Where(k => !k.Rejected).ToList();
+        var recs = t.Recordings.Count;
+        var running = Activity.IsRunning(id);
+        var recording = Activity.IsRecording(id) || Activity.IsClosing(id);
+        var meta = string.Join(" · ", new[]
+        {
+            t.Parent is null && t.Node != Node.Id ? Tree.Node(t.Node)?.Name : null,
+            Conversation.StateOf(t),
+            recs > 1 ? $"{recs} recordings" : null,
+            Publishing.NotPushed(t) ? "not pushed" : null,
+            counted.Count > 0 ? $"{counted.Count(k => k.Done)}/{counted.Count} sub-tasks done" : null,
+            When(t.Time),
+        }.Where(x => !string.IsNullOrEmpty(x)));
+        return new(id, t.Title, t.Feature, meta, t.Done, !running && !recording && !Workers.IsBuilding(t),
+            filtering && !TaskBook.TaskSubtree(id).Any(x => TaskBook.Task(x) is { } y && Period.TaskInPeriod(y)),
+            Navigation.Edit is { Kind: 't', IsNew: false } e && e.Id == id, TaskBook.IsQuestion(t),
+            AllWork.MadeFor(t)?.Id, AllWork.MadeForText(t), t.Rejected);
+    }
+}

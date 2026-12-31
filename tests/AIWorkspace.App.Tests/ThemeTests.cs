@@ -1,4 +1,4 @@
-using AIWorkspace.App.Services;
+using AIWorkspace.App.Frame;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Presenters;
@@ -17,7 +17,7 @@ public class ThemeTests
 {
     static void Run(AppHarness app, string command)
     {
-        app.Wait(app.Store.Submit(command)!);
+        app.Wait(app.Store.PromptLine.Submit(command)!);
         app.Pump();
     }
 
@@ -25,40 +25,40 @@ public class ThemeTests
     public void The_colours_follow_the_system_until_light_or_dark_is_chosen_and_the_choice_is_kept()
     {
         using var app = new AppHarness();
-        Assert.Null(app.Store.U.Theme);
+        Assert.Null(app.Store.Data.U.Theme);
         Assert.Equal(ThemeVariant.Default, app.Window.RequestedThemeVariant);
-        Assert.False(app.Store.ShowsDark);   // the tests' system is light
+        Assert.False(app.Store.Blades.ShowsDark);   // the tests' system is light
         Run(app, "/theme");
-        Assert.StartsWith("The colours follow your system's, light now.", app.Store.Shell[^1].Text);
+        Assert.StartsWith("The colours follow your system's, light now.", app.Store.CommandLog.Shell[^1].Text);
 
         // The button in the top bar goes to the other one, and shows its command, as every click does.
         app.Click(app.Named("Switch to dark"));
-        Assert.Equal(("dark", ThemeVariant.Dark, true), (app.Store.U.Theme, app.Window.ActualThemeVariant, app.Store.ShowsDark));
-        Assert.Equal("/theme dark", app.Store.Shell[^1].Text);
+        Assert.Equal(("dark", ThemeVariant.Dark, true), (app.Store.Data.U.Theme, app.Window.ActualThemeVariant, app.Store.Blades.ShowsDark));
+        Assert.Equal("/theme dark", app.Store.CommandLog.Shell[^1].Text);
         app.Click(app.Named("Switch to light"));
-        Assert.Equal(("light", ThemeVariant.Light), (app.Store.U.Theme, app.Window.ActualThemeVariant));
+        Assert.Equal(("light", ThemeVariant.Light), (app.Store.Data.U.Theme, app.Window.ActualThemeVariant));
 
         Run(app, "/theme dark");
         Run(app, "/theme");
-        Assert.Equal("The colours are dark. /theme system follows your system's.", app.Store.Shell[^1].Text);
+        Assert.Equal("The colours are dark. /theme system follows your system's.", app.Store.CommandLog.Shell[^1].Text);
         Run(app, "/theme pink");
-        Assert.Equal(("err", "/theme light, dark or system"), (app.Store.Shell[^1].Who, app.Store.Shell[^1].Text));
-        Assert.Equal(["light", "dark", "system"], app.Store.Suggest("/theme ").Select(s => s.Label));
+        Assert.Equal(("err", "/theme light, dark or system"), (app.Store.CommandLog.Shell[^1].Who, app.Store.CommandLog.Shell[^1].Text));
+        Assert.Equal(["light", "dark", "system"], app.Store.Completion.Suggest("/theme ").Select(s => s.Label));
 
         // A change told from the background, as an agent's work is, leaves the colours alone and breaks nothing.
-        app.Wait(Task.Run(() => app.Store.ShowsDark = false));
+        app.Wait(Task.Run(() => app.Store.Blades.ShowsDark = false));
         app.Pump();
-        Assert.Equal((ThemeVariant.Dark, true), (app.Window.ActualThemeVariant, app.Store.ShowsDark));
+        Assert.Equal((ThemeVariant.Dark, true), (app.Window.ActualThemeVariant, app.Store.Blades.ShowsDark));
 
         // The next time, the window opens in them.
-        var store = App.Store;
-        App.Store = new WorkspaceStore(app.DataFile, app.Agent);
+        var open = App.Open;
+        App.Open = new Spaice(app.DataFile, app.Agent);
         var next = new MainWindow();
-        Assert.Equal((ThemeVariant.Dark, true), (next.ActualThemeVariant, App.Store.ShowsDark));
-        App.Store = store;
+        Assert.Equal((ThemeVariant.Dark, true), (next.ActualThemeVariant, App.Open.Get<Blades>().ShowsDark));
+        App.Open = open;
 
         Run(app, "/theme system");
-        Assert.Equal((null, ThemeVariant.Light), (app.Store.U.Theme, app.Window.ActualThemeVariant));
+        Assert.Equal((null, ThemeVariant.Light), (app.Store.Data.U.Theme, app.Window.ActualThemeVariant));
     }
 
     static double Contrast(Color a, Color b)
@@ -105,7 +105,7 @@ public class ThemeTests
         Run(app, "/files tree");
         Run(app, "/diffview inline");
         Run(app, "/diffview whole");
-        app.Store.ToggleCheck(app.BannerNode);
+        app.Store.Picks.ToggleCheck(app.BannerNode);
         Soft(app, theme, "tree");
         app.Prompt()!.Focus();
         app.Prompt()!.Text = "/pro";

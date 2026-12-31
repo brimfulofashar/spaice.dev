@@ -1,5 +1,7 @@
+using AIWorkspace.App.Agents;
+using AIWorkspace.App.Base;
 using AIWorkspace.App.Model;
-using AIWorkspace.App.Services;
+using AIWorkspace.App.Tasks;
 using Avalonia.Headless.XUnit;
 using Xunit;
 
@@ -20,15 +22,15 @@ public sealed class HandOverTests
         return app;
     }
 
-    private static string NodeOf(AppHarness app, string feature) => WorkspaceStore.NodeId(app.Project.Id, feature);
+    private static string NodeOf(AppHarness app, string feature) => Tree.NodeId(app.Project.Id, feature);
 
     /// <summary>Starts a task in a feature; returns it, and its run.</summary>
     private static (WorkTask Task, Task Run) Start(AppHarness app, string feature, string prompt)
     {
-        app.Store.SelectNode(NodeOf(app, feature));
-        app.Store.ClearTask();
-        var run = app.Store.Send(prompt);
-        return (app.Store.D.Tasks[^1], run);
+        app.Store.Navigation.SelectNode(NodeOf(app, feature));
+        app.Store.Navigation.ClearTask();
+        var run = app.Store.Prompts.Send(prompt);
+        return (app.Store.Data.D.Tasks[^1], run);
     }
 
     /// <summary>Starts a task whose agent is at work until the source returned is set.</summary>
@@ -48,25 +50,25 @@ public sealed class HandOverTests
     private static void Settle(AppHarness app)
     {
         // What goes on may have more go on.
-        for (Task? was = null; was != app.Store.HandingOver;)
+        for (Task? was = null; was != app.Store.Activity.GoingOn;)
         {
-            app.Wait(was = app.Store.HandingOver);
+            app.Wait(was = app.Store.Activity.GoingOn);
             app.WaitForAgent();
             app.WaitForRecording();
         }
-        app.Wait(app.Store.Keeping);
+        app.Wait(app.Store.RepositoryNotes.Keeping);
         app.Pump();
     }
 
-    private static WorkTask AskedOf(AppHarness app, WorkTask t) => Assert.Single(app.Store.D.Tasks, x => x.AskedBy == t.Id);
+    private static WorkTask AskedOf(AppHarness app, WorkTask t) => Assert.Single(app.Store.Data.D.Tasks, x => x.AskedBy == t.Id);
 
-    private static List<string> FilesIn(AppHarness app, string feature) => app.Store.Sol(app.Project.Id)!.FilesOf(feature).ToList();
+    private static List<string> FilesIn(AppHarness app, string feature) => app.Store.Solutions.Sol(app.Project.Id)!.FilesOf(feature).ToList();
 
-    private static bool Uses(AppHarness app, string feature, string used) => app.Store.Sol(app.Project.Id)!.UsesOf().GetValueOrDefault(feature, []).Contains(used);
+    private static bool Uses(AppHarness app, string feature, string used) => app.Store.Solutions.Sol(app.Project.Id)!.UsesOf().GetValueOrDefault(feature, []).Contains(used);
 
     private static void OnlyEdited(AppHarness app, WorkTask t, string path)
     {
-        Assert.Equal(1, app.Store.FileCount(t));
+        Assert.Equal(1, app.Store.Conversation.FileCount(t));
         Assert.True(File.Exists(Path.Combine(app.FolderOf(t), path)));
     }
 
@@ -80,11 +82,11 @@ public sealed class HandOverTests
     [Fact]
     public void A_request_is_read_from_the_end_of_a_reply()
     {
-        Assert.Equal(("I need the footer's styles.", "Shop/Footer", "Add a class.\nIt is grey."), WorkspaceStore.HandOverIn("I need the footer's styles.\r\n\r\n```handover\r\nfeature: `/main/Shop/Footer`\r\nchange: Add a class.\nIt is grey.\n```\n"));
-        Assert.Equal(("", "Footer", "x: y"), WorkspaceStore.HandOverIn("~~~Hand-over\nFeature: Footer\nChange:\nx: y\n"));   // not closed
-        Assert.Equal("Use\n```css\na {}\n```", WorkspaceStore.HandOverIn("````handover\nfeature: Footer\nchange: Use\n```css\na {}\n```\n````")!.Value.Work);
+        Assert.Equal(("I need the footer's styles.", "Shop/Footer", "Add a class.\nIt is grey."), HandOvers.HandOverIn("I need the footer's styles.\r\n\r\n```handover\r\nfeature: `/main/Shop/Footer`\r\nchange: Add a class.\nIt is grey.\n```\n"));
+        Assert.Equal(("", "Footer", "x: y"), HandOvers.HandOverIn("~~~Hand-over\nFeature: Footer\nChange:\nx: y\n"));   // not closed
+        Assert.Equal("Use\n```css\na {}\n```", HandOvers.HandOverIn("````handover\nfeature: Footer\nchange: Use\n```css\na {}\n```\n````")!.Value.Work);
         foreach (var none in new[] { null, "", "Done.", "```\nfeature: Footer\nchange: x\n```", "```handover\nfeature: Footer\n```", "```handover\nchange: x\n```", "I could write ```handover to ask." })
-            Assert.Null(WorkspaceStore.HandOverIn(none));
+            Assert.Null(HandOvers.HandOverIn(none));
     }
 
     [Fact]
@@ -153,8 +155,8 @@ public sealed class HandOverTests
             if (r.Prompt.StartsWith("The change you asked for", StringComparison.Ordinal)) { Put(r.Folder, "css/sale.css", ".sale {}\n"); return "Done with .note."; }
             return Asks("Footer");
         });
-        app.Store.SelectNode(NodeOf(app, "Footer"));
-        app.Wait(app.Store.Submit("/feature model opus")!);
+        app.Store.Navigation.SelectNode(NodeOf(app, "Footer"));
+        app.Wait(app.Store.PromptLine.Submit("/feature model opus")!);
         var (grey, going, hold) = AtWork(app, "Footer", "Make the footer grey");
         var (t, run) = Start(app, "Banner", "Add a sale banner");
         app.Wait(run);
@@ -163,17 +165,17 @@ public sealed class HandOverTests
         var r = AskedOf(app, t);
         Assert.NotNull(r.Queued);
         Assert.DoesNotContain(t.Id, app.Store.Activity.Running);
-        Assert.Equal("waits for a change in /Footer", app.Store.StateOf(t));
-        Assert.Contains("In line: it starts when the work on “Make the footer grey” there ends.", app.Store.HandOverOf(t)!.Text);
-        Assert.Equal("This task waits for a change in /Footer. /handover says how far it is; /handover drop goes on without it.", app.Store.PromptBlocked());
+        Assert.Equal("waits for a change in /Footer", app.Store.Conversation.StateOf(t));
+        Assert.Contains("In line: it starts when the work on “Make the footer grey” there ends.", app.Store.HandOvers.HandOverOf(t)!.Text);
+        Assert.Equal("This task waits for a change in /Footer. /handover says how far it is; /handover drop goes on without it.", app.Store.PromptLine.PromptBlocked());
         app.Screenshot("90-handover-in-line");
-        app.Store.SelectNode(NodeOf(app, "Footer"));
-        Assert.Contains("waiting for a change in /Footer: Add a sale banner in /Banner", app.Store.JobsElsewhere().Select(app.Store.JobText));
+        app.Store.Navigation.SelectNode(NodeOf(app, "Footer"));
+        Assert.Contains("waiting for a change in /Footer: Add a sale banner in /Banner", app.Store.JobList.JobsElsewhere().Select(app.Store.AllWork.JobText));
         // The list of all work says who waits for whom.
-        var item = app.Store.Work().Single(w => w.Task == t);
+        var item = app.Store.AllWork.Work().Single(w => w.Task == t);
         Assert.Equal((WorkKind.Waiting, true, $"waits for “{r.Title}” there, which starts when “Make the footer grey” is out of the way"), (item.Kind, item.CanStop, item.Why));
-        Assert.Equal(2, app.Store.Work().Count);
-        app.Wait(app.Store.Submit("/jobs open")!);
+        Assert.Equal(2, app.Store.AllWork.Work().Count);
+        app.Wait(app.Store.PromptLine.Submit("/jobs open")!);
         app.Screenshot("92-who-waits");
 
         hold.SetResult();
@@ -182,7 +184,7 @@ public sealed class HandOverTests
         // Its own task, beside the other's edits, which are the user's to record.
         Assert.True(r.Done);
         Assert.False(grey.Done);
-        Assert.True(app.Store.HasEdits(grey));
+        Assert.True(app.Store.TaskBook.HasEdits(grey));
         Assert.Contains("css/footer.css", FilesIn(app, "Footer"));
         Assert.DoesNotContain("css/grey.css", FilesIn(app, "Footer"));
         var there = app.Agent.Prompts.Single(x => x.Folder.EndsWith(r.Id, StringComparison.Ordinal));
@@ -215,21 +217,21 @@ public sealed class HandOverTests
         var (t, run) = Start(app, "Banner", "Add a sale banner");
         app.Wait(run);
         app.Pump();
-        var status = app.Store.HandOverOf(t)!;
+        var status = app.Store.HandOvers.HandOverOf(t)!;
         Assert.Equal((false, true, true), (status.Begun, status.Asks, status.CanWait));
         Assert.Contains("“Make the footer grey” there has edits not recorded yet, and nobody is working on it.", status.Text);
         Assert.Equal(2, app.Agent.Prompts.Count);
         app.Screenshot("91-handover-asks");
         app.Click(app.ButtonWithText("Wait"));
-        Assert.Contains("Waits until the edits of “Make the footer grey” there are recorded.", app.Store.HandOverOf(t)!.Text);
-        Assert.Contains("/handover wait", app.Store.Chat().Blocks.SelectMany(b => b.Entries).Select(e => e.Line?.Text));
+        Assert.Contains("Waits until the edits of “Make the footer grey” there are recorded.", app.Store.HandOvers.HandOverOf(t)!.Text);
+        Assert.Contains("/handover wait", app.Store.Conversation.Chat().Blocks.SelectMany(b => b.Entries).Select(e => e.Line?.Text));
         Assert.Equal(2, app.Agent.Prompts.Count);
         // Recorded, it goes on by itself, from what is recorded there now.
         app.Done(grey.Id);
         Settle(app);
         Assert.True(AskedOf(app, t).Done);
         Assert.Null(t.Handing);
-        Assert.True(File.Exists(Path.Combine(app.Store.Sol(app.Project.Id)!.Folder, "index.html")));
+        Assert.True(File.Exists(Path.Combine(app.Store.Solutions.Sol(app.Project.Id)!.Folder, "index.html")));
         Assert.Superset(new HashSet<string> { "css/grey.css", "css/footer.css" }, FilesIn(app, "Footer").ToHashSet());
     }
 
@@ -248,9 +250,9 @@ public sealed class HandOverTests
 
         var (one, run) = Start(app, "Banner", "First");
         app.Wait(run);
-        app.Wait(app.Store.Submit("/handover")!);
-        Assert.Contains("Answer with /handover go, /handover wait, /handover here (in /Banner after all) or /handover drop.", app.Store.Chat().Blocks.SelectMany(b => b.Entries).Last(e => e.Line is not null).Line!.Text);
-        app.Wait(app.Store.Submit("/handover go")!);
+        app.Wait(app.Store.PromptLine.Submit("/handover")!);
+        Assert.Contains("Answer with /handover go, /handover wait, /handover here (in /Banner after all) or /handover drop.", app.Store.Conversation.Chat().Blocks.SelectMany(b => b.Entries).Last(e => e.Line is not null).Line!.Text);
+        app.Wait(app.Store.PromptLine.Submit("/handover go")!);
         Settle(app);
         Assert.True(AskedOf(app, one).Done);
         Assert.False(grey.Done);
@@ -259,19 +261,19 @@ public sealed class HandOverTests
 
         var (two, again) = Start(app, "Banner", "Second");
         app.Wait(again);
-        app.Wait(app.Store.Submit("/handover here")!);
+        app.Wait(app.Store.PromptLine.Submit("/handover here")!);
         Settle(app);
-        Assert.DoesNotContain(app.Store.D.Tasks, x => x.AskedBy == two.Id);
+        Assert.DoesNotContain(app.Store.Data.D.Tasks, x => x.AskedBy == two.Id);
         OnlyEdited(app, two, "css/own-note.css");
         app.Done(two.Id);
 
         var (three, last) = Start(app, "Banner", "Third");
         app.Wait(last);
-        Assert.Null(app.Store.Submit("Without it, then"));   // it waits for an answer
-        app.Wait(app.Store.Submit("/handover drop")!);
+        Assert.Null(app.Store.PromptLine.Submit("Without it, then"));   // it waits for an answer
+        app.Wait(app.Store.PromptLine.Submit("/handover drop")!);
         Assert.Null(three.Handing);
-        Assert.DoesNotContain(app.Store.D.Tasks, x => x.AskedBy == three.Id);
-        app.Wait(app.Store.Submit("Without it, then")!);
+        Assert.DoesNotContain(app.Store.Data.D.Tasks, x => x.AskedBy == three.Id);
+        app.Wait(app.Store.PromptLine.Submit("Without it, then")!);
         Assert.Equal("Fine.", three.Reply);
     }
 
@@ -296,21 +298,21 @@ public sealed class HandOverTests
         app.Agent.Work = plain;
         var (banner, one) = Start(app, "Banner", "In the banner");
         app.Wait(one);
-        app.Store.HandOverWait(banner.Id);
+        app.Store.HandOvers.HandOverWait(banner.Id);
         var (footer, two) = Start(app, "Footer", "In the footer");
         app.Wait(two);
         // The banner's task waits for the footer's to be recorded, so that can't wait for the banner's.
-        var status = app.Store.HandOverOf(footer)!;
+        var status = app.Store.HandOvers.HandOverOf(footer)!;
         Assert.Contains("“In the banner” there has edits not recorded yet, and waits for this task itself", status.Text);
         Assert.Equal((true, false), (status.Asks, status.CanWait));
-        app.Store.HandOverWait(footer.Id);
+        app.Store.HandOvers.HandOverWait(footer.Id);
         Assert.Null(footer.Handing!.Way);
-        Assert.Equal("There are no edits to wait for, or their task waits for this one.", app.Store.Problem!.Text);
-        app.Wait(app.Store.HandOverGo(footer.Id));
+        Assert.Equal("There are no edits to wait for, or their task waits for this one.", app.Store.Notices.Problem!.Text);
+        app.Wait(app.Store.HandOvers.HandOverGo(footer.Id));
         Settle(app);
         Assert.Null(footer.Handing);
         Assert.Contains("Nothing was changed in /Banner after all.", footer.Messages.Select(m => m.Text));
-        Assert.DoesNotContain(app.Store.D.Tasks, x => x.AskedBy == footer.Id);
+        Assert.DoesNotContain(app.Store.Data.D.Tasks, x => x.AskedBy == footer.Id);
     }
 
     [AvaloniaFact]
@@ -325,12 +327,12 @@ public sealed class HandOverTests
         var (t, run) = Start(app, "Banner", "Go on for ever");
         app.Wait(run);
         Settle(app);
-        Assert.Equal(WorkspaceStore.HandOversMost, made);
-        Assert.Contains($"This would be change number {made + 1} in other features since your last prompt.", app.Store.HandOverOf(t)!.Text);
-        Assert.Equal(made + 1, app.Store.D.Tasks.Count(x => x.AskedBy == t.Id));
-        app.Wait(app.Store.HandOverGo(t.Id));
+        Assert.Equal(HandOvers.HandOversMost, made);
+        Assert.Contains($"This would be change number {made + 1} in other features since your last prompt.", app.Store.HandOvers.HandOverOf(t)!.Text);
+        Assert.Equal(made + 1, app.Store.Data.D.Tasks.Count(x => x.AskedBy == t.Id));
+        app.Wait(app.Store.HandOvers.HandOverGo(t.Id));
         Settle(app);
-        Assert.Equal(2 * WorkspaceStore.HandOversMost, made);
+        Assert.Equal(2 * HandOvers.HandOversMost, made);
     }
 
     [AvaloniaFact]
@@ -365,8 +367,8 @@ public sealed class HandOverTests
         // One that never gets it is not asked for ever.
         app.Agent.Work = _ => Asks("Header");
         app.Agent.Requests.Clear();
-        app.Wait(app.Store.Send("Again")!);
-        Assert.Equal(WorkspaceStore.HandOversMost + 1, app.Agent.Prompts.Count);
+        app.Wait(app.Store.Prompts.Send("Again")!);
+        Assert.Equal(HandOvers.HandOversMost + 1, app.Agent.Prompts.Count);
         Assert.Contains("asked for a change in another feature that can't be made", t.Messages[^1].Text);
     }
 
@@ -386,17 +388,17 @@ public sealed class HandOverTests
         app.Agent.Error = null;
         var r = AskedOf(app, t);
         Assert.False(r.Done);
-        var status = app.Store.HandOverOf(t)!;
+        var status = app.Store.HandOvers.HandOverOf(t)!;
         Assert.Equal((true, true), (status.Begun, status.Asks));
         Assert.Contains("isn't marked as done (it was stopped, had a problem, or needs a look)", status.Text);
         // The user takes it over: it isn't recorded behind their back, and the first task goes on once they mark it.
-        app.Store.HandOverOf(t);
-        app.Wait(app.Store.Submit("/handover open")!);
-        Assert.Equal(r.Id, app.Store.U.Task);
+        app.Store.HandOvers.HandOverOf(t);
+        app.Wait(app.Store.PromptLine.Submit("/handover open")!);
+        Assert.Equal(r.Id, app.Store.Data.U.Task);
         app.Agent.Work = _ => "There is a class .muted already: use that.";
-        app.Wait(app.Store.Send("Try again")!);
+        app.Wait(app.Store.Prompts.Send("Try again")!);
         Assert.False(r.Done);
-        Assert.True(app.Store.IsHanding(t));
+        Assert.True(app.Store.TaskBook.IsHanding(t));
         app.Agent.Work = _ => "Used .muted.";
         app.Done(r.Id);
         Settle(app);
@@ -420,14 +422,14 @@ public sealed class HandOverTests
 
         // A change nobody has begun isn't rejected by itself: the task that waits for it says what is to happen.
         var r = AskedOf(app, t);
-        app.Wait(app.Store.Reject(r.Id));
+        app.Wait(app.Store.Rejecting.Reject(r.Id));
         Assert.False(r.Rejected);
-        Assert.Contains("“Add a sale banner” waits for it", app.Store.Problem!.Text);
+        Assert.Contains("“Add a sale banner” waits for it", app.Store.Notices.Problem!.Text);
 
         // With the task that asked, it goes: it was only for that one.
-        app.Wait(app.Store.Reject(other.Id));
+        app.Wait(app.Store.Rejecting.Reject(other.Id));
         Assert.True(other is { Rejected: true, Handing: null });
-        Assert.DoesNotContain(app.Store.D.Tasks, x => x.AskedBy == other.Id);
+        Assert.DoesNotContain(app.Store.Data.D.Tasks, x => x.AskedBy == other.Id);
 
         // One that was begun, and failed, can be: the task that waited says so, and takes prompts again.
         app.Agent.Error = "No quota left";
@@ -435,14 +437,14 @@ public sealed class HandOverTests
         app.Wait(going);
         Settle(app);
         app.Agent.Error = null;
-        Assert.True(app.Store.IsHanding(t) && r.Queued is null);
-        app.Wait(app.Store.Reject(r.Id));
+        Assert.True(app.Store.TaskBook.IsHanding(t) && r.Queued is null);
+        app.Wait(app.Store.Rejecting.Reject(r.Id));
         Assert.True(r.Rejected);
         Assert.Null(t.Handing);
         Assert.Equal("“Add a class .note to the footer's styles.” in /Footer, which this one waited for, was rejected. Say how to go on.", t.Messages[^1].Text);
         app.Agent.Work = _ => "Done without.";
-        app.Store.SelectTask(t.Id);
-        app.Wait(app.Store.Send("Do without it")!);
+        app.Store.Navigation.SelectTask(t.Id);
+        app.Wait(app.Store.Prompts.Send("Do without it")!);
         Assert.Equal("Done without.", t.Reply);
     }
 
@@ -477,9 +479,9 @@ public sealed class HandOverTests
         var (t, run) = Start(app, "Banner", "Add a button to the banner");
         app.Wait(run);
         app.Agent.TaskPlan = null;
-        app.Wait(app.Store.ApproveTaskPlan(t.Id));
+        app.Wait(app.Store.Planning.ApproveTaskPlan(t.Id));
         Settle(app);
-        var part = app.Store.D.Tasks.Single(x => x.PartOf == t.Id);
+        var part = app.Store.Data.D.Tasks.Single(x => x.PartOf == t.Id);
         Assert.Equal((true, true), (part.Done, AskedOf(app, part).Done));
         Assert.Equal((null, "Done."), (t.Queued, t.Reply));
 
@@ -495,12 +497,12 @@ public sealed class HandOverTests
         app.Agent.TaskPlan = _ => """{"parts":[{"feature":"/Link","new":true,"purpose":"A link.","work":"Build a link"},{"feature":"/Banner","work":"Use it","uses":["/Link"]}]}""";
         var (u, second) = Start(app, "Banner", "Add a link to the banner");
         app.Wait(second);
-        app.Wait(app.Store.ApproveTaskPlan(u.Id));
+        app.Wait(app.Store.Planning.ApproveTaskPlan(u.Id));
         Settle(app);
-        var link = app.Store.D.Tasks.Single(x => x.PartOf == u.Id);
+        var link = app.Store.Data.D.Tasks.Single(x => x.PartOf == u.Id);
         Assert.False(link.Done);
-        Assert.Contains("waits for a change in another feature", app.Store.PlanStatus(u)!.Value.Text);
-        app.Wait(app.Store.HandOverGo(link.Id));
+        Assert.Contains("waits for a change in another feature", app.Store.Plans.PlanStatus(u)!.Value.Text);
+        app.Wait(app.Store.HandOvers.HandOverGo(link.Id));
         Settle(app);
         Assert.True(link.Done);
         Assert.Equal((null, "Done with it."), (u.Queued, u.Reply));
@@ -515,11 +517,11 @@ public sealed class HandOverTests
         app.Wait(run);
         var copy = app.DataFile + ".2";
         File.Copy(app.DataFile, copy);
-        var other = new WorkspaceStore(copy, new FakeAgent());
-        var again = other.Task(t.Id)!;
-        Assert.Contains("It wasn't begun before the app was closed.", other.HandOverOf(again)!.Text);
-        Assert.True(other.HandOverOf(again)!.Asks);
-        app.Wait(other.HandingOver);
+        var other = new Parts(copy, new FakeAgent());
+        var again = other.TaskBook.Task(t.Id)!;
+        Assert.Contains("It wasn't begun before the app was closed.", other.HandOvers.HandOverOf(again)!.Text);
+        Assert.True(other.HandOvers.HandOverOf(again)!.Asks);
+        app.Wait(other.Activity.GoingOn);
         hold.SetResult();
         app.Wait(going);
         Settle(app);
@@ -536,16 +538,16 @@ public sealed class HandOverTests
         app.Wait(Start(app, "Footer", "Make the footer grey").Run);
         var (one, run) = Start(app, "Banner", "First");
         app.Wait(run);
-        app.Store.SelectTask(one.Id);
-        app.Store.AskDeleteTask();
-        app.Store.Answer(true);
-        Assert.DoesNotContain(app.Store.D.Tasks, x => x.AskedBy is not null);
+        app.Store.Navigation.SelectTask(one.Id);
+        app.Store.SubTasks.AskDeleteTask();
+        app.Store.Notices.Answer(true);
+        Assert.DoesNotContain(app.Store.Data.D.Tasks, x => x.AskedBy is not null);
 
         var (two, again) = Start(app, "Banner", "Second");
         app.Wait(again);
-        app.Store.GoTo(AskedOf(app, two));
-        app.Store.AskDeleteTask();
-        app.Store.Answer(true);
+        app.Store.Navigation.GoTo(AskedOf(app, two));
+        app.Store.SubTasks.AskDeleteTask();
+        app.Store.Notices.Answer(true);
         Assert.Null(two.Handing);
         Assert.Equal("The task with the change this one waited for was deleted. Say how to go on.", two.Messages[^1].Text);
     }
@@ -557,12 +559,12 @@ public sealed class HandOverTests
         var (grey, going, hold) = AtWork(app, "Footer", "Make the footer grey");
         var (t, run) = Start(app, "Banner", "Add a sale banner");
         app.Wait(run);
-        app.Store.SelectNode(app.BannerNode);
-        app.Store.SelectTask(t.Id);
-        app.Wait(app.Store.Submit("/stop")!);
+        app.Store.Navigation.SelectNode(app.BannerNode);
+        app.Store.Navigation.SelectTask(t.Id);
+        app.Wait(app.Store.PromptLine.Submit("/stop")!);
         Assert.Contains(grey.Id, app.Store.Activity.Running);
         Assert.Null(t.Handing);
-        Assert.Null(app.Store.PromptBlocked());
+        Assert.Null(app.Store.PromptLine.PromptBlocked());
         hold.SetResult();
         app.Wait(going);
     }

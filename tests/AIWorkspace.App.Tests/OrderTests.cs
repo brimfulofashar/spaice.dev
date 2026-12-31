@@ -1,5 +1,6 @@
-using AIWorkspace.App.Pages;
-using AIWorkspace.App.Services;
+using AIWorkspace.App.Base;
+using AIWorkspace.App.Frame;
+using AIWorkspace.App.Projects;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
@@ -18,7 +19,7 @@ public sealed class OrderTests
         var app = new AppHarness(seed: false);
         app.OpenProject();
         foreach (var f in new[] { "Admin", "Basket", "Catalog" }) app.NewFeature(f, app.RootNode);
-        app.NewFeature("Offers", WorkspaceStore.NodeId(app.Project.Id, "Catalog"));
+        app.NewFeature("Offers", Tree.NodeId(app.Project.Id, "Catalog"));
         app.Pump();
         return app;
     }
@@ -30,18 +31,18 @@ public sealed class OrderTests
             {"features":[{"path":"Admin","purpose":"Staff."},{"path":"Basket","purpose":"What is bought.","uses":["Prices"]},
                          {"path":"Catalog","purpose":"The breads."},{"path":"Catalog/Offers","purpose":"Discounts."},{"path":"Prices","purpose":"What it costs."}]}
             """;
-        app.Store.BeginProjectForm("open");
-        app.Store.PickedFolder(app.Folder);
-        app.Store.SaveProjectForm();
-        app.Store.PForm!.Description = "A bakery.";
-        app.Wait(app.Store.PlanFeatures());
+        app.Store.ProjectForms.BeginProjectForm("open");
+        app.Store.ProjectForms.PickedFolder(app.Folder);
+        app.Store.ProjectForms.SaveProjectForm();
+        app.Store.ProjectForms.PForm!.Description = "A bakery.";
+        app.Wait(app.Store.Mapping.PlanFeatures());
         app.Pump();
         return app;
     }
 
-    static string[] Order(AppHarness app) => app.Store.Kids(app.RootNode).Select(n => n.Name).ToArray();
+    static string[] Order(AppHarness app) => app.Store.Tree.Kids(app.RootNode).Select(n => n.Name).ToArray();
 
-    static string[] Planned(AppHarness app) => app.Store.PForm!.Plan.Select(x => x.Path).ToArray();
+    static string[] Planned(AppHarness app) => app.Store.ProjectForms.PForm!.Plan.Select(x => x.Path).ToArray();
 
     /// <summary>The row of a feature, without those under it.</summary>
     static Control Row(AppHarness app, string key)
@@ -70,7 +71,7 @@ public sealed class OrderTests
     public void Features_can_be_dragged_into_another_order_which_is_kept()
     {
         using var app = WithFeatures();
-        string Id(string f) => WorkspaceStore.NodeId(app.Project.Id, f);
+        string Id(string f) => Tree.NodeId(app.Project.Id, f);
         Assert.Equal(["Admin", "Basket", "Catalog"], Order(app));
         Drag(app, Id("Catalog"), Id("Admin"), 0.1, drop: false);
         Assert.Contains(app.All<TreeViewItem>(), r => r.Classes.Contains("drop-before"));
@@ -82,26 +83,26 @@ public sealed class OrderTests
 
         Drag(app, Id("Catalog"), Id("Admin"), 0.1);
         Assert.Equal(["Catalog", "Admin", "Basket"], Order(app));
-        Assert.Contains(app.Store.Shell, l => l.Text.Contains("/feature move before /Admin"));
+        Assert.Contains(app.Store.CommandLog.Shell, l => l.Text.Contains("/feature move before /Admin"));
         // One that is made stays under its parent.
         Drag(app, Id("Basket"), Id("Catalog/Offers"), 0.5);
         Assert.Equal(["Catalog", "Admin", "Basket"], Order(app));
-        Assert.DoesNotContain(app.Store.Sol(app.Project.Id)!.WorkFeatures(), f => f.Name.Contains("Offers/"));
+        Assert.DoesNotContain(app.Store.Solutions.Sol(app.Project.Id)!.WorkFeatures(), f => f.Name.Contains("Offers/"));
 
         // The order is saved with the workspace.
-        app.Wait(app.Store.Keeping);
-        Assert.Equal(["Catalog", "Admin", "Basket"], new WorkspaceStore(app.DataFile, app.Agent).D.Projects.Single().Order);
+        app.Wait(app.Store.RepositoryNotes.Keeping);
+        Assert.Equal(["Catalog", "Admin", "Basket"], new Parts(app.DataFile, app.Agent).Data.D.Projects.Single().Order);
     }
 
     [AvaloniaFact]
     public void Features_move_with_Alt_and_the_arrow_keys_and_with_commands()
     {
         using var app = WithFeatures();
-        app.MouseClick(Row(app, WorkspaceStore.NodeId(app.Project.Id, "Admin")));
+        app.MouseClick(Row(app, Tree.NodeId(app.Project.Id, "Admin")));
         app.PressKey(Key.Down, PhysicalKey.ArrowDown, RawInputModifiers.Alt);
         Assert.Equal(["Basket", "Admin", "Catalog"], Order(app));
-        Assert.Contains(app.Store.Shell, l => l.Text == "/feature move down");
-        void Run(string command) => app.Wait(app.Store.Submit(command)!);
+        Assert.Contains(app.Store.CommandLog.Shell, l => l.Text == "/feature move down");
+        void Run(string command) => app.Wait(app.Store.PromptLine.Submit(command)!);
         Run("/feature move first");
         Assert.Equal(["Admin", "Basket", "Catalog"], Order(app));
         Run("/feature move after /Catalog");
@@ -116,7 +117,7 @@ public sealed class OrderTests
         using var app = Reviewing();
         Drag(app, "Prices", "Catalog", 0.5);
         Assert.Equal(["Admin", "Basket", "Catalog", "Catalog/Offers", "Catalog/Prices"], Planned(app));
-        Assert.Equal(["Catalog/Prices"], app.Store.PForm!.Plan.Single(x => x.Path == "Basket").Uses);   // what uses it follows
+        Assert.Equal(["Catalog/Prices"], app.Store.ProjectForms.PForm!.Plan.Single(x => x.Path == "Basket").Uses);   // what uses it follows
         Drag(app, "Catalog", "Admin", 0.1);
         Assert.Equal(["Catalog", "Catalog/Offers", "Catalog/Prices", "Admin", "Basket"], Planned(app));
         Drag(app, "Catalog", "Catalog/Offers", 0.5);   // not into itself
@@ -124,7 +125,7 @@ public sealed class OrderTests
         app.Screenshot("drag-review");
         app.Click(app.ButtonWithText("Create with 5 features"));
         app.WaitIdle();
-        Assert.Contains("Catalog/Prices", app.Store.Sol(app.Project.Id)!.WorkFeatures().Select(f => f.Name));
+        Assert.Contains("Catalog/Prices", app.Store.Solutions.Sol(app.Project.Id)!.WorkFeatures().Select(f => f.Name));
         Assert.Equal(["Catalog", "Admin", "Basket"], Order(app));
     }
 
@@ -143,13 +144,13 @@ public sealed class OrderTests
         app.PressKey(Key.Up, PhysicalKey.ArrowUp, RawInputModifiers.Alt);
         app.PressKey(Key.Up, PhysicalKey.ArrowUp, RawInputModifiers.Alt);
         Assert.Equal(["Admin", "Basket", "Catalog", "Catalog/Offers", "Prices"], Planned(app));
-        void Run(string command) => app.Wait(app.Store.Submit(command)!);
+        void Run(string command) => app.Wait(app.Store.PromptLine.Submit(command)!);
         Run("/project move Catalog/Offers under main");
         Assert.Equal(["Admin", "Basket", "Catalog", "Prices", "Offers"], Planned(app));
         Run("/project move Offers before Admin");
         Assert.Equal("Offers", Planned(app)[0]);
-        app.Store.PForm!.Plan.Add(new PlannedFeature { Path = "Admin/offers" });
-        Assert.False(app.Store.MovePlanned("Offers", "under", "Admin"));
-        Assert.Contains("already", app.Store.Problem?.Text);
+        app.Store.ProjectForms.PForm!.Plan.Add(new PlannedFeature { Path = "Admin/offers" });
+        Assert.False(app.Store.Mapping.MovePlanned("Offers", "under", "Admin"));
+        Assert.Contains("already", app.Store.Notices.Problem?.Text);
     }
 }

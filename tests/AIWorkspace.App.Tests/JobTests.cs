@@ -1,5 +1,5 @@
+using AIWorkspace.App.Base;
 using AIWorkspace.App.Model;
-using AIWorkspace.App.Services;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.VisualTree;
@@ -12,25 +12,25 @@ public class JobTests
 {
     static void Run(AppHarness app, string command)
     {
-        app.Wait(app.Store.Submit(command)!);
+        app.Wait(app.Store.PromptLine.Submit(command)!);
         app.Pump();
     }
 
-    static List<string> Jobs(AppHarness app) => app.Store.JobsElsewhere().Select(j => $"[{j.Number}] {app.Store.JobText(j)}").ToList();
+    static List<string> Jobs(AppHarness app) => app.Store.JobList.JobsElsewhere().Select(j => $"[{j.Number}] {app.Store.AllWork.JobText(j)}").ToList();
 
     /// <summary>The line above the Chat blade's prompt, as drawn; null when there is none.</summary>
     static string? Line(AppHarness app)
         => app.All<Border>().First(b => b.Classes.Contains("chat")).GetVisualDescendants().OfType<DockPanel>().FirstOrDefault(d => d.Classes.Contains("job"))
             ?.GetVisualDescendants().OfType<Button>().First(b => b.Classes.Contains("goto")).GetVisualDescendants().OfType<TextBlock>().First().Text;
 
-    static WorkTask New(AppHarness app, string title) => app.Store.D.Tasks.Single(t => t.Title == title);
+    static WorkTask New(AppHarness app, string title) => app.Store.Data.D.Tasks.Single(t => t.Title == title);
 
     /// <summary>Sends a prompt whose run goes on until <see cref="Finish"/>, once its task is planned.</summary>
     static Task Begin(AppHarness app, string prompt, Action work)
     {
         app.Agent.Work = _ => { work(); return "Done so."; };
         app.Agent.Hold = new TaskCompletionSource();
-        var run = app.Store.Submit(prompt)!;
+        var run = app.Store.PromptLine.Submit(prompt)!;
         app.Pump();
         return run;
     }
@@ -49,7 +49,7 @@ public class JobTests
     {
         using var app = new AppHarness();
         app.NewFeature("Menu");
-        app.Store.SelectNode(app.BannerNode);
+        app.Store.Navigation.SelectNode(app.BannerNode);
         var run = Begin(app, "Make the banner red", () => app.Write("css/banner.css", "red\n"));
         Assert.Empty(Jobs(app));   // it's here
         Assert.Null(Line(app));
@@ -71,15 +71,15 @@ public class JobTests
 
         // Typing its number, or clicking it, goes there: then it is no news any more.
         Run(app, "/jobs 1");
-        Assert.Equal(New(app, "Make the banner red").Id, app.Store.U.Task);
-        Assert.Equal(app.Store.Place, app.Store.Shell[^1].At);
+        Assert.Equal(New(app, "Make the banner red").Id, app.Store.Data.U.Task);
+        Assert.Equal(app.Store.Places.Place, app.Store.CommandLog.Shell[^1].At);
         Assert.Null(Line(app));
         Run(app, "/cd /Menu");
         Assert.Empty(Jobs(app));
         Run(app, "/jobs");
-        Assert.Equal("[1] edits not recorded yet: Make the banner red in /Banner", app.Store.Shell[^1].Text);
+        Assert.Equal("[1] edits not recorded yet: Make the banner red in /Banner", app.Store.CommandLog.Shell[^1].Text);
         Run(app, "/jobs 2");
-        Assert.Equal(("err", "There's no job 2. /jobs lists them."), (app.Store.Shell[^1].Who, app.Store.Shell[^1].Text));
+        Assert.Equal(("err", "There's no job 2. /jobs lists them."), (app.Store.CommandLog.Shell[^1].Who, app.Store.CommandLog.Shell[^1].Text));
     }
 
     [AvaloniaFact]
@@ -87,12 +87,12 @@ public class JobTests
     {
         using var app = new AppHarness();
         app.NewFeature("Menu");
-        app.Store.SelectNode(app.BannerNode);
+        app.Store.Navigation.SelectNode(app.BannerNode);
         app.Prompt("Make it red", () => app.Write("css/banner.css", "red\n"));
         Run(app, "/cd /Menu");
         Assert.Empty(Jobs(app));
 
-        app.Store.SelectTask(New(app, "Make it red").Id);
+        app.Store.Navigation.SelectTask(New(app, "Make it red").Id);
         var run = Begin(app, "Now blue", () => app.Write("css/banner.css", "blue\n"));
         Run(app, "/cd /Menu");
         Assert.Equal(["[1] working: Make it red in /Banner"], Jobs(app));
@@ -107,15 +107,15 @@ public class JobTests
     {
         using var app = new AppHarness();
         app.NewFeature("Menu");
-        app.Store.SelectNode(app.RootNode);
+        app.Store.Navigation.SelectNode(app.RootNode);
         var ask = Begin(app, "What is this?", () => { });
         Run(app, "/cd /Menu");
         Assert.Equal("[1] answering: What is this?", Line(app));
         Finish(app, ask);
 
-        app.Store.SelectNode(app.BannerNode);
+        app.Store.Navigation.SelectNode(app.BannerNode);
         var run = Begin(app, "Make the banner red", () => app.Write("css/banner.css", "red\n"));
-        app.Store.SelectNode(WorkspaceStore.NodeId(app.Project.Id, "Menu"));
+        app.Store.Navigation.SelectNode(Tree.NodeId(app.Project.Id, "Menu"));
         app.Pump();
         // What ended comes before what goes on.
         Assert.Equal(["[1] answered: What is this?", "[2] planning: Make the banner red in /Banner"], Jobs(app));
@@ -125,13 +125,13 @@ public class JobTests
         Assert.Equal("[2] problem: Make the banner red in /Banner", Line(app));
         app.Screenshot("65-jobs");
         app.Click(app.ButtonWithText("1 more"));
-        Assert.Equal("[1] answered: What is this?\n[2] problem: Make the banner red in /Banner\n    Out of tokens.", app.Store.Shell[^1].Text);
+        Assert.Equal("[1] answered: What is this?\n[2] problem: Make the banner red in /Banner\n    Out of tokens.", app.Store.CommandLog.Shell[^1].Text);
 
         app.Click(app.All<Button>().First(b => Avalonia.Automation.AutomationProperties.GetName(b) == "Drop the reports"));   // both chats have it
         Assert.Empty(Jobs(app));
-        Assert.Equal("/jobs clear", app.Store.Shell[^1].Text);
+        Assert.Equal("/jobs clear", app.Store.CommandLog.Shell[^1].Text);
         // Its edits are still there to record or discard.
-        Assert.Equal(["2", "open", "clear", "most "], app.Store.Suggest("/jobs ").Select(s => s.Label));
+        Assert.Equal(["2", "open", "clear", "most "], app.Store.Completion.Suggest("/jobs ").Select(s => s.Label));
     }
 
     [AvaloniaFact]
@@ -139,15 +139,15 @@ public class JobTests
     {
         using var app = new AppHarness();
         app.NewFeature("Menu");
-        app.Store.SelectNode(app.BannerNode);
+        app.Store.Navigation.SelectNode(app.BannerNode);
         app.Prompt("Make the banner red", () => app.Write("css/banner.css", "red\n"));
-        var done = app.Store.Submit("/done")!;
-        app.Store.SelectNode(WorkspaceStore.NodeId(app.Project.Id, "Menu"));
+        var done = app.Store.PromptLine.Submit("/done")!;
+        app.Store.Navigation.SelectNode(Tree.NodeId(app.Project.Id, "Menu"));
         Assert.Equal(["[1] recording: Make the banner red in /Banner"], Jobs(app));
         app.Wait(done);
         app.Pump();
         Assert.Equal(["[1] recorded: Make the banner red in /Banner"], Jobs(app));
-        app.Store.D.Tasks.Remove(New(app, "Make the banner red"));
+        app.Store.Data.D.Tasks.Remove(New(app, "Make the banner red"));
         Assert.Empty(Jobs(app));
     }
 
@@ -156,22 +156,22 @@ public class JobTests
     {
         using var app = new AppHarness();
         app.NewFeature("Components");
-        app.NewFeature("Hero", WorkspaceStore.NodeId(app.Project.Id, "Components"));
+        app.NewFeature("Hero", Tree.NodeId(app.Project.Id, "Components"));
         app.NewFeature("Menu");
-        var hero = WorkspaceStore.NodeId(app.Project.Id, "Components/Hero");
-        app.Store.SelectNode(hero);
+        var hero = Tree.NodeId(app.Project.Id, "Components/Hero");
+        app.Store.Navigation.SelectNode(hero);
         app.Agent.TaskPlan = _ => """
             {"parts":[{"feature":"Icons","new":true,"purpose":"Icons.","work":"Build an icon."},
                       {"feature":"Buttons","new":true,"purpose":"Buttons.","work":"Build a button.","uses":["Icons"]},
                       {"feature":"Components/Hero","work":"Build the hero.","uses":["Buttons"]}]}
             """;
         app.Agent.Hold = new TaskCompletionSource();
-        var planned = app.Store.Submit("Create a hero")!;
-        app.Store.SelectNode(WorkspaceStore.NodeId(app.Project.Id, "Menu"));
+        var planned = app.Store.PromptLine.Submit("Create a hero")!;
+        app.Store.Navigation.SelectNode(Tree.NodeId(app.Project.Id, "Menu"));
         Finish(app, planned);
         Assert.Equal("[1] plan to review: Create a hero in /Components/Hero", Line(app));
         var task = New(app, "Create a hero");
-        app.Store.GoTo(task);
+        app.Store.Navigation.GoTo(task);
 
         app.Agent.Work = r =>
         {
@@ -180,12 +180,12 @@ public class JobTests
             return $"Made the {name}.";
         };
         app.Agent.Hold = new TaskCompletionSource();
-        var plan = app.Store.Submit("/plan go")!;
+        var plan = app.Store.PromptLine.Submit("/plan go")!;
         while (app.Store.Activity.Running.Count == 0) app.Pump(1);
         app.Pump();
 
         // Under the task: the part being built, then the one that waits, each with its feature and no heading for it.
-        string[] Shown() => app.Store.Chat().Blocks.Where(b => b.Depth > 0).Select(b => $"{b.Depth} {b.Task!.Title} {(b.IsPart ? "part" : "")} {b.Feature}".TrimEnd()).ToArray();
+        string[] Shown() => app.Store.Conversation.Chat().Blocks.Where(b => b.Depth > 0).Select(b => $"{b.Depth} {b.Task!.Title} {(b.IsPart ? "part" : "")} {b.Feature}".TrimEnd()).ToArray();
         Assert.Equal(["1 Build an icon. part", "1 Build a button. part"], Shown());
         Assert.NotEmpty(app.Texts("[ ] ↳ Build a button."));
         Assert.Contains(app.All<TextBlock>(), t => t.Text?.StartsWith("part in /Buttons · waits for its turn in the plan") == true);
@@ -205,31 +205,31 @@ public class JobTests
         // In the task, the parts come before its own turn, with what was asked, answered and recorded.
         Run(app, "/jobs 1");
         Assert.Equal(["1 Build an icon. part", "1 Build a button. part"], Shown());
-        var icon = app.Store.Chat().Blocks.First(b => b.IsPart);
+        var icon = app.Store.Conversation.Chat().Blocks.First(b => b.IsPart);
         Assert.Equal(["you", "claude", "note"], icon.Entries.Select(e => e.Message!.Who));
         Assert.True(icon.Task!.Done);
         app.Screenshot("68-plan-done");
 
         // A part goes to its own feature, by a command that does the same; there it is a task like any other.
         app.MouseClick(app.All<Button>().First(b => b.Classes.Contains("task") && b.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text == "[✔] ↳ Build an icon.")));
-        Assert.Equal((icon.Task.Node, icon.Task.Id), (app.Store.U.Node, app.Store.U.Task));
-        Assert.Equal("/cd /Icons; /task Build an icon.", app.Store.Shell[^1].Text);
+        Assert.Equal((icon.Task.Node, icon.Task.Id), (app.Store.Data.U.Node, app.Store.Data.U.Task));
+        Assert.Equal("/cd /Icons; /task Build an icon.", app.Store.CommandLog.Shell[^1].Text);
         Run(app, "/cd ..");
         Assert.Equal(["1 Build an icon."], Shown());
 
         // From the task's feature the parts are a level further down, still under it; from main too, once.
-        app.Store.SelectNode(hero);
+        app.Store.Navigation.SelectNode(hero);
         Assert.Equal(["1 Create a hero", "2 Build an icon. part", "2 Build a button. part", "1 Create a hero"], Shown());
-        app.Store.SelectNode(app.RootNode);
-        Assert.Equal(1, app.Store.Chat().Blocks.Count(b => b.Task == icon.Task));
-        Assert.DoesNotContain(app.Store.Chat().Blocks, b => b.Feature == "/Icons");
+        app.Store.Navigation.SelectNode(app.RootNode);
+        Assert.Equal(1, app.Store.Conversation.Chat().Blocks.Count(b => b.Task == icon.Task));
+        Assert.DoesNotContain(app.Store.Conversation.Chat().Blocks, b => b.Feature == "/Icons");
         // /clear in the task clears what was typed in its parts too, as that shows there.
-        app.Store.GoTo(icon.Task);
+        app.Store.Navigation.GoTo(icon.Task);
         Run(app, "/why");
-        app.Store.GoTo(task);
-        Assert.Contains(app.Store.Shell, l => l.At.Task == icon.Task.Id);
+        app.Store.Navigation.GoTo(task);
+        Assert.Contains(app.Store.CommandLog.Shell, l => l.At.Task == icon.Task.Id);
         Run(app, "/clear");
-        Assert.DoesNotContain(app.Store.Shell, l => l.At.Task == icon.Task.Id);
+        Assert.DoesNotContain(app.Store.CommandLog.Shell, l => l.At.Task == icon.Task.Id);
     }
 
     [AvaloniaFact]
@@ -237,12 +237,12 @@ public class JobTests
     {
         using var app = new AppHarness();
         app.NewFeature("Menu");
-        app.Store.SelectNode(app.BannerNode);
+        app.Store.Navigation.SelectNode(app.BannerNode);
         app.Agent.TaskPlan = _ => """{"parts":[{"feature":"Icons","new":true,"work":"Build an icon."},{"feature":"Banner","work":"Use it.","uses":["Icons"]}]}""";
-        app.Wait(app.Store.Send("Add an icon"));
+        app.Wait(app.Store.Prompts.Send("Add an icon"));
         app.Agent.Hold = new TaskCompletionSource();
         app.Agent.Error = "Too many turns.";
-        var plan = app.Store.Submit("/plan go")!;
+        var plan = app.Store.PromptLine.Submit("/plan go")!;
         while (app.Store.Activity.Running.Count == 0) app.Pump(1);
         Run(app, "/cd /Menu");
         Finish(app, plan);

@@ -1,7 +1,7 @@
 <Styles xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:c="using:AIWorkspace.App.Controls"
-        xmlns:p="using:AIWorkspace.App.Pages"
+        xmlns:p="using:AIWorkspace.App.Changes"
         xmlns:mv="using:MarkView.Avalonia">
   <!-- Class names used by the Razor pages. Colours come from the Ws* brushes in App.axaml. -->
   <!-- The blades, their heads, folded strips and cards are drawn; what is inside them is drawn as text, as in a

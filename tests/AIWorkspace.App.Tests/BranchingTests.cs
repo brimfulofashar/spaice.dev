@@ -1,4 +1,5 @@
-using AIWorkspace.App.Services;
+using AIWorkspace.App.Base;
+using AIWorkspace.App.Frame;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
@@ -15,10 +16,10 @@ public class BranchingTests
 
     static void Release(AppHarness app, string name, params string[] nodes)
     {
-        app.Store.ClearChecks();
-        foreach (var n in nodes) app.Store.ToggleCheck(n);
-        app.Store.BeginRelease();
-        app.Wait(app.Store.Release(name));
+        app.Store.Releases.ClearChecks();
+        foreach (var n in nodes) app.Store.Picks.ToggleCheck(n);
+        app.Store.Releases.BeginRelease();
+        app.Wait(app.Store.Releases.Release(name));
     }
 
     [AvaloniaFact]
@@ -28,7 +29,7 @@ public class BranchingTests
         var r0 = Rev(app.Folder, "r0^{commit}");
         Assert.Equal(r0, Rev(app.Folder, "main"));
         Release(app, "v1.0", app.BannerNode);
-        Assert.True(app.Store.Problem is { Good: true }, app.Store.Problem?.Text);
+        Assert.True(app.Store.Notices.Problem is { Good: true }, app.Store.Notices.Problem?.Text);
         Assert.Equal(Rev(app.Folder, "v1.0^{commit}"), Rev(app.Folder, "main"));
 
         app.NewFeature("Checkout", app.RootNode);
@@ -37,8 +38,8 @@ public class BranchingTests
         Assert.Equal(Rev(app.Folder, "Banner"), Rev(app.Folder, "Banner+Close"));
 
         // In the tree both show under main, by their own paths.
-        Assert.Equal(["Banner", "Checkout"], app.Store.Kids(app.RootNode).Select(n => n.Feature));
-        Assert.Equal(["Banner/Close"], app.Store.Kids(app.BannerNode).Select(n => n.Feature));
+        Assert.Equal(["Banner", "Checkout"], app.Store.Tree.Kids(app.RootNode).Select(n => n.Feature));
+        Assert.Equal(["Banner/Close"], app.Store.Tree.Kids(app.BannerNode).Select(n => n.Feature));
     }
 
     [AvaloniaFact]
@@ -46,14 +47,14 @@ public class BranchingTests
     {
         using var app = new AppHarness();
         app.NewFeature("Close", app.BannerNode);
-        var close = WorkspaceStore.NodeId(app.Project.Id, "Banner/Close");
+        var close = Tree.NodeId(app.Project.Id, "Banner/Close");
         app.Prompt("A round button", () => app.Write("css/close.css", ".close { border-radius: 50%; }\n"));
-        app.Done(app.Store.U.Task!);
-        app.Store.ToggleCheck(close);
-        Assert.Equal(["Banner"], app.Store.Selection(app.Project.Id).Uses);
-        app.Store.BeginRelease();
-        app.Wait(app.Store.Release("v1.0"));
-        Assert.True(app.Store.Problem is { Good: true }, app.Store.Problem?.Text);
+        app.Done(app.Store.Data.U.Task!);
+        app.Store.Picks.ToggleCheck(close);
+        Assert.Equal(["Banner"], app.Store.Picks.Selection(app.Project.Id).Uses);
+        app.Store.Releases.BeginRelease();
+        app.Wait(app.Store.Releases.Release("v1.0"));
+        Assert.True(app.Store.Notices.Problem is { Good: true }, app.Store.Notices.Problem?.Text);
         Assert.Contains("css/banner.css", Files(app.Folder, "main"));
         Assert.Contains("css/close.css", Files(app.Folder, "main"));
     }
@@ -63,10 +64,10 @@ public class BranchingTests
     {
         using var app = new AppHarness(seed: false);
         app.OpenProject();
-        Assert.Equal("main", app.Store.Sol(app.Project.Id)!.Head);
-        app.Store.SelectNode(app.RootNode);
+        Assert.Equal("main", app.Store.Solutions.Sol(app.Project.Id)!.Head);
+        app.Store.Navigation.SelectNode(app.RootNode);
         app.Pump();
-        Assert.Null(app.Store.PromptBlocked());
+        Assert.Null(app.Store.PromptLine.PromptBlocked());
         Assert.Equal("Ask about the project…", app.Prompt()!.PlaceholderText);
         Assert.DoesNotContain(app.All<Avalonia.Controls.TextBlock>(), t => t.Text?.Contains("a task in main") == true);
 
@@ -74,8 +75,8 @@ public class BranchingTests
         app.NewFeature("Notes", app.RootNode);
         app.Prompt("Tidy the notes", () => app.Write("notes.txt", "tidied\n"));
         Assert.False(File.Exists(Path.Combine(app.Folder, "notes.txt")));   // it went to the task's folder
-        app.Done(app.Store.U.Task!);
-        Assert.Equal("Notes", app.Store.Sol(app.Project.Id)!.Head);
+        app.Done(app.Store.Data.U.Task!);
+        Assert.Equal("Notes", app.Store.Solutions.Sol(app.Project.Id)!.Head);
         Assert.Contains("notes.txt", Files(app.Folder, "Notes"));
         Assert.DoesNotContain("notes.txt", Files(app.Folder, "main"));
         Assert.Equal("", AppHarness.Git(app.Folder, "status", "--porcelain").Trim());
@@ -85,10 +86,10 @@ public class BranchingTests
     public void Releasing_while_the_folder_is_on_main_leaves_it_on_the_new_release()
     {
         using var app = new AppHarness();
-        var s = app.Store.Sol(app.Project.Id)!;
+        var s = app.Store.Solutions.Sol(app.Project.Id)!;
         s.Switch("main");
         Release(app, "v1.0", app.BannerNode);
-        Assert.True(app.Store.Problem is { Good: true }, app.Store.Problem?.Text);
+        Assert.True(app.Store.Notices.Problem is { Good: true }, app.Store.Notices.Problem?.Text);
         Assert.Equal("main", s.Head);
         Assert.False(s.IsDirty);
         Assert.Contains("banner", app.Read("index.html"));
@@ -100,15 +101,15 @@ public class BranchingTests
     public void Commits_made_on_main_by_hand_are_kept_as_a_feature_when_a_release_takes_their_place()
     {
         using var app = new AppHarness();
-        var s = app.Store.Sol(app.Project.Id)!;
+        var s = app.Store.Solutions.Sol(app.Project.Id)!;
         s.Switch("main");
         app.Write("stray.txt", "by hand\n");
         AppHarness.Git(app.Folder, "add", "stray.txt");
         AppHarness.Git(app.Folder, "-c", "user.name=Me", "-c", "user.email=me@example.invalid", "commit", "--quiet", "-m", "By hand");
         s.Touch();
         Release(app, "v1.0", app.BannerNode);
-        Assert.True(app.Store.Problem is { Good: true }, app.Store.Problem?.Text);
-        Assert.Contains("kept in /main-before-v1.0", app.Store.Problem!.Text);
+        Assert.True(app.Store.Notices.Problem is { Good: true }, app.Store.Notices.Problem?.Text);
+        Assert.Contains("kept in /main-before-v1.0", app.Store.Notices.Problem!.Text);
         Assert.DoesNotContain("stray.txt", Files(app.Folder, "main"));
         Assert.Contains("stray.txt", Files(app.Folder, "main-before-v1.0"));
         Assert.True(s.HasFeature("main-before-v1.0"));
@@ -122,15 +123,15 @@ public class BranchingTests
         {
             app.NewFeature(name, app.RootNode);
             app.Prompt("Heading, " + name, () => app.Write("js/app.js", $"function start() {{\n  console.log('{word}');\n}}\n\nstart();\n"));
-            app.Done(app.Store.U.Task!);
+            app.Done(app.Store.Data.U.Task!);
         }
-        app.Store.ClearChecks();
-        app.Store.ToggleCheck(WorkspaceStore.NodeId(app.Project.Id, "Loud"));
-        app.Store.ToggleCheck(WorkspaceStore.NodeId(app.Project.Id, "Calm"));
-        app.Store.BeginRelease();
-        app.Wait(System.Threading.Tasks.Task.Run(() => { while (app.Store.RForm is { Trial: null, Problem: null }) Thread.Sleep(5); }));
+        app.Store.Releases.ClearChecks();
+        app.Store.Picks.ToggleCheck(Tree.NodeId(app.Project.Id, "Loud"));
+        app.Store.Picks.ToggleCheck(Tree.NodeId(app.Project.Id, "Calm"));
+        app.Store.Releases.BeginRelease();
+        app.Wait(System.Threading.Tasks.Task.Run(() => { while (app.Store.Releases.RForm is { Trial: null, Problem: null }) Thread.Sleep(5); }));
         app.Pump();
-        var trial = app.Store.RForm!.Trial!;
+        var trial = app.Store.Releases.RForm!.Trial!;
         Assert.Contains("js/app.js", Assert.Single(trial.Conflicts));
         Assert.Contains("/Loud", trial.Conflicts[0]);
         Assert.Contains("/Calm", trial.Conflicts[0]);
@@ -138,10 +139,10 @@ public class BranchingTests
         app.Screenshot("33-conflict");
 
         var main = Rev(app.Folder, "main");
-        app.Wait(app.Store.Release("v1.0"));
-        Assert.StartsWith("Not released:", app.Store.Problem?.Text);
+        app.Wait(app.Store.Releases.Release("v1.0"));
+        Assert.StartsWith("Not released:", app.Store.Notices.Problem?.Text);
         Assert.Equal(main, Rev(app.Folder, "main"));
-        Assert.False(app.Store.Sol(app.Project.Id)!.HasRelease("v1.0"));
+        Assert.False(app.Store.Solutions.Sol(app.Project.Id)!.HasRelease("v1.0"));
     }
 
     [AvaloniaFact]
@@ -150,52 +151,52 @@ public class BranchingTests
         using var app = new AppHarness();
         app.NewFeature("Checkout", app.RootNode);
         app.Prompt("Pay by card", () => app.Write("pay.html", "<form></form>\n"));
-        app.Done(app.Store.U.Task!);
-        app.Store.ToggleCheck(app.BannerNode);
-        app.Store.BeginRelease();
+        app.Done(app.Store.Data.U.Task!);
+        app.Store.Picks.ToggleCheck(app.BannerNode);
+        app.Store.Releases.BeginRelease();
         app.Pump();
         Assert.DoesNotContain(app.All<ComboBox>(), c => AutomationProperties.GetName(c) == "Build on");   // only the original code yet
-        app.Wait(app.Store.Release("v1.0"));
+        app.Wait(app.Store.Releases.Release("v1.0"));
 
         // The box starts at the original code; picking v1.0 puts it together again and says what stays.
-        app.Store.ClearChecks();
-        app.Store.ToggleCheck(WorkspaceStore.NodeId(app.Project.Id, "Checkout"));
-        app.Store.BeginRelease();
+        app.Store.Releases.ClearChecks();
+        app.Store.Picks.ToggleCheck(Tree.NodeId(app.Project.Id, "Checkout"));
+        app.Store.Releases.BeginRelease();
         Trial(app);
-        var fresh = app.Store.RForm!.Trial!.Files;
+        var fresh = app.Store.Releases.RForm!.Trial!.Files;
         var box = app.All<ComboBox>().Single(c => AutomationProperties.GetName(c) == "Build on");
         Assert.Equal(["r0, the original code", "v1.0"], box.Items.Select(i => i!.ToString()));
         Assert.Equal(0, box.SelectedIndex);
         box.SelectedIndex = 1;
         app.Pump();
-        Assert.Equal("v1.0", app.Store.RForm!.On);
+        Assert.Equal("v1.0", app.Store.Releases.RForm!.On);
         Trial(app);
-        Assert.Equal(fresh + 2, app.Store.RForm!.Trial!.Files);   // css/banner.css and js/banner.js
+        Assert.Equal(fresh + 2, app.Store.Releases.RForm!.Trial!.Files);   // css/banner.css and js/banner.js
         Assert.NotEmpty(app.Texts("Keeps everything in v1.0, ticked or not: /Banner."));
         app.Screenshot("34-build-on");
-        app.Wait(app.Store.Release("v1.1"));
-        Assert.True(app.Store.Problem is { Good: true }, app.Store.Problem?.Text);
-        Assert.Contains("/Checkout on v1.0, with everything v1.0 has.", app.Store.Problem!.Text);
+        app.Wait(app.Store.Releases.Release("v1.1"));
+        Assert.True(app.Store.Notices.Problem is { Good: true }, app.Store.Notices.Problem?.Text);
+        Assert.Contains("/Checkout on v1.0, with everything v1.0 has.", app.Store.Notices.Problem!.Text);
         Assert.Contains("css/banner.css", Files(app.Folder, "main"));
         Assert.Contains("pay.html", Files(app.Folder, "main"));
         Assert.Equal(Rev(app.Folder, "v1.0^{commit}"), Rev(app.Folder, "main^"));
-        Assert.Equal(["Banner", "Checkout"], app.Store.Sol(app.Project.Id)!.Holds("v1.1"));
+        Assert.Equal(["Banner", "Checkout"], app.Store.Solutions.Sol(app.Project.Id)!.Holds("v1.1"));
 
         // The next one is on the original code again, unless it is told otherwise.
-        app.Store.BeginRelease();
-        Assert.Null(app.Store.RForm!.On);
-        app.Wait(app.Store.Release("v2.0"));
-        Assert.True(app.Store.Problem is { Good: true }, app.Store.Problem?.Text);
+        app.Store.Releases.BeginRelease();
+        Assert.Null(app.Store.Releases.RForm!.On);
+        app.Wait(app.Store.Releases.Release("v2.0"));
+        Assert.True(app.Store.Notices.Problem is { Good: true }, app.Store.Notices.Problem?.Text);
         Assert.DoesNotContain("css/banner.css", Files(app.Folder, "main"));
 
         // On an older one than the latest: main still goes forward, and nothing of the latest comes along.
-        app.Store.ClearChecks();
-        app.Store.ToggleCheck(app.BannerNode);
-        app.Store.BeginRelease("v1.0");
+        app.Store.Releases.ClearChecks();
+        app.Store.Picks.ToggleCheck(app.BannerNode);
+        app.Store.Releases.BeginRelease("v1.0");
         Trial(app);
-        Assert.Contains("/Banner adds nothing: v1.0 has all of it", app.Store.RForm!.Trial!.Warnings);
-        app.Wait(app.Store.Release("v1.0.1"));
-        Assert.True(app.Store.Problem is { Good: true }, app.Store.Problem?.Text);
+        Assert.Contains("/Banner adds nothing: v1.0 has all of it", app.Store.Releases.RForm!.Trial!.Warnings);
+        app.Wait(app.Store.Releases.Release("v1.0.1"));
+        Assert.True(app.Store.Notices.Problem is { Good: true }, app.Store.Notices.Problem?.Text);
         Assert.Contains("css/banner.css", Files(app.Folder, "main"));
         Assert.DoesNotContain("pay.html", Files(app.Folder, "main"));
         AppHarness.Git(app.Folder, "merge-base", "--is-ancestor", "v2.0", "main");
@@ -208,31 +209,31 @@ public class BranchingTests
         using var app = new AppHarness();
         app.NewFeature("Checkout", app.RootNode);
         app.Prompt("Pay by card", () => app.Write("pay.html", "<form></form>\n"));
-        app.Done(app.Store.U.Task!);
+        app.Done(app.Store.Data.U.Task!);
         Release(app, "v1.0", app.BannerNode);
-        app.Store.ClearChecks();
-        app.Store.ToggleCheck(WorkspaceStore.NodeId(app.Project.Id, "Checkout"));
-        var s = app.Store.Sol(app.Project.Id)!;
+        app.Store.Releases.ClearChecks();
+        app.Store.Picks.ToggleCheck(Tree.NodeId(app.Project.Id, "Checkout"));
+        var s = app.Store.Solutions.Sol(app.Project.Id)!;
 
-        Assert.Equal(["/release v1.1 on v1.0", "/release v1.1 on r0"], app.Store.Suggest("/release v1.1 ").Select(x => x.Insert));
-        app.Wait(app.Store.Submit("/release v1.1 on v9")!);
-        app.Wait(app.Store.Submit("/release v1.1 on")!);
+        Assert.Equal(["/release v1.1 on v1.0", "/release v1.1 on r0"], app.Store.Completion.Suggest("/release v1.1 ").Select(x => x.Insert));
+        app.Wait(app.Store.PromptLine.Submit("/release v1.1 on v9")!);
+        app.Wait(app.Store.PromptLine.Submit("/release v1.1 on")!);
         Assert.False(s.HasRelease("v1.1"));
         Assert.False(s.HasRelease("v1.1 on"));
 
-        app.Wait(app.Store.Submit("/release v1.1 --on V1.0")!);
-        Assert.True(app.Store.Problem is { Good: true }, app.Store.Problem?.Text);
+        app.Wait(app.Store.PromptLine.Submit("/release v1.1 --on V1.0")!);
+        Assert.True(app.Store.Notices.Problem is { Good: true }, app.Store.Notices.Problem?.Text);
         Assert.Contains("css/banner.css", Files(app.Folder, "v1.1"));
         Assert.Contains("pay.html", Files(app.Folder, "v1.1"));
 
-        app.Wait(app.Store.Submit("/release v2.0 on r0")!);
-        Assert.Contains("on the original code", app.Store.Problem!.Text);
+        app.Wait(app.Store.PromptLine.Submit("/release v2.0 on r0")!);
+        Assert.Contains("on the original code", app.Store.Notices.Problem!.Text);
         Assert.DoesNotContain("css/banner.css", Files(app.Folder, "v2.0"));
     }
 
     static void Trial(AppHarness app)
     {
-        app.Wait(System.Threading.Tasks.Task.Run(() => { while (app.Store.RForm is { Trial: null, Problem: null }) Thread.Sleep(5); }));
+        app.Wait(System.Threading.Tasks.Task.Run(() => { while (app.Store.Releases.RForm is { Trial: null, Problem: null }) Thread.Sleep(5); }));
         app.Pump();
     }
 
@@ -241,11 +242,11 @@ public class BranchingTests
     {
         using var app = new AppHarness(remote: true);
         app.NewFeature("Checkout", app.RootNode);
-        app.Store.Sol(app.Project.Id)!.Link("Checkout", ["Banner"]);
+        app.Store.Solutions.Sol(app.Project.Id)!.Link("Checkout", ["Banner"]);
         app.Prompt("Pay by card", () => app.Write("pay.html", "<form></form>\n"));
-        app.Done(app.Store.U.Task!);
-        Release(app, "v1.0", WorkspaceStore.NodeId(app.Project.Id, "Checkout"));
-        Assert.True(app.Store.Problem is { Good: true }, app.Store.Problem?.Text);
+        app.Done(app.Store.Data.U.Task!);
+        Release(app, "v1.0", Tree.NodeId(app.Project.Id, "Checkout"));
+        Assert.True(app.Store.Notices.Problem is { Good: true }, app.Store.Notices.Problem?.Text);
 
         var folder = Path.Combine(Path.GetDirectoryName(app.Folder)!, "clone");
         var s = Solution.Clone(app.Remote!, folder);
@@ -259,14 +260,14 @@ public class BranchingTests
         Assert.Equal(Rev(folder, "r0^{commit}"), Rev(folder, "Hours"));
 
         // Opened as a project, what was recorded elsewhere shows as done and pushed tasks.
-        var store = new WorkspaceStore(Path.Combine(Path.GetDirectoryName(app.Folder)!, "second.json"), app.Agent);
-        store.BeginProjectForm("open");
-        store.PForm!.Folder = folder;
-        store.SaveProjectForm();
-        Assert.Null(store.PForm);
-        var pay = Assert.Single(store.D.Tasks, t => t.Title == "Pay by card");
+        var store = new Parts(Path.Combine(Path.GetDirectoryName(app.Folder)!, "second.json"), app.Agent);
+        store.ProjectForms.BeginProjectForm("open");
+        store.ProjectForms.PForm!.Folder = folder;
+        store.ProjectForms.SaveProjectForm();
+        Assert.Null(store.ProjectForms.PForm);
+        var pay = Assert.Single(store.Data.D.Tasks, t => t.Title == "Pay by card");
         Assert.True(pay.Done && pay.Recordings.All(r => r.Pushed));
-        Assert.Equal(app.Remote, store.D.Projects.Single().Remote);
+        Assert.Equal(app.Remote, store.Data.D.Projects.Single().Remote);
     }
 
     [AvaloniaFact]
@@ -287,7 +288,7 @@ public class BranchingTests
         app.Write(".cg/HEAD", "main\n");
 
         app.OpenProject();
-        var s = app.Store.Sol(app.Project.Id)!;
+        var s = app.Store.Solutions.Sol(app.Project.Id)!;
         Assert.Equal(Rev(app.Folder, "main"), Rev(app.Folder, "r0^{commit}"));
         Assert.Equal("Second", AppHarness.Git(app.Folder, "log", "-1", "--format=%s", "r0").Trim());
         Assert.Equal(["ahead", "main"], s.Features().Select(f => f.Name).Order(StringComparer.Ordinal));
@@ -299,35 +300,35 @@ public class BranchingTests
         var old = Path.Combine(Path.GetDirectoryName(app.Folder)!, "old");
         Directory.CreateDirectory(Path.Combine(old, ".cg"));
         app.Project.Folder = old;
-        app.Store.Commit();
-        var again = new WorkspaceStore(app.DataFile, app.Agent);
-        Assert.Contains("made with an earlier ChangeGraph", again.ProjectProblem(again.D.Projects.Single().Id));
+        app.Store.Data.Commit();
+        var again = new Parts(app.DataFile, app.Agent);
+        Assert.Contains("made with an earlier ChangeGraph", again.Solutions.ProjectProblem(again.Data.D.Projects.Single().Id));
     }
 
     [AvaloniaFact]
     public void Renaming_or_deleting_a_published_feature_doesnt_bring_its_old_name_back()
     {
         using var app = new AppHarness(remote: true);
-        app.Store.ToggleCheck(app.BannerNode);
-        app.Store.AskPublish();
-        app.Store.Answer(true);
+        app.Store.Picks.ToggleCheck(app.BannerNode);
+        app.Store.Publishing.AskPublish();
+        app.Store.Notices.Answer(true);
         app.WaitIdle();
-        Assert.True(app.Store.Problem is { Good: true }, app.Store.Problem?.Text);
-        app.Store.SelectNode(app.BannerNode);
-        app.Store.BeginEdit(new InlineEdit('n', false, app.BannerNode));
-        app.Store.CommitEdit("Promo");
-        var s = app.Store.Sol(app.Project.Id)!;
+        Assert.True(app.Store.Notices.Problem is { Good: true }, app.Store.Notices.Problem?.Text);
+        app.Store.Navigation.SelectNode(app.BannerNode);
+        app.Store.InlineNames.BeginEdit(new InlineEdit('n', false, app.BannerNode));
+        app.Store.InlineNames.CommitEdit("Promo");
+        var s = app.Store.Solutions.Sol(app.Project.Id)!;
         Assert.Equal(["Promo", "main"], s.Features().Select(f => f.Name).Order(StringComparer.Ordinal));
 
-        app.Store.ClearChecks();
-        app.Store.ToggleCheck(WorkspaceStore.NodeId(app.Project.Id, "Promo"));
-        app.Store.AskPublish();
-        app.Store.Answer(true);
+        app.Store.Releases.ClearChecks();
+        app.Store.Picks.ToggleCheck(Tree.NodeId(app.Project.Id, "Promo"));
+        app.Store.Publishing.AskPublish();
+        app.Store.Notices.Answer(true);
         app.WaitIdle();
-        app.Store.SelectNode(WorkspaceStore.NodeId(app.Project.Id, "Promo"));
-        app.Store.AskDeleteNode();
-        Assert.Contains("Its branch on GitHub stays there.", app.Store.Confirm!.Text);
-        app.Store.Answer(true);
+        app.Store.Navigation.SelectNode(Tree.NodeId(app.Project.Id, "Promo"));
+        app.Store.FeatureEdits.AskDeleteNode();
+        Assert.Contains("Its branch on GitHub stays there.", app.Store.Notices.Confirm!.Text);
+        app.Store.Notices.Answer(true);
         Assert.Equal(["main"], s.Features().Select(f => f.Name));
         Assert.Contains("Promo", AppHarness.Git(app.Remote!, "branch", "--list"));
     }
@@ -337,22 +338,22 @@ public class BranchingTests
     {
         using var app = new AppHarness();
         app.NewFeature("banner", app.RootNode);
-        Assert.Contains("There is a feature /Banner already", app.Store.Problem?.Text);
+        Assert.Contains("There is a feature /Banner already", app.Store.Notices.Problem?.Text);
         app.NewFeature("Latest", app.RootNode);
-        Assert.Contains("can't be called Latest", app.Store.Problem?.Text);
+        Assert.Contains("can't be called Latest", app.Store.Notices.Problem?.Text);
     }
 
     [AvaloniaFact]
     public void Features_that_change_the_same_page_are_not_linked_by_what_the_other_added()
     {
         using var app = new AppHarness();
-        List<string> UsedBy(string f) => app.Store.Sol(app.Project.Id)!.UsesOf().GetValueOrDefault(f, []).ToList();
+        List<string> UsedBy(string f) => app.Store.Solutions.Sol(app.Project.Id)!.UsesOf().GetValueOrDefault(f, []).ToList();
         void Do(string feature, string text, Action work)
         {
-            app.Store.SelectNode(WorkspaceStore.NodeId(app.Project.Id, feature));
-            app.Store.ClearTask();
+            app.Store.Navigation.SelectNode(Tree.NodeId(app.Project.Id, feature));
+            app.Store.Navigation.ClearTask();
             app.Prompt(text, work);
-            app.Done(app.Store.U.Task!);
+            app.Done(app.Store.Data.U.Task!);
         }
         void Page(string find, string with) => app.Write("index.html", app.Read("index.html").Replace(find, with));
 

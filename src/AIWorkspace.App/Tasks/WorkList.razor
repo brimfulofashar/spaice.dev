@@ -1,0 +1,66 @@
+@inject AllWork AllWork
+@inject Overlaps Overlaps
+@inject PromptLine PromptLine
+@inject Workers Workers
+@* All work in a drawer over the blades, wherever the user is: what agents are on, what waits and for whom, and what waits for the user.
+   It moves and dims nothing, and what it leaves free can be used while it is open.
+   The rows have no @key: they change places, and Blazonia can't move what has one. *@
+<DockPanel>
+    <DockPanel DockPanel.Dock="@AC.Dock.Top" Margin="@(new A.Thickness(12, 8, 8, 4))">
+        <Button DockPanel.Dock="@AC.Dock.Right" Classes="x" ToolTip.Tip="Close the drawer (Esc, /jobs close)" AutomationProperties.Name="Close the list" OnClick='() => PromptLine.Click("/jobs close")'><Icon Of="Icons.Dismiss" Drawn="true" /></Button>
+        <TextBlock Classes="title" Text="Work" VerticalAlignment="VerticalAlignment.Center" />
+    </DockPanel>
+    <ScrollViewer HorizontalScrollBarVisibility="AC.Primitives.ScrollBarVisibility.Disabled">
+        <StackPanel Margin="@(new A.Thickness(12, 0, 12, 12))">
+            @if (Items.Count == 0)
+            {
+                <TextBlock Classes="muted" Text="Nothing is going on, and nothing waits for you." />
+            }
+            @foreach (var group in Items.GroupBy(w => w.Kind))
+            {
+                <StackPanel Classes="group" Orientation="Orientation.Horizontal" Spacing="6">
+                    <WorkIcon Kind="group.Key" />
+                    <TextBlock Classes="h3" Text="@(group.Key switch { WorkKind.Working => "At work", WorkKind.Waiting => "Waiting", WorkKind.You => "For you", _ => "Ended" })" />
+                </StackPanel>
+                @foreach (var w in group)
+                {
+                    var (t, n) = (w.Task, w.Number);
+                    <StackPanel Classes="work">
+                        <Button Classes="goto" ToolTip.Tip="@($"Go to “{t.Title}” (/jobs {n})")" OnClick='() => PromptLine.Click($"/jobs {n}")'><TextBlock Text="@($"[{n}] {t.Title}")" /></Button>
+                        <TextBlock Classes="meta more" Text="@(string.Join(" · ", new[] { w.State, AllWork.WhereIs(t), Workers.AgentOf(t).Name }.OfType<string>()))" />
+                        @if (w.Why is not null)
+                        {
+                            <TextBlock Classes="meta more" Text="@w.Why" />
+                        }
+                        @foreach (var o in w.Overlaps.Take(3))
+                        {
+                            <TextBlock Classes="@("meta more" + (o.Clash ? " warn" : ""))" Text="@Overlaps.OverlapText(o)" />
+                        }
+                        @if (w.Overlaps.Count > 3)
+                        {
+                            <TextBlock Classes="meta more" Text="@($"and {Plural(w.Overlaps.Count - 3, "more file")} that other tasks change")" />
+                        }
+                        @if (w.HasFolder || w.CanStop)
+                        {
+                            <StackPanel Classes="does" Orientation="Orientation.Horizontal">
+                                @if (w.HasFolder)
+                                {
+                                    <Button Classes="ghost" ToolTip.Tip="@($"Open the folder this task works in (/folder open {n})")" AutomationProperties.Name="@($"Open the folder of job {n}")" OnClick='() => PromptLine.Click($"/folder open {n}")'><TextBlock Text="Open folder" /></Button>
+                                }
+                                @if (w.CanStop)
+                                {
+                                    <Button Classes="ghost" ToolTip.Tip="@($"Stop it (/stop {n}). What is changed already stays in the task's folder")" AutomationProperties.Name="@($"Stop job {n}")" OnClick='() => PromptLine.Click($"/stop {n}")'><Icon Of="Icons.Dismiss" Text="Stop" /></Button>
+                                }
+                            </StackPanel>
+                        }
+                    </StackPanel>
+                }
+            }
+        </StackPanel>
+    </ScrollViewer>
+</DockPanel>
+
+@code {
+    [Parameter] public AppData Data { get; set; } = default!;
+    [Parameter] public IReadOnlyList<WorkItem> Items { get; set; } = [];
+}

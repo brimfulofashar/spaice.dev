@@ -2,8 +2,11 @@ using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using AIWorkspace.App.Agents;
+using AIWorkspace.App.Base;
 using AIWorkspace.App.Model;
-using AIWorkspace.App.Services;
+using AIWorkspace.App.Projects;
+using AIWorkspace.App.Tasks;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
@@ -73,9 +76,9 @@ public class AgentTests
     }
 
     [Theory]
-    [InlineData(WorkspaceStore.AboutSchema)]
-    [InlineData(WorkspaceStore.PlanSchema)]
-    [InlineData(WorkspaceStore.TaskPlanSchema)]
+    [InlineData(Descriptions.AboutSchema)]
+    [InlineData(FeaturePlans.PlanSchema)]
+    [InlineData(TaskPlans.TaskPlanSchema)]
     public void Codex_schemas_require_every_property_and_allow_no_others(string schema)
     {
         using var doc = JsonDocument.Parse(CodexAgent.Strict(schema));
@@ -96,8 +99,8 @@ public class AgentTests
     [Fact]
     public void A_plan_with_nulls_for_what_was_optional_is_read()
     {
-        Assert.Contains("\"purpose\":{\"type\":[\"string\",\"null\"]}", CodexAgent.Strict(WorkspaceStore.TaskPlanSchema));
-        var plan = WorkspaceStore.ParseTaskPlan("""{"parts":[{"feature":"Banner","new":null,"purpose":null,"work":"All of it","uses":null}]}""", "Banner", new HashSet<string> { "main", "Banner" });
+        Assert.Contains("\"purpose\":{\"type\":[\"string\",\"null\"]}", CodexAgent.Strict(TaskPlans.TaskPlanSchema));
+        var plan = TaskPlans.ParseTaskPlan("""{"parts":[{"feature":"Banner","new":null,"purpose":null,"work":"All of it","uses":null}]}""", "Banner", new HashSet<string> { "main", "Banner" });
         Assert.Equal("All of it", Assert.Single(plan!).Work);
     }
 
@@ -215,7 +218,7 @@ public class AgentTests
     [Fact]
     public void Antigravity_offers_no_command_that_spaice_has_or_that_cant_be_sent()
     {
-        Assert.All(AntigravityAgent.TaskCommands, c => Assert.Null(SpaiceCommands.Find(c)));
+        Assert.All(AntigravityAgent.TaskCommands, c => Assert.Null(Parts.SlashCommands.Find(c)));
         Assert.All(AntigravityAgent.TaskCommands, c => Assert.Null(AntigravityAgent.NotFromHere(c)));
         Assert.Contains("/project model", AntigravityAgent.NotFromHere("model"));
         Assert.Contains("in a terminal", AntigravityAgent.NotFromHere("Resume"));
@@ -378,7 +381,7 @@ public class AgentTests
     [InlineData("a&calc", false)]
     [InlineData("a\n", false)]
     [InlineData("", false)]
-    public void A_models_name_is_only_the_characters_names_are_made_of(string name, bool ok) => Assert.Equal(ok, Agents.IsModelName(name));
+    public void A_models_name_is_only_the_characters_names_are_made_of(string name, bool ok) => Assert.Equal(ok, AgentCatalog.IsModelName(name));
 
     private static ComboBox Box(AppHarness app, string name) => app.All<ComboBox>().Single(c => AutomationProperties.GetName(c) == name);
 
@@ -393,7 +396,7 @@ public class AgentTests
     public void The_settings_choose_the_agent_its_model_and_its_effort()
     {
         using var app = new AppHarness();
-        app.Store.BeginProjectForm("settings");
+        app.Store.ProjectForms.BeginProjectForm("settings");
         app.Pump();
         Assert.Equal(("Claude Code", "Its default", "Its default"), (Box(app, "Coding agent").SelectedItem?.ToString(), Box(app, "Model").SelectedItem?.ToString(), Box(app, "Effort").SelectedItem?.ToString()));
         app.Screenshot("agent-claude");
@@ -419,22 +422,22 @@ public class AgentTests
         Assert.Equal(("gpt-6.2-sol", "high"), (Box(app, "Model").SelectedItem?.ToString(), Box(app, "Effort").SelectedItem?.ToString()));
 
         app.Click(app.ButtonWithText("Save"));
-        Assert.Null(app.Store.PForm);
+        Assert.Null(app.Store.ProjectForms.PForm);
         Assert.Equal("codex", app.Project.Agent);
         Assert.Equal(new AgentSetup { Model = "gpt-6.2-sol", Effort = "high" }, app.Project.AgentSetups["codex"]);
         Assert.Equal(new AgentSetup { Model = "opus" }, app.Project.AgentSetups["claude"]);
         Assert.False(app.Project.AgentSetups.ContainsKey("antigravity"));
 
         // It is saved with the workspace.
-        var again = new WorkspaceStore(app.DataFile, new FakeAgent());
-        Assert.Equal(("codex", "high"), (again.D.Projects.Single().Agent, again.D.Projects.Single().AgentSetups["codex"].Effort));
+        var again = new Parts(app.DataFile, new FakeAgent());
+        Assert.Equal(("codex", "high"), (again.Data.D.Projects.Single().Agent, again.Data.D.Projects.Single().AgentSetups["codex"].Effort));
     }
 
     [AvaloniaFact]
     public void Any_model_can_be_typed_but_not_something_else()
     {
         using var app = new AppHarness();
-        app.Store.BeginProjectForm("settings");
+        app.Store.ProjectForms.BeginProjectForm("settings");
         app.Pump();
         Pick(app, "Model", "Other…");
         var name = app.All<TextBox>().Single(t => AutomationProperties.GetName(t) == "Model name");
@@ -442,17 +445,17 @@ public class AgentTests
         app.Pump();
         app.Screenshot("agent-other");
         app.Click(app.ButtonWithText("Save"));
-        Assert.NotNull(app.Store.PForm);
-        Assert.Contains("can't be a model's name", app.Store.Problem?.Text);
+        Assert.NotNull(app.Store.ProjectForms.PForm);
+        Assert.Contains("can't be a model's name", app.Store.Notices.Problem?.Text);
 
         name.Text = "claude-next";
         app.Pump();
         app.Click(app.ButtonWithText("Save"));
-        Assert.Null(app.Store.PForm);
+        Assert.Null(app.Store.ProjectForms.PForm);
         Assert.Equal("claude-next", app.Project.AgentSetups["claude"].Model);
 
         // It's in the list from now on.
-        app.Store.BeginProjectForm("settings");
+        app.Store.ProjectForms.BeginProjectForm("settings");
         app.Pump();
         Assert.Equal("claude-next", Box(app, "Model").SelectedItem?.ToString());
     }
@@ -462,14 +465,14 @@ public class AgentTests
     {
         using var app = new AppHarness();
         var asked = new List<(string Agent, AgentRequest Request)>();
-        app.Store.Runner = a => new Recorder(a.Id, asked, app.Agent);
-        app.Store.SelectNode(app.BannerNode);
-        app.Store.ClearTask();
+        app.Store.AgentTurns.Runner = a => new Recorder(a.Id, asked, app.Agent);
+        app.Store.Navigation.SelectNode(app.BannerNode);
+        app.Store.Navigation.ClearTask();
         app.Prompt("Make it blue", () => app.Write("css/banner.css", ".banner { background: blue; }\n"));
-        var blue = app.Store.U.Task!;
+        var blue = app.Store.Data.U.Task!;
         Assert.All(asked, x => Assert.Equal("claude", x.Agent));
 
-        app.Wait(app.Store.Submit("/project agent codex; /project model gpt-6.2-sol; /project effort high")!);
+        app.Wait(app.Store.PromptLine.Submit("/project agent codex; /project model gpt-6.2-sol; /project effort high")!);
         Assert.Equal("codex", app.Project.Agent);
         asked.Clear();
 
@@ -478,15 +481,15 @@ public class AgentTests
         app.Done(blue);
         Assert.Equal(["claude", "claude"], asked.Select(x => x.Agent));
         Assert.All(asked, x => Assert.Null(x.Request.Model));
-        Assert.Equal("Claude Code", app.Store.CurrentAgent.Name);
+        Assert.Equal("Claude Code", app.Store.Workers.CurrentAgent.Name);
         asked.Clear();
 
         // A new one is planned and worked on by Codex, and its messages say so.
-        app.Store.ClearTask();
+        app.Store.Navigation.ClearTask();
         app.Prompt("Make it red", () => app.Write("css/banner.css", ".banner { background: red; }\n"), "It's red.");
         Assert.Equal(["codex", "codex"], asked.Select(x => x.Agent));
         Assert.All(asked, x => Assert.Equal(("gpt-6.2-sol", "high"), (x.Request.Model, x.Request.Effort)));
-        Assert.Equal("codex", app.Store.Task(app.Store.U.Task)!.Agent);
+        Assert.Equal("codex", app.Store.TaskBook.Task(app.Store.Data.U.Task)!.Agent);
         app.Pump();
         Assert.Contains(app.All<TextBlock>(), t => t.Text?.StartsWith("Codex · ") == true);
         app.Screenshot("agent-task");
@@ -497,21 +500,21 @@ public class AgentTests
     {
         using var app = new AppHarness();
         app.Project.Agent = "codex";
-        app.Store.Runner = _ => new Failing();
-        app.Store.SelectNode(app.BannerNode);
-        app.Store.ClearTask();
-        app.Wait(app.Store.Send("Make it blue"));
-        var task = app.Store.Task(app.Store.U.Task)!;
+        app.Store.AgentTurns.Runner = _ => new Failing();
+        app.Store.Navigation.SelectNode(app.BannerNode);
+        app.Store.Navigation.ClearTask();
+        app.Wait(app.Store.Prompts.Send("Make it blue"));
+        var task = app.Store.TaskBook.Task(app.Store.Data.U.Task)!;
         Assert.Null(task.Session);
         app.Project.Agent = "antigravity";
-        Assert.Equal("Antigravity", app.Store.AgentOf(task).Name);
+        Assert.Equal("Antigravity", app.Store.Workers.AgentOf(task).Name);
     }
 
     [AvaloniaFact]
     public void The_project_command_sets_them_and_says_what_can_be_set()
     {
         using var app = new AppHarness();
-        string Said(string command) { app.Wait(app.Store.Submit(command)!); return app.Store.Shell[^1].Text; }
+        string Said(string command) { app.Wait(app.Store.PromptLine.Submit(command)!); return app.Store.CommandLog.Shell[^1].Text; }
         Assert.Contains("claude, codex, antigravity", Said("/project agent copilot"));
         Assert.Contains("Antigravity, model: its default, effort: its default", Said("/project agent agy"));
         Assert.Contains("low, medium, high, xhigh, max, default", Said("/project effort ultra"));
@@ -520,14 +523,14 @@ public class AgentTests
         Assert.Contains("Agent: Antigravity, model: its default, effort: low", Said("/project"));
         Said("/project effort default");
         Assert.Empty(app.Project.AgentSetups);
-        Assert.Contains(app.Store.Suggest("/project model gem"), s => s.Insert == "/project model gemini-helium");
+        Assert.Contains(app.Store.Completion.Suggest("/project model gem"), s => s.Insert == "/project model gemini-helium");
 
         // Claude Code's own slash commands aren't sent to an agent that takes none.
-        app.Store.SetAgentCommands("review");
-        app.Store.ClearTask();
-        Assert.False(app.Store.IsAgentCommand("review"));
+        app.Store.AgentTurns.SetAgentCommands("review");
+        app.Store.Navigation.ClearTask();
+        Assert.False(app.Store.PromptLine.IsAgentCommand("review"));
         Said("/project agent claude");
-        Assert.True(app.Store.IsAgentCommand("review"));
+        Assert.True(app.Store.PromptLine.IsAgentCommand("review"));
     }
 
     [AvaloniaFact]
@@ -535,13 +538,13 @@ public class AgentTests
     {
         using var app = new AppHarness();
         var asked = new List<(string Agent, AgentRequest Request)>();
-        app.Store.Runner = a => new Recorder(a.Id, asked, app.Agent);
-        void Type(string text) { if (app.Store.Submit(text) is { } work) app.Wait(work); }
-        string Said() => app.Store.Shell[^1].Text;
-        app.Store.SetAgentCommands("review");
+        app.Store.AgentTurns.Runner = a => new Recorder(a.Id, asked, app.Agent);
+        void Type(string text) { if (app.Store.PromptLine.Submit(text) is { } work) app.Wait(work); }
+        string Said() => app.Store.CommandLog.Shell[^1].Text;
+        app.Store.AgentTurns.SetAgentCommands("review");
         app.Project.Agent = "antigravity";
-        app.Store.SelectNode(app.BannerNode);
-        app.Store.ClearTask();
+        app.Store.Navigation.SelectNode(app.BannerNode);
+        app.Store.Navigation.ClearTask();
 
         // With no task there's nothing to send it in.
         Type("/goal Tests pass");
@@ -568,10 +571,10 @@ public class AgentTests
         Assert.Empty(asked);
 
         // Its own are suggested, not Claude Code's.
-        Assert.Contains(app.Store.Suggest("/go"), s => s.Insert == "/goal ");
-        Assert.DoesNotContain(app.Store.Suggest("/rev"), s => s.Insert == "/review ");
+        Assert.Contains(app.Store.Completion.Suggest("/go"), s => s.Insert == "/goal ");
+        Assert.DoesNotContain(app.Store.Completion.Suggest("/rev"), s => s.Insert == "/review ");
 
-        app.Store.ClearTask();
+        app.Store.Navigation.ClearTask();
         app.Project.Agent = "codex";
         app.Prompt("Make it red", () => app.Write("css/banner.css", ".banner { background: red; }\n"));
         asked.Clear();

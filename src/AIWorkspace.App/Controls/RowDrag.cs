@@ -1,4 +1,4 @@
-using AIWorkspace.App.Pages;
+using AIWorkspace.App.Frame;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;

@@ -1,0 +1,38 @@
+using AIWorkspace.App.Base;
+namespace AIWorkspace.App.Frame;
+
+/// <summary>
+/// A command typed after "/" in the prompt. Whatever the user can click, they can also type; a click runs, and shows, the
+/// command it stands for.
+/// </summary>
+/// <param name="At">Where it comes in the list /help shows: from 100 on places, 200 tasks, 300 files, 400 shipping, 500 answers and the window.</param>
+/// <param name="Name">What follows the "/", e.g. "cd".</param>
+/// <param name="Args">How its arguments are written, for the help, e.g. "&lt;feature&gt;".</param>
+/// <param name="Help">What it does, in a few words.</param>
+/// <param name="Run">Runs it with the text after its name; the task is done when the command is.</param>
+/// <param name="Options">What can follow its name, given what is typed there already.</param>
+public sealed record SpaiceCommand(int At, string Name, string Args, string Help, Func<string, Task> Run, Func<string, IEnumerable<string>>? Options = null)
+{
+    /// <summary>"/cd Pages/Banner" → ("cd", "Pages/Banner"). The name is lower case; the rest is trimmed.</summary>
+    public static (string Name, string Args) Split(string line)
+    {
+        var text = line.TrimStart('/');
+        var i = text.IndexOfAny([' ', '\t', '\n']);
+        return i < 0 ? (text.ToLowerInvariant(), "") : (text[..i].ToLowerInvariant(), text[(i + 1)..].Trim());
+    }
+}
+
+/// <summary>Has slash commands.</summary>
+public interface ICommands : IHook
+{
+    IEnumerable<SpaiceCommand> Commands { get; }
+}
+
+/// <summary>spaice's own slash commands, from all its parts.</summary>
+[Part]
+public sealed class CommandList(Hooks hooks)
+{
+    public IReadOnlyList<SpaiceCommand> All => field ??= hooks.Of<ICommands>().SelectMany(x => x.Commands).OrderBy(c => c.At).ToList();
+
+    public SpaiceCommand? Find(string name) => All.FirstOrDefault(c => c.Name == name);
+}

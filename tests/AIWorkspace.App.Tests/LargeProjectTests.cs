@@ -1,5 +1,7 @@
+using AIWorkspace.App.Agents;
+using AIWorkspace.App.Base;
 using AIWorkspace.App.Model;
-using AIWorkspace.App.Services;
+using AIWorkspace.App.Tasks;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Xunit;
@@ -16,16 +18,16 @@ public class LargeProjectTests
         for (var i = 0; i < 2000; i++) app.Write($"lib/part{i % 40}/file{i}.txt", $"This is file {i}.\n");
         app.OpenProject();
         app.NewFeature("Banner");
-        app.Store.SelectNode(app.BannerNode);
+        app.Store.Navigation.SelectNode(app.BannerNode);
         app.Prompt("Add a banner", () => app.Write("css/banner.css", ".banner { color: gold; }\n"));
-        var task = app.Store.U.Task!;
+        var task = app.Store.Data.U.Task!;
         app.Done(task);
         app.Done(task);   // reopened
 
         // Something else changes the repository, and isn't finished until the agent has started.
         using var started = new ManualResetEventSlim();
         using var changing = new ManualResetEventSlim();
-        var solution = app.Store.Sol(app.Project.Id)!;
+        var solution = app.Store.Solutions.Sol(app.Project.Id)!;
         var saving = Task.Run(() => solution.Change(_ =>
         {
             changing.Set();
@@ -33,7 +35,7 @@ public class LargeProjectTests
         }));
         changing.Wait();
         app.Agent.Work = _ => { started.Set(); return "Done."; };
-        app.Wait(app.Store.Send("Make it bigger"));
+        app.Wait(app.Store.Prompts.Send("Make it bigger"));
         app.Wait(saving);
 
         Assert.True(saving.Result, "The agent didn't start within 20 seconds.");
@@ -45,14 +47,14 @@ public class LargeProjectTests
     public void What_the_agent_edits_shows_while_something_is_still_being_saved()
     {
         using var app = new AppHarness();
-        app.Store.SelectNode(app.BannerNode);
-        app.Store.ClearTask();
+        app.Store.Navigation.SelectNode(app.BannerNode);
+        app.Store.Navigation.ClearTask();
         app.Prompt("Restyle the banner", () => app.Write("css/banner.css", "first\n"));
-        var task = app.Store.Task(app.Store.U.Task)!;
+        var task = app.Store.TaskBook.Task(app.Store.Data.U.Task)!;
 
         using var finish = new ManualResetEventSlim();
         using var changing = new ManualResetEventSlim();
-        var solution = app.Store.Sol(app.Project.Id)!;
+        var solution = app.Store.Solutions.Sol(app.Project.Id)!;
         var saving = Task.Run(() => solution.Change(_ =>
         {
             changing.Set();
@@ -64,37 +66,37 @@ public class LargeProjectTests
             foreach (var text in new[] { "second\n", "third\n" })
             {
                 app.Agent.Work = _ => { app.Write("css/banner.css", text); return "Done."; };
-                app.Wait(app.Store.Send("Again"));
+                app.Wait(app.Store.Prompts.Send("Again"));
                 Assert.False(saving.IsCompleted);
-                Assert.Equal(text, app.Store.TaskTexts(task, "css/banner.css").After);
+                Assert.Equal(text, app.Store.TaskChanges.TaskTexts(task, "css/banner.css").After);
             }
         }
         finally { finish.Set(); }
         app.Wait(saving);
-        app.Wait(app.Store.Keeping);
+        app.Wait(app.Store.RepositoryNotes.Keeping);
     }
 
     [AvaloniaFact]
     public void The_window_is_free_while_a_prompt_is_prepared_and_it_can_be_stopped()
     {
         using var app = new AppHarness();
-        app.Store.SelectNode(app.BannerNode);
+        app.Store.Navigation.SelectNode(app.BannerNode);
         app.Prompt("Animate the banner", () => { });
-        var task = app.Store.U.Task!;
+        var task = app.Store.Data.U.Task!;
         var before = app.Agent.Prompts.Count;
 
         // This test holds the window's thread, so what waits for it can't go on until Wait lets it.
-        var run = app.Store.Send("Make it slide");
+        var run = app.Store.Prompts.Send("Make it slide");
         Assert.Equal(before, app.Agent.Prompts.Count);
         Assert.Contains(task, app.Store.Activity.Running);
         app.Wait(run);
         Assert.Equal(before + 1, app.Agent.Prompts.Count);
 
-        run = app.Store.Send("Make it faster");
+        run = app.Store.Prompts.Send("Make it faster");
         app.Store.Activity.Stop(task);
         app.Wait(run);
         Assert.Equal(before + 1, app.Agent.Prompts.Count);
-        Assert.Equal("Stopped.", app.Store.Task(task)!.Messages[^1].Text);
+        Assert.Equal("Stopped.", app.Store.TaskBook.Task(task)!.Messages[^1].Text);
         Assert.DoesNotContain(task, app.Store.Activity.Running);
     }
 
@@ -103,20 +105,20 @@ public class LargeProjectTests
     {
         using var app = new AppHarness();
         var store = app.Store;
-        store.SelectNode(app.BannerNode);
-        store.ClearTask();
+        store.Navigation.SelectNode(app.BannerNode);
+        store.Navigation.ClearTask();
         app.Prompt("Restyle the banner", () => app.Write("css/banner.css", "recorded\n"));
-        var task = store.Task(store.U.Task)!;
+        var task = store.TaskBook.Task(store.Data.U.Task)!;
         var prompts = app.Agent.Prompts.Count;
 
         // Something else has the repository, so the recording can't be finished yet.
         using var finish = new ManualResetEventSlim();
         using var changing = new ManualResetEventSlim();
-        var saving = Task.Run(() => store.Sol(app.Project.Id)!.Change(_ => { changing.Set(); return finish.Wait(TimeSpan.FromSeconds(50)); }));
+        var saving = Task.Run(() => store.Solutions.Sol(app.Project.Id)!.Change(_ => { changing.Set(); return finish.Wait(TimeSpan.FromSeconds(50)); }));
         changing.Wait();
         try
         {
-            var recording = store.ToggleDone(task.Id);
+            var recording = store.Reopening.ToggleDone(task.Id);
             Assert.False(recording.IsCompleted);
             Assert.True(store.Activity.IsRecording(task.Id));
             app.Pump();
@@ -125,19 +127,19 @@ public class LargeProjectTests
 
             // Nothing that would change the folder or the task is let through meanwhile, and it says why.
             const string why = "“Restyle the banner” is being recorded. Wait a moment for it to finish.";
-            Assert.Null(store.Start("Make it green"));
-            Assert.Equal(why, store.Problem?.Text);
-            Assert.Equal(why, store.PromptBlocked());
-            store.ClearTask();
-            Assert.Null(store.PromptBlocked());   // another task may start beside it
-            store.SelectTask(task.Id);
-            store.DismissProblem();
-            store.AskDeleteTask();
-            Assert.Null(store.Confirm);
-            Assert.Equal(why, store.Problem?.Text);
-            store.AskDiscardEdits(task);
-            Assert.Null(store.Confirm);
-            Assert.True(store.ToggleDone(task.Id).IsCompleted);   // ticked twice
+            Assert.Null(store.Prompts.Start("Make it green"));
+            Assert.Equal(why, store.Notices.Problem?.Text);
+            Assert.Equal(why, store.PromptLine.PromptBlocked());
+            store.Navigation.ClearTask();
+            Assert.Null(store.PromptLine.PromptBlocked());   // another task may start beside it
+            store.Navigation.SelectTask(task.Id);
+            store.Notices.DismissProblem();
+            store.SubTasks.AskDeleteTask();
+            Assert.Null(store.Notices.Confirm);
+            Assert.Equal(why, store.Notices.Problem?.Text);
+            store.SolutionFolder.AskDiscardEdits(task);
+            Assert.Null(store.Notices.Confirm);
+            Assert.True(store.Reopening.ToggleDone(task.Id).IsCompleted);   // ticked twice
             Assert.False(task.Done);
 
             // Closed now, the window waits for it.
@@ -150,12 +152,12 @@ public class LargeProjectTests
         }
         finally { finish.Set(); }
         app.Wait(saving);
-        app.Wait(store.Keeping);
+        app.Wait(store.RepositoryNotes.Keeping);
 
         Assert.True(task.Done);
-        Assert.False(store.IsInUse(app.Project.Id));
+        Assert.False(store.Workers.IsInUse(app.Project.Id));
         Assert.Single(task.Recordings);
-        Assert.Equal("recorded\n", store.TaskTexts(task, "css/banner.css").After);
+        Assert.Equal("recorded\n", store.TaskChanges.TaskTexts(task, "css/banner.css").After);
         Assert.Equal(prompts, app.Agent.Prompts.Count);
         app.Pump();
         Assert.False(app.Window.IsVisible);
@@ -166,14 +168,14 @@ public class LargeProjectTests
     {
         using var app = new AppHarness();
         for (var i = 1; i <= 300; i++)
-            app.Store.D.Tasks.Add(new WorkTask
+            app.Store.Data.D.Tasks.Add(new WorkTask
             {
                 Id = "t-old" + i, Node = app.BannerNode, Title = $"Change number {i}", Time = i, Done = true,
-                Recordings = [new Recording { Group = "none" + i, Time = WorkspaceStore.Now + i, Reply = $"Reply {i}: " + new string('x', 250) }],
+                Recordings = [new Recording { Group = "none" + i, Time = Words.Now + i, Reply = $"Reply {i}: " + new string('x', 250) }],
             });
-        var brief = app.Store.Brief(app.Banner).ReplaceLineEndings("\n");
+        var brief = app.Store.Briefs.Brief(app.Banner).ReplaceLineEndings("\n");
 
-        Assert.InRange(brief.Length, WorkspaceStore.BriefLimit * 3 / 4, WorkspaceStore.BriefLimit);
+        Assert.InRange(brief.Length, Briefs.BriefLimit * 3 / 4, Briefs.BriefLimit);
         Assert.Contains("Feature names are not folder names", brief);
         Assert.Contains("Keep replies short", brief);
         Assert.Contains("\n- css/banner.css: What css/banner.css is for.\n", brief);
@@ -193,14 +195,14 @@ public class LargeProjectTests
     public void An_agents_steps_are_drawn_a_few_times_a_second_and_none_is_left_out()
     {
         using var app = new AppHarness();
-        app.Store.SelectNode(app.BannerNode);
+        app.Store.Navigation.SelectNode(app.BannerNode);
         app.Prompt("Look around", () => { });
         var agent = new Stepping();
-        app.Store.Runner = _ => agent;
+        app.Store.AgentTurns.Runner = _ => agent;
         var drawn = 0;
-        app.Store.Changed += () => drawn++;
+        app.Store.Data.Changed += () => drawn++;
 
-        var run = app.Store.Send("Look at everything");
+        var run = app.Store.Prompts.Send("Look at everything");
         var until = DateTime.UtcNow.AddSeconds(30);
         // The last step is shown while the agent goes on working.
         while (!app.Texts("Read file 200").Any())
@@ -214,7 +216,7 @@ public class LargeProjectTests
         Assert.Contains("Read file 200", File.ReadAllText(app.DataFile));
         agent.Finish.SetResult();
         app.Wait(run);
-        Assert.Equal(200, app.Store.Task(app.Store.U.Task)!.Messages.Count(m => m.Text.StartsWith("Read file ", StringComparison.Ordinal)));
+        Assert.Equal(200, app.Store.TaskBook.Task(app.Store.Data.U.Task)!.Messages.Count(m => m.Text.StartsWith("Read file ", StringComparison.Ordinal)));
     }
 
     /// <summary>Takes 200 steps at once, and finishes when it is told to.</summary>

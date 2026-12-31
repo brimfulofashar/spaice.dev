@@ -47,7 +47,7 @@ public class ButtonLayoutTests
         using var app = new AppHarness();
         AllSameAndInLine(app, "main window");
 
-        app.Store.SelectNode(app.BannerNode);
+        app.Store.Navigation.SelectNode(app.BannerNode);
         app.Pump();
         app.Click(app.ButtonWithText("Delete"));   // the confirmation: Cancel beside the primary Delete
         AllSameAndInLine(app, "confirmation");

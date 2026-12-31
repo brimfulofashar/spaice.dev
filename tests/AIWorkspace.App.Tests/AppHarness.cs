@@ -1,6 +1,10 @@
 using System.Diagnostics;
+using AIWorkspace.App.Agents;
+using AIWorkspace.App.Base;
+using AIWorkspace.App.Frame;
 using AIWorkspace.App.Model;
-using AIWorkspace.App.Services;
+using AIWorkspace.App.Projects;
+using AIWorkspace.App.Tasks;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
@@ -42,7 +46,7 @@ public sealed class FakeAgent : IAgent
     public Func<AgentRequest, string>? TaskPlan { get; set; }
 
     /// <summary>The requests to describe files (not to plan).</summary>
-    public List<AgentRequest> Describes => Requests.Where(r => r.Schema == WorkspaceStore.AboutSchema).ToList();
+    public List<AgentRequest> Describes => Requests.Where(r => r.Schema == Descriptions.AboutSchema).ToList();
 
     /// <summary>The description of a file, given whether it had one; null keeps the one it had.</summary>
     public Func<string, bool, string?> Describe { get; set; } = (path, had) => had ? null : $"What {path} is for.";
@@ -63,9 +67,9 @@ public sealed class FakeAgent : IAgent
     private Task<AgentResult> Answer(AgentRequest request, Action<AgentEvent> onEvent)
     {
         Requests.Add(request);
-        if (request.Schema == WorkspaceStore.PlanSchema) return Task.FromResult(new AgentResult(null, Plans.TryDequeue(out var next) ? next : Plan, Error));
-        if (request.Schema == WorkspaceStore.TaskPlanSchema) return Task.FromResult(new AgentResult(null, TaskPlan?.Invoke(request) ?? """{"parts":[]}""", Error));
-        if (request.Schema == WorkspaceStore.AboutSchema) return Task.FromResult(new AgentResult(null, Answer(request.Prompt), Error));
+        if (request.Schema == FeaturePlans.PlanSchema) return Task.FromResult(new AgentResult(null, Plans.TryDequeue(out var next) ? next : Plan, Error));
+        if (request.Schema == TaskPlans.TaskPlanSchema) return Task.FromResult(new AgentResult(null, TaskPlan?.Invoke(request) ?? """{"parts":[]}""", Error));
+        if (request.Schema == Descriptions.AboutSchema) return Task.FromResult(new AgentResult(null, Answer(request.Prompt), Error));
         var session = request.Session ?? "session-" + Prompts.Count;
         onEvent(new AgentEvent("session", session));
         At = request.Folder;
@@ -135,15 +139,15 @@ public sealed class AppHarness : IDisposable
         Write("js/app.js", "function start() {\n  console.log('ready');\n}\n\nstart();\n");
         if (remote) Remote = BareRepository();
 
-        Store = new WorkspaceStore(DataFile, Agent);
-        App.Store = Store;
+        Store = new Parts(DataFile, Agent);
+        App.Open = Store.App;
         if (seed) Seed();
         Window = new MainWindow { Width = width, Height = height };
         Window.Show();
         Pump();
     }
 
-    public WorkspaceStore Store { get; }
+    public Parts Store { get; }
 
     public FakeAgent Agent { get; } = new();
 
@@ -158,54 +162,54 @@ public sealed class AppHarness : IDisposable
 
     public MainWindow Window { get; }
 
-    public Project Project => Store.D.Projects.Single();
+    public Project Project => Store.Data.D.Projects.Single();
 
     /// <summary>The root of the project's tree: "main", which holds the releases.</summary>
-    public string RootNode => WorkspaceStore.NodeId(Project.Id, "main");
+    public string RootNode => Tree.NodeId(Project.Id, "main");
 
-    public string BannerNode => WorkspaceStore.NodeId(Project.Id, "Banner");
+    public string BannerNode => Tree.NodeId(Project.Id, "Banner");
 
-    public WorkTask Banner => Store.D.Tasks.Single(t => t.Title == "Add a banner to the home page");
+    public WorkTask Banner => Store.Data.D.Tasks.Single(t => t.Title == "Add a banner to the home page");
 
-    public WorkTask Close => Store.D.Tasks.Single(t => t.Title == "Let visitors close the banner");
+    public WorkTask Close => Store.Data.D.Tasks.Single(t => t.Title == "Let visitors close the banner");
 
     /// <summary>Opens the folder as a project the way a user does, creating its repository.</summary>
     public void OpenProject()
     {
-        Store.BeginProjectForm("open");
-        Store.PForm!.Folder = Folder;
-        if (Remote is not null) Store.PForm.Remote = Remote;
-        Store.PForm.Commands = "dotnet build\nnpm test";
-        Store.SaveProjectForm();
-        Wait(Store.CreateProject(withPlan: false));
+        Store.ProjectForms.BeginProjectForm("open");
+        Store.ProjectForms.PForm!.Folder = Folder;
+        if (Remote is not null) Store.ProjectForms.PForm.Remote = Remote;
+        Store.ProjectForms.PForm.Commands = "dotnet build\nnpm test";
+        Store.ProjectForms.SaveProjectForm();
+        Wait(Store.ProjectForms.CreateProject(withPlan: false));
     }
 
     /// <summary>Adds a feature under the picked node, as the inline name box does.</summary>
     public void NewFeature(string name, string? parentNode = null)
     {
-        Store.BeginEdit(new InlineEdit('n', true, Parent: parentNode ?? Store.RootOf(Project.Id)!.Id));
-        Store.CommitEdit(name);
+        Store.InlineNames.BeginEdit(new InlineEdit('n', true, Parent: parentNode ?? Store.Tree.RootOf(Project.Id)!.Id));
+        Store.InlineNames.CommitEdit(name);
     }
 
     /// <summary>Sends a prompt; the fake agent runs <paramref name="work"/>, in which Write, Read and Delete act on the task's folder.</summary>
     public void Prompt(string text, Action work, string reply = "Done.")
     {
         Agent.Work = _ => { work(); return reply; };
-        Wait(Store.Send(text));
-        Wait(Store.Keeping);
+        Wait(Store.Prompts.Send(text));
+        Wait(Store.RepositoryNotes.Keeping);
     }
 
     public void Done(string taskId)
     {
-        Wait(Store.ToggleDone(taskId));
-        Wait(Store.Keeping);
+        Wait(Store.Reopening.ToggleDone(taskId));
+        Wait(Store.RepositoryNotes.Keeping);
     }
 
     /// <summary>Waits until the store is no longer busy (pushing, publishing, releasing), running the UI thread's jobs.</summary>
     public void WaitIdle()
     {
         var until = DateTime.UtcNow.AddSeconds(60);
-        while (Store.Busy is not null)
+        while (Store.Notices.Busy is not null)
         {
             if (DateTime.UtcNow > until) throw new TimeoutException("The store's work did not finish in a minute.");
             Dispatcher.UIThread.RunJobs();
@@ -260,24 +264,24 @@ public sealed class AppHarness : IDisposable
             Write("index.html", IndexHtml.Replace("  <h1>Welcome</h1>\n", "  <div class=\"banner\">Half price on Fridays</div>\n  <h1>Welcome</h1>\n")
                 .Replace("  <link rel=\"stylesheet\" href=\"css/site.css\">\n", "  <link rel=\"stylesheet\" href=\"css/site.css\">\n  <link rel=\"stylesheet\" href=\"css/banner.css\">\n"));
         }, "Added a gold banner above the heading, styled in css/banner.css.");
-        Done(Store.U.Task!);
-        Store.ClearTask();
+        Done(Store.Data.U.Task!);
+        Store.Navigation.ClearTask();
         Prompt("Let visitors close the banner", () =>
         {
             Write("js/banner.js", "document.querySelector('.banner button')\n  .addEventListener('click', e => e.target.parentElement.remove());\n");
             Write("index.html", Read("index.html").Replace("Half price on Fridays</div>", "Half price on Fridays <button>×</button></div>")
                 .Replace("</body>", "  <script src=\"js/banner.js\"></script>\n</body>"));
         }, "Added a close button and js/banner.js to remove the banner.");
-        Done(Store.U.Task!);
-        Store.SelectTask(Banner.Id);
-        Store.SelectFile("index.html");
+        Done(Store.Data.U.Task!);
+        Store.Navigation.SelectTask(Banner.Id);
+        Store.Navigation.SelectFile("index.html");
     }
 
     /// <summary>The folder files are written to and read from: the solution's, or, while the fake agent works, the one it works in.</summary>
     private string At => Agent.At ?? Folder;
 
     /// <summary>The folder a task works in.</summary>
-    public string FolderOf(WorkTask t) => Store.WorkFolder(t);
+    public string FolderOf(WorkTask t) => Store.TaskFolders.WorkFolder(t);
 
     public void Write(string path, string text)
     {
@@ -293,11 +297,11 @@ public sealed class AppHarness : IDisposable
     /// <summary>Moves a task's start, messages and recordings back by some days, for the period filter.</summary>
     public void Backdate(WorkTask t, int days)
     {
-        var by = days * WorkspaceStore.Day;
+        var by = days * Words.Day;
         t.Time -= by;
         foreach (var m in t.Messages) m.Time -= by;
         foreach (var r in t.Recordings) r.Time -= by;
-        Store.Commit();
+        Store.Data.Commit();
         Pump();
     }
 

@@ -1,4 +1,6 @@
-using AIWorkspace.App.Services;
+using AIWorkspace.App.Agents;
+using AIWorkspace.App.Base;
+using AIWorkspace.App.Frame;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
@@ -14,18 +16,18 @@ namespace AIWorkspace.App.Tests;
 /// </summary>
 public class PromptTests
 {
-    static string LastOut(AppHarness app) => app.Store.Shell.Last(l => l.Who is "out" or "err").Text;
+    static string LastOut(AppHarness app) => app.Store.CommandLog.Shell.Last(l => l.Who is "out" or "err").Text;
 
     static TextBox Box(AppHarness app) => app.Prompt()!;
 
     [Fact]
     public void A_command_line_splits_into_its_name_and_arguments()
     {
-        Assert.Equal(("cd", "Banner"), SpaiceCommands.Split("/CD  Banner "));
-        Assert.Equal(("ls", ""), SpaiceCommands.Split("/ls"));
+        Assert.Equal(("cd", "Banner"), SpaiceCommand.Split("/CD  Banner "));
+        Assert.Equal(("ls", ""), SpaiceCommand.Split("/ls"));
         Assert.Equal(["dotnet", "test", "--filter", "Name~Banner closes"], PlainCommand.Split("dotnet test --filter \"Name~Banner closes\""));
-        Assert.All(SpaiceCommands.All, c => Assert.False(string.IsNullOrWhiteSpace(c.Help)));
-        Assert.Equal(SpaiceCommands.All.Count, SpaiceCommands.All.Select(c => c.Name).Distinct().Count());
+        Assert.All(Parts.SlashCommands.All, c => Assert.False(string.IsNullOrWhiteSpace(c.Help)));
+        Assert.Equal(Parts.SlashCommands.All.Count, Parts.SlashCommands.All.Select(c => c.Name).Distinct().Count());
     }
 
     [Fact]
@@ -40,56 +42,56 @@ public class PromptTests
     public void Cd_ls_and_task_move_around_and_answer_in_the_stream_and_the_blades()
     {
         using var app = new AppHarness();
-        app.Wait(app.Store.Submit("/cd /")!);
-        Assert.Equal(app.RootNode, app.Store.U.Node);
-        app.Wait(app.Store.Submit("/cd banner")!);   // names ignore case
-        Assert.Equal(app.BannerNode, app.Store.U.Node);
-        Assert.EndsWith(":/Banner", app.Store.PromptPath);
+        app.Wait(app.Store.PromptLine.Submit("/cd /")!);
+        Assert.Equal(app.RootNode, app.Store.Data.U.Node);
+        app.Wait(app.Store.PromptLine.Submit("/cd banner")!);   // names ignore case
+        Assert.Equal(app.BannerNode, app.Store.Data.U.Node);
+        Assert.EndsWith(":/Banner", app.Store.PromptLine.PromptPath);
 
-        app.Wait(app.Store.Submit("/ls")!);
+        app.Wait(app.Store.PromptLine.Submit("/ls")!);
         var ls = LastOut(app);
         Assert.Contains("1 ✔ Add a banner to the home page", ls);
         Assert.Contains("2 ✔ Let visitors close the banner", ls);
 
-        app.Wait(app.Store.Submit("/task 2")!);
-        Assert.Equal(app.Close.Id, app.Store.U.Task);
-        app.Wait(app.Store.Submit("/task add a")!);   // or by the start of its title
-        Assert.Equal(app.Banner.Id, app.Store.U.Task);
+        app.Wait(app.Store.PromptLine.Submit("/task 2")!);
+        Assert.Equal(app.Close.Id, app.Store.Data.U.Task);
+        app.Wait(app.Store.PromptLine.Submit("/task add a")!);   // or by the start of its title
+        Assert.Equal(app.Banner.Id, app.Store.Data.U.Task);
 
-        app.Wait(app.Store.Submit("/cd ..")!);   // out of the task, then out of its feature
-        Assert.Equal((app.BannerNode, null), (app.Store.U.Node, app.Store.U.Task));
-        app.Wait(app.Store.Submit("/cd ..")!);
-        Assert.Equal(app.RootNode, app.Store.U.Node);
-        app.Wait(app.Store.Submit("/cd Nowhere")!);
-        Assert.Equal("err", app.Store.Shell[^1].Who);
-        Assert.Contains("Here: Banner", app.Store.Shell[^1].Text);
-        Assert.Equal(app.RootNode, app.Store.U.Node);
+        app.Wait(app.Store.PromptLine.Submit("/cd ..")!);   // out of the task, then out of its feature
+        Assert.Equal((app.BannerNode, null), (app.Store.Data.U.Node, app.Store.Data.U.Task));
+        app.Wait(app.Store.PromptLine.Submit("/cd ..")!);
+        Assert.Equal(app.RootNode, app.Store.Data.U.Node);
+        app.Wait(app.Store.PromptLine.Submit("/cd Nowhere")!);
+        Assert.Equal("err", app.Store.CommandLog.Shell[^1].Who);
+        Assert.Contains("Here: Banner", app.Store.CommandLog.Shell[^1].Text);
+        Assert.Equal(app.RootNode, app.Store.Data.U.Node);
 
         // What was typed shows in the stream, as a shell would.
         app.Pump();
         Assert.NotEmpty(app.Texts("› /cd Nowhere"));
-        Assert.Equal(["/cd /", "/cd banner", "/ls", "/task 2", "/task add a", "/cd ..", "/cd Nowhere"], app.Store.U.History);
+        Assert.Equal(["/cd /", "/cd banner", "/ls", "/task 2", "/task add a", "/cd ..", "/cd Nowhere"], app.Store.Data.U.History);
     }
 
     [AvaloniaFact]
     public void Log_diff_and_why_read_the_tasks_files()
     {
         using var app = new AppHarness();
-        app.Wait(app.Store.Submit("/log")!);
+        app.Wait(app.Store.PromptLine.Submit("/log")!);
         var log = LastOut(app);
         Assert.Contains("css/banner.css", log);
         Assert.Contains("index.html", log);
 
         var first = log.Contains("1 A css/banner.css") ? "css/banner.css" : "index.html";
-        app.Wait(app.Store.Submit("/diff 1")!);
-        Assert.Equal(first, app.Store.U.File);
-        Assert.Contains(app.Store.Shell, l => l.Who == "diff" && l.Text.Contains("+ "));
+        app.Wait(app.Store.PromptLine.Submit("/diff 1")!);
+        Assert.Equal(first, app.Store.Data.U.File);
+        Assert.Contains(app.Store.CommandLog.Shell, l => l.Who == "diff" && l.Text.Contains("+ "));
 
-        app.Wait(app.Store.Submit("/diff index.html")!);
-        Assert.Equal("index.html", app.Store.U.File);
-        Assert.Contains(app.Store.Shell, l => l.Who == "diff" && l.Text.Contains("+   <div class=\"banner\">Half price on Fridays</div>"));
+        app.Wait(app.Store.PromptLine.Submit("/diff index.html")!);
+        Assert.Equal("index.html", app.Store.Data.U.File);
+        Assert.Contains(app.Store.CommandLog.Shell, l => l.Who == "diff" && l.Text.Contains("+   <div class=\"banner\">Half price on Fridays</div>"));
 
-        app.Wait(app.Store.Submit("/why")!);
+        app.Wait(app.Store.PromptLine.Submit("/why")!);
         Assert.Contains("Added a gold banner above the heading", LastOut(app));
     }
 
@@ -97,49 +99,49 @@ public class PromptTests
     public void Plain_text_goes_to_the_agent_and_its_own_commands_pass_through()
     {
         using var app = new AppHarness();
-        app.Store.SelectNode(app.BannerNode);
-        app.Wait(app.Store.Submit("Make the banner red")!);
+        app.Store.Navigation.SelectNode(app.BannerNode);
+        app.Wait(app.Store.PromptLine.Submit("Make the banner red")!);
         Assert.Equal("Make the banner red", app.Agent.Prompts[^1].Prompt);
         var asked = app.Agent.Prompts.Count;
 
         // The agent listed its commands: they go to it as the task's next prompt, and win over spaice's of the same name.
-        app.Store.SetAgentCommands("/compact\n/review\nhelp");
-        app.Wait(app.Store.Submit("/compact")!);
+        app.Store.AgentTurns.SetAgentCommands("/compact\n/review\nhelp");
+        app.Wait(app.Store.PromptLine.Submit("/compact")!);
         Assert.Equal("/compact", app.Agent.Prompts[^1].Prompt);
-        app.Wait(app.Store.Submit("/help")!);
+        app.Wait(app.Store.PromptLine.Submit("/help")!);
         Assert.Equal("/help", app.Agent.Prompts[^1].Prompt);
         Assert.Equal(asked + 2, app.Agent.Prompts.Count);
 
         // spaice's stays reachable; a name neither has is refused, not sent.
-        app.Wait(app.Store.Submit("/spaice:help")!);
+        app.Wait(app.Store.PromptLine.Submit("/spaice:help")!);
         Assert.Contains("/cd", LastOut(app));
-        app.Wait(app.Store.Submit("/nope")!);
-        Assert.Equal("err", app.Store.Shell[^1].Who);
+        app.Wait(app.Store.PromptLine.Submit("/nope")!);
+        Assert.Equal("err", app.Store.CommandLog.Shell[^1].Who);
         Assert.Equal(asked + 2, app.Agent.Prompts.Count);
 
         // Completion says whose each command is.
-        var c = app.Store.Suggest("/c");
+        var c = app.Store.Completion.Suggest("/c");
         Assert.Contains(c, s => s.Label == "/compact" && s.From == "agent");
         Assert.Contains(c, s => s.Label.StartsWith("/cd") && s.From == "spaice");
-        Assert.Contains(app.Store.Suggest("/he"), s => s.Insert == "/spaice:help " && s.From == "spaice");
+        Assert.Contains(app.Store.Completion.Suggest("/he"), s => s.Insert == "/spaice:help " && s.From == "spaice");
     }
 
     [AvaloniaFact]
     public void A_bang_runs_only_the_projects_allowed_commands()
     {
         using var app = new AppHarness();
-        app.Wait(app.Store.Submit("!")!);
+        app.Wait(app.Store.PromptLine.Submit("!")!);
         Assert.Equal("Allowed here: dotnet build, npm test", LastOut(app));
 
-        app.Wait(app.Store.Submit("!del index.html")!);
+        app.Wait(app.Store.PromptLine.Submit("!del index.html")!);
         Assert.Contains("isn't one of the project's allowed commands", LastOut(app));
-        app.Wait(app.Store.Submit("!dotnet build & del index.html")!);
+        app.Wait(app.Store.PromptLine.Submit("!dotnet build & del index.html")!);
         Assert.StartsWith("One plain command only", LastOut(app));
         Assert.True(File.Exists(Path.Combine(app.Folder, "index.html")));
 
-        app.Wait(app.Store.Submit("!dotnet build --version")!);
-        Assert.Null(app.Store.CommandRunning);
-        Assert.Matches(@"\d+\.\d+", app.Store.Shell.Last(l => l.Who == "out").Text);
+        app.Wait(app.Store.PromptLine.Submit("!dotnet build --version")!);
+        Assert.Null(app.Store.AllowedCommands.CommandRunning);
+        Assert.Matches(@"\d+\.\d+", app.Store.CommandLog.Shell.Last(l => l.Who == "out").Text);
     }
 
     [AvaloniaFact]
@@ -153,7 +155,7 @@ public class PromptTests
         app.Window.KeyTextInput("/ls");
         app.PressKey(Key.Enter, PhysicalKey.Enter);
         Assert.Equal("", box.Text ?? "");
-        Assert.Contains(app.Store.Shell, l => l is { Who: "cmd", Text: "/ls" });
+        Assert.Contains(app.Store.CommandLog.Shell, l => l is { Who: "cmd", Text: "/ls" });
 
         app.Window.KeyTextInput("/cd");
         app.PressKey(Key.Enter, PhysicalKey.Enter);
@@ -178,9 +180,9 @@ public class PromptTests
         Assert.Contains(app.All<TextBlock>(), t => t.Text?.StartsWith("/diffview [inline | side | whole | changes]") == true);
         app.PressKey(Key.Tab, PhysicalKey.Tab);
         Assert.Equal("/diffview ", box.Text);
-        Assert.Equal("/peek ", app.Store.Complete("/pee"));
-        Assert.Equal("/pe", app.Store.Complete("/pe"));   // /peek and /period
-        Assert.Equal("/cd /Banner/", app.Store.Complete("/cd /B"));
+        Assert.Equal("/peek ", app.Store.Completion.Complete("/pee"));
+        Assert.Equal("/pe", app.Store.Completion.Complete("/pe"));   // /peek and /period
+        Assert.Equal("/cd /Banner/", app.Store.Completion.Complete("/cd /B"));
     }
 
     [AvaloniaFact]
@@ -196,7 +198,7 @@ public class PromptTests
         // "/p" offers /peek, /plan, /publish, /push; ↓ chooses the first, ↓ ↓ the third, ↑ goes back one.
         app.Window.KeyTextInput("/p");
         app.Pump();
-        var offered = app.Store.Suggest("/p");
+        var offered = app.Store.Completion.Suggest("/p");
         Assert.Equal(offered.Count, app.All<Button>().Count(b => b.Classes.Contains("sugg")));
         Assert.DoesNotContain(app.All<Button>(), b => b.Classes.Contains("on") && b.Classes.Contains("sugg"));
         app.PressKey(Key.Down, PhysicalKey.ArrowDown);
@@ -209,10 +211,10 @@ public class PromptTests
         Assert.Equal("/p", box.Text);   // choosing doesn't touch the box, or the history
 
         // Enter takes the chosen one instead of sending; the list then offers its arguments.
-        var asked = app.Store.Shell.Count;
+        var asked = app.Store.CommandLog.Shell.Count;
         app.PressKey(Key.Enter, PhysicalKey.Enter);
         Assert.Equal(offered[1].Insert, box.Text);
-        Assert.Equal(asked, app.Store.Shell.Count);
+        Assert.Equal(asked, app.Store.CommandLog.Shell.Count);
         Assert.True(box.IsFocused);
 
         // ↑ from nothing chosen wraps to the last; Tab takes it.
@@ -230,7 +232,7 @@ public class PromptTests
         app.PressKey(Key.Escape, PhysicalKey.Escape);
         Assert.DoesNotContain(app.All<Button>(), b => b.Classes.Contains("sugg"));
         app.PressKey(Key.Enter, PhysicalKey.Enter);
-        Assert.Equal("/diffview side", app.Store.Shell.Last(l => l.Who == "cmd").Text);
+        Assert.Equal("/diffview side", app.Store.CommandLog.Shell.Last(l => l.Who == "cmd").Text);
 
         // A click takes an entry too, and the keyboard stays in the box.
         app.Window.KeyTextInput("/he");
@@ -245,7 +247,7 @@ public class PromptTests
     {
         using var app = new AppHarness();
         app.Click(app.ButtonWithText("Task"));
-        Assert.Null(app.Store.U.Task);
-        Assert.Equal("/new", app.Store.Shell.Last(l => l.Who == "cmd").Text);
+        Assert.Null(app.Store.Data.U.Task);
+        Assert.Equal("/new", app.Store.CommandLog.Shell.Last(l => l.Who == "cmd").Text);
     }
 }

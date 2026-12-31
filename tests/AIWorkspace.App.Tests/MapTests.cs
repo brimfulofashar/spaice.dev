@@ -1,4 +1,6 @@
-using AIWorkspace.App.Services;
+using AIWorkspace.App.Agents;
+using AIWorkspace.App.Base;
+using AIWorkspace.App.Projects;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.VisualTree;
@@ -28,24 +30,24 @@ public sealed class MapTests
     static ProjectForm Review(AppHarness app, string plan = Plan)
     {
         app.Agent.Plan = plan;
-        app.Store.BeginProjectForm("open");
-        app.Store.PickedFolder(app.Folder);
-        app.Store.SaveProjectForm();
-        app.Store.PForm!.Description = "A bakery's shop and site.";
-        app.Wait(app.Store.PlanFeatures());
-        Assert.True(app.Store.PForm is { Step: "review" }, app.Store.Problem?.Text);
+        app.Store.ProjectForms.BeginProjectForm("open");
+        app.Store.ProjectForms.PickedFolder(app.Folder);
+        app.Store.ProjectForms.SaveProjectForm();
+        app.Store.ProjectForms.PForm!.Description = "A bakery's shop and site.";
+        app.Wait(app.Store.Mapping.PlanFeatures());
+        Assert.True(app.Store.ProjectForms.PForm is { Step: "review" }, app.Store.Notices.Problem?.Text);
         app.Pump();
-        return app.Store.PForm!;
+        return app.Store.ProjectForms.PForm!;
     }
 
-    static string Id(AppHarness app, string feature) => WorkspaceStore.NodeId(app.Project.Id, feature);
+    static string Id(AppHarness app, string feature) => Tree.NodeId(app.Project.Id, feature);
 
     static string Said(AppHarness app, string command)
     {
-        var from = app.Store.Shell.Count;
-        app.Wait(app.Store.Submit(command)!);
+        var from = app.Store.CommandLog.Shell.Count;
+        app.Wait(app.Store.PromptLine.Submit(command)!);
         app.Pump();
-        return string.Join("\n", app.Store.Shell.Skip(from).Select(l => l.Text));
+        return string.Join("\n", app.Store.CommandLog.Shell.Skip(from).Select(l => l.Text));
     }
 
     [AvaloniaFact]
@@ -69,18 +71,18 @@ public sealed class MapTests
         app.Click(app.ButtonWithText("Create with 4 features"));
 
         app.WaitIdle();
-        app.Wait(app.Store.LinksRead);
+        app.Wait(app.Store.FeatureMap.LinksRead);
         app.Pump();
         var p = app.Project;
         // As the agent gave them, not by name.
-        Assert.Equal(["Shop", "Site", "Orders"], app.Store.Kids(app.RootNode).Select(n => n.Feature));
-        Assert.Equal("Shop/Till", app.Store.OwnersOf(p.Id)["src/Till.cs"]);   // the closest one that names it
-        Assert.Equal("Shop", app.Store.OwnersOf(p.Id)["src/Bread.cs"]);
-        Assert.Equal("Site", app.Store.OwnersOf(p.Id)["css/site.css"]);
-        Assert.False(app.Store.OwnersOf(p.Id).ContainsKey("README.md"));
+        Assert.Equal(["Shop", "Site", "Orders"], app.Store.Tree.Kids(app.RootNode).Select(n => n.Feature));
+        Assert.Equal("Shop/Till", app.Store.FeatureMap.OwnersOf(p.Id)["src/Till.cs"]);   // the closest one that names it
+        Assert.Equal("Shop", app.Store.FeatureMap.OwnersOf(p.Id)["src/Bread.cs"]);
+        Assert.Equal("Site", app.Store.FeatureMap.OwnersOf(p.Id)["css/site.css"]);
+        Assert.False(app.Store.FeatureMap.OwnersOf(p.Id).ContainsKey("README.md"));
         Assert.Equal(["Shop/Till"], p.Links["Orders"]);
         // A label only: the features have no work, and all start with the same code.
-        var s = app.Store.Sol(p.Id)!;
+        var s = app.Store.Solutions.Sol(p.Id)!;
         Assert.All(s.WorkFeatures(), x => Assert.Empty(x.Changes));
     }
 
@@ -93,14 +95,14 @@ public sealed class MapTests
             {"features":[{"path":"Bread","purpose":"","files":["src/Bread.cs"],"uses":["Till"]},
                          {"path":"Till","purpose":"","files":["src/Till.cs"],"uses":[]}]}
             """);
-        app.Wait(app.Store.CreateProject(withPlan: true));
-        app.Wait(app.Store.LinksRead);
+        app.Wait(app.Store.ProjectForms.CreateProject(withPlan: true));
+        app.Wait(app.Store.FeatureMap.LinksRead);
         // The till's code uses the bread's; that the bread's uses the till's, as the agent said, isn't so.
         Assert.Equal(["Bread"], app.Project.Links["Till"]);
         Assert.False(app.Project.Links.ContainsKey("Bread"));
         // They aren't what a release takes along: that is for work that needs other work.
-        app.Store.ToggleCheck(Id(app, "Till"));
-        Assert.Empty(app.Store.Selection(app.Project.Id).Uses);
+        app.Store.Picks.ToggleCheck(Id(app, "Till"));
+        Assert.Empty(app.Store.Picks.Selection(app.Project.Id).Uses);
     }
 
     [AvaloniaFact]
@@ -131,23 +133,23 @@ public sealed class MapTests
         AppHarness.Git(app.Folder, "-c", "user.name=Me", "-c", "user.email=me@example.invalid", "commit", "--quiet", "-m", "Add an about page");
         var f = Review(app);
         Assert.NotNull(f.Opened);
-        app.Store.BackToDetails();
-        Assert.Equal("details", app.Store.PForm!.Step);
+        app.Store.ProjectForms.BackToDetails();
+        Assert.Equal("details", app.Store.ProjectForms.PForm!.Step);
         f = Review(app);
         Assert.Contains("about.html", app.Agent.Requests[^1].Prompt);   // main as it is now, which they are to start from
-        app.Wait(app.Store.CreateProject(withPlan: true));
+        app.Wait(app.Store.ProjectForms.CreateProject(withPlan: true));
         Assert.Contains("about.html", AppHarness.Git(app.Folder, "ls-tree", "-r", "--name-only", "Shop"));
-        Assert.Equal("r1", app.Store.Sol(app.Project.Id)!.StartName);
+        Assert.Equal("r1", app.Store.Solutions.Sol(app.Project.Id)!.StartName);
     }
 
     [AvaloniaFact]
     public void A_project_can_be_planned_again_from_main_and_only_what_is_missing_is_made()
     {
         using var app = new AppHarness();
-        app.Store.SelectNode(app.RootNode);
+        app.Store.Navigation.SelectNode(app.RootNode);
         app.Pump();
         app.Click(app.ButtonWithText("Plan features…"));
-        var f = app.Store.PForm!;
+        var f = app.Store.ProjectForms.PForm!;
         Assert.Equal(("plan", "describe"), (f.Mode, f.Step));
         f.Description = "A bakery's site.";
         app.Agent.Plan = """
@@ -157,7 +159,7 @@ public sealed class MapTests
         app.Pump();
         app.Click(app.ButtonWithText("Suggest features"));
         app.WaitForAgent();
-        Assert.True(f.Step == "review", app.Store.Problem?.Text ?? app.Store.PlanningNow);
+        Assert.True(f.Step == "review", app.Store.Notices.Problem?.Text ?? app.Store.Mapping.PlanningNow);
         Assert.Contains("- Banner: no purpose given", app.Agent.Requests[^1].Prompt);
         // The folder holds the feature, so the agent reads the original code in a copy.
         var copy = app.Agent.Requests[^1].Read!;
@@ -167,18 +169,18 @@ public sealed class MapTests
         // A name that differs only in case is the feature there is.
         Assert.Equal([("Banner", true), ("Banner/Colours", false), ("Hours", false)], f.Plan.Select(x => (x.Path, x.Exists)));
         Assert.NotEmpty(app.Texts("there already"));
-        app.Store.KeepPlanned("Banner", false);
+        app.Store.Mapping.KeepPlanned("Banner", false);
         Assert.Equal([true, false, true], f.Plan.Select(x => x.Keep));   // what is there can't go this way, what is new under it can
-        app.Store.KeepPlanned("Banner/Colours", true);
+        app.Store.Mapping.KeepPlanned("Banner/Colours", true);
         app.Pump();
         app.Click(app.ButtonWithText("Add 2 features"));
         app.WaitIdle();
-        app.Wait(app.Store.LinksRead);
-        Assert.Null(app.Store.PForm);
-        Assert.Equal(["Banner", "Banner/Colours", "Hours"], app.Store.Sol(app.Project.Id)!.WorkFeatures().Select(x => x.Name).Order(StringComparer.Ordinal));
+        app.Wait(app.Store.FeatureMap.LinksRead);
+        Assert.Null(app.Store.ProjectForms.PForm);
+        Assert.Equal(["Banner", "Banner/Colours", "Hours"], app.Store.Solutions.Sol(app.Project.Id)!.WorkFeatures().Select(x => x.Name).Order(StringComparer.Ordinal));
         Assert.Equal(("Special offers.", "A bakery's site."), (app.Project.Purposes["Banner"], app.Project.Purposes["main"]));
-        Assert.Equal(2, app.Store.D.Tasks.Count);   // nothing was started
-        Assert.Equal("Hours", app.Store.OwnersOf(app.Project.Id)["index.html"]);
+        Assert.Equal(2, app.Store.Data.D.Tasks.Count);   // nothing was started
+        Assert.Equal("Hours", app.Store.FeatureMap.OwnersOf(app.Project.Id)["index.html"]);
     }
 
     [AvaloniaFact]
@@ -187,37 +189,37 @@ public sealed class MapTests
         using var app = new AppHarness();
         app.Project.Purposes["Banner"] = "Special offers.";
         var before = app.Read("index.html");
-        app.Store.SelectNode(app.RootNode);
-        app.Store.ClearTask();
+        app.Store.Navigation.SelectNode(app.RootNode);
+        app.Store.Navigation.ClearTask();
         app.Pump();
         app.Agent.Work = _ => "It has a banner.";
-        app.Wait(app.Store.Submit("Which features does it have?")!);
+        app.Wait(app.Store.PromptLine.Submit("Which features does it have?")!);
         app.WaitForAgent();
         var asked = app.Agent.Questions.Single();
         Assert.True(asked is { Mode: AgentMode.ReadOnly, Keep: true });
         Assert.Contains("- /Banner: Special offers.", asked.System);
         Assert.False(File.Exists(Path.Combine(asked.Read!, "css/banner.css")));   // the released code, not the feature the folder holds
-        var t = app.Store.Task(app.Store.U.Task)!;
-        Assert.True(app.Store.IsQuestion(t));
+        var t = app.Store.TaskBook.Task(app.Store.Data.U.Task)!;
+        Assert.True(app.Store.TaskBook.IsQuestion(t));
         Assert.Equal("It has a banner.", t.Reply);
-        Assert.Equal(("Banner", before), (app.Store.Sol(app.Project.Id)!.Head, app.Read("index.html")));
+        Assert.Equal(("Banner", before), (app.Store.Solutions.Sol(app.Project.Id)!.Head, app.Read("index.html")));
 
         // Asking on goes on with the conversation, and so does planning features from it.
-        app.Wait(app.Store.Submit("And which should it have?")!);
+        app.Wait(app.Store.PromptLine.Submit("And which should it have?")!);
         app.WaitForAgent();
         Assert.Equal(t.Session, app.Agent.Questions[^1].Session);
-        Assert.Equal(3, app.Store.D.Tasks.Count);
+        Assert.Equal(3, app.Store.Data.D.Tasks.Count);
         app.Screenshot("question-on-main");
         Assert.Equal(3, app.All<Button>().Count(b => b.GetVisualDescendants().OfType<TextBlock>().Any(x => x.Text == "Plan features…")));   // on main, and under the reply in both chats
-        app.Store.BeginProjectForm("plan");
-        app.Store.PForm!.Description = "A bakery.";
-        app.Wait(app.Store.PlanFeatures());
+        app.Store.ProjectForms.BeginProjectForm("plan");
+        app.Store.ProjectForms.PForm!.Description = "A bakery.";
+        app.Wait(app.Store.Mapping.PlanFeatures());
         Assert.Equal((t.Session, true), (app.Agent.Requests[^1].Session, app.Agent.Requests[^1].Fork));
-        app.Store.CancelProjectForm();
+        app.Store.ProjectForms.CancelProjectForm();
 
         // It takes no sub-tasks, and done is only a tick.
         Said(app, "/task sub Colours");
-        Assert.Contains("no sub-tasks", app.Store.Problem?.Text);
+        Assert.Contains("no sub-tasks", app.Store.Notices.Problem?.Text);
         app.Done(t.Id);
         Assert.True(t is { Done: true, Recordings.Count: 0 });
     }
@@ -228,43 +230,43 @@ public sealed class MapTests
         using var app = new AppHarness(seed: false);
         Code(app);
         Review(app);
-        app.Wait(app.Store.CreateProject(withPlan: true));
-        app.Wait(app.Store.LinksRead);
-        app.Store.SelectNode(Id(app, "Shop"));
+        app.Wait(app.Store.ProjectForms.CreateProject(withPlan: true));
+        app.Wait(app.Store.FeatureMap.LinksRead);
+        app.Store.Navigation.SelectNode(Id(app, "Shop"));
         app.Pump();
-        Assert.Equal([("src/Bread.cs", "Shop"), ("src/Till.cs", "Shop/Till")], app.Store.FilesUnder(app.Store.Node(app.Store.U.Node)!).Select(x => (x.Path, x.Feature)));
+        Assert.Equal([("src/Bread.cs", "Shop"), ("src/Till.cs", "Shop/Till")], app.Store.FeatureMap.FilesUnder(app.Store.Tree.Node(app.Store.Data.U.Node)!).Select(x => (x.Path, x.Feature)));
         Assert.NotEmpty(app.Texts("in Shop/Till"));
         app.Click(app.ButtonWithText("src/Bread.cs"));
-        Assert.Equal("src/Bread.cs", app.Store.U.File);
+        Assert.Equal("src/Bread.cs", app.Store.Data.U.File);
         Assert.NotEmpty(app.Texts("Belongs to"));
         app.Screenshot("feature-files");
 
         var box = app.All<ComboBox>().Single(b => Avalonia.Automation.AutomationProperties.GetName(b) == "Belongs to");
         box.SelectedIndex = box.Items.Cast<object>().ToList().FindIndex(o => o.ToString() == "/Site");
         app.Pump();
-        app.Wait(app.Store.LinksRead);
-        Assert.Equal("Site", app.Store.OwnersOf(app.Project.Id)["src/Bread.cs"]);
-        Assert.Contains(app.Store.Shell, l => l.Text == "/assign src/Bread.cs /Site");
+        app.Wait(app.Store.FeatureMap.LinksRead);
+        Assert.Equal("Site", app.Store.FeatureMap.OwnersOf(app.Project.Id)["src/Bread.cs"]);
+        Assert.Contains(app.Store.CommandLog.Shell, l => l.Text == "/assign src/Bread.cs /Site");
         Assert.Equal(["Site"], app.Project.Links["Shop/Till"]);   // the links follow
 
         // With commands: a folder, and to none. Those of no feature are main's.
         Assert.Contains("belongs to /Orders now", Said(app, "/assign src/ Orders"));
-        Assert.Equal("Orders", app.Store.OwnersOf(app.Project.Id)["src/Till.cs"]);
+        Assert.Equal("Orders", app.Store.FeatureMap.OwnersOf(app.Project.Id)["src/Till.cs"]);
         Assert.Contains("belongs to no feature now", Said(app, "/assign css/site.css none"));
         Assert.Contains("There is no", Said(app, "/assign nothing.txt Orders"));
-        app.Store.SelectNode(app.RootNode);
+        app.Store.Navigation.SelectNode(app.RootNode);
         app.Pump();
         Assert.Contains("css/site.css", Said(app, "/log"));
         Assert.Contains("README.md", Said(app, "/assign"));
 
         // Files a feature's own work made show too, and its tasks are told what is its own.
-        app.Store.SelectNode(Id(app, "Orders"));
+        app.Store.Navigation.SelectNode(Id(app, "Orders"));
         app.Prompt("Take orders", () => app.Write("src/Order.cs", "namespace Shop;\n\npublic class Order;\n"));
         Assert.Contains("original code that belongs to this feature", app.Agent.Prompts[^1].System);
         Assert.Contains("- src/", app.Agent.Prompts[^1].System);
-        app.Done(app.Store.U.Task!);
-        app.Store.ClearTask();
-        Assert.Contains(app.Store.FilesUnder(app.Store.Node(app.Store.U.Node)!), x => x is { Path: "src/Order.cs", Act: "A" });
+        app.Done(app.Store.Data.U.Task!);
+        app.Store.Navigation.ClearTask();
+        Assert.Contains(app.Store.FeatureMap.FilesUnder(app.Store.Tree.Node(app.Store.Data.U.Node)!), x => x is { Path: "src/Order.cs", Act: "A" });
     }
 
     [AvaloniaFact]
@@ -273,19 +275,19 @@ public sealed class MapTests
         using var app = new AppHarness(seed: false);
         Code(app);
         Review(app);
-        app.Wait(app.Store.CreateProject(withPlan: true));
-        app.Wait(app.Store.LinksRead);
-        app.Store.SelectNode(Id(app, "Shop"));
+        app.Wait(app.Store.ProjectForms.CreateProject(withPlan: true));
+        app.Wait(app.Store.FeatureMap.LinksRead);
+        app.Store.Navigation.SelectNode(Id(app, "Shop"));
         Said(app, "/feature rename Store");
-        Assert.Equal("Store/Till", app.Store.OwnersOf(app.Project.Id)["src/Till.cs"]);
+        Assert.Equal("Store/Till", app.Store.FeatureMap.OwnersOf(app.Project.Id)["src/Till.cs"]);
         Assert.Equal(["Store/Till"], app.Project.Links["Orders"]);
         Assert.Equal("Takes the money.", app.Project.Purposes["Store/Till"]);
-        Assert.Equal(["Store", "Site", "Orders"], app.Store.Kids(app.RootNode).Select(n => n.Feature));
-        app.Store.SelectNode(Id(app, "Site"));
+        Assert.Equal(["Store", "Site", "Orders"], app.Store.Tree.Kids(app.RootNode).Select(n => n.Feature));
+        app.Store.Navigation.SelectNode(Id(app, "Site"));
         Said(app, "/feature delete");
         Said(app, "/yes");
         Assert.False(app.Project.Files.ContainsKey("Site"));
-        Assert.False(app.Store.OwnersOf(app.Project.Id).ContainsKey("index.html"));
+        Assert.False(app.Store.FeatureMap.OwnersOf(app.Project.Id).ContainsKey("index.html"));
     }
 
     [AvaloniaFact]
@@ -294,18 +296,18 @@ public sealed class MapTests
         using var app = new AppHarness(seed: false);
         app.OpenProject();
         app.NewFeature("Hours");
-        var s = app.Store.Sol(app.Project.Id)!;
+        var s = app.Store.Solutions.Sol(app.Project.Id)!;
         s.Switch("main");
         app.Write("about.html", "<p>About us</p>\n");
         AppHarness.Git(app.Folder, "add", "about.html");
         AppHarness.Git(app.Folder, "-c", "user.name=Me", "-c", "user.email=me@example.invalid", "commit", "--quiet", "-m", "Add an about page");
         s.Touch();
-        app.Store.Commit();
+        app.Store.Data.Commit();
         app.Pump();
         Assert.Contains("1 commit newer than r0", Said(app, "/project start"));
         app.Click(app.ButtonWithText("Start from main"));
         app.WaitIdle();
-        Assert.True(app.Store.Problem is { Good: true }, app.Store.Problem?.Text);
+        Assert.True(app.Store.Notices.Problem is { Good: true }, app.Store.Notices.Problem?.Text);
         Assert.Contains("about.html", AppHarness.Git(app.Folder, "ls-tree", "-r", "--name-only", "Hours"));
         app.Pump();
         Assert.Empty(app.Texts("Start from main"));

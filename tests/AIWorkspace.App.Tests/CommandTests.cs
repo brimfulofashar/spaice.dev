@@ -1,4 +1,5 @@
-using AIWorkspace.App.Services;
+using AIWorkspace.App.Frame;
+using AIWorkspace.App.Projects;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
@@ -27,9 +28,9 @@ public class CommandTests
     public void Popular_commands_are_tick_boxes_with_hints_and_the_field_suggests_as_you_type()
     {
         using var app = new AppHarness(seed: false);
-        app.Store.BeginProjectForm("open");
+        app.Store.ProjectForms.BeginProjectForm("open");
         app.Pump();
-        var f = app.Store.PForm!;
+        var f = app.Store.ProjectForms.PForm!;
 
         // One button beside the label opens a flyout: a tree of tools, each with its popular commands.
         Button Popular() => app.Named("Popular commands");
@@ -47,7 +48,7 @@ public class CommandTests
         Assert.Equal("", f.Commands);
 
         var tree = app.All<TreeView>().Single(t => t.Classes.Contains("cmds"));
-        foreach (var item in tree.GetVisualDescendants().OfType<TreeViewItem>().Where(i => i.DataContext is AIWorkspace.App.Pages.TreeItem { Key: ".NET" or "Git" }))
+        foreach (var item in tree.GetVisualDescendants().OfType<TreeViewItem>().Where(i => i.DataContext is TreeItem { Key: ".NET" or "Git" }))
             item.IsExpanded = true;
         app.Pump();
         app.MouseClick(Tick("dotnet build"));
@@ -64,7 +65,7 @@ public class CommandTests
 
         app.PressKey(Key.Escape, PhysicalKey.Escape);   // Esc closes the flyout, not the dialog
         Assert.False(Shows(".NET"));
-        Assert.NotNull(app.Store.PForm);
+        Assert.NotNull(app.Store.ProjectForms.PForm);
         app.MouseClick(Popular());
         Assert.True(Shows("dotnet build"));   // a tool with ticked commands opens unfolded
         app.MouseClick(Popular());   // its button closes it
@@ -72,7 +73,7 @@ public class CommandTests
         app.MouseClick(Popular());
         app.MouseClick(app.All<TextBlock>().First(t => t.Text == "Name"));   // so does a click elsewhere
         Assert.False(Shows(".NET"));
-        Assert.NotNull(app.Store.PForm);
+        Assert.NotNull(app.Store.ProjectForms.PForm);
 
         // Typing in the field: suggestions for the line being typed; Down and Enter pick one.
         var field = app.All<AutoCompleteBox>().Single(b => b.Classes.Contains("commands"));

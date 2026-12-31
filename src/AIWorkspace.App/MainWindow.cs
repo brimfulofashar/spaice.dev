@@ -1,5 +1,6 @@
-using AIWorkspace.App.Pages;
-using AIWorkspace.App.Services;
+using AIWorkspace.App.Base;
+using AIWorkspace.App.Checks;
+using AIWorkspace.App.Frame;
 using Avalonia.Controls;
 using Avalonia.Styling;
 using Avalonia.Threading;
@@ -18,26 +19,27 @@ public sealed class MainWindow : Window
         MinWidth = 640;
         MinHeight = 480;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
-        ActualThemeVariantChanged += (_, _) => _store.ShowsDark = ActualThemeVariant == ThemeVariant.Dark;
-        _store.Changed += ShowTheme;
+        ActualThemeVariantChanged += (_, _) => _blades.ShowsDark = ActualThemeVariant == ThemeVariant.Dark;
+        _data.Changed += ShowTheme;
         ShowTheme();
         Content = new WorkspaceHost();
     }
 
-    private readonly WorkspaceStore _store = App.Store;
+    private readonly AppData _data = App.Open.Get<AppData>();
+    private readonly Blades _blades = App.Open.Get<Blades>();
 
     /// <summary>The colours the user chose, else the system's. Set before anything is drawn, so the window doesn't flash.</summary>
     private void ShowTheme()
     {
         // Work in the background tells of its changes from there.
         if (!Dispatcher.UIThread.CheckAccess()) { Dispatcher.UIThread.Post(ShowTheme); return; }
-        RequestedThemeVariant = _store.U.Theme switch { "light" => ThemeVariant.Light, "dark" => ThemeVariant.Dark, _ => ThemeVariant.Default };
-        _store.ShowsDark = ActualThemeVariant == ThemeVariant.Dark;
+        RequestedThemeVariant = _data.U.Theme switch { "light" => ThemeVariant.Light, "dark" => ThemeVariant.Dark, _ => ThemeVariant.Default };
+        _blades.ShowsDark = ActualThemeVariant == ThemeVariant.Dark;
     }
 
     protected override void OnClosed(EventArgs e)
     {
-        _store.Changed -= ShowTheme;
+        _data.Changed -= ShowTheme;
         base.OnClosed(e);
     }
 
@@ -49,16 +51,17 @@ public sealed class MainWindow : Window
     {
         base.OnClosing(e);
         if (e.Cancel) return;
-        App.Store.StopChecks();
-        if (App.Store.Activity.Saving is { IsCompleted: true }) return;
+        App.Open.Get<FeatureChecks>().StopChecks();
+        var activity = App.Open.Get<Activity>();
+        if (activity.Saving is { IsCompleted: true }) return;
         e.Cancel = true;
-        await App.Store.Activity.Saving;
+        await activity.Saving;
         Close();
     }
 }
 
-/// <summary>Hosts the Razor page, with the workspace store as a service it can inject.</summary>
+/// <summary>Hosts the Razor page, with the parts of the open workspace as services it can inject.</summary>
 public sealed class WorkspaceHost : BlazoniaControl<MainPage>
 {
-    public override void ConfigureServices(IServiceCollection services) => services.AddSingleton(App.Store);
+    public override void ConfigureServices(IServiceCollection services) => App.Open.AddTo(services);
 }

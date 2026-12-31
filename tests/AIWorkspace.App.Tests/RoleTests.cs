@@ -1,5 +1,7 @@
+using AIWorkspace.App.Agents;
+using AIWorkspace.App.Base;
 using AIWorkspace.App.Model;
-using AIWorkspace.App.Services;
+using AIWorkspace.App.Tasks;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
@@ -10,11 +12,11 @@ namespace AIWorkspace.App.Tests;
 /// <summary>A feature's role (who works in it, and what they should know), and edits to files that belong to another feature.</summary>
 public sealed class RoleTests
 {
-    private static string Said(AppHarness app) => app.Store.Chat().Blocks[^1].Entries[^1].Line!.Text;
+    private static string Said(AppHarness app) => app.Store.Conversation.Chat().Blocks[^1].Entries[^1].Line!.Text;
 
     private static void Type(AppHarness app, string command)
     {
-        app.Wait(app.Store.Submit(command)!);
+        app.Wait(app.Store.PromptLine.Submit(command)!);
         app.Pump();
     }
 
@@ -23,8 +25,8 @@ public sealed class RoleTests
     {
         using var app = new AppHarness();
         app.NewFeature("Sale", app.BannerNode);
-        app.Store.SelectNode(app.BannerNode);
-        app.Store.ClearTask();
+        app.Store.Navigation.SelectNode(app.BannerNode);
+        app.Store.Navigation.ClearTask();
         Type(app, "/project effort low");
         Type(app, "/feature agent codex");
         Assert.StartsWith("/Banner: Codex, model: its default, effort: its default. New tasks there use it", Said(app));
@@ -38,26 +40,26 @@ public sealed class RoleTests
         Assert.Equal("Notes for work in /Banner:\n  1. Prices are kept in pence.\n  2. The banner shows on every page.", Said(app));
         Type(app, "/feature");
         Assert.Contains("What is shown above the page.\nCodex, model: gpt-6.2-sol, effort: its default\n2 notes (/feature note)", Said(app));
-        Assert.Equal("Codex", app.Store.CurrentAgent.Name);
+        Assert.Equal("Codex", app.Store.Workers.CurrentAgent.Name);
 
         // The one below goes by it, except in what it says itself; elsewhere nothing changed.
-        app.Store.SelectNode(WorkspaceStore.NodeId(app.Project.Id, "Banner/Sale"));
+        app.Store.Navigation.SelectNode(Tree.NodeId(app.Project.Id, "Banner/Sale"));
         Type(app, "/feature effort high");
         Assert.Equal("/Banner/Sale: Codex, model: gpt-6.2-sol, effort: high (as in /Banner)", Said(app));
         app.Agent.Requests.Clear();
         app.Prompt("Add a sale", () => app.Write("css/sale.css", "a {}\n"));
-        var task = app.Store.Task(app.Store.U.Task)!;
+        var task = app.Store.TaskBook.Task(app.Store.Data.U.Task)!;
         Assert.Equal("codex", task.Agent);
         Assert.All(app.Agent.Requests, r => Assert.Equal(("gpt-6.2-sol", "high"), (r.Model, r.Effort)));   // the plan's too
         var brief = app.Agent.Prompts[0].System!;
         Assert.Contains("- (/Banner) The banner shows on every page.", brief);
         Assert.True(brief.IndexOf("shows on every page", StringComparison.Ordinal) < brief.IndexOf("kept in pence", StringComparison.Ordinal));
         app.NewFeature("Footer");
-        Assert.Equal("Claude Code", app.Store.CurrentAgent.Name);
+        Assert.Equal("Claude Code", app.Store.Workers.CurrentAgent.Name);
 
         // Wrong ones are refused, notes go away again, and a role that says nothing isn't kept.
-        app.Store.SelectNode(app.BannerNode);
-        app.Store.ClearTask();
+        app.Store.Navigation.SelectNode(app.BannerNode);
+        app.Store.Navigation.ClearTask();
         Type(app, "/feature agent hal");
         Assert.StartsWith("There's no agent “hal”.", Said(app));
         Type(app, "/feature effort extreme");
@@ -79,8 +81,8 @@ public sealed class RoleTests
     public void A_role_follows_its_feature_and_goes_with_it()
     {
         using var app = new AppHarness();
-        app.Store.SelectNode(app.BannerNode);
-        app.Store.ClearTask();
+        app.Store.Navigation.SelectNode(app.BannerNode);
+        app.Store.Navigation.ClearTask();
         Type(app, "/feature note Keep it gold.");
         Type(app, "/feature rename Ribbon");
         Assert.Equal(["Keep it gold."], app.Project.Roles["Ribbon"].Notes);
@@ -94,8 +96,8 @@ public sealed class RoleTests
     public void The_dialog_shows_the_role_and_keeps_what_is_changed()
     {
         using var app = new AppHarness();
-        app.Store.SelectNode(app.BannerNode);
-        app.Store.ClearTask();
+        app.Store.Navigation.SelectNode(app.BannerNode);
+        app.Store.Navigation.ClearTask();
         Type(app, "/feature note Keep it gold.");
         app.Pump();
         app.Click(app.Named("Role"));
@@ -110,12 +112,12 @@ public sealed class RoleTests
         app.Pump();
         app.Screenshot("92-role");
         app.Click(app.ButtonWithText("Save"));
-        Assert.Null(app.Store.FeatureRoleForm);
+        Assert.Null(app.Store.RoleDialogs.FeatureRoleForm);
         var role = app.Project.Roles["Banner"];
         Assert.Equal((null, "opus"), (role.Agent, role.Setups["claude"].Model));
         Assert.Equal(["Keep it gold.", "It shows on every page."], role.Notes);
         Assert.Equal("What is shown above the page.", app.Project.Purposes["Banner"]);
-        var typed = app.Store.Chat().Blocks.SelectMany(b => b.Entries).Select(e => e.Line).Where(l => l?.Who == "cmd").Select(l => l!.Text).ToList();
+        var typed = app.Store.Conversation.Chat().Blocks.SelectMany(b => b.Entries).Select(e => e.Line).Where(l => l?.Who == "cmd").Select(l => l!.Text).ToList();
         Assert.Equal(["/feature role", "/feature model opus", "/feature purpose What is shown above the page.", "/feature note It shows on every page."], typed.TakeLast(4));
 
         // Closed without saving, nothing changes.
@@ -129,25 +131,25 @@ public sealed class RoleTests
     [AvaloniaFact]
     public void What_the_agent_found_is_noted_when_its_work_is_recorded()
     {
-        Assert.Null(WorkspaceStore.ParseNote("""{"files":[]}"""));
-        Assert.Null(WorkspaceStore.ParseNote("""{"files":[],"note":null}"""));
-        Assert.Null(WorkspaceStore.ParseNote("nothing"));
-        Assert.Equal("Mind the gap.", WorkspaceStore.ParseNote("""Here: {"files":[],"note":" Mind the gap. "}"""));
+        Assert.Null(Descriptions.ParseNote("""{"files":[]}"""));
+        Assert.Null(Descriptions.ParseNote("""{"files":[],"note":null}"""));
+        Assert.Null(Descriptions.ParseNote("nothing"));
+        Assert.Equal("Mind the gap.", Descriptions.ParseNote("""Here: {"files":[],"note":" Mind the gap. "}"""));
 
         using var app = new AppHarness();
         var fake = app.Agent;
-        app.Store.Runner = _ => new Noting(fake);
-        app.Store.SelectNode(app.BannerNode);
-        app.Store.ClearTask();
+        app.Store.AgentTurns.Runner = _ => new Noting(fake);
+        app.Store.Navigation.SelectNode(app.BannerNode);
+        app.Store.Navigation.ClearTask();
         app.Prompt("Make it red", () => app.Write("css/banner.css", ".banner { background: red; }\n"));
-        var t = app.Store.Task(app.Store.U.Task)!;
+        var t = app.Store.TaskBook.Task(app.Store.Data.U.Task)!;
         app.Done(t.Id);
         Assert.Equal(["The colour is also in the logo."], app.Project.Roles["Banner"].Notes);
         Assert.Contains(t.Messages, m => m.Who == "note" && m.Text.StartsWith("Noted for later work in /Banner: The colour is also in the logo.", StringComparison.Ordinal));
-        app.Store.ClearTask();
+        app.Store.Navigation.ClearTask();
         app.Prompt("Make it blue", () => app.Write("css/banner.css", ".banner { background: blue; }\n"));
         Assert.Contains("Notes from earlier work, for whoever works here:\n- The colour is also in the logo.", fake.Prompts[^1].System!.ReplaceLineEndings("\n"));
-        app.Done(app.Store.U.Task!);
+        app.Done(app.Store.Data.U.Task!);
         Assert.Contains("Noted already: - The colour is also in the logo.", fake.Describes[^1].Prompt);
         Assert.Single(app.Project.Roles["Banner"].Notes);   // said again, it is kept once
     }
@@ -158,7 +160,7 @@ public sealed class RoleTests
         public async Task<AgentResult> RunAsync(AgentRequest request, Action<AgentEvent> onEvent, CancellationToken cancel)
         {
             var result = await fake.RunAsync(request, onEvent, cancel);
-            return request.Schema == WorkspaceStore.AboutSchema ? result with { Reply = result.Reply!.TrimEnd('}') + (result.Reply!.EndsWith("]}", StringComparison.Ordinal) ? "" : "}") + ""","note":"The colour is also in the logo."}""" } : result;
+            return request.Schema == Descriptions.AboutSchema ? result with { Reply = result.Reply!.TrimEnd('}') + (result.Reply!.EndsWith("]}", StringComparison.Ordinal) ? "" : "}") + ""","note":"The colour is also in the logo."}""" } : result;
         }
     }
 
@@ -168,16 +170,16 @@ public sealed class RoleTests
     {
         var app = new AppHarness();
         app.NewFeature("Scripts");
-        app.Store.Assign(app.Project.Id, "js/", "Scripts");
-        app.Wait(app.Store.LinksRead);
-        app.Store.SelectNode(app.BannerNode);
-        app.Store.ClearTask();
+        app.Store.FeatureMap.Assign(app.Project.Id, "js/", "Scripts");
+        app.Wait(app.Store.FeatureMap.LinksRead);
+        app.Store.Navigation.SelectNode(app.BannerNode);
+        app.Store.Navigation.ClearTask();
         app.Prompt("Log more", () =>
         {
             app.Write("js/app.js", "function start() {\n  console.log('ready to go');\n}\n\nstart();\n");
             app.Write("css/banner.css", ".banner { background: red; }\n");
         }, "It logs more.");
-        return (app, app.Store.Task(app.Store.U.Task)!);
+        return (app, app.Store.TaskBook.Task(app.Store.Data.U.Task)!);
     }
 
     [AvaloniaFact]
@@ -187,22 +189,22 @@ public sealed class RoleTests
         using var _ = app;
         app.Done(t.Id);
         Assert.False(t.Done);
-        Assert.Equal([("js/app.js", "Scripts")], app.Store.StraysOf(t));
-        Assert.Contains("“Log more” changed files that mainly belong to another feature: js/app.js (/Scripts).", app.Store.Problem!.Text);
-        Assert.Equal("Move to /Scripts", app.Store.Problem.ActionLabel);
+        Assert.Equal([("js/app.js", "Scripts")], app.Store.StrayEdits.StraysOf(t));
+        Assert.Contains("“Log more” changed files that mainly belong to another feature: js/app.js (/Scripts).", app.Store.Notices.Problem!.Text);
+        Assert.Equal("Move to /Scripts", app.Store.Notices.Problem.ActionLabel);
         app.Pump();
         app.Screenshot("93-strays");
         app.Click(app.All<Button>().Last(b => b.Classes.Contains("primary") && ToolTip.GetTip(b)?.ToString()?.Contains("/done move") == true));
         app.WaitForRecording();   // the move
         app.WaitForRecording();
-        app.Wait(app.Store.HandingOver);
-        app.Wait(app.Store.Keeping);
+        app.Wait(app.Store.Activity.GoingOn);
+        app.Wait(app.Store.RepositoryNotes.Keeping);
         app.Pump();
         Assert.True(t.Done);
-        Assert.Null(app.Store.Problem);
-        var moved = app.Store.D.Tasks.Single(x => x.AskedBy == t.Id);
+        Assert.Null(app.Store.Notices.Problem);
+        var moved = app.Store.Data.D.Tasks.Single(x => x.AskedBy == t.Id);
         Assert.Equal(("Scripts", true, "Log more", "It logs more."), (moved.Feature, moved.Done, moved.Title, moved.Recordings.Single().Reply));
-        var s = app.Store.Sol(app.Project.Id)!;
+        var s = app.Store.Solutions.Sol(app.Project.Id)!;
         Assert.Equal(["js/app.js"], s.OwnFiles("Scripts").Keys);
         Assert.DoesNotContain("js/app.js", s.OwnFiles("Banner").Keys);
         Assert.Contains("ready to go", s.TextAt(s.SetOf("Scripts"), "js/app.js"));
@@ -219,13 +221,13 @@ public sealed class RoleTests
         app.Done(t.Id);
         Assert.False(t.Done);
         Type(app, "/done here");
-        app.Wait(app.Store.Keeping);
+        app.Wait(app.Store.RepositoryNotes.Keeping);
         Assert.True(t.Done);
-        Assert.Contains("js/app.js", app.Store.Sol(app.Project.Id)!.OwnFiles("Banner").Keys);
-        app.Store.ClearTask();
+        Assert.Contains("js/app.js", app.Store.Solutions.Sol(app.Project.Id)!.OwnFiles("Banner").Keys);
+        app.Store.Navigation.ClearTask();
         app.Prompt("Log less", () => app.Write("js/app.js", "start();\n"));
-        app.Done(app.Store.U.Task!);
-        Assert.True(app.Store.Task(app.Store.U.Task)!.Done);
+        app.Done(app.Store.Data.U.Task!);
+        Assert.True(app.Store.TaskBook.Task(app.Store.Data.U.Task)!.Done);
     }
 
     [AvaloniaFact]
@@ -233,16 +235,16 @@ public sealed class RoleTests
     {
         var (app, t) = WithStray();
         using var _ = app;
-        app.Store.SelectNode(WorkspaceStore.NodeId(app.Project.Id, "Scripts"));
-        app.Store.ClearTask();
+        app.Store.Navigation.SelectNode(Tree.NodeId(app.Project.Id, "Scripts"));
+        app.Store.Navigation.ClearTask();
         app.Prompt("Start later", () => app.Write("js/app.js", "setTimeout(start, 100);\n"));
-        app.Done(app.Store.U.Task!);
-        app.Wait(app.Store.ToggleDone(t.Id, "move"));
+        app.Done(app.Store.Data.U.Task!);
+        app.Wait(app.Store.Reopening.ToggleDone(t.Id, "move"));
         Assert.False(t.Done);
-        Assert.StartsWith("js/app.js is another file in /Scripts by now", app.Store.Problem!.Text);
-        Assert.DoesNotContain(app.Store.D.Tasks, x => x.AskedBy == t.Id);
+        Assert.StartsWith("js/app.js is another file in /Scripts by now", app.Store.Notices.Problem!.Text);
+        Assert.DoesNotContain(app.Store.Data.D.Tasks, x => x.AskedBy == t.Id);
         Assert.Contains("ready to go", File.ReadAllText(Path.Combine(app.FolderOf(t), "js/app.js")));
-        app.Wait(app.Store.ToggleDone(t.Id, "here"));
+        app.Wait(app.Store.Reopening.ToggleDone(t.Id, "here"));
         Assert.True(t.Done);
     }
 }

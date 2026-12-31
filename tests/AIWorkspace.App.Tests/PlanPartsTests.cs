@@ -1,5 +1,7 @@
+using AIWorkspace.App.Agents;
+using AIWorkspace.App.Base;
 using AIWorkspace.App.Model;
-using AIWorkspace.App.Services;
+using AIWorkspace.App.Tasks;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Xunit;
@@ -61,31 +63,31 @@ public sealed class PlanPartsTests
         }
     }
 
-    private static string NodeOf(AppHarness app, string feature) => WorkspaceStore.NodeId(app.Project.Id, feature);
+    private static string NodeOf(AppHarness app, string feature) => Tree.NodeId(app.Project.Id, feature);
 
     /// <summary>A task in Banner with this plan, which waits for an answer.</summary>
     private static WorkTask Planned(AppHarness app, string plan)
     {
-        app.Store.SelectNode(app.BannerNode);
-        app.Store.ClearTask();
+        app.Store.Navigation.SelectNode(app.BannerNode);
+        app.Store.Navigation.ClearTask();
         app.Agent.TaskPlan = _ => plan;
-        app.Wait(app.Store.Send("Make the page"));
+        app.Wait(app.Store.Prompts.Send("Make the page"));
         app.Agent.TaskPlan = null;
         app.Pump();
-        var t = app.Store.Task(app.Store.U.Task)!;
+        var t = app.Store.TaskBook.Task(app.Store.Data.U.Task)!;
         Assert.NotNull(t.Plan);
         return t;
     }
 
-    private static WorkTask Part(AppHarness app, string feature) => app.Store.D.Tasks.Single(t => t.PartOf is not null && t.Node == NodeOf(app, feature));
+    private static WorkTask Part(AppHarness app, string feature) => app.Store.Data.D.Tasks.Single(t => t.PartOf is not null && t.Node == NodeOf(app, feature));
 
-    private static string Status(AppHarness app, WorkTask t) => app.Store.PlanStatus(t)!.Value.Text;
+    private static string Status(AppHarness app, WorkTask t) => app.Store.Plans.PlanStatus(t)!.Value.Text;
 
-    private static WorkItem? ItemOf(AppHarness app, WorkTask t) => app.Store.Work().SingleOrDefault(w => w.Task == t);
+    private static WorkItem? ItemOf(AppHarness app, WorkTask t) => app.Store.AllWork.Work().SingleOrDefault(w => w.Task == t);
 
     private static void Command(AppHarness app, string command)
     {
-        app.Wait(app.Store.Submit(command)!);
+        app.Wait(app.Store.PromptLine.Submit(command)!);
         app.Pump();
     }
 
@@ -101,15 +103,15 @@ public sealed class PlanPartsTests
         Assert.NotEmpty(app.Texts("Begins when the others are done"));
         app.Screenshot("61-plan-at-once");
         Command(app, "/plan");
-        Assert.Contains("  2. /Button (new): Build a button (Begins when 1 is done)\n  3. /Photo (new): Build a photo (Begins right away)", app.Store.Shell[^1].Text);
+        Assert.Contains("  2. /Button (new): Build a button (Begins when 1 is done)\n  3. /Photo (new): Build a photo (Begins right away)", app.Store.CommandLog.Shell[^1].Text);
 
         var runs = new Runs(app);
-        var plan = app.Store.ApproveTaskPlan(t.Id);
+        var plan = app.Store.Planning.ApproveTaskPlan(t.Id);
         runs.UntilBegun("Build an icon", "Build a photo");
         Assert.Contains(t.Messages, m => m.Text.Contains("Those that don't need each other are built at the same time. Then this task"));
         Assert.Equal("Building 2 of 4 parts at the same time:\n- part 1, “Build an icon” in /Icon: being built\n- part 3, “Build a photo” in /Photo: being built", Status(app, t));
         Assert.Equal((WorkKind.Waiting, "building parts 1 and 3 of 4", "waits for “Build an icon” in /Icon and “Build a photo” in /Photo"), (ItemOf(app, t)!.Kind, ItemOf(app, t)!.State, ItemOf(app, t)!.Why));
-        Assert.Contains("waits for its turn in the plan", app.Store.StateOf(Part(app, "Button")));
+        Assert.Contains("waits for its turn in the plan", app.Store.Conversation.StateOf(Part(app, "Button")));
         Assert.Contains("may be built at the same time by others", app.Agent.Prompts[^1].System);
         app.Screenshot("62-parts-at-once");
 
@@ -130,7 +132,7 @@ public sealed class PlanPartsTests
         runs.End("Build a button");
         runs.Until(() => runs.Begun.Count == 4);
         Assert.Equal("Make the page", runs.Begun[3]);
-        Assert.Null(app.Store.PlanStatus(t));
+        Assert.Null(app.Store.Plans.PlanStatus(t));
         runs.End("Make the page");
         app.Wait(plan);
         Assert.False(t.Done);
@@ -144,16 +146,16 @@ public sealed class PlanPartsTests
         using var app = new AppHarness();
         var t = Planned(app, Page);
         var runs = new Runs(app);
-        var plan = app.Store.ApproveTaskPlan(t.Id);
+        var plan = app.Store.Planning.ApproveTaskPlan(t.Id);
         runs.UntilBegun("Build an icon", "Build a photo");
         var (icon, photo) = (Part(app, "Icon"), Part(app, "Photo"));
 
         app.Store.Activity.Stop(icon.Id);
         runs.Until(() => !app.Store.Activity.IsRunning(icon.Id));
         Assert.Contains(photo.Id, app.Store.Activity.Running);
-        Assert.True(app.Store.IsBuilding(photo) && app.Store.IsBuilding(t) && !app.Store.IsBuilding(icon));
+        Assert.True(app.Store.Workers.IsBuilding(photo) && app.Store.Workers.IsBuilding(t) && !app.Store.Workers.IsBuilding(icon));
         Assert.StartsWith("Building part 3 of 4: “Build a photo” in /Photo…\nWaiting for “Build an icon” in /Icon: it isn't marked as done", Status(app, t));
-        Assert.Same(icon, app.Store.PlanStatus(t)!.Value.Waiting);
+        Assert.Same(icon, app.Store.Plans.PlanStatus(t)!.Value.Waiting);
         Assert.Equal((WorkKind.You, "its plan waits for it", "check it, and mark it as done"), (ItemOf(app, icon)!.Kind, ItemOf(app, icon)!.State, ItemOf(app, icon)!.Why));
         app.Pump();
         Assert.NotEmpty(app.Texts("Open that task"));
@@ -161,8 +163,8 @@ public sealed class PlanPartsTests
         app.Screenshot("63-part-left-off");
 
         // It can be marked as done now. What needed it begins beside the part that is still being built.
-        app.Store.SelectTask(null);
-        var done = app.Store.ToggleDone(icon.Id);
+        app.Store.Navigation.SelectTask(null);
+        var done = app.Store.Reopening.ToggleDone(icon.Id);
         runs.Until(() => runs.Begun.Count == 3);
         Assert.Equal("Build a button", runs.Begun[2]);
         Assert.True(icon.Done);
@@ -170,9 +172,9 @@ public sealed class PlanPartsTests
         app.Wait(done);
 
         // A part that is done stays so while the plan builds.
-        app.Wait(app.Store.ToggleDone(icon.Id));
+        app.Wait(app.Store.Reopening.ToggleDone(icon.Id));
         Assert.True(icon.Done);
-        Assert.StartsWith("Its plan is building now", app.Store.Problem!.Text);
+        Assert.StartsWith("Its plan is building now", app.Store.Notices.Problem!.Text);
 
         runs.End("Build a photo");
         runs.End("Build a button");
@@ -192,19 +194,19 @@ public sealed class PlanPartsTests
                       {"feature":"/Three","new":true,"work":"Build three","uses":["/One"]},{"feature":"/Banner","work":"Use them","uses":["/Two","/Three"]}]}
             """);
         var runs = new Runs(app);
-        var plan = app.Store.ApproveTaskPlan(t.Id);
+        var plan = app.Store.Planning.ApproveTaskPlan(t.Id);
         runs.UntilBegun("Build one");
         var (one, two) = (Part(app, "One"), Part(app, "Two"));
-        Assert.True(app.Store.IsWaiting(two.Id));
+        Assert.True(app.Store.AgentTurns.IsWaiting(two.Id));
         Assert.Contains("\n- part 2, “Build two” in /Two: waits for its turn", Status(app, t));
 
         // From the plan's own task, Stop stops them all.
-        app.Store.SelectTask(t.Id);
+        app.Store.Navigation.SelectTask(t.Id);
         app.Pump();
         app.Click(app.ButtonWithText("Stop the plan"));
         app.Wait(plan);
         app.Pump();
-        Assert.Contains(app.Store.Shell, l => l.Text == "Stopping the work on “Build one” in /One and “Build two” in /Two. The rest of the plan waits.");
+        Assert.Contains(app.Store.CommandLog.Shell, l => l.Text == "Stopping the work on “Build one” in /One and “Build two” in /Two. The rest of the plan waits.");
         Assert.Equal(["Build one"], runs.Begun);
         Assert.Empty(app.Store.Activity.Running);
 
@@ -212,19 +214,19 @@ public sealed class PlanPartsTests
         Assert.Equal((null, "Build two"), (one.Queued, two.Queued));
         Assert.StartsWith("Waiting for “Build one” in /One: it isn't marked as done", Status(app, t));
         Assert.EndsWith("\nNext: “Build two” in /Two.", Status(app, t));
-        Assert.True(app.Store.CanContinuePlan(t));
+        Assert.True(app.Store.Plans.CanContinuePlan(t));
         Command(app, "/jobs most 3");
-        app.Store.SelectTask(t.Id);
-        var next = app.Store.Submit("/plan next")!;
+        app.Store.Navigation.SelectTask(t.Id);
+        var next = app.Store.PromptLine.Submit("/plan next")!;
         runs.Until(() => runs.Begun.Count == 2);
         runs.End("Build two");
         app.Wait(next);
         Assert.True(two.Done);
         Assert.Equal(1, two.Messages.Count(m => m.Who == "you"));
-        Assert.False(app.Store.CanContinuePlan(t));
+        Assert.False(app.Store.Plans.CanContinuePlan(t));
 
         // Marked as done, the rest follows by itself.
-        var done = app.Store.ToggleDone(one.Id);
+        var done = app.Store.Reopening.ToggleDone(one.Id);
         runs.Until(() => runs.Begun.Count == 3);
         runs.End("Build three");
         runs.Until(() => runs.Begun.Count == 4);
@@ -241,12 +243,12 @@ public sealed class PlanPartsTests
             {"parts":[{"feature":"/One","new":true,"work":"Build one"},{"feature":"/Two","new":true,"work":"Build two"},{"feature":"/Banner","work":"Use them","uses":["/One","/Two"]}]}
             """);
         var runs = new Runs(app) { Answer = r => r.Prompt == "Build one" ? "Two has to help.\n\n```handover\nfeature: /Two\nchange: Add help\n```" : "Built." };
-        var plan = app.Store.ApproveTaskPlan(t.Id);
+        var plan = app.Store.Planning.ApproveTaskPlan(t.Id);
         runs.UntilBegun("Build one", "Build two");
         var (one, two) = (Part(app, "One"), Part(app, "Two"));
 
         runs.End("Build one");
-        runs.Until(() => app.Store.IsHanding(one));
+        runs.Until(() => app.Store.TaskBook.IsHanding(one));
         Assert.StartsWith("Building part 2 of 3: “Build two” in /Two…\n“Build one” in /One waits for a change in another feature.", Status(app, t));
         Assert.Equal(2, runs.Begun.Count);
 
@@ -260,25 +262,25 @@ public sealed class PlanPartsTests
         Assert.True(one.Done && two.Done);
         Assert.Equal("Add help", runs.Begun[2]);
         Assert.Equal("Make the page", runs.Begun[^1]);
-        Assert.Null(app.Store.PlanStatus(t));
+        Assert.Null(app.Store.Plans.PlanStatus(t));
     }
 
     [Fact]
     public void What_features_use_already_counts_for_the_order_unless_the_plan_says_otherwise()
     {
         var there = new HashSet<string>(["Shop", "Shop/Basket", "Shop/Basket/Total", "Prices", "Tax", "Page"], StringComparer.Ordinal);
-        List<PlanPart> Parse(string parts) => WorkspaceStore.ParseTaskPlan($$"""{"parts":[{{parts}}]}""", "Page", there)!;
-        string[] Begins(List<PlanPart> plan) => WorkspaceStore.Steps(plan, "Page").Select(x => $"{x.Number} {x.Part.Feature}: {x.Begins}").ToArray();
+        List<PlanPart> Parse(string parts) => TaskPlans.ParseTaskPlan($$"""{"parts":[{{parts}}]}""", "Page", there)!;
+        string[] Begins(List<PlanPart> plan) => TaskPlans.Steps(plan, "Page").Select(x => $"{x.Number} {x.Part.Feature}: {x.Begins}").ToArray();
 
         // Prices uses Tax already: the agent didn't say so, and it isn't said to be new either.
         var plan = Parse("""{"feature":"Prices","work":"a"},{"feature":"Tax","work":"b"},{"feature":"Page","work":"c"}""");
-        plan = WorkspaceStore.WithUsesNow(plan, "Page", f => f == "Prices" ? ["Tax"] : []);
+        plan = TaskPlans.WithUsesNow(plan, "Page", f => f == "Prices" ? ["Tax"] : []);
         Assert.Equal(["1 Tax: Begins right away", "2 Prices: Begins when 1 is done", "3 Page: Begins when the others are done"], Begins(plan));
         Assert.Empty(plan[1].Uses);
 
         // The plan has it the other way round: that goes, and neither waits for the other for ever.
         plan = Parse("""{"feature":"Tax","work":"b","uses":["Prices"]},{"feature":"Prices","work":"a"},{"feature":"Page","work":"c"}""");
-        plan = WorkspaceStore.WithUsesNow(plan, "Page", f => f == "Prices" ? ["Tax"] : []);
+        plan = TaskPlans.WithUsesNow(plan, "Page", f => f == "Prices" ? ["Tax"] : []);
         Assert.Equal(["1 Prices: Begins right away", "2 Tax: Begins when 1 is done", "3 Page: Begins when the others are done"], Begins(plan));
         plan = Parse("""{"feature":"Tax","work":"b","uses":["Prices"]},{"feature":"Prices","work":"a","uses":["Tax"]},{"feature":"Page","work":"c"}""");
         Assert.Equal(["1 Prices: Begins right away", "2 Tax: Begins when 1 is done", "3 Page: Begins when the others are done"], Begins(plan));
@@ -311,7 +313,7 @@ public sealed class PlanPartsTests
         Assert.Equal(["Label", "Forms", "Media", "Media/Photo", "Banner"], t.Plan!.Select(x => x.Feature));
         Assert.Equal("Build a form\nBuild a field", t.Plan![1].Work);
         Command(app, "/plan move 9 /Forms");
-        Assert.Contains("/plan move <1–4> <feature>", app.Store.Shell[^1].Text);
+        Assert.Contains("/plan move <1–4> <feature>", app.Store.CommandLog.Shell[^1].Text);
     }
 
     [AvaloniaFact]
@@ -319,15 +321,15 @@ public sealed class PlanPartsTests
     {
         using var app = new AppHarness();
         var t = Planned(app, Page);
-        app.Wait(app.Store.ApproveTaskPlan(t.Id));
+        app.Wait(app.Store.Planning.ApproveTaskPlan(t.Id));
         var icon = Part(app, "Icon");
 
         // The part's row names the task, and so does the chat's heading when the part is open.
-        app.Store.SelectNode(icon.Node);
-        app.Store.ClearTask();
+        app.Store.Navigation.SelectNode(icon.Node);
+        app.Store.Navigation.ClearTask();
         app.Pump();
         Assert.Single(app.Texts("part of “Make the page”"));
-        app.Store.SelectTask(icon.Id);
+        app.Store.Navigation.SelectTask(icon.Id);
         app.Pump();
         Assert.Equal(2, app.Texts("part of “Make the page”").Count());
         app.Screenshot("64-part-of");
@@ -335,28 +337,28 @@ public sealed class PlanPartsTests
         // Clicking either goes to the task, in its own feature, and says how to type it.
         foreach (var where in new[] { 0, 1 })
         {
-            app.Store.SelectNode(icon.Node);
-            app.Store.SelectTask(icon.Id);
+            app.Store.Navigation.SelectNode(icon.Node);
+            app.Store.Navigation.SelectTask(icon.Id);
             app.Pump();
             app.MouseClick(app.All<Button>().Where(b => b.Classes.Contains("goto") && b.Content is TextBlock { Text: "part of “Make the page”" }).ElementAt(where));
-            Assert.Equal((t.Id, t.Node), (app.Store.U.Task, app.Store.U.Node));
-            Assert.Equal("/cd /Banner; /task Make the page", app.Store.Shell[^1].Text);
+            Assert.Equal((t.Id, t.Node), (app.Store.Data.U.Task, app.Store.Data.U.Node));
+            Assert.Equal("/cd /Banner; /task Make the page", app.Store.CommandLog.Shell[^1].Text);
             Assert.Empty(app.Texts("part of “Make the page”"));
         }
 
         // The row of one that isn't picked goes straight there as well, without opening the part on the way.
-        app.Store.SelectNode(icon.Node);
-        app.Store.ClearTask();
+        app.Store.Navigation.SelectNode(icon.Node);
+        app.Store.Navigation.ClearTask();
         app.Pump();
-        var said = app.Store.Shell.Count;
+        var said = app.Store.CommandLog.Shell.Count;
         app.MouseClick(app.All<Button>().Single(b => b.Classes.Contains("goto") && b.Content is TextBlock { Text: "part of “Make the page”" }));
-        Assert.Equal(t.Id, app.Store.U.Task);
-        Assert.Equal(said + 1, app.Store.Shell.Count);
+        Assert.Equal(t.Id, app.Store.Data.U.Task);
+        Assert.Equal(said + 1, app.Store.CommandLog.Shell.Count);
 
         // A change another task asked for leads there in the same way. With that task gone, there is nothing to go to.
         (icon.PartOf, icon.AskedBy) = (null, t.Id);
-        Assert.Equal("asked for by “Make the page”", app.Store.MadeForText(icon));
-        app.Store.D.Tasks.Remove(t);
-        Assert.Null(app.Store.MadeForText(icon));
+        Assert.Equal("asked for by “Make the page”", app.Store.AllWork.MadeForText(icon));
+        app.Store.Data.D.Tasks.Remove(t);
+        Assert.Null(app.Store.AllWork.MadeForText(icon));
     }
 }

@@ -1,5 +1,7 @@
+using AIWorkspace.App.Base;
+using AIWorkspace.App.Changes;
 using AIWorkspace.App.Model;
-using AIWorkspace.App.Services;
+using AIWorkspace.App.Tasks;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Xunit;
@@ -13,29 +15,29 @@ public sealed class WorkListTests
 
     private static void Run(AppHarness app, string command)
     {
-        app.Wait(app.Store.Submit(command)!);
+        app.Wait(app.Store.PromptLine.Submit(command)!);
         app.Pump();
     }
 
-    private static string Said(AppHarness app) => app.Store.Shell[^1].Text;
+    private static string Said(AppHarness app) => app.Store.CommandLog.Shell[^1].Text;
 
-    private static string NodeOf(AppHarness app, string feature) => WorkspaceStore.NodeId(app.Project.Id, feature);
+    private static string NodeOf(AppHarness app, string feature) => Tree.NodeId(app.Project.Id, feature);
 
-    private static WorkItem ItemOf(AppHarness app, WorkTask t) => app.Store.Work().Single(w => w.Task == t);
+    private static WorkItem ItemOf(AppHarness app, WorkTask t) => app.Store.AllWork.Work().Single(w => w.Task == t);
 
     /// <summary>A task in a feature that is left open with these edits.</summary>
     private static WorkTask Open(AppHarness app, string feature, string prompt, params (string Path, string Text)[] files)
     {
-        app.Store.SelectNode(NodeOf(app, feature));
-        app.Store.ClearTask();
+        app.Store.Navigation.SelectNode(NodeOf(app, feature));
+        app.Store.Navigation.ClearTask();
         app.Prompt(prompt, () => { foreach (var (path, text) in files) app.Write(path, text); });
         Compared(app);
-        return app.Store.Task(app.Store.U.Task)!;
+        return app.Store.TaskBook.Task(app.Store.Data.U.Task)!;
     }
 
     private static void Compared(AppHarness app)
     {
-        app.Wait(app.Store.Comparing);
+        app.Wait(app.Store.Overlaps.Comparing);
         app.Pump();
     }
 
@@ -53,14 +55,14 @@ public sealed class WorkListTests
         app.Agent.Hold = new TaskCompletionSource();
         return prompts.Select(text =>
         {
-            app.Store.SelectNode(app.BannerNode);
-            app.Store.ClearTask();
-            var run = app.Store.Send(text);
-            return (app.Store.Task(app.Store.U.Task)!, run);
+            app.Store.Navigation.SelectNode(app.BannerNode);
+            app.Store.Navigation.ClearTask();
+            var run = app.Store.Prompts.Send(text);
+            return (app.Store.TaskBook.Task(app.Store.Data.U.Task)!, run);
         }).ToList();
     }
 
-    private static string Counts(AppHarness app) => string.Join(" · ", WorkspaceStore.WorkCounts(app.Store.Work()).Select(c => c.Text));
+    private static string Counts(AppHarness app) => string.Join(" · ", AllWork.WorkCounts(app.Store.AllWork.Work()).Select(c => c.Text));
 
     private static List<string> Notes(WorkTask t) => t.Messages.Where(m => m.Who == "note").Select(m => m.Text).ToList();
 
@@ -69,8 +71,8 @@ public sealed class WorkListTests
     {
         using var app = new AppHarness();
         app.NewFeature("Menu");
-        app.Store.SelectNode(app.BannerNode);
-        Assert.Empty(app.Store.Work());
+        app.Store.Navigation.SelectNode(app.BannerNode);
+        Assert.Empty(app.Store.AllWork.Work());
         Assert.DoesNotContain(app.All<Button>(), b => Avalonia.Automation.AutomationProperties.GetName(b) == "Work");
         Run(app, "/jobs");
         Assert.Equal("Nothing is going on, and nothing waits for you.", Said(app));
@@ -78,10 +80,10 @@ public sealed class WorkListTests
         Run(app, "/jobs most 1");
         var begun = Begin(app, "Add one", "Add two", "Add three");
         var (one, two, three) = (begun[0].Task, begun[1].Task, begun[2].Task);
-        app.Store.SelectNode(NodeOf(app, "Menu"));
+        app.Store.Navigation.SelectNode(NodeOf(app, "Menu"));
         app.Pump();
         Assert.Equal("1 working · 2 waiting", Counts(app));
-        Assert.Equal([(1, WorkKind.Working), (2, WorkKind.Waiting), (3, WorkKind.Waiting)], app.Store.Work().Select(w => (w.Number, w.Kind)));
+        Assert.Equal([(1, WorkKind.Working), (2, WorkKind.Waiting), (3, WorkKind.Waiting)], app.Store.AllWork.Work().Select(w => (w.Number, w.Kind)));
         Assert.Equal("next, when “Add one” ends; 1 agent may work at once", ItemOf(app, two).Why);
         Assert.Equal("1 task before it; 1 agent may work at once", ItemOf(app, three).Why);
 
@@ -90,12 +92,12 @@ public sealed class WorkListTests
         List<Avalonia.Rect> Blades() => app.All<Border>().Where(b => b.Classes.Contains("blade")).Select(b => b.Bounds).ToList();
         var before = Blades();
         app.Click(app.Named("Work"));
-        Assert.True(app.Store.WorkOpen);
+        Assert.True(app.Store.AllWork.WorkOpen);
         Assert.Equal(before, Blades());
-        Assert.Equal("/jobs open", app.Store.Shell[^1].Text);
+        Assert.Equal("/jobs open", app.Store.CommandLog.Shell[^1].Text);
         app.Screenshot("90-work-list");
         Assert.NotEmpty(app.Texts("[2] Add two"));
-        app.Store.SelectNode(app.RootNode);
+        app.Store.Navigation.SelectNode(app.RootNode);
         app.Pump();
         Assert.NotEmpty(app.Texts("[2] Add two"));
 
@@ -103,26 +105,26 @@ public sealed class WorkListTests
         app.Click(app.Named("Stop job 2"));
         app.Wait(begun[1].Run);
         app.Pump();
-        Assert.DoesNotContain(app.Store.Work(), w => w.Task == two);
+        Assert.DoesNotContain(app.Store.AllWork.Work(), w => w.Task == two);
         Assert.Equal((3, "next, when “Add one” ends; 1 agent may work at once"), (ItemOf(app, three).Number, ItemOf(app, three).Why));
-        Assert.Equal(["1", "3", "all"], app.Store.Suggest("/stop ").Select(s => s.Label));
+        Assert.Equal(["1", "3", "all"], app.Store.Completion.Suggest("/stop ").Select(s => s.Label));
         Run(app, "/stop 2");
         Assert.Equal("There's no job 2. /jobs lists them.", Said(app));
 
         // Its own button and Esc close it, and so does going to a task, which it would lie over.
         app.Click(app.Named("Close the list"));
-        Assert.False(app.Store.WorkOpen);
+        Assert.False(app.Store.AllWork.WorkOpen);
         app.Click(app.Named("Work"));
         app.PressKey(Avalonia.Input.Key.Escape, Avalonia.Input.PhysicalKey.Escape);
-        Assert.False(app.Store.WorkOpen);
+        Assert.False(app.Store.AllWork.WorkOpen);
         app.Click(app.Named("Work"));
         app.Click(app.ButtonWithText("[3] Add three"));
-        Assert.Equal((three.Id, false), (app.Store.U.Task, app.Store.WorkOpen));
+        Assert.Equal((three.Id, false), (app.Store.Data.U.Task, app.Store.AllWork.WorkOpen));
         Assert.Empty(app.Texts("[3] Add three"));
         app.Agent.Hold!.SetResult();
         app.Wait(begun[0].Run);
         app.Wait(begun[2].Run);
-        Assert.Contains(one, app.Store.D.Tasks);
+        Assert.Contains(one, app.Store.Data.D.Tasks);
     }
 
     [AvaloniaFact]
@@ -153,13 +155,13 @@ public sealed class WorkListTests
         Run(app, "/theme light");
 
         // Folded, a feature stands for those under it.
-        app.Store.SetFold(app.BannerNode, false);
+        app.Store.Navigation.SetFold(app.BannerNode, false);
         app.Pump();
         Assert.Equal(5, Icons("Banner").Count);
         app.Agent.Hold!.SetResult();
         foreach (var (_, run) in begun) app.Wait(run);
         app.Pump();
-        app.Store.SetFold(app.BannerNode, true);
+        app.Store.Navigation.SetFold(app.BannerNode, true);
         app.Pump();
         Assert.Empty(Icons("Banner"));
     }
@@ -169,11 +171,11 @@ public sealed class WorkListTests
     {
         using var app = new AppHarness();
         var red = Open(app, "Banner", "Make it red", ("css/banner.css", Css.Replace("gold", "red")));
-        app.Store.SelectNode(app.RootNode);
+        app.Store.Navigation.SelectNode(app.RootNode);
         app.Pump();
         Assert.Equal((WorkKind.You, "edits not recorded yet", false), (ItemOf(app, red).Kind, ItemOf(app, red).State, ItemOf(app, red).CanStop));
         string? opened = null;
-        app.Store.OpenPath = f => opened = f;
+        app.Store.SolutionFolder.OpenPath = f => opened = f;
         Run(app, "/folder open 1");
         Assert.Equal(app.FolderOf(red), opened);
         Run(app, "/stop 1");
@@ -181,7 +183,7 @@ public sealed class WorkListTests
         app.Done(red.Id);
         Assert.Equal("1 ended", Counts(app));
         Run(app, "/jobs clear");
-        Assert.Empty(app.Store.Work());
+        Assert.Empty(app.Store.AllWork.Work());
         Assert.DoesNotContain(app.All<Button>(), b => Avalonia.Automation.AutomationProperties.GetName(b) == "Work");
     }
 
@@ -189,19 +191,19 @@ public sealed class WorkListTests
     public void A_plan_shows_the_part_it_waits_for()
     {
         using var app = new AppHarness();
-        app.Store.SelectNode(app.BannerNode);
-        app.Store.ClearTask();
+        app.Store.Navigation.SelectNode(app.BannerNode);
+        app.Store.Navigation.ClearTask();
         app.Agent.TaskPlan = _ => """{"parts":[{"feature":"Icons","new":true,"work":"Build an icon."},{"feature":"Banner","work":"Use it.","uses":["Icons"]}]}""";
-        app.Wait(app.Store.Send("Add an icon"));
-        var whole = app.Store.D.Tasks.Single(t => t.Title == "Add an icon");
+        app.Wait(app.Store.Prompts.Send("Add an icon"));
+        var whole = app.Store.Data.D.Tasks.Single(t => t.Title == "Add an icon");
         Assert.Equal((WorkKind.You, "plan to review"), (ItemOf(app, whole).Kind, ItemOf(app, whole).State));
         app.Agent.Hold = new TaskCompletionSource();
-        var plan = app.Store.Submit("/plan go")!;
+        var plan = app.Store.PromptLine.Submit("/plan go")!;
         Until(app, () => app.Store.Activity.Running.Count > 0);
-        var part = app.Store.D.Tasks.Single(t => t.Title == "Build an icon.");
+        var part = app.Store.Data.D.Tasks.Single(t => t.Title == "Build an icon.");
         Assert.Equal((WorkKind.Waiting, "building part 1 of 2", "waits for “Build an icon.” in /Icons"), (ItemOf(app, whole).Kind, ItemOf(app, whole).State, ItemOf(app, whole).Why));
         Assert.Equal((WorkKind.Working, "part of the plan of “Add an icon”"), (ItemOf(app, part).Kind, ItemOf(app, part).Why));
-        Assert.Equal(2, app.Store.Work().Count);
+        Assert.Equal(2, app.Store.AllWork.Work().Count);
 
         // Stopping the plan stops the part it is at.
         Run(app, $"/stop {ItemOf(app, whole).Number}");
@@ -217,7 +219,7 @@ public sealed class WorkListTests
         var blue = Open(app, "Banner", "Make it blue", ("css/banner.css", Css.Replace("gold", "navy")));
         Assert.Empty(Notes(blue));
         var red = Open(app, "Banner", "Make it red", ("css/banner.css", Css.Replace("gold", "red")));
-        Assert.Equal(new Overlap(red.Id, blue.Id, "css/banner.css", true), Assert.Single(app.Store.OverlapsOf(red)));
+        Assert.Equal(new Overlap(red.Id, blue.Id, "css/banner.css", true), Assert.Single(app.Store.Overlaps.OverlapsOf(red)));
         Assert.StartsWith("“Make it blue” changes the same places in css/banner.css, and isn't recorded yet either.", Assert.Single(Notes(red)));
         Assert.StartsWith("“Make it red” changes the same places in css/banner.css", Assert.Single(Notes(blue)));
         Run(app, "/jobs open");
@@ -234,7 +236,7 @@ public sealed class WorkListTests
         Assert.Contains(app.All<TextBlock>(), t => t.Text?.Contains("changes the same places as “Make it red”") == true);
 
         // Another prompt in one of them doesn't say it again.
-        app.Store.GoTo(red);
+        app.Store.Navigation.GoTo(red);
         app.Prompt("A darker one", () => app.Write("css/banner.css", Css.Replace("gold", "darkred")));
         Compared(app);
         Assert.Single(Notes(red));
@@ -242,7 +244,7 @@ public sealed class WorkListTests
         // Recorded, it is no longer beside the other.
         app.Done(blue.Id);
         Compared(app);
-        Assert.Empty(app.Store.OverlapsOf(red));
+        Assert.Empty(app.Store.Overlaps.OverlapsOf(red));
         Assert.DoesNotContain(app.All<TextBlock>(), t => t.Classes.Contains("more") && t.Text!.Contains("changes"));   // nor in the list
         Assert.Equal(["For you", "Ended"], app.All<TextBlock>().Where(t => t.Parent is StackPanel p && p.Classes.Contains("group")).Select(t => t.Text));
         Assert.Empty(app.Texts("same places"));
@@ -256,7 +258,7 @@ public sealed class WorkListTests
         Assert.Contains("12 Mill Lane", page);
         var top = Open(app, "Banner", "Rename the shop", ("index.html", page.Replace("<title>Shop", "<title>Bakery")));
         var foot = Open(app, "Banner", "Move the shop", ("index.html", page.Replace("12 Mill Lane", "3 High Street")));
-        Assert.Equal(new Overlap(foot.Id, top.Id, "index.html", false), Assert.Single(app.Store.OverlapsOf(foot)));
+        Assert.Equal(new Overlap(foot.Id, top.Id, "index.html", false), Assert.Single(app.Store.Overlaps.OverlapsOf(foot)));
         Assert.Empty(Notes(foot));
         Run(app, "/jobs");
         Assert.Contains("“Rename the shop” changes index.html too", Said(app));
@@ -282,7 +284,7 @@ public sealed class WorkListTests
         var blue = Open(app, "Banner", "Make it blue", ("css/banner.css", Css.Replace("gold", "navy")));
         app.Agent.Work = _ => { app.Write("css/banner.css", Css.Replace("gold", "red")); return "Red now."; };
         var (red, run) = Begin(app, "Make it red")[0];
-        Until(app, () => app.Agent.Requests[^1].Schema == WorkspaceStore.TaskPlanSchema);
+        Until(app, () => app.Agent.Requests[^1].Schema == TaskPlans.TaskPlanSchema);
         var planned = app.Agent.Hold!;
         app.Agent.Hold = new TaskCompletionSource();
         planned.SetResult();
@@ -294,11 +296,11 @@ public sealed class WorkListTests
         Run(app, $"/stop {ItemOf(app, red).Number}");
         app.Wait(run);
         Compared(app);
-        app.Store.AskDiscardEdits(red);
-        app.Store.Answer(true);
+        app.Store.SolutionFolder.AskDiscardEdits(red);
+        app.Store.Notices.Answer(true);
         app.Pump();
         Compared(app);
-        Assert.Empty(app.Store.OverlapsOf(blue));
+        Assert.Empty(app.Store.Overlaps.OverlapsOf(blue));
     }
 
     [AvaloniaFact]
@@ -310,8 +312,8 @@ public sealed class WorkListTests
         app.Done(blue.Id);
         // It begins from what is recorded, and changes other lines of it than the red one does.
         var wide = Open(app, "Banner", "More room", ("css/banner.css", Css.Replace("gold", "navy") + "\n.wide {\n  margin: 1em;\n}\n"));
-        Assert.False(Assert.Single(app.Store.OverlapsOf(wide)).Clash);
+        Assert.False(Assert.Single(app.Store.Overlaps.OverlapsOf(wide)).Clash);
         Assert.Empty(Notes(wide).Where(n => n.Contains("same places")));
-        Assert.Equal(red.Id, app.Store.OverlapsOf(wide)[0].Other);
+        Assert.Equal(red.Id, app.Store.Overlaps.OverlapsOf(wide)[0].Other);
     }
 }
