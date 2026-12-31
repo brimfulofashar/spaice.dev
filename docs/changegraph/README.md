@@ -1041,7 +1041,10 @@ task txi5syu3a9k3sjkwi  "Fee is a hundred times too high"
 - **After `cg task new`** the recordings of the current feature are for that task, until `cg task start <other>` or `cg task stop`. `--task` names one for a single recording. Commits
   made with plain git have none; `cg describe <recording> --task <task>` says it later. A task may have recordings in several features.
 - **Conversations stay on your computer** unless you say `--share` or `cg task share`. Then the next `cg push` gives them to everyone who can read the repository, and that cannot be taken
-  back. Passwords and keys are easily pasted into one, so look through it first. Tasks, descriptions and purposes always go along with a push.
+  back. Passwords and keys are easily pasted into one, so look through it first. Descriptions and purposes always go along with a push, and so do tasks, each with its latest title and details only: an earlier title that was never
+  pushed stays on your computer.
+- **An app on top of `cg` can hold a task back** (`Repository.TaskHold`) until something is recorded for it, a conversation about it is shared, or it is turned down (`TaskReject`). One that was turned down says so in
+  `cg task list` and `cg task show`, with the feature it was in.
 - **The last word counts.** Nothing is edited: saying it again adds another one, which everyone sees instead.
 - **A purpose stays with its file** when that is renamed, and `cg purpose <file>` says how many recordings have changed the file since it was written.
 - `cg log` and `cg show` have the task and the description of each recording. None of it is in a commit.

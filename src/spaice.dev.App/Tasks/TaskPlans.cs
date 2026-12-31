@@ -11,9 +11,9 @@ public static class TaskPlans
 {
     /// <summary>The schema of the agent's plan for a new task.</summary>
     public const string TaskPlanSchema = """
-        {"type":"object","properties":{"parts":{"type":"array","items":{"type":"object","properties":{
-        "feature":{"type":"string"},"new":{"type":"boolean"},"purpose":{"type":"string"},"work":{"type":"string"},
-        "files":{"type":"array","items":{"type":"string"}},"uses":{"type":"array","items":{"type":"string"}}},"required":["feature","work"]}}},"required":["parts"]}
+        {"type":"object","properties":{"name":{"type":"string"},"parts":{"type":"array","items":{"type":"object","properties":{
+        "feature":{"type":"string"},"name":{"type":"string"},"new":{"type":"boolean"},"purpose":{"type":"string"},"work":{"type":"string"},
+        "files":{"type":"array","items":{"type":"string"}},"uses":{"type":"array","items":{"type":"string"}}},"required":["feature","work"]}}},"required":["name","parts"]}
         """;
 
     /// <summary>Whether a plan does more than work in the task's own feature: other parts, new features, or features to use.</summary>
@@ -48,6 +48,7 @@ public static class TaskPlans
             if (Path(Str(e, "feature")) is not { } path) continue;
             var uses = JsonReply.Texts(e, "uses").Select(Path).OfType<string>().ToList();
             var work = Str(e, "work");
+            var name = TaskNames.Clean(Str(e, "name")) ?? "";
             var files = JsonReply.Texts(e, "files").Select(FileOwners.Clean).OfType<string>().Distinct().ToList();
             if (list.FirstOrDefault(x => x.Feature == path) is { } same)
             {
@@ -56,7 +57,7 @@ public static class TaskPlans
                 same.Files = same.Files.Union(files).ToList();
                 continue;
             }
-            list.Add(new PlanPart { Feature = path, New = !features.Contains(path), Purpose = Str(e, "purpose"), Work = work, Uses = uses, Files = files });
+            list.Add(new PlanPart { Feature = path, New = !features.Contains(path), Purpose = Str(e, "purpose"), Name = name, Work = work, Uses = uses, Files = files });
         }
         // A "new" feature with the name of one that's there (anywhere in the tree) is that one: reuse it, not a second copy.
         static string Key(string path) => new string(path[(path.LastIndexOf('/') + 1)..].Where(char.IsLetterOrDigit).ToArray()).ToUpperInvariant();

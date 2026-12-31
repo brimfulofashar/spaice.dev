@@ -143,6 +143,46 @@ public static partial class Tests
             Check.Equal(null, Repository.ReadNote(System.Text.Encoding.UTF8.GetBytes(System.Text.Encoding.UTF8.GetString(note).Replace(from, to))), "changed on the way: " + from);
     }
 
+    public static void OfATaskOthersGetOnlyItsLastNameAndNothingWhileItIsHeld()
+    {
+        using var ann = PayRepo();
+        using var place = Bare();
+        ann.Repo.Git.AddRemote("origin", place.Path);
+        var fee = ann.Repo.TaskNew("The fee of Acme is wrong", null, null, null, hold: true).Id;
+        ann.Repo.TaskEdit(fee, "Fix the fee of a customer", null, null, null);
+        var idea = ann.Repo.TaskNew("An idea", null, null, null, hold: true).Id;
+        var plain = ann.Repo.TaskNew("Plain", null, null, null).Id;
+        Check.Equal(1, PushAll(ann).Notes, "the one that nobody holds back");
+        Check.Equal(null, ann.Repo.NoteToSend(fee), "nor when asked for");
+
+        // A recording lets it go, with the name it has now.
+        ann.Repo.TaskStart(fee);
+        ann.Repo.TaskEdit(fee, "Fix the fee", null, null, null);
+        ann.Write("src/Pay.cs", PayCs("a / 50"));
+        ann.Repo.Record("Fix the fee");
+        Check.Equal(2, PushAll(ann).Notes, "its last name, and what the recording was for");
+        using var folder = new TempFolder("cgnotes-");
+        using var bob = ClonedFrom(place.Path, folder.Path);
+        Check.Equal("Fix the fee, Plain", string.Join(", ", bob.Repo.Tasks().Values.Select(t => t.Title).Order()), "Bob knows it by its id");
+        Check.Equal(1, bob.Repo.AllNotes().Count(n => (n.Edits ?? n.Id) == fee), "and by no other name");
+        Check.Equal(1, bob.Repo.TaskOf(fee).Work.Count, "with its recording");
+
+        // So does turning it down, and it stays turned down when it is renamed.
+        ann.Repo.TaskReject(idea, "Pay", null);
+        ann.Repo.TaskReject(idea, "Pay", null);
+        ann.Repo.TaskEdit(idea, "A better idea", null, null, null);
+        Check.Equal(1, PushAll(ann).Notes, "once");
+        Fetched(bob);
+        Check.Equal("A better idea in Pay", $"{bob.Repo.Tasks()[idea].Title} in {bob.Repo.Tasks()[idea].RejectedIn}", "Bob sees where");
+        bob.Repo.TaskReject(idea, null, "Bob");
+        PushAll(bob);
+        Fetched(ann);
+        Check.Equal(null, ann.Repo.Tasks()[idea].RejectedIn, "Bob takes it up");
+        ann.Repo.TaskEdit(plain, "Plainer", null, null, null);
+        Check.Equal(1, PushAll(ann).Notes, "a new name of what they have");
+        foreach (var x in new[] { ann, bob }) Check.Equal("", string.Join("; ", Repository.Verify(x.Dir, false).Problems), "all in order");
+    }
+
     public static void LostNotesAreToldAndComeBackFromOthers()
     {
         using var r = PayRepo();

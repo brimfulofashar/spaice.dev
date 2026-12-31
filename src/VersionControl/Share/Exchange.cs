@@ -74,8 +74,8 @@ public static class Exchange
     public static (int Sent, List<string> News) ShareNotes(Repository repo, CgServer server)
     {
         if (server.Notes() is not { } there) return (0, []);
-        var mine = repo.NotesToShare().Except(there).ToList();
-        foreach (var id in mine) if (repo.NoteToSend(id) is { } note) server.AddNote(note);
+        var mine = repo.NotesToSend(there.Contains);
+        foreach (var (_, note) in mine) server.AddNote(note);
         var known = repo.KnownNotes();
         return (mine.Count, repo.LearnNotes(there.Where(id => !known.Contains(id)).Select(id => Repository.ReadNote(server.Note(id))).OfType<NoteParcel>().ToList()));
     }

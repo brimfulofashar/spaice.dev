@@ -41,8 +41,8 @@ public sealed class Briefs(TaskBook book, Hooks hooks) : IBriefs
 
     IEnumerable<BriefSection> IBriefs.Brief(WorkTask t, string? copy)
     {
-        var about = About(t);
-        return [new(0, _ => about), new(10, _ => Rules.LayoutRule), new(20, _ => "Keep replies short: a sentence or two on what you changed, or one short question if you need an answer. " +
+        var (about, name) = (About(t), t.Unnamed ? TaskNames.Ask : null);
+        return [new(0, _ => about), new(1, _ => name), new(10, _ => Rules.LayoutRule), new(20, _ => "Keep replies short: a sentence or two on what you changed, or one short question if you need an answer. " +
                                                                                     "Don't narrate what you are about to do or what you read, and don't repeat the request.")];
     }
 

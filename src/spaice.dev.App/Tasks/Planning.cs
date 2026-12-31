@@ -65,6 +65,7 @@ public sealed class Planning(AppData data, Activity activity, Notices notices, S
             data.Commit();
             return false;
         }
+        if (task.Unnamed && result.Error is null && TaskNames.Clean(JsonReply.Text(result.Reply, "name")) is { } name) task.Call(name);
         var feature = task.Feature;
         var parts = result.Error is null ? Safely(() => TaskPlans.ParseTaskPlan(result.Reply, feature, s.WorkFeatures().Select(f => f.Name).ToHashSet(StringComparer.Ordinal), s.Trunk), null) : null;
         if (parts is not null) parts = Safely(() => TaskPlans.WithUsesNow(parts, feature, f => s.HasFeature(f) ? FeatureMap.AllUses(s, f) : []), parts);
@@ -119,9 +120,10 @@ public sealed class Planning(AppData data, Activity activity, Notices notices, S
                         "and don't say so when it doesn't, since it would wait for nothing.")
             .AppendLine($"- If all the work fits /{feature}, reply with that one part and nothing in \"uses\".")
             .AppendLine("- \"work\" says what to build in that feature, in a few sentences, for someone who hasn't seen the task.")
+            .AppendLine("- \"name\" is what the task is called, and in each part what that part is called: " + TaskNames.Rule + ".")
             .AppendLine("- " + Rules.LayoutRule)
-            .Append("""Reply with JSON only, features as full paths: {"parts":[{"feature":"/Components/CallToAction","new":false,"purpose":"","work":"...","uses":[]},""")
-            .Append($$"""{"feature":"/{{feature}}","new":false,"purpose":"","work":"...","uses":["/Components/CallToAction"]}]}""");
+            .Append("""Reply with JSON only, features as full paths: {"name":"...","parts":[{"feature":"/Components/CallToAction","new":false,"purpose":"","name":"...","work":"...","uses":[]},""")
+            .Append($$"""{"feature":"/{{feature}}","new":false,"purpose":"","name":"...","work":"...","uses":["/Components/CallToAction"]}]}""");
         return sb.ToString();
     }
 
@@ -156,7 +158,7 @@ public sealed class Planning(AppData data, Activity activity, Notices notices, S
             if (x.Work.Length == 0) continue;   // a new feature made only as a parent, or whose code is there already
             var part = new WorkTask
             {
-                Id = NewId("t-"), Node = Tree.NodeId(p.Id, x.Feature), Title = TitleOf(x.Work), Time = Now,
+                Id = NewId("t-"), Node = Tree.NodeId(p.Id, x.Feature), Title = x.Name.Length > 0 ? x.Name : TitleOf(x.Work), Unnamed = x.Name.Length == 0, Time = Now,
                 PartOf = t.Id, Queued = x.Work, Uses = x.Uses,
             };
             part.Say("note", $"Part of “{t.Title}”, planned from /{t.Feature}.");

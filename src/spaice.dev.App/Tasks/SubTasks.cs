@@ -74,8 +74,8 @@ public sealed class SubTasks(AppData data, Activity activity, Notices notices, S
                 catch (CgException ex) { notices.Fail(ex.Message); return; }
             }
             if (p is not null && p.Editing is { } editing && ids.Contains(editing)) p.Editing = null;
-            // Its recordings stay in the repository, and don't come back as tasks from there.
-            p?.Adopted.AddRange(ids.Select(book.Task).OfType<WorkTask>().SelectMany(x => x.Recordings).Select(r => r.Group).Except(p.Adopted).ToList());
+            // Its recordings stay in the repository, and don't come back as tasks from there; nor does it, if it was rejected.
+            p?.Adopted.AddRange(ids.Select(book.Task).OfType<WorkTask>().SelectMany(x => x.Recordings.Select(r => r.Group).Append(x.Cg)).OfType<string>().Except(p.Adopted).ToList());
             removing.RemoveTasks(ids);
             go.SelectTask(t.Parent is not null && book.Task(t.Parent) is not null ? t.Parent : null);
         });

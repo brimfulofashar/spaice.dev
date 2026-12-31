@@ -82,8 +82,8 @@ public sealed class HandOverTests
     [Fact]
     public void A_request_is_read_from_the_end_of_a_reply()
     {
-        Assert.Equal(("I need the footer's styles.", "Shop/Footer", "Add a class.\nIt is grey."), HandOvers.HandOverIn("I need the footer's styles.\r\n\r\n```handover\r\nfeature: `/main/Shop/Footer`\r\nchange: Add a class.\nIt is grey.\n```\n"));
-        Assert.Equal(("", "Footer", "x: y"), HandOvers.HandOverIn("~~~Hand-over\nFeature: Footer\nChange:\nx: y\n"));   // not closed
+        Assert.Equal(("I need the footer's styles.", "Shop/Footer", (string?)null, "Add a class.\nIt is grey."), HandOvers.HandOverIn("I need the footer's styles.\r\n\r\n```handover\r\nfeature: `/main/Shop/Footer`\r\nchange: Add a class.\nIt is grey.\n```\n"));
+        Assert.Equal(("", "Footer", (string?)null, "x: y"), HandOvers.HandOverIn("~~~Hand-over\nFeature: Footer\nChange:\nx: y\n"));   // not closed
         Assert.Equal("Use\n```css\na {}\n```", HandOvers.HandOverIn("````handover\nfeature: Footer\nchange: Use\n```css\na {}\n```\n````")!.Value.Work);
         foreach (var none in new[] { null, "", "Done.", "```\nfeature: Footer\nchange: x\n```", "```handover\nfeature: Footer\n```", "```handover\nchange: x\n```", "I could write ```handover to ask." })
             Assert.Null(HandOvers.HandOverIn(none));
@@ -199,7 +199,7 @@ public sealed class HandOverTests
         Assert.Contains(back.Read!, back.Prompt);
         Assert.True(File.Exists(Path.Combine(back.Read!, "css/footer.css")));
         Assert.Equal((false, null, "Done with .note."), (t.Done, t.Handing, t.Reply));
-        Assert.Contains("“Add a class .note to the footer's styles.” is recorded in /Footer. Claude Code goes on here.", t.Messages.Select(m => m.Text));
+        Assert.Contains("“Add a class .note to the footer's styles” is recorded in /Footer. Claude Code goes on here.", t.Messages.Select(m => m.Text));
     }
 
     [AvaloniaFact]
@@ -441,7 +441,7 @@ public sealed class HandOverTests
         app.Wait(app.Store.Rejecting.Reject(r.Id));
         Assert.True(r.Rejected);
         Assert.Null(t.Handing);
-        Assert.Equal("“Add a class .note to the footer's styles.” in /Footer, which this one waited for, was rejected. Say how to go on.", t.Messages[^1].Text);
+        Assert.Equal("“Add a class .note to the footer's styles” in /Footer, which this one waited for, was rejected. Say how to go on.", t.Messages[^1].Text);
         app.Agent.Work = _ => "Done without.";
         app.Store.Navigation.SelectTask(t.Id);
         app.Wait(app.Store.Prompts.Send("Do without it")!);

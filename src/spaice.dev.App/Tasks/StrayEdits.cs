@@ -58,7 +58,7 @@ public sealed class StrayEdits(AppData data, Activity activity, Notices notices,
             data.Commit();
             foreach (var group in strays.GroupBy(x => x.Feature))
             {
-                var r = new WorkTask { Id = NewId("t-"), Node = Tree.NodeId(p.Id, group.Key), Title = t.Title, Time = Now, AskedBy = t.Id, Own = true, Reply = t.Reply };
+                var r = new WorkTask { Id = NewId("t-"), Node = Tree.NodeId(p.Id, group.Key), Title = t.Title, Unnamed = t.Unnamed, Time = Now, AskedBy = t.Id, Own = true, Reply = t.Reply };
                 var there = await Task.Run(() => s.MakeFolder(folders.FolderPath(r), group.Key));
                 folders.KeepFolder(r, there);
                 r.Base = there.Commit;

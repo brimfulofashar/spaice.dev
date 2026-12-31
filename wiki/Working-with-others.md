@@ -26,11 +26,13 @@ This only reads from GitHub. Nothing of yours is sent. A project that you have n
 | | Goes to GitHub |
 |---|---|
 | Your code, features and releases | When you push, publish or release |
-| Task names, the agent's last reply for each recording, and what files are for | With every push, publish or release |
+| The short names of tasks that are done or that you [rejected](Tasks.md#turn-a-task-down) | With every push, publish or release |
+| The agent's last reply for each recording, and what files are for | With every push, publish or release |
+| Questions, and tasks that nothing is recorded for yet | Never |
 | Your chats | Only the ones you share |
 | Your settings, allowed commands and the layout of your window | Never |
 
-**Mind the first line you type** if the repository is public. A task is named after it, up to 80 characters, and the name goes along, also for tasks you reject and for questions you ask on `main`. Renaming or deleting the task later doesn't take the first name back. The rest of what you type stays here.
+**What you type stays here.** Others see a task by the short name the agent gave it. The agent is told to leave out names of people and customers, passwords and the like, but if the repository is public, look at the name before you mark the task as done, and rename it if you need to: the names it had before are never sent. If the agent gave no name, others see *Task in /Banner*, and you see your own first line. Marking it as done writes the name into the commit, where it stays, and a name that is on GitHub can't be taken back.
 
 ## Share a chat
 
@@ -49,5 +51,5 @@ A chat holds everything you and the agent said, so it stays on your computer unl
 - **If you both changed the same place,** nothing is sent and both versions are kept. Press **Bring both together**, then start a task in that feature and ask the agent to make one version of them. Push again when it's done.
 - **Releases follow each other.** If a teammate has released since you last looked, yours isn't sent and theirs stays. The release box opens again with yours on top of theirs, for you to look at and release.
 - **Leave `main` to releases.** Commits made there by hand are replaced by the next release, after a question. Releases never are.
-- **Use the same version.** If someone still uses v2.0.0, their push takes the task names, reasons and file descriptions off GitHub until someone with a newer version pushes.
+- **Use the same version.** If someone still uses v2.0.0, their push takes the task names, reasons and file descriptions off GitHub until someone with a newer version pushes. Versions before the one with short names send the first line of each task as it was typed, and don't show the tasks that others rejected.
 - In a clone, sub-tasks show as ordinary tasks.

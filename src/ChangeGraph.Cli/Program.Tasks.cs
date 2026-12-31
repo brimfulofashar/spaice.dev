@@ -26,7 +26,7 @@ public static partial class Program
                 if (tasks.Count == 0) { o.WriteLine("No tasks yet: cg task new <title>"); return 0; }
                 var work = repo.Descriptions().Values.Where(d => d.Task != null).ToLookup(d => d.Task!);
                 foreach (var (id, t) in tasks.OrderBy(t => t.Value.Time))
-                    o.WriteLine($"{(repo.CurrentTask == id ? "*" : " ")} {Ids.Short(id)}  {t.Title}{(t.Link != null ? $"  [{t.Link}]" : "")}  {work[id].Count()} recording(s)");
+                    o.WriteLine($"{(repo.CurrentTask == id ? "*" : " ")} {Ids.Short(id)}  {t.Title}{(t.Link != null ? $"  [{t.Link}]" : "")}  {(t.RejectedIn != null ? $"rejected in /{t.RejectedIn}" : work[id].Count() + " recording(s)")}");
                 return 0;
             }
             case "show":
@@ -34,6 +34,7 @@ public static partial class Program
                 var r = repo.TaskOf(a.Required(2, "task"));
                 o.WriteLine($"task {r.Id}  \"{r.Task.Title}\"");
                 o.WriteLine($"  {r.Task.Time.ToLocalTime():yyyy-MM-dd HH:mm}  {r.Task.Author}{(r.Task.Link != null ? "  " + r.Task.Link : "")}");
+                if (r.Task.RejectedIn != null) o.WriteLine($"  rejected in /{r.Task.RejectedIn}: nothing was recorded for it");
                 Lines(r.Task.Text, "  ", o);
                 if (r.CurrentIn.Count > 0) o.WriteLine($"  recordings are for it in {string.Join(", ", r.CurrentIn.Select(f => "/" + f))}");
                 foreach (var w in r.Work)

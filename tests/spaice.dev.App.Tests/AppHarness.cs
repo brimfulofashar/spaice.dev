@@ -45,6 +45,12 @@ public sealed class FakeAgent : IAgent
     /// <summary>The answer to a request to plan a new task's work; by default, all of it in the task's own feature.</summary>
     public Func<AgentRequest, string>? TaskPlan { get; set; }
 
+    /// <summary>
+    /// What it calls a task, given what the task is to do: by default, its first line. Null when it gives no name. It says so
+    /// with the plan of a new task, and otherwise in its reply, when it is asked to.
+    /// </summary>
+    public Func<string, string?> Name { get; set; } = Words.TitleOf;
+
     /// <summary>The requests to describe files (not to plan).</summary>
     public List<AgentRequest> Describes => Requests.Where(r => r.Schema == Descriptions.AboutSchema).ToList();
 
@@ -68,7 +74,13 @@ public sealed class FakeAgent : IAgent
     {
         Requests.Add(request);
         if (request.Schema == FeaturePlans.PlanSchema) return Task.FromResult(new AgentResult(null, Plans.TryDequeue(out var next) ? next : Plan, Error));
-        if (request.Schema == TaskPlans.TaskPlanSchema) return Task.FromResult(new AgentResult(null, TaskPlan?.Invoke(request) ?? """{"parts":[]}""", Error));
+        if (request.Schema == TaskPlans.TaskPlanSchema)
+        {
+            var plan = TaskPlan?.Invoke(request) ?? """{"parts":[]}""";
+            var task = request.Prompt.ReplaceLineEndings("\n").Split("started in the feature /", 2)[1].Split(":\n", 2)[1];
+            if (plan.StartsWith("{\"parts\"", StringComparison.Ordinal) && Name(task) is { } name) plan = $"{{\"name\":{System.Text.Json.JsonSerializer.Serialize(name)},{plan[1..]}";
+            return Task.FromResult(new AgentResult(null, plan, Error));
+        }
         if (request.Schema == Descriptions.AboutSchema) return Task.FromResult(new AgentResult(null, Answer(request.Prompt), Error));
         var session = request.Session ?? "session-" + Prompts.Count;
         onEvent(new AgentEvent("session", session));
@@ -76,6 +88,7 @@ public sealed class FakeAgent : IAgent
         string reply;
         try { reply = Work?.Invoke(request) ?? "Done."; }
         finally { At = null; }
+        if (request.System?.Contains(TaskNames.Ask) == true && Name(request.Prompt) is { } called) reply = $"Task name: {called}\n\n{reply}";
         if (request.Mode == AgentMode.Edit)
         {
             onEvent(new AgentEvent("tool", "Edit index.html"));

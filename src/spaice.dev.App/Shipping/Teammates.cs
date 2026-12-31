@@ -48,8 +48,9 @@ public sealed class Teammates(AppData data, Notices notices, Solutions solutions
                 return it;
             });
             tree.ForgetTree();
+            var had = data.D.Tasks.ToHashSet();
             if (Safely(() => notes.Opened(p, s), false)) data.Save();
-            return got;
+            return got with { Rejected = data.D.Tasks.Where(t => t.LeftNothing && !had.Contains(t)).Select(t => t.Feature).ToList() };
         }
         finally { _one.Release(); }
     }
@@ -109,6 +110,7 @@ public sealed class Teammates(AppData data, Notices notices, Solutions solutions
         if (got.Releases.Count > 0) parts.Add($"{(got.Releases.Count == 1 ? "release" : "releases")} {string.Join(", ", got.Releases)}");
         if (got.Made.Count > 0) parts.Add($"new {Names(got.Made)}");
         if (got.Changed.Count > 0) parts.Add($"more in {Names(got.Changed)}");
+        if (got.Rejected.Count > 0) parts.Add($"{Plural(got.Rejected.Count, "rejected task")} in {Names(got.Rejected.Distinct())}");
         var text = parts.Count > 0 ? $"From GitHub: {string.Join("; ", parts)}." : "";
         if (got.Held.Count > 0) text += $" Not brought in yet: {string.Join(" ", got.Held)}";
         if (got.Unread is { } why) text += $" What was said about the tasks didn't come along: {why}";

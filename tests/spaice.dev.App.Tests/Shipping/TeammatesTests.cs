@@ -34,7 +34,7 @@ public class TeammatesTests
             _s.Change(r => r.Switch("/" + feature));
             Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(Folder, path))!);
             File.WriteAllText(Path.Combine(Folder, path), text);
-            Assert.NotNull(_s.Record(new TaskNotes("t-" + title, null, title, false, feature, "Claude Code", "Claude Code", [], null, null), "What Ada's agent said."));
+            Assert.NotNull(_s.Record(new TaskNotes("t-" + title, null, title, false, false, false, feature, "Claude Code", "Claude Code", [], null, null), "What Ada's agent said."));
         }
 
         public void Push(params string[] features) => _s.Push(features);

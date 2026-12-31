@@ -83,7 +83,8 @@ public sealed class Rejecting(AppData data, Activity activity, Tidier tidier, No
         if (data.U.Task == id) (data.U.File, data.U.Version, data.U.Compare) = (changes.FilesOf(t).FirstOrDefault(r => r.Pending || period.InPeriod(r.Time))?.Path, null, null);
         data.Commit();
         overlaps.Edited(p.Id);
-        if (t.Cg is not null && solutions.Sol(p.Id) is { } s) notes.KeepTask(p, s, t);
+        if (solutions.Sol(p.Id) is { } s)
+            foreach (var x in all.Where(x => notes.NotesOf(x) is not null)) notes.KeepTask(p, s, x);
         foreach (var x in hooks.Of<IFollowsTasks>()) x.Freed(p.Id);
         // A plan that is building others looks what can begin now. One that ended waits for the user: rejecting starts no agent.
         if (t.PartOf is { } plan && activity.IsBuilding(plan)) plans.LookAgain(plan);
@@ -165,5 +166,6 @@ public sealed class Rejecting(AppData data, Activity activity, Tidier tidier, No
         if (data.U.Task == t.Id) data.U.Version = data.U.Compare = null;
         data.Commit();
         overlaps.Edited(p.Id);
+        foreach (var x in all.Where(x => x.Cg is not null)) notes.KeepTask(p, s, x);
     }
 }

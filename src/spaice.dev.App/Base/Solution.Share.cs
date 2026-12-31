@@ -40,7 +40,10 @@ public sealed record Sent(List<string> Branches, int News, string? Note);
 /// <param name="Unread">Why what comes with the code, such as the tasks' names, isn't here, if so.</param>
 public sealed record Got(List<string> Made, List<string> Changed, List<string> Releases, List<Clash> Clashes, List<string> Held, string? Unread)
 {
-    public bool HasNews => Made.Count + Changed.Count + Releases.Count > 0;
+    /// <summary>The features with tasks that others turned down, one for each task.</summary>
+    public List<string> Rejected { get; init; } = [];
+
+    public bool HasNews => Made.Count + Changed.Count + Releases.Count + Rejected.Count > 0;
 }
 
 /// <param name="New">Whether GitHub has got further since the last look.</param>
