@@ -144,7 +144,7 @@ A release holds only what you ticked and what that needs. Tick the missing featu
 
 ## Start clean, or keep a copy
 
-spaice keeps its list of projects, your open tasks and the layout of the window in `%LOCALAPPDATA%\AIWorkspace\workspace.json`. Your code and everything recorded is in the projects' own folders. To make a copy, close spaice first.
+spaice keeps its list of projects, your open tasks and the layout of the window in `%LOCALAPPDATA%\spaice.dev\workspace.json`. Your code and everything recorded is in the projects' own folders. To make a copy, close spaice first.
 
 ## Still stuck?
 

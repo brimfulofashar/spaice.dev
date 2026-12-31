@@ -1,4 +1,4 @@
-# AI Workspace
+# spaice.dev
 
 A desktop app for building solutions feature by feature with a coding agent: Claude Code, Codex or Antigravity. Each project is a solution folder with a git repository that [ChangeGraph](https://github.com/brimfulofashar/ChangeGraph) records features in; a task is a set of prompts to the agent within one feature, and marking it as done records the files it changed into that feature, ready to push to GitHub.
 
@@ -55,34 +55,34 @@ The window has light and dark colours, both in soft tones: nothing in it is pure
 
 Drag the handle on a blade's right edge to resize it (or focus it and press Left / Right; Shift for bigger steps). Widths, folded cards and folded blades are kept in the saved workspace.
 
-Inside the blades, controls are drawn as text: a button is its label in brackets, `[Rename]`, some with a sign such as `+`, `×` or `↗`; a tick box is `[x]`, `[~]` or `[ ]`, a task's is `[✔]` when it is done and `[×]` when it was rejected (the tick is the app's own, in a font of one sign that `src/AIWorkspace.App/Assets/signs.js` makes, since the monospace font's looks like another font's), and a pair of switches `(•) List  ( ) Tree`. Only the buttons that belong to a blade's frame (fold, close, the chat's size) have a drawn icon (from Microsoft's [Fluent UI System Icons](https://github.com/microsoft/fluentui-system-icons), MIT, see `src/AIWorkspace.App/Assets/FluentIcons-LICENSE.txt`). Most buttons have a hint, and those without a label also have a name for screen readers.
+Inside the blades, controls are drawn as text: a button is its label in brackets, `[Rename]`, some with a sign such as `+`, `×` or `↗`; a tick box is `[x]`, `[~]` or `[ ]`, a task's is `[✔]` when it is done and `[×]` when it was rejected (the tick is the app's own, in a font of one sign that `src/spaice.dev.App/Assets/signs.js` makes, since the monospace font's looks like another font's), and a pair of switches `(•) List  ( ) Tree`. Only the buttons that belong to a blade's frame (fold, close, the chat's size) have a drawn icon (from Microsoft's [Fluent UI System Icons](https://github.com/microsoft/fluentui-system-icons), MIT, see `src/spaice.dev.App/Assets/FluentIcons-LICENSE.txt`). Most buttons have a hint, and those without a label also have a name for screen readers.
 
 Outside the period, tasks and messages are greyed out, and changes and versions are hidden with a count. Sending a prompt stretches the period to today. What goes wrong (a refused prompt, a push that failed) shows in a bar under the top bar, sometimes with something to do about it.
 
 The three trees are Avalonia `TreeView`s fed hierarchical data, like a `TreeDataTemplate` in XAML. They keep their open and closed folders in the saved workspace, and work from the keyboard: arrows move and open or close, F2 renames the picked feature or task, Delete removes it (after asking), and Space ticks a task done. Double-clicking a row opens or closes it, as in any tree view; it no longer renames.
 
-The period's range slider (`src/AIWorkspace.App/Controls/RangeSlider.cs`) has two thumbs that can't pass each other. Drag one, click the track to move the nearer one, or use the keyboard on a focused thumb: arrows move a day, Page Up / Page Down a tenth of the span, Home / End to the ends.
+The period's range slider (`src/spaice.dev.App/Controls/RangeSlider.cs`) has two thumbs that can't pass each other. Drag one, click the track to move the nearer one, or use the keyboard on a focused thumb: arrows move a day, Page Up / Page Down a tenth of the span, Home / End to the ends.
 
 ## Run
 
 ```powershell
-dotnet run --project src/AIWorkspace.App
+dotnet run --project src/spaice.dev.App
 ```
 
-The workspace is saved to `%LOCALAPPDATA%\AIWorkspace\workspace.json`, or to the file named by the `AIWORKSPACE_DATA` environment variable. It starts empty: open a solution folder or clone one. The prototype's data (simulated changes) is not read; it is copied to `workspace.v1.json` beside the file before the first save.
+The workspace is saved to `%LOCALAPPDATA%\spaice.dev\workspace.json`, or to the file named by the `SPAICE_DEV_DATA` environment variable. It starts empty: open a solution folder or clone one. The prototype's data (simulated changes) is not read; it is copied to `workspace.v1.json` beside the file before the first save.
 
 ## Publish
 
 ```powershell
-dotnet publish src/AIWorkspace.App -c Release -o dist
+dotnet publish src/spaice.dev.App -c Release -o dist
 ```
 
-This makes one `AIWorkspace.exe` (about 107 MB) that runs without .NET installed: it holds the .NET runtime and Avalonia's native Skia and HarfBuzz libraries. Only `Assets\FluentIcons-LICENSE.txt`, the icon font's licence, is beside it. It's for 64-bit Windows; add `-r win-arm64` for ARM. Without `-o` it goes to `src\AIWorkspace.App\bin\Release\net10.0\win-x64\publish`. The project file sets this up for publishing only, since the tests reference the app, and drops the debug symbols SkiaSharp and HarfBuzzSharp ship (`DropPackagePdbs`).
+This makes one `spaice.dev.exe` (about 107 MB) that runs without .NET installed: it holds the .NET runtime and Avalonia's native Skia and HarfBuzz libraries. Only `Assets\FluentIcons-LICENSE.txt`, the icon font's licence, is beside it. It's for 64-bit Windows; add `-r win-arm64` for ARM. Without `-o` it goes to `src\spaice.dev.App\bin\Release\net10.0\win-x64\publish`. The project file sets this up for publishing only, since the tests reference the app, and drops the debug symbols SkiaSharp and HarfBuzzSharp ship (`DropPackagePdbs`).
 
 ## Test
 
 ```powershell
-dotnet test --project tests/AIWorkspace.App.Tests
+dotnet test --project tests/spaice.dev.App.Tests
 ```
 
 The tests open the real window headless, drawn by Skia, and drive it on a small web site in a temporary folder with a real ChangeGraph repository, with a stand-in for Claude Code that edits the files: opening a folder in the dialog (and creating its repository), planning a new project's features from its description, command tick boxes and suggestions, feature names, ticking features (and what they bring along), where features, sub-features and releases lie in git, cloning, the brief, prompts (Enter and Shift+Enter), also in a project of thousands of files and while something is being saved, the brief of a feature with hundreds of tasks, an agent's steps coming faster than they can be drawn, recording on done and what waits for it, tasks side by side in folders of their own, their turns and how clashes are put together, features' roles and notes, work handed from one feature to another and what the user is asked about it, edits moved to the feature they belong to, sub-tasks, reopening, pushing a task, publishing and releasing to a local bare git repository, History per recording and "Open task", "About this file" written on done and kept when nothing changed, renaming and deleting, what the chat shows in a task, a feature and the project, the commands and drafts that stay in their place, what is told of work elsewhere, a plan's parts under their task, the light and dark colours (that all text is easy to read on what is behind it, and that no spot in the window is pure white or black), the tree views, the range slider, the diff, and saving. Set `SCREENSHOT_DIR` to a folder to get a PNG of each state.
@@ -108,18 +108,30 @@ dotnet test external/BlazorTextDiff/tests/BlazorTextDiff.Blazonia.Tests
 | `KB.md` | The knowledge base: every feature with its command, every decision with its reason, what was not built, and the known limits |
 | `wiki` | The user guide: how to use spaice, from installing it to releasing, with every command |
 | `index.html`, `images` | The website, https://brimfulofashar.github.io/spaice.dev/ |
-| `src/AIWorkspace.App/Model` | The app's own data: projects, tasks with their prompts and recordings, file descriptions, where the user left off |
-| `src/AIWorkspace.App/Services` | `Solution`: one project's ChangeGraph repository, with what the blades read cached (`.Share.cs`: cloning, pushing and releasing; `.Notes.cs`: tasks, replies, descriptions and chats). `Transcript`: a chat as the text ChangeGraph keeps. `Agents`: the coding agents and `CliAgent`, which runs one's command-line program; `TaskFolder`: the folder a task works in (`Solution.Folders.cs` records from it); `ClaudeCode`, `Codex` and `Antigravity`: the adapter for each. `WorkspaceStore`: queries, views, period filter, actions, the task workflow (`.Agent.cs`), the folders of tasks and their turns (`.Folders.cs`), commands (`.Shell.cs`, `.Commands.cs`), what the chat shows in each place (`.Chat.cs`), the work that goes on elsewhere (`.Jobs.cs`), the list of all work (`.Work.cs`), which open tasks change the same files (`.Overlaps.cs`), telling ChangeGraph about tasks (`.Keep.cs`), saving |
-| `src/AIWorkspace.App/Pages` | The Razor components: one per blade, plus the frame, inline name box, timeline and badge. `TreeItems.cs` holds the trees' items |
-| `src/AIWorkspace.App/Controls` | `RangeSlider`, `BladeGrip` (a blade's resize handle) and `BladeRow` (blades side by side, one of them filling the width), Avalonia controls; their Blazonia components are generated into `src/AIWorkspace.App/generated` |
-| `src/AIWorkspace.App/Styles/Workspace.axaml` | The style classes the pages use; the colours (light and dark), those of the diff, the Markdown and Fluent's own controls included, are in `App.axaml` |
-| `external/ChangeGraph` | ChangeGraph's source, with six changes (see below); the app uses `ChangeGraph.Core` as a library |
+| `src/spaice.dev.App/Model` | The app's own data: projects, tasks with their prompts and recordings, file descriptions, where the user left off |
+| `src/spaice.dev.App/Base` | What every module stands on. `Solution`: one project's ChangeGraph repository, with what the blades read cached (`.Share.cs`: cloning, pushing and releasing; `.Notes.cs`: tasks, replies, descriptions and chats; `.Folders.cs`: recording from a task's folder). `AppData`: saving. `TaskFolder`: the folder a task works in. `Activity`: what is going on. `Hooks`: how the modules take part in each other's work |
+| `src/spaice.dev.App/Frame` | The window's own: what is picked, the blades and their frame, slash commands, names typed in the trees, the icons |
+| `src/spaice.dev.App/Agents` | The coding agents, with an adapter for each (`ClaudeCode`, `Codex`, `Antigravity`), a feature's agent and model (`Roles`), and their turns when only so many may work at once |
+| `src/spaice.dev.App/Changes` | The Changes blade: files, diffs, versions, the period, and which open tasks change the same places |
+| `src/spaice.dev.App/Tasks` | Tasks from the first prompt to the recording: the brief, plans and their parts, changes asked for in other features, rejecting, the list of all work |
+| `src/spaice.dev.App/Checks` | A feature's own check, which runs after a recording |
+| `src/spaice.dev.App/Shipping` | Ticking features, publishing, releasing, pushing, sharing a chat |
+| `src/spaice.dev.App/Features`, `src/spaice.dev.App/Projects` | The features' tree; the projects, their settings, and proposing features |
+| `src/spaice.dev.App/Chat` | The chat and its prompt: what shows in each place, completion, and the commands to move around |
+| `src/spaice.dev.App/Spaice.cs`, `src/spaice.dev.App/MainPage.razor` | Put the modules together. Nothing lists them: a new one is found when the app starts. `AGENTS.md` has the rules |
+| `src/spaice.dev.App/Controls` | `RangeSlider`, `BladeGrip` (a blade's resize handle) and `BladeRow` (blades side by side, one of them filling the width), Avalonia controls; their Blazonia components are generated into `src/spaice.dev.App/generated` |
+| `src/spaice.dev.App/Styles/Workspace.axaml` | The style classes the pages use; the colours (light and dark), those of the diff, the Markdown and Fluent's own controls included, are in `App.axaml` |
+| `src/ChangeGraph.Core` | ChangeGraph: features as git branches, what each change means, and what uses what. Its language grammars are in `grammars` |
+| `src/Lokad.Git` | The implementation of git that ChangeGraph uses, from [Lokad/Git](https://github.com/Lokad/Git) (MIT). Changed here: `Storage/GitLockFile.cs` takes a lock that is just being removed on Windows for a lock, not for a missing permission |
+| `src/ChangeGraph.Cli`, `src/ChangeGraph.Server` | ChangeGraph's own command-line program, `cg`, and its server. The app needs neither |
+| `docs/changegraph` | How ChangeGraph works, and a guide for agents that use `cg` |
+| `tests/spaice.dev.App.Tests`, `tests/ChangeGraph.Tests` | The tests of the app and of ChangeGraph |
 | `external/Blazonia` | Copy of Blazonia, upgraded to Avalonia 12.2.2, with hierarchical data for `TreeView` |
 | `external/MarkView.Avalonia` | Copy of MarkView.Avalonia, upgraded to Avalonia 12.2.2, with a new `MarkView.Avalonia.Blazonia` package |
 | `external/BlazorTextDiff` | Copy of BlazorTextDiff, with a new `BlazorTextDiff.Blazonia` package |
 | `external/global.json`, `external/Directory.Packages.props` | Keep the workspace's own settings out of the copies: BlazorTextDiff has neither file, so without these it would pick up the workspace's |
 
-The app references ChangeGraph, Blazonia, MarkView and BlazorTextDiff as projects, because none of them (or of these changes) is on NuGet. ChangeGraph has its own implementation of git, so no git program is needed for recording, branching or releasing. Pushing and cloning use the user's own git credentials.
+ChangeGraph is part of spaice: it is changed, built and tested here like the rest. Blazonia, MarkView and BlazorTextDiff are copies of other people's libraries, referenced as projects because these versions are not on NuGet. ChangeGraph has its own implementation of git, so no git program is needed for recording, branching or releasing. Pushing and cloning use the user's own git credentials.
 
 ## What changed in the libraries
 
@@ -130,7 +142,8 @@ The app references ChangeGraph, Blazonia, MarkView and BlazorTextDiff as project
 - Fixed: replacing the element in a content property (for example a `ScrollViewer`'s content switching from a `StackPanel` to a `Grid`) threw `ArgumentOutOfRangeException` from the text-span bookkeeping, which treated the removed element as text (`Core/TextSpanContainer.cs`, `Components/Internal/ContentPropertyComponent.cs`).
 - New `src/Blazonia/Components/AttachedPropertyAliases.cs`: Razor can write `ToolTip.Tip="..."` and `AutomationProperties.Name="..."`, as XAML does. The generator registered the tooltip only as `ToolTip.ChildContent`, and not `AutomationProperties` at all.
 - Fixed: `Expander`'s `IsExpandedChanged` reported expanding but never collapsing, because the generator ties IsExpanded to the Expanded event alone (`Components/Expander.cs`).
-- New `tests/Blazonia.Tests` (6 headless tests: the tree template at every level, expansion both ways, the user's toggles, the content-property fix, the two attribute aliases, and the Expander fix; the two fixes' tests fail without them). It is in `Blazonia.sln`; `global.json` now selects the Microsoft Testing Platform runner, and `Directory.Packages.props` has the test packages (`Microsoft.NET.Test.Sdk` 17.9.0 → 18.12.0).
+- Fixed: removing a component of ours that is several elements beside each other left every second one behind, or stopped the drawing halfway (`Core/NativeComponentAdapter.cs`).
+- New `tests/Blazonia.Tests` (7 headless tests: the tree template at every level, expansion both ways, the user's toggles, the content-property fix, the two attribute aliases, the Expander fix, and the removal fix; the three fixes' tests fail without them). It is in `Blazonia.sln`; `global.json` now selects the Microsoft Testing Platform runner, and `Directory.Packages.props` has the test packages (`Microsoft.NET.Test.Sdk` 17.9.0 → 18.12.0).
 - The library, the generator, HelloWorld, and the desktop and browser demos build.
 
 **MarkView.Avalonia** (`external/MarkView.Avalonia`, from `main` at 6ccf784):
@@ -143,12 +156,3 @@ The app references ChangeGraph, Blazonia, MarkView and BlazorTextDiff as project
 - The comparison, the folding of unchanged lines and the word and character highlighting moved out of `TextDiff.razor` and `TextDiffLine.razor` into `DiffComputation.cs` and `LineHighlighter.cs`, unchanged, so another renderer can share them. All 111 existing tests pass.
 - New `src/BlazorTextDiff.Blazonia`: `TextDiff`, `TextDiffRow` and `TextDiffLine` drawn with Avalonia controls, compiling BlazorTextDiff's own diff files. `TextDiff` has the same parameters as the web one (`OldText`, `NewText`, `IgnoreCase`, `IgnoreWhiteSpace`, `HideUnchangedLines`, `ContextLines`, `WrapLines`, `Virtualize`, `CollapseContent`, `MaxHeight`, `DeferDiff`, `Header`), with `Classes` for `Class`, plus `View="DiffView.Inline"` for an inline view the web component doesn't have: one column, each change's removed lines (−) before its added ones (+), both line numbers, the same highlights. Without wrapping, each side scrolls sideways in its own pane and the other follows; with `Virtualize`, rows are items of a `ListBox` and the two sides scroll together. `Themes/TextDiffTheme.axaml` has BlazorDiff.css's colours, light and dark.
 - New `tests/BlazorTextDiff.Blazonia.Tests` (7 headless tests). Neither new project is in `BlazorTextDiff.sln`: its CI builds the solution with .NET 9 and has no Blazonia, which the new projects need.
-
-**ChangeGraph** (`external/ChangeGraph`, from `main` at 44d0fac, without the server's `launchSettings.json` and its `KB.md`):
-
-- When two features change the same page or method, only the lines a feature has itself count as its uses (`Engine/Repository.Depend.cs`, test `WhatOthersWroteInTheSameUnitIsNotUsed`). Before, a line that the other feature had added linked the two. The same fix is made in ChangeGraph's own repository.
-- The programs it starts to sign in (git's credential helpers) and to connect (`ssh`) get no console window of their own when the app that starts them has none (`Git/Transfer/Command.cs`, used in `Connections.cs` and `Share/Logins.cs`). `ssh` can't ask anything then, so it is told not to wait for an answer, unless `SSH_ASKPASS` names a program that asks. `cg` in a terminal works as before.
-- `Repository.SetPurpose` takes the feature a file is in (`Engine/Repository.Notes.cs`): the agent may finish describing files after the folder has gone on to another feature.
-- New `Repository.RecordElsewhere` (`Engine/Repository.Elsewhere.cs`) records work done in another folder in a feature, whatever the repository's own folder holds. When the feature has gone on meanwhile, the work is put on top of it; when they clash, nothing is recorded and the result says where, with a commit that has both versions. `Join` and `Record` share parts of their code with it, and it has tests of its own (`tests/ChangeGraph.Tests/Elsewhere.cs`).
-- Several folders of one repository can be filled and read at the same moment: git's lock on the repository's settings is waited for instead of failing (`Git/GitRepo.cs`), and `Show` can leave a folder on no branch.
-- Recording is quicker in a folder with many files. The folder is checked once instead of three times, and only the edited files are read again and staged, in one write of the index (`Engine/Repository.cs`, `Engine/Repository.Git.cs`, `Git/GitRepo.cs`, and `Stage` for a list of files in `Lokad.Git/Repository.Stage.cs`). A folder's tree that git has already isn't written again (`Lokad.Git/Repository.Commit.cs`). What is recorded is the same, which the test `StagesWhatGitWould` compares with git.

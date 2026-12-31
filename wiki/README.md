@@ -4,8 +4,6 @@ spaice is a desktop app for building software with an AI coding agent, one featu
 
 ![The spaice window: the chat on the left, then features, tasks and the changes of one task](../images/hero.png)
 
-*In the app's own title bar spaice is called "AI Workspace". It's the same program.*
-
 ## Start here
 
 1. [Getting started](Getting-started.md): install spaice, sign in your agent, and finish your first task.

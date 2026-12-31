@@ -1,0 +1,23 @@
+@* A component of several elements that comes and goes between two others. *@
+<StackPanel>
+    <TextBlock Text="before" />
+    @if (Shown)
+    {
+        <Pieces />
+    }
+    <TextBlock Text="after" />
+</StackPanel>
+
+@code {
+    public static PiecesHost Current { get; private set; } = default!;
+
+    public bool Shown { get; private set; } = true;
+
+    protected override void OnInitialized() => Current = this;
+
+    public Task ShowAsync(bool shown) => InvokeAsync(() =>
+    {
+        Shown = shown;
+        StateHasChanged();
+    });
+}
