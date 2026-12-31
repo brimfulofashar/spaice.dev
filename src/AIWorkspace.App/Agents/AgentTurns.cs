@@ -10,7 +10,7 @@ namespace AIWorkspace.App.Agents;
 public sealed class AgentTurns(AppData data, TaskBook book)
 {
     /// <summary>What runs an agent's prompts.</summary>
-    public Func<AgentInfo, IAgent> Runner { get; set; }
+    public Func<AgentInfo, IAgent> Runner { get; set; } = a => a.Create();
 
     /// <summary>Asks an agent something in a project, with the model and effort chosen for it there, or in the feature it works in.</summary>
     public Task<AgentResult> Ask(AgentInfo agent, Project p, AgentRequest request, Action<AgentEvent> onEvent, CancellationToken cancel, string? feature = null)

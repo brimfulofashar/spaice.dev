@@ -16,7 +16,7 @@ public sealed record WorkItem(WorkTask Task, int Number, WorkKind Kind, string S
 
 /// <summary>The list of all work: every task an agent is on, that waits for something, or that waits for the user, in all projects.</summary>
 [Part]
-public sealed class AllWork(AppData data, Activity activity, Solutions solutions, Tree tree, TaskBook book, CommandLog log, Workers workers, AgentTurns agents,
+public sealed class AllWork(AppData data, Activity activity, Solutions solutions, Tree tree, TaskBook book, CommandLog log, AgentTurns agents,
     Overlaps overlaps, JobList jobs, Navigation go, HandOvers handOvers, Plans plans, TaskStates states)
 {
     public const string NoWork = "Nothing is going on, and nothing waits for you.";

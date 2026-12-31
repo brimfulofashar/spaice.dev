@@ -460,6 +460,19 @@ public class AgentTests
         Assert.Equal("claude-next", Box(app, "Model").SelectedItem?.ToString());
     }
 
+    [Fact]
+    public void Without_a_stand_in_each_agent_runs_its_own_program()
+    {
+        var folder = Directory.CreateTempSubdirectory("spaice-test-").FullName;
+        try
+        {
+            // As the app opens a workspace: every other test gives it a stand-in.
+            var agents = new Spaice(Path.Combine(folder, "workspace.json")).Get<AgentTurns>();
+            Assert.Equal([typeof(ClaudeCodeAgent), typeof(CodexAgent), typeof(AntigravityAgent)], AgentCatalog.All.Select(a => agents.Runner(a).GetType()));
+        }
+        finally { Directory.Delete(folder, true); }
+    }
+
     [AvaloniaFact]
     public void New_tasks_use_the_projects_agent_and_a_started_task_keeps_its_own()
     {

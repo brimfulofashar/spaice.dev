@@ -3,8 +3,8 @@ using System.Text.Json.Serialization;
 namespace AIWorkspace.App.Model;
 
 // The app's own data: projects (solution folders), tasks with their prompts, what the agent wrote about files, and
-// where the user left off. The solutions' features and file changes live in each solution's ChangeGraph repository
-// (its .cg folder), not here.
+// where the user left off. The solutions' features and file changes live in each solution's ChangeGraph repository,
+// not here.
 
 public sealed class Workspace
 {

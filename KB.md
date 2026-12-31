@@ -422,6 +422,8 @@ All commands: `/help` `/cd` `/ls` `/project` `/feature` `/period` `/assign` `/ta
 | 111 | `AGENTS.md` holds the rules; `CLAUDE.md`, `GEMINI.md` and Copilot's file lead to it | Owner | One place to keep current |
 | 112 | README, `AGENTS.md`, the website, the user guide and this file are brought up to date before every commit | Owner | |
 | 113 | `bin`, `obj` and `dist` are ignored | Owner | |
+| 114 | The app is made of modules, each a folder with its logic, commands, pages and tests. A module uses only those below it, and a test checks that | Owner | One class held everything the user can do, split over many files, so features built side by side kept changing the same ones |
+| 115 | A module takes part through hooks and is found when the app starts: no file lists the modules | Agreed | A list would be changed by every new feature, which is the conflict this avoids. No plug-in files, event bus or more projects: nothing needs them |
 
 ---
 
@@ -515,7 +517,6 @@ All commands: `/help` `/cd` `/ls` `/project` `/feature` `/period` `/assign` `/ta
 **Out of step**
 - **Licences.** `AGENTS.md` says to keep the libraries' licence files, but the main ones of Blazonia (with its `NOTICE`), BlazorTextDiff and MarkView.Avalonia are missing. The MIT licence asks for them to go along with the code.
 - **Pictures.** Ten files in `images` aren't used by the website, most of them from the removed prompt view.
-- **Comments in the code.** `WorkspaceStore.Agent.cs` still says that finishing a task pushes it and publishes the feature, and `Workspace.cs` still speaks of the `.cg` folder.
 
 ---
 
