@@ -19,12 +19,13 @@ public enum AgentMode { Edit, ReadOnly }
 /// <param name="Effort">How hard it thinks ("low", "high"…); null for the agent's own default.</param>
 /// <param name="Read">Another folder it may read.</param>
 /// <param name="Also">Another folder it may change files in, when it may in its own.</param>
+/// <param name="Beside">One more folder it may read, which its prompt tells it of.</param>
 /// <param name="Keep">Keep the session of a run that only reads, so that a later one can continue it; one that edits is always kept.</param>
 public sealed record AgentRequest(string Folder, string Prompt, string? Session, IReadOnlyList<string> Commands, AgentMode Mode,
-    string? System = null, bool Fork = false, string? Schema = null, string? Model = null, string? Effort = null, string? Read = null, bool Keep = false, string? Also = null)
+    string? System = null, bool Fork = false, string? Schema = null, string? Model = null, string? Effort = null, string? Read = null, bool Keep = false, string? Also = null, string? Beside = null)
 {
-    /// <summary>The folders besides its own that it is told of: the one to read, and the one it may change too.</summary>
-    public IReadOnlyList<string> Others => new[] { Read, Mode == AgentMode.Edit ? Also : null }.Where(x => x is { Length: > 0 }).ToList()!;
+    /// <summary>The folders besides its own that it is told of: those to read, and the one it may change too.</summary>
+    public IReadOnlyList<string> Others => new[] { Read, Beside, Mode == AgentMode.Edit ? Also : null }.Where(x => x is { Length: > 0 }).ToList()!;
 }
 
 /// <summary>

@@ -1,0 +1,66 @@
+@using System.Collections.Immutable
+@inject CommandList CommandList
+@inject TogetherFix TogetherFix
+@* Why the features fail together, as the agent found out, and which of them it would change: with Go ahead and Cancel. *@
+@if (Project.Together is { Cause: { } cause, Fix: var parts } last)
+{
+    <ScrollViewer MaxHeight="300" HorizontalScrollBarVisibility="@AC.Primitives.ScrollBarVisibility.Disabled">
+        <Border Classes="plan">
+            <StackPanel Spacing="6">
+                <TextBlock Classes="h3" Text="@(parts.Count > 0 ? "How to fix it" : "Not in the code")" />
+                <TextBlock Text="@cause" TextWrapping="TextWrapping.Wrap" />
+                @for (var i = 0; i < parts.Count; i++)
+                {
+                    var (x, n) = (parts[i], i + 1);
+                    <Border Classes="part">
+                        <StackPanel Spacing="2">
+                            <TextBlock Classes="mono" Text="@($"{n}. /{x.Feature}")" TextWrapping="TextWrapping.Wrap" />
+                            <TextBlock Text="@x.Work" TextWrapping="TextWrapping.Wrap" />
+                            @if (TogetherFix.NewUses(Project, x) is { Count: > 0 } uses)
+                            {
+                                <TextBlock Classes="meta warn" Text="@TogetherFix.UsesText(x, uses)" TextWrapping="TextWrapping.Wrap" />
+                            }
+                            @if (last.Features.Count > 1)
+                            {
+                                <DockPanel>
+                                    <TextBlock DockPanel.Dock="@AC.Dock.Left" Classes="meta" VerticalAlignment="VerticalAlignment.Center" Text="Fix it in" Margin="@(new A.Thickness(0, 0, 6, 0))" />
+                                    <ComboBox T="PlaceOption" ItemsSource="@Places(last.Features)" SelectedIndex="@last.Features.IndexOf(x.Feature)" HorizontalAlignment="HorizontalAlignment.Stretch"
+                                              AutomationProperties.Name="@("Fix it in, for /" + x.Feature)" ToolTip.Tip="The feature that is changed: the one the agent suggests, or another of those built together (/build move)"
+                                              OnSelectionChanged="e => Place(n, e)" />
+                                </DockPanel>
+                            }
+                        </StackPanel>
+                    </Border>
+                }
+                <StackPanel Orientation="Orientation.Horizontal" Spacing="6" HorizontalAlignment="HorizontalAlignment.Right">
+                    <Button Classes="ghost" ToolTip.Tip="Change nothing (/build cancel)" OnClick='() => CommandList.Click("/build cancel")'><Icon Of="Icons.Dismiss" Text="@(parts.Count > 0 ? "Drop it" : "Close")" /></Button>
+                    @if (parts.Count > 0)
+                    {
+                        <Button Classes="primary" ToolTip.Tip="@($"Make {(parts.Count == 1 ? "a task for it in that feature" : "a task for each part in its feature")}, and have it done (/build go)")" OnClick='() => CommandList.Click("/build go")'><Icon Of="Icons.Check" Text="Go ahead" /></Button>
+                    }
+                </StackPanel>
+            </StackPanel>
+        </Border>
+    </ScrollViewer>
+}
+
+@code {
+    [Parameter] public Project Project { get; set; } = default!;
+
+    public sealed record PlaceOption(string Feature)
+    {
+        public override string ToString() => "/" + Feature;
+    }
+
+    ImmutableList<PlaceOption> _places = [];
+
+    // The same list is kept while its entries are the same, so the drop-down doesn't select again by itself.
+    ImmutableList<PlaceOption> Places(List<string> features)
+        => _places.Select(o => o.Feature).SequenceEqual(features) ? _places : _places = [.. features.Select(f => new PlaceOption(f))];
+
+    // The box follows a command as well: only what the user picks in it is a change.
+    void Place(int number, AC.SelectionChangedEventArgs e)
+    {
+        if (e.AddedItems.Count > 0 && e.AddedItems[0] is PlaceOption o && Project.Together?.Fix.ElementAtOrDefault(number - 1) is { } part && part.Feature != o.Feature) CommandList.Click($"/build move {number} /{o.Feature}");
+    }
+}

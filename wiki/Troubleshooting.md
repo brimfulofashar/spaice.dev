@@ -54,6 +54,10 @@ The task's folder has only what is recorded. [Say what else it needs](Projects.m
 
 The project's check failed with that task recorded. Your work is safe. [Here's what you can do](Tasks.md#when-the-check-fails).
 
+### "… doesn't pass with … together"
+
+The features each work alone, but not with each other. Nothing is lost, and nothing was released. Press **Ask … to fix it** to [have an agent find out which one should change](Publishing-and-releasing.md#have-an-agent-fix-it).
+
 ### "… can't be run in /…"
 
 spaice couldn't start one of the project's check commands. Look for a typing mistake in the project's settings, and try the command in a terminal. If you installed the program just now, restart spaice.
@@ -61,6 +65,14 @@ spaice couldn't start one of the project's check commands. Look for a typing mis
 ### A check never ends
 
 It may be waiting for something, such as a program that keeps running until you close it. Type `/check stop`, and use a command that ends by itself.
+
+### "Build these features together first"
+
+The release is to put what your build makes into a folder, and these features haven't passed a build as they are now, or only one from before you named what goes there. Press **Build together**. To release without that, empty the box that names what goes into the folder.
+
+### "There is something in … already"
+
+spaice doesn't replace what is in a release's folder. Give the release another name, choose another folder, or delete that one yourself if you don't need it.
 
 ### "The agent is working on this task"
 

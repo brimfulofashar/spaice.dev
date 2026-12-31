@@ -8,7 +8,7 @@ namespace spaice.dev.App.Shipping;
 /// <summary>The commands that send work to GitHub.</summary>
 [Part]
 public sealed class ShippingCommands(AppData data, Notices notices, Solutions solutions, Tree tree, TaskBook book, Places places, CommandLog log, Picks picks,
-    Publishing publishing, Releases releases, Teammates teammates, ChatSharing sharing, Finder finder) : ICommands
+    Publishing publishing, Releases releases, Teammates teammates, ChatSharing sharing, Finder finder, ReleaseFolders folders) : ICommands
 {
     public IEnumerable<SpaiceCommand> Commands =>
     [
@@ -18,7 +18,7 @@ public sealed class ShippingCommands(AppData data, Notices notices, Solutions so
         new(425, "get", "", "Get what others have sent to GitHub: their features, releases and tasks", CmdGet),
         new(430, "push", "", "Push the task's feature, and those it builds on, to GitHub", CmdPush),
         new(440, "publish", "", "Publish the ticked features (or this one), each as its own branch", CmdPublish),
-        new(450, "release", "<name> [on <release>]", "Release the ticked features (or this one) as <name>, on the original code or on an earlier release", CmdRelease, a => a.IndexOf(' ') is > 0 and var end ? (solutions.Sol(data.U.Project)?.Releases() ?? []).Select(r => $"{a[..end]} on {r.Name}") : []),
+        new(450, "release", "<name> [on <release>] [to <folder | none> [with <path>, …]]", "Release the ticked features (or this one) as <name>, on the original code or on an earlier release. to puts it into a folder as well, and with puts there what the build made instead of the release's own files; both are kept for the next one", CmdRelease, a => a.IndexOf(' ') is > 0 and var end ? (solutions.Sol(data.U.Project)?.Releases() ?? []).Select(r => $"{a[..end]} on {r.Name}") : []),
     ];
 
     private IEnumerable<string> Features(string typed) => finder.CdOptions(typed).Where(o => !o.EndsWith(':'));
@@ -72,19 +72,9 @@ public sealed class ShippingCommands(AppData data, Notices notices, Solutions so
         return Done;
     }
 
-    /// <summary>Ticks the picked feature when nothing is ticked, so /publish and /release act on it.</summary>
-    private bool TickIfNone()
-    {
-        if (data.U.Project is not { } pid) { log.Err("Pick a project first."); return false; }
-        if (picks.Selection(pid).Checked.Count > 0) return true;
-        if (places.Here is not { Feature.Length: > 0 } n) { log.Err("Tick features in the Features blade, or /cd to one."); return false; }
-        picks.ToggleCheck(n.Id);
-        return true;
-    }
-
     private Task CmdPublish(string args)
     {
-        if (!TickIfNone()) return Done;
+        if (!picks.TickIfNone()) return Done;
         publishing.AskPublish();
         if (notices.Confirm is not null) log.Out("Answer in the dialog: it lists what gets published.");
         return Done;
@@ -92,26 +82,37 @@ public sealed class ShippingCommands(AppData data, Notices notices, Solutions so
 
     private async Task CmdRelease(string args)
     {
+        (args, var to) = Cut(args, args.IndexOf(" to ", StringComparison.OrdinalIgnoreCase), " to ");
         var words = args.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         var (name, on, named) = (args.Trim(), (string?)null, false);
         if (name.Length == 0) { log.Err("Name the release: /release <name>, e.g. /release v1.2"); return; }
         if (words.Length is 2 or 3 && words[1].ToLowerInvariant() is "on" or "--on")
         {
             if (words.Length == 2) { log.Err($"Name the release to build on, e.g. /release {words[0]} on v1.1"); return; }
-            var there = solutions.Sol(data.U.Project)?.Releases() ?? [];
-            if (there.Find(r => string.Equals(r.Name, words[2], StringComparison.OrdinalIgnoreCase)) is not { } below)
-            {
-                log.Err($"There is no release “{words[2]}” to build on." + (there.Count > 0 ? " There are: " + string.Join(", ", there.Select(r => r.Name)) + "." : ""));
-                return;
-            }
-            // The original code is what a release builds on anyway.
-            (name, on, named) = (words[0], solutions.Sol(data.U.Project)!.IsStart(below) ? null : below.Name, true);
+            if (releases.Find(words[2], out on) is { } not) { log.Err(not); return; }
+            (name, named) = (words[0], true);
         }
-        if (!TickIfNone()) return;
+        if (!picks.TickIfNone()) return;
+        if (to is not null && solutions.Proj(data.U.Project) is { } p && !SetFolder(p, to)) return;
         if (named) releases.BeginRelease(on);
         else releases.BeginRelease();
         if (releases.RForm is null) { log.Err("Nothing to release."); return; }
         if (releases.ReleaseNameProblem(name) is { } problem) { releases.CancelRelease(); log.Err(problem); return; }
         await releases.Release(name);
+    }
+
+    private static (string Before, string? After) Cut(string text, int at, string by) => at < 0 ? (text, null) : (text[..at], text[(at + by.Length)..]);
+
+    /// <summary>What follows "to": the folder that releases go to as well, and what goes there. Returns false when it can't be.</summary>
+    private bool SetFolder(Project p, string to)
+    {
+        var (folder, with) = Cut(to, to.LastIndexOf(" with ", StringComparison.OrdinalIgnoreCase), " with ");
+        var before = (p.ReleaseTo, p.Outputs);
+        folder = Unquote(folder);
+        (p.ReleaseTo, p.Outputs) = folder.Length == 0 || folder.Equals("none", StringComparison.OrdinalIgnoreCase) ? (null, []) : (folder, ReleaseFolders.Paths(with ?? ""));
+        if (folders.Problem(p) is not { } problem) return true;
+        (p.ReleaseTo, p.Outputs) = before;
+        log.Err(problem);
+        return false;
     }
 }

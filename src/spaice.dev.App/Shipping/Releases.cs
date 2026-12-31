@@ -24,7 +24,7 @@ public sealed record ReleaseDraft(string Project, string Name)
 
 /// <summary>Puts the ticked features together as a release on main, and publishes it.</summary>
 [Part]
-public sealed class Releases(AppData data, Notices notices, Solutions solutions, Tree tree, RepositoryNotes notes, Picks picks, Publishing publishing, Teammates teammates)
+public sealed class Releases(AppData data, Notices notices, Solutions solutions, Tree tree, RepositoryNotes notes, Picks picks, Publishing publishing, Teammates teammates, ReleaseFolders folders)
 {
     // ---------- checking features ----------
 
@@ -48,7 +48,22 @@ public sealed class Releases(AppData data, Notices notices, Solutions solutions,
     /// </summary>
     public void BeginRelease()
     {
-        if (solutions.Sol(data.U.Project) is { } s) BeginRelease(Safely(s.LatestRelease, null) is { Other: not null } latest ? latest.Release.Name : null);
+        if (solutions.Sol(data.U.Project) is { } s) BeginRelease(UsualBelow(s));
+    }
+
+    /// <summary>What a release builds on unless someone says otherwise: the latest one when someone else made it, or null for the original code.</summary>
+    private static string? UsualBelow(Solution s) => Safely(s.LatestRelease, null) is { Other: not null } latest ? latest.Release.Name : null;
+
+    /// <summary>What a release of the project's ticked features would build on now: as picked in the box, when it is open.</summary>
+    public string? Below(Project p) => RForm is { } d && d.Project == p.Id ? d.On : solutions.Sol(p.Id) is { } s ? UsualBelow(s) : null;
+
+    /// <summary>Finds an earlier release to build on by its name: null for the original code. Returns why there is none, if so.</summary>
+    public string? Find(string name, out string? on)
+    {
+        var there = solutions.Sol(data.U.Project)?.Releases() ?? [];
+        var found = there.Find(r => string.Equals(r.Name, name, StringComparison.OrdinalIgnoreCase));
+        on = found is null || solutions.Sol(data.U.Project)!.IsStart(found) ? null : found.Name;
+        return found is not null ? null : $"There is no release “{name}” to build on." + (there.Count > 0 ? " There are: " + string.Join(", ", there.Select(r => r.Name)) + "." : "");
     }
 
     /// <summary>The same, on a release that was named; null for the original code.</summary>
@@ -60,7 +75,7 @@ public sealed class Releases(AppData data, Notices notices, Solutions solutions,
 
     /// <summary>How /release says what the release being named builds on: nothing where that is what it does anyway.</summary>
     public string OnOf(ReleaseDraft d)
-        => solutions.Sol(d.Project) is not { } s ? "" : d.On is { } on ? " on " + on : Safely(s.LatestRelease, null) is { Other: not null } ? " on " + s.StartName : "";
+        => solutions.Sol(d.Project) is not { } s ? "" : d.On is { } on ? " on " + on : UsualBelow(s) is not null ? " on " + s.StartName : "";
 
     private static string? LatestOf(Solution s) => Safely(s.LatestRelease, null)?.Release.Name;
 
@@ -94,8 +109,8 @@ public sealed class Releases(AppData data, Notices notices, Solutions solutions,
                 });
             }
             catch (Exception ex) when (IsTrouble(ex)) { problem = ex.Message; }
-            if (RForm != draft) return;
-            RForm = draft with { Trial = trial, Problem = problem };
+            if (RForm is not { } now || now with { Name = draft.Name } != draft) return;
+            RForm = now with { Trial = trial, Problem = problem };
             data.Refresh();
         }
     }
@@ -141,6 +156,13 @@ public sealed class Releases(AppData data, Notices notices, Solutions solutions,
         if (!GitRepo.IsBranchName(name)) { notices.Fail($"“{name}” can't be a git tag name."); return; }
         var (picked, uses) = picks.Selection(p.Id);
         if (picked.Count == 0) return;
+        if ((folders.Problem(p, name) ?? folders.NotBuilt(p, d.On) ?? await folders.Refuses(p, name)) is { } not)
+        {
+            if (RForm is { } open) RForm = open with { Name = name };   // it stays in the box, for when that is settled
+            notices.Fail($"Not released: {not}");
+            return;
+        }
+        if (RForm is null) return;
         var features = picked.Concat(uses).ToList();
         if (p.Remote is not null && s.HasMetGitHub && !await IsLatest(p, s, d)) return;
         RForm = null;
@@ -148,6 +170,7 @@ public sealed class Releases(AppData data, Notices notices, Solutions solutions,
         publishing.Progress(0, steps, $"Releasing {name}: putting together {Plural(features.Count, "feature")}…");
         data.Commit();
         List<string>? created = null;
+        var stays = true;
         try
         {
             (created, var kept) = await Task.Run(() => s.Release(name, features, d.On));
@@ -168,15 +191,36 @@ public sealed class Releases(AppData data, Notices notices, Solutions solutions,
             }
         }
         catch (OutsideChangesException ex) { AskReplace(p, s, name, ex); }
-        catch (OvertakenException ex) { await StartOver(p, s, name, ex); }
+        catch (OvertakenException ex) { stays = false; await StartOver(p, s, name, ex); }
         catch (Exception ex) when (IsTrouble(ex))
         {
             notices.Problem = created is not null
                 ? new Problem($"Released {name} in this folder, but not all of it is on GitHub: {ex.Message}", "Try again", () => _ = PublishRelease(p, s, name))
                 : new Problem($"Not released: {ex.Message}");
         }
+        if (created is not null && stays) await PutInFolder(p, s, name);
         notices.Busy = null;
         data.Commit();
+    }
+
+    /// <summary>Puts a release into the project's folder for them, when it has one, and adds how that went to what is said of the release.</summary>
+    private async Task PutInFolder(Project p, Solution s, string name)
+    {
+        if (p.ReleaseTo is not { } to) return;
+        notices.Busy = $"Putting {name} into {to}…";
+        data.Commit();
+        var (ok, text) = await folders.Put(p, s, name);
+        var said = notices.Problem ?? new Problem($"Released {name}.", Good: true);
+        // One that isn't on GitHub yet is tried again for that; what is missing in the folder is told all the same.
+        notices.Problem = ok || !said.Good ? said with { Text = $"{said.Text} {text}" } : new Problem($"{said.Text} {text}", "Try again", () => _ = Again());
+        notices.Busy = null;
+        data.Commit();
+
+        async Task Again()
+        {
+            notices.Problem = null;
+            await PutInFolder(p, s, name);
+        }
     }
 
     /// <summary>
@@ -222,7 +266,7 @@ public sealed class Releases(AppData data, Notices notices, Solutions solutions,
         {
             await Task.Run(() => s.TakeBack(name, e.Theirs.Select(t => t.Name)));
             await teammates.Get(p, s);
-            notices.Problem = new Problem($"{name} wasn't released: {first} came first. Yours builds on it now, so nothing of theirs is lost. Look at it, then release it.");
+            notices.Problem = new Problem($"{name} wasn't released: {first} came first. Yours builds on it now, so nothing of theirs is lost. Look at it, then release it." + folders.LeftIn(p, name));
             BeginRelease();
         }
         catch (Exception ex) when (IsTrouble(ex))

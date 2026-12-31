@@ -129,10 +129,17 @@ In the lists below, `< >` is something you fill in, `[ ]` is optional, and `|` m
 | `/get` | Gets what others have sent to GitHub |
 | `/tick [feature]`, `/untick [feature \| all]` | Ticks or unticks a feature, with those under it |
 | `/publish` | Sends the ticked features, after asking |
+| `/build [on <release>]` | Builds the ticked features together with the project's check commands. Nothing is released |
+| `/build [show \| stop \| open]` | Says how it went last, stops it, or opens the folder it was built in |
+| `/build fix` | When they don't pass, has the agent find out why and which feature should change. It changes nothing yet |
+| `/build [go \| cancel]` | Starts that fix, or drops it |
+| `/build move <number> <feature>` | Makes a part of the fix in another of the features |
 | `/release <name>` | Releases the ticked features |
 | `/release <name> on <release>` | The same, on top of an earlier release |
+| `/release <name> to <folder>` | Puts the release's files into a folder as well, now and next time. `to none` ends that |
+| `/release <name> to <folder> with <path>, …` | Puts what the build makes there instead, such as `with dist` |
 
-If nothing is ticked, `/publish` and `/release` tick the feature you're in and use that.
+If nothing is ticked, `/publish`, `/build` and `/release` tick the feature you're in and use that.
 
 ## The window
 

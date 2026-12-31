@@ -13,6 +13,7 @@
 @inject Period Period
 @inject Picks Picks
 @inject Publishing Publishing
+@inject ReleaseFolders ReleaseFolders
 @inject Releases Releases
 @inject RoleDialogs RoleDialogs
 @inject SolutionFolder SolutionFolder
@@ -116,6 +117,7 @@
     List<string> _checked = [], _used = [];
     ILookup<string, WorkItem> _work = Array.Empty<WorkItem>().ToLookup(w => "");
     string _release = "";
+    string? _named;   // the name the box was last given, from a release that couldn't be made yet
     bool _filtering;
 
     [Parameter] public AppData Data { get; set; } = default!;
@@ -151,6 +153,8 @@
         (_checked, _used) = Picks.Selection(p.Id);
         _usedNodes = _used.Select(f => Tree.NodeId(p.Id, f)).ToHashSet();
         if (Releases.RForm is null) _release = "";
+        if (Releases.RForm?.Name is { Length: > 0 } name && name != _named) _release = name;
+        _named = Releases.RForm?.Name;
         _tree.Update(Tree.TopNodes(p.Id).SelectMany(Items).ToImmutableList());
     }
 
@@ -237,8 +241,10 @@
                         <TextBlock Classes="meta warn" Text="@problem" TextWrapping="TextWrapping.Wrap" />
                     }
                     @Fit(draft)
+                    <TogetherRow Project="p" On="@draft.On" />
+                    <ReleaseFolderRow Project="p" On="@draft.On" />
                     <StackPanel Orientation="Orientation.Horizontal" Spacing="4">
-                        <Button Classes="primary" IsEnabled="@(_release.Trim().Length > 0 && problem is null && Notices.Busy is null && draft.Trial is not { Conflicts.Count: > 0 })"
+                        <Button Classes="primary" IsEnabled="@(_release.Trim().Length > 0 && problem is null && Notices.Busy is null && draft.Trial is not { Conflicts.Count: > 0 } && (ReleaseFolders.Problem(p) ?? ReleaseFolders.NotBuilt(p, draft.On)) is null)"
                                 ToolTip.Tip="@(p.Remote is null ? $"Create the release: these features and those they build on, and {Below(draft)}" : $"Create the release (these features and those they build on, and {Below(draft)}) and publish it to GitHub's main branch, tagged with its name")"
                                 OnClick='() => MakeRelease()'><Icon Of="Icons.Save" Text="Release" /></Button>
                         <Button Classes="ghost" ToolTip.Tip="Don't release (Esc)" OnClick="Releases.CancelRelease"><TextBlock Text="Cancel" /></Button>
@@ -253,6 +259,7 @@
                                 ToolTip.Tip="Release the ticked features and those they build on: name it, then it's created and published to GitHub"><Icon Of="Icons.Save" Text="Release…" /></Button>
                         <Button Classes="ghost" ToolTip.Tip="Untick every feature" OnClick='() => { CommandLog.Echo("/untick all"); Releases.ClearChecks(); }'><Icon Of="Icons.Dismiss" Text="Clear" /></Button>
                     </StackPanel>
+                    <TogetherRow Project="p" On="@Releases.Below(p)" />
                 }
             </StackPanel>
         </Border>
@@ -296,7 +303,7 @@
 
     Task MakeRelease()
     {
-        CommandLog.Echo("/release " + _release.Trim() + (Releases.RForm is { } d ? Releases.OnOf(d) : ""));
+        CommandLog.Echo("/release " + _release.Trim() + (Releases.RForm is { } d ? Releases.OnOf(d) : "") + (Solutions.Proj(Data.U.Project) is { } p ? ReleaseFolders.ToOf(p) : ""));
         return Releases.Release(_release);
     }
 

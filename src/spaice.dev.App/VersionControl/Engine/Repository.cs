@@ -1103,7 +1103,7 @@ public sealed partial class Repository
             // It follows the release it builds on. The features are named, not merged: a later release may leave one out, and
             // nobody's branch loses its code by that. What takes the place of the latest one follows that, too, so that
             // whoever follows the branch only ever goes forward.
-            r.Commit = Git.WriteCommit(TreeOf(report.Snapshot, r.Features.Values.Select(f => f.Commit).Where(c => c.Length > 0).Prepend(below).ToList()), new[] { below }.Concat((r.With ?? []).Select(w => Store.GetRelease(w).Commit)).Concat(r.Latest ? [last.Commit] : [])
+            r.Commit = Git.WriteCommit(TreeOf(report), new[] { below }.Concat((r.With ?? []).Select(w => Store.GetRelease(w).Commit)).Concat(r.Latest ? [last.Commit] : [])
                 .Concat((after ?? []).Where(c => Store.AllReleases().Any(x => x.Commit == c))).Distinct().ToList(), ReleaseMessage(r, false), CommitAuthor, time);
             r.Tag = Git.WriteTag(name, r.Commit, ReleaseMessage(r, true, report.Loose), time);
             r.Created = time.ToUniversalTime();
@@ -1113,6 +1113,17 @@ public sealed partial class Repository
         });
         return report;
     }
+
+    /// <summary>A commit, on no branch, with just the files a release would have: to build and try it before it is made. The same files give the same commit.</summary>
+    public string TrialCommit(ReleaseReport report)
+    {
+        using var _ = Lock("release trial");
+        var below = Store.GetRelease(report.Release.On!).Commit;
+        return Git.WriteCommit(TreeOf(report), [below], "Features together, to be built before they are released", Git.Commit(below));
+    }
+
+    private string TreeOf(ReleaseReport report)
+        => TreeOf(report.Snapshot, report.Release.Features.Values.Select(f => f.Commit).Where(c => c.Length > 0).Prepend(Store.GetRelease(report.Release.On!).Commit).ToList());
 
     /// <summary>Takes a release back that nobody has yet, and nothing here builds on. Its name is free again.</summary>
     public void ReleaseDelete(string name)

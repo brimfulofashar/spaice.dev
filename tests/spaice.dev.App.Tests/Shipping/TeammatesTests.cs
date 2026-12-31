@@ -223,8 +223,11 @@ public class TeammatesTests
         Directory.Move(remote, remote + "-away");
         app.Store.Picks.ToggleCheck(app.BannerNode);
         app.Store.Releases.BeginRelease();
+        var place = Path.Combine(Path.GetDirectoryName(app.Folder)!, "releases");
+        app.Project.ReleaseTo = place;
         app.Wait(app.Store.Releases.Release("v1"));
         Assert.StartsWith("Released v1 in this folder, but not all of it is on GitHub", Problem(app));
+        Assert.True(File.Exists(Path.Combine(place, "v1", "css", "banner.css")), Problem(app));   // it stays, so it goes into the folder for releases all the same
         Directory.Move(remote + "-away", remote);
         ada.Record("Reviews", "Show the reviews", "reviews.html", "<p>Lovely bread</p>\n");
         ada.Release("v1", "Reviews");
@@ -234,6 +237,8 @@ public class TeammatesTests
         app.WaitIdle();
 
         Assert.StartsWith("v1 wasn't released: v1 by Ada came first.", Problem(app));
+        Assert.EndsWith("v1 still has it as it was: delete that folder.", Problem(app));
+        app.Project.ReleaseTo = null;
         Assert.Null(app.Store.Notices.Confirm);   // replacing hers isn't offered
         Assert.Equal(hers, There(app, "rev-parse", "v1"));
         Assert.Equal(hers, AppHarness.Git(app.Folder, "rev-parse", "v1").Trim());

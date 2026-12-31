@@ -453,10 +453,10 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:8px 40px;justify-content:space-betw
         <figure class="play" role="group" aria-label="The feature tree, with ticks to publish or release features"></figure>
         <ul class="pts">
           <li>The feature tree shows what each feature uses and what uses it.</li>
-          <li>Publish a feature to its own GitHub branch, or make a tagged release on main.</li>
+          <li>Publish a feature to its own GitHub branch, or make a tagged release on main. A release can go into any folder you choose as well.</li>
           <li>A release holds only the features you tick. To add to an earlier release instead, choose it under Build on, and everything in it stays.</li>
           <li>Nothing goes to GitHub until you press push.</li>
-          <li>In the chat, <code>/tick</code> picks a feature, and <code>/publish</code> or <code>/release v1.2</code> ships it.</li>
+          <li>In the chat, <code>/tick</code> picks a feature, <code>/build</code> tries it out with the others you picked, and <code>/publish</code> or <code>/release v1.2</code> ships it.</li>
         </ul>
       </article>
       <article class="feat side" id="structure">
@@ -558,7 +558,7 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:8px 40px;justify-content:space-betw
     </div>
     <div class="relnotes">
       <p><b>Review one feature at a time.</b> Publish any feature to GitHub as its own branch, holding only that feature's work, and review it there before it goes into a release. The features it uses go up too, each on a branch of its own. A sub-feature's branch starts from its parent's.</p>
-      <p><b>Problems show up before anything ships.</b> spaice puts the features you've picked together before you release them. If two of them change the same code in different ways, it tells you where, and nothing is released until that's settled.</p>
+      <p><b>Problems show up before anything ships.</b> spaice puts the features you've picked together before you release them. If two of them change the same code in different ways, it tells you where, and nothing is released until that's settled. Press Build together, and your own build and tests run on them too, in a folder of their own. If they fail, your agent can find out which feature should change, and fix it there once you agree.</p>
       <p><b>Add to a release you've already made.</b> A release starts from your original code. To add a feature or fix to one you've shipped, choose that release under Build on, or type <code>/release v1.3 on v1.2</code>. Everything in it stays, and the features you tick are added or brought up to date.</p>
       <p><b>Your team keeps using git.</b> Branches, tags and commits on main are ordinary git, so anyone can check out a feature or a release.</p>
     </div>
@@ -589,7 +589,7 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:8px 40px;justify-content:space-betw
     <div class="wins blade">
       <div class="win"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h7"/><circle cx="18" cy="17" r="3"/></svg><b>It remembers earlier work</b><p>A new task starts with notes on what earlier tasks in that feature did.</p></div>
       <div class="win"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3v12"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="6" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></svg><b>A branch per feature</b><p>Any feature can go to GitHub as its own branch, holding just its own work. The features it uses get branches of their own.</p></div>
-      <div class="win"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12l-8 8-9-9V3h8z"/><circle cx="7.5" cy="7.5" r="1.5"/></svg><b>Tagged releases</b><p>Give a release a name and it's committed to <code>main</code> and tagged.</p></div>
+      <div class="win"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12l-8 8-9-9V3h8z"/><circle cx="7.5" cy="7.5" r="1.5"/></svg><b>Tagged releases</b><p>Give a release a name and it's committed to <code>main</code> and tagged. Its files, or what your build makes, can go into a folder too.</p></div>
       <div class="win"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg><b>Deleting can be undone</b><p>Removing a feature doesn't throw its history away, so you can bring it back.</p></div>
       <div class="win"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 9l-4 3 4 3M16 9l4 3-4 3M14 5l-4 14"/></svg><b>Reads 23 languages</b><p>C#, TypeScript, Python, Go, Rust, Java, Swift and more, to tell which changes depend on each other.</p></div>
       <div class="win"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M5 21h14"/></svg><b>Outside changes show up</b><p>Work that a teammate sends to GitHub, or that's recorded from the command line, appears as tasks too, with why each change was made.</p></div>

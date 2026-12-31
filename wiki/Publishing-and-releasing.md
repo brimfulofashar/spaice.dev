@@ -39,9 +39,10 @@ Each feature becomes a branch with its name. A sub-feature's branch joins the na
 2. Press **Release…**
 3. Type a name, such as `v1.0`.
 4. Wait a moment while spaice checks that the features fit together.
-5. Press **Release**.
+5. If you like, press **Build together** to [run your build and tests on them](#build-the-features-together-first), or give [a folder](#put-the-release-in-a-folder) to put the release in.
+6. Press **Release**.
 
-![The release box: the name v1.1, built on v1.0, and the message that it all fits together](images/release-box.png)
+![The release box: the name v1.1, built on v1.0, the message that it all fits together, the result of building it, and a folder for the release](images/release-box.png)
 
 In the chat: `/tick /Banner; /release v1.0`. This makes the release right away, without another question.
 
@@ -72,7 +73,44 @@ When two features changed the same thing, the release box names the file and bot
 
 The box may also list things that are worth checking. Those don't stop you.
 
-spaice checks that the code fits together, not that it works. Build and test the release before you give it to anyone: it's on `main`.
+This says that the code fits together, not that it works. For that, build the features together.
+
+### Build the features together first
+
+Two features can each work alone and still break each other. **Build together**, under the tree and in the release box, finds that before you release. In the chat it's `/build`, or `/build on v1.0` to build on an earlier release.
+
+spaice puts the ticked features and what they need into a separate folder, just as the release would have them, and runs your project's [check commands](Projects.md#have-every-feature-checked) there, such as `dotnet test` or `npm run build`. If there are none yet, it tells you where to set them. Nothing is released, and your project's folder isn't touched.
+
+- **If it passes,** the box says so. Press **Open** to look at the folder and try what was built.
+- **If it fails,** press **Show** to see the end of what the command said, and have it fixed as described below. You can still release: it's a warning.
+
+The result is for exactly those features as they were. Tick another one or record something new, and it's time to build again.
+
+#### Have an agent fix it
+
+When features fail together, it isn't always clear which one should change. Press **Ask … to fix it**, which names your project's agent, or type `/build fix`.
+
+1. The agent reads the features together, with the error, and changes nothing. Then the box says why they fail and what it would change, in which feature.
+2. Pick another feature under **Fix it in** if you'd rather have it fixed there. Then press **Go ahead**, or **Drop it** to change nothing.
+3. The fix becomes a normal task in that feature, or one in each if several have to change. Look at the result and mark it as done, like any other task.
+4. Once they're all done, spaice builds the same features together again. The task's chat says whether they pass now.
+
+If the box says that one feature **would use** another from then on, the two will always be released together. If you don't want that, drop it and say in a task of your own how you'd like it fixed.
+
+If the problem isn't in the code, such as a program that isn't installed, the box says what to do and no task is made.
+
+### Put the release in a folder
+
+To have a release somewhere other than GitHub, write a folder under **Also into a folder** in the release box, or choose one with **…**. It can be on your computer, a USB stick or a network drive. In the chat: `/release v1.0 to D:\releases`.
+
+Each release gets a new folder there with its name, such as `D:\releases\v1.0`. spaice never replaces what is already there.
+
+What goes into it is up to you:
+
+- **The release's own files:** leave the second box empty.
+- **What your build makes:** name it there by its path in the project, such as `dist`, with commas between several. In the chat: `/release v1.0 to D:\releases with dist`. Only that goes into the folder. Then press **Build together**: the features have to pass a build made after you named it, so that you never hand out an old or broken one.
+
+spaice remembers both for the next release. Empty the box, or type `to none`, to stop. A GitHub repository isn't needed for this. If the project has one, the release goes to both.
 
 ### If someone committed to `main` on GitHub
 

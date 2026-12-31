@@ -4,6 +4,7 @@ using spaice.dev.App.Base;
 using spaice.dev.App.Frame;
 using spaice.dev.App.Model;
 using spaice.dev.App.Projects;
+using spaice.dev.App.Shipping;
 using spaice.dev.App.Tasks;
 using Avalonia;
 using Avalonia.Controls;
@@ -45,6 +46,9 @@ public sealed class FakeAgent : IAgent
     /// <summary>The answer to a request to plan a new task's work; by default, all of it in the task's own feature.</summary>
     public Func<AgentRequest, string>? TaskPlan { get; set; }
 
+    /// <summary>The answer to where to fix features that don't pass together.</summary>
+    public string Fix { get; set; } = """{"cause":"A program is missing: install it.","parts":[]}""";
+
     /// <summary>
     /// What it calls a task, given what the task is to do: by default, its first line. Null when it gives no name. It says so
     /// with the plan of a new task, and otherwise in its reply, when it is asked to.
@@ -81,6 +85,7 @@ public sealed class FakeAgent : IAgent
             if (plan.StartsWith("{\"parts\"", StringComparison.Ordinal) && Name(task) is { } name) plan = $"{{\"name\":{System.Text.Json.JsonSerializer.Serialize(name)},{plan[1..]}";
             return Task.FromResult(new AgentResult(null, plan, Error));
         }
+        if (request.Schema == TogetherFix.Schema) return Task.FromResult(new AgentResult(null, Fix, Error));
         if (request.Schema == Descriptions.AboutSchema) return Task.FromResult(new AgentResult(null, Answer(request.Prompt), Error));
         var session = request.Session ?? "session-" + Prompts.Count;
         onEvent(new AgentEvent("session", session));

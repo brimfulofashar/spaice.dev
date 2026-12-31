@@ -189,6 +189,9 @@ Files, History, the diff, "Why it changed" and "About this file" are all in this
 | Release | Makes one tagged commit from `r0`, the ticked features and what they build on, and moves `main` to it. With a GitHub repository, it is published too | `/release <name>` |
 | Build on | Starts from an earlier release instead: everything in that one stays, ticked or not | `/release <name> on <release>` |
 | Check before releasing | Shows whether the features fit together. Two that changed the same thing are named, and Release stays off until that is settled | in the release box |
+| Build together | Puts the ticked features together as a release would have them, in a separate folder, and runs the project's check commands there. Nothing is released. A failure is shown and doesn't stop a release | `/build`, `/build on <release>`, `show`, `stop`, `open` |
+| Fix features that fail together | An agent reads the features together, with the error, and says why they fail and which of them should change. You can pick another feature, go ahead or drop it. Each part becomes a task in its feature. Once those are done, the same features are built together again | **Ask … to fix it**, `/build fix`, `go`, `move <number> <feature>`, `cancel` |
+| Release into a folder | Each release also goes into a new folder of its own at a place you choose, with or without GitHub: its files or, once the features have passed together, only what the build makes | `/release <name> to <folder> [with <path>, …]`, `to none` |
 | Get what others sent | Brings teammates' new features, their work in features you have too, their releases and their tasks. spaice also looks by itself when it opens and as you go, at most every ten minutes, and only once the project has been to GitHub | `/get` |
 | Both changed the same feature | Work in different places is put together, also when a push needs it. Where both changed the same place, both versions are kept, and a button puts them into the feature for a task to make one of them | automatic, `/problem fix` |
 | Someone released first | Your release isn't sent and theirs stays. The release box opens again, with yours on top of theirs | automatic |
@@ -228,7 +231,7 @@ What is kept where:
 | History | Earlier lines, and a search through them | ↑ ↓, Ctrl+R |
 | Problem bar | What went wrong, sometimes with something to do about it | `/problem [fix or dismiss]` |
 
-All commands: `/help` `/cd` `/ls` `/project` `/feature` `/period` `/assign` `/task` `/new` `/plan` `/handover` `/done` `/reject` `/reopen` `/stop` `/discard` `/log` `/files` `/diff` `/version` `/compare` `/diffview` `/why` `/tick` `/untick` `/share` `/push` `/get` `/publish` `/release` `/yes` `/no` `/problem` `/peek` `/close` `/fold` `/unfold` `/chat` `/theme` `/jobs` `/folder` `/check` `/more` `/clear`
+All commands: `/help` `/cd` `/ls` `/project` `/feature` `/period` `/assign` `/task` `/new` `/plan` `/handover` `/done` `/reject` `/reopen` `/stop` `/discard` `/log` `/files` `/diff` `/version` `/compare` `/diffview` `/why` `/tick` `/untick` `/share` `/push` `/get` `/publish` `/build` `/release` `/yes` `/no` `/problem` `/peek` `/close` `/fold` `/unfold` `/chat` `/theme` `/jobs` `/folder` `/check` `/more` `/clear`
 
 ### 3.10 The window
 
@@ -355,6 +358,14 @@ The sections have no screenshots but pieces of the app that work, all with the s
 | 54 | Publishing never holds up the window, and shows how far it is | Owner | The window used to hang |
 | 55 | An optional "Build on" an earlier release, with `r0` as the default | Owner | For adding to a release or fixing an old one, without giving up decision 50. Decision 116 is the exception |
 | 56 | Two features that change the same thing stop the release until it is settled | Owner | Accepted as it is; the release box shows it beforehand |
+| 135 | The ticked features can be built and tested together before a release, with the project's check commands, in a folder of their own | Owner | Each was only checked alone. This had been suggested before and not taken up |
+| 136 | A build together that fails is a warning, not a stop | Agent | Like the check after recording. Two features that change the same thing do stop a release |
+| 140 | When features fail together, an agent can find out where to fix it. It only reads, and the user agrees to the features it names before anything is made | Owner | It knows which features were built, what was done in them and what the command said. A fix in the wrong feature would be recorded and released there |
+| 141 | The fix is made as ordinary tasks in the features themselves, and never in the folder they were put together in | Agent | A release is made from the features, so a fix made anywhere else would be lost |
+| 142 | A fix that keeps the features apart is preferred, and one that would tie two together says so first | Agent | Features that use each other are always released together |
+| 137 | A release can go into a folder as well, with or without GitHub | Owner | It could only go to a git repository |
+| 138 | Each release gets a new folder there, and nothing is ever replaced | Agent | What somebody else keeps there is safe |
+| 139 | What the build makes goes there only from a build of exactly these features that passed. It takes the place of the source files | Agent | Otherwise an old or broken build could go out under the release's name |
 | 116 | When the latest release is a teammate's, a new one builds on it unless you choose otherwise | Agent | On the original code, the next release would drop the teammate's features without anyone having decided it. The box says what is left out when you choose `r0` |
 | 117 | What teammates sent is brought in without being asked for, but only read. Nothing is sent, and where two people changed the same place, nothing is mixed until you say so | Agent | New work of others showed up only with `cg` or in a new clone |
 
@@ -467,7 +478,6 @@ The sections have no screenshots but pieces of the app that work, all with the s
 | A terminal theme for the whole window | Only the contents of the blades became text |
 | A small model to find links between files by their ids | Only discussed. The advice was to start with an exact search for shared ids, without a model |
 | Rewriting "Pick not Merge" as a fair trade-off | Not taken up. Releases were changed so that the page's claim became true |
-| Building and testing the picked combination before a release | Suggested, not taken up. The release box checks for conflicts, but it doesn't build |
 | One shared protocol (ACP) for many agents | Replaced by one adapter per agent |
 | Local models, through Foundry Local, Ollama or LM Studio | Put off. The easiest way found was Codex with Ollama or LM Studio |
 | An agent per feature or per task | Not built: it is set per project |
@@ -500,7 +510,9 @@ The sections have no screenshots but pieces of the app that work, all with the s
 **Features and releases**
 - ChangeGraph can miss a link it can't see in the code: reflection, configuration, ids shared between files.
 - When a newer ChangeGraph reads a file better than the one that recorded it, the first edit of that file lists more changes than were made. Nothing is lost, but two features that both do this to one file get a conflict.
-- Two features that work alone can still break each other. Nothing builds or tests the combination before it is released. The check could run there, too.
+- Two features that work alone can still break each other. **Build together** finds that before a release, but only when you press it, and only as far as the project's commands test it.
+- An agent that fixes features that fail together can't run the build on them itself. Whether its fix helped shows when they are built together again, once its task is done.
+- A release that has been made can't be put into a folder later.
 - A feature that a teammate deleted on GitHub stays in your project until you delete it there too.
 - Bringing back a deleted feature needs `cg op undo`.
 - A release that wasn't published before spaice was closed can't be published by itself afterwards. It goes along with the next one.
