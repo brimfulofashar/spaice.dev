@@ -12,7 +12,7 @@
     <PackageReference Include="xunit.v3.mtp-v2" />
   </ItemGroup>
   <ItemGroup>
-    <None Include="Saved\*.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="Base\Saved\*.json" Link="Saved\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\AIWorkspace.App\AIWorkspace.App.csproj" />

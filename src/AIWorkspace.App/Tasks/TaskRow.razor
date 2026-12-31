@@ -6,7 +6,7 @@
    what it shows has changed: with many tasks, drawing them all takes a noticeable time. *@
 @{ _drawn = Row; }
 <Grid ColumnDefinitions="@("Auto,*")" Classes="@(Row.Outside ? "task out" : "task")">
-    <Button Classes="@(Row is { Done: true, Rejected: false } ? "check on" : "check")" ToolTip.Tip="@(Row.Rejected ? "Take it up again, with the edits it had (Space)" : Row.Done ? "Mark as not done, to give it more prompts (Space)" : Row.Question ? "Mark as done: only a tick, a question records nothing (Space)" : $"Mark as done: records its edits into /{Row.Feature} (Space)")" OnClick="Tick" IsEnabled="@Row.Free" VerticalAlignment="VerticalAlignment.Top"
+    <Button Classes="@(Row is { Done: true, Rejected: false } ? "check on" : "check")" ToolTip.Tip="@(Row.Rejected ? "Take it up again, with the edits it had (Space)" : Row.Done ? "Mark as not done, to give it more prompts (Space)" : Row.Question ? "Mark as done: only a tick, a question records nothing (Space)" : $"Mark as done: records its edits into /{Row.Feature} (Space)")" OnClick="ToggleDone" IsEnabled="@Row.Free" VerticalAlignment="VerticalAlignment.Top"
             Margin="@(new A.Thickness(0, 5, 6, 0))">
         <TextBlock Text="@(Row.Rejected ? "×" : Row.Done ? "✔" : " ")" />
     </Button>
@@ -39,7 +39,7 @@
     protected override bool ShouldRender() => Row != _drawn;
 
     /// <summary>The done box: it shows as /done or /reopen in the task's chat.</summary>
-    Task Tick()
+    Task ToggleDone()
     {
         CommandLog.Echo(Row.Done ? "/reopen" : "/done", TaskBook.Task(Row.Id));
         return Reopening.ToggleDone(Row.Id);

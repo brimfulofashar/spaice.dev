@@ -3,7 +3,7 @@
 @inject Navigation Navigation
 @inject Plans Plans
 @inject TaskBook TaskBook
-@attribute [ShowsIn(ShowsInAttribute.Chat, 30)]
+@attribute [ShowsIn(ShowsInAttribute.Chat, 35)]
 @* Where the picked task's plan is, with what the user can do about it. *@
 @if (TaskBook.Task(Data.U.Task) is { } t && t is not { Plan: not null, Rejected: false } && Plans.PlanStatus(t) is var (status, waiting))
 {

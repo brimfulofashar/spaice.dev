@@ -1,0 +1,106 @@
+using System.Runtime.CompilerServices;
+using System.Text.RegularExpressions;
+using AIWorkspace.App.Base;
+using AIWorkspace.App.Frame;
+using Avalonia.Headless.XUnit;
+using Microsoft.AspNetCore.Components;
+using Xunit;
+
+namespace AIWorkspace.App.Tests;
+
+/// <summary>
+/// Keeps the modules apart, each a folder of the app: what one may use, how large a file may be, and that what a module
+/// adds is found. A new module needs nothing here.
+/// </summary>
+public class ModuleTests
+{
+    /// <summary>From the bottom up: a module may use those before it. One that isn't here is new: it may use all of these, and no other module may use it.</summary>
+    private static readonly string[] Modules = ["Model", "Base", "Frame", "Agents", "Changes", "Tasks", "Checks", "Shipping", "Features", "Projects", "Chat"];
+
+    /// <summary>Folders that aren't modules.</summary>
+    private static readonly string[] Others = ["Assets", "Controls", "Styles", "generated", "bin", "obj"];
+
+    private static readonly string App = Path.GetFullPath(Path.Combine(Here(), "../../src/AIWorkspace.App"));
+
+    private static string Here([CallerFilePath] string file = "") => Path.GetDirectoryName(file)!;
+
+    /// <summary>The app's own source files, each with its module; "" for those of the app itself, which puts the modules together.</summary>
+    private static List<(string Module, string Name, string Text)> Files()
+        => new DirectoryInfo(App).GetDirectories().Where(d => !Others.Contains(d.Name)).Append(new DirectoryInfo(App))
+            .SelectMany(d => d.GetFiles("*", d.FullName == App ? SearchOption.TopDirectoryOnly : SearchOption.AllDirectories)
+                .Where(f => f.Extension is ".cs" or ".razor" && f.Name != "_Imports.razor")
+                .Select(f => (d.FullName == App ? "" : d.Name, f.Name, File.ReadAllText(f.FullName)))).ToList();
+
+    private static bool MayUse(string module, string other)
+    {
+        if (module == other || module == "") return true;
+        var (at, below) = (Array.IndexOf(Modules, module), Array.IndexOf(Modules, other));
+        return below >= 0 && (at < 0 || below < at);
+    }
+
+    [Fact]
+    public void A_module_uses_only_those_below_it()
+    {
+        var files = Files();
+        Assert.Subset(files.Select(f => f.Module).ToHashSet(), Modules.ToHashSet());
+
+        // C# says which modules it uses at the top of the file. Pages see all of them, and the app's own classes need no
+        // using anywhere: those are looked for by name.
+        var named = files.SelectMany(f => Regex.Matches(f.Text, @"^public (?:\w+ )*?(?:class|record struct|record|enum|interface) (\w+)", RegexOptions.Multiline)
+                .Select(m => (f.Module, Type: m.Groups[1].Value)).Concat(f.Name.EndsWith(".razor") ? [(f.Module, Type: f.Name[..^6])] : []))
+            .DistinctBy(x => x.Type).ToDictionary(x => x.Type, x => x.Module);
+        var wrong = new List<string>();
+        foreach (var (module, name, text) in files)
+        {
+            foreach (Match use in Regex.Matches(text, @"^@?using (?:static )?AIWorkspace\.App\.(\w+)", RegexOptions.Multiline))
+                if (!Others.Contains(use.Groups[1].Value) && !MayUse(module, use.Groups[1].Value)) wrong.Add($"{module}/{name} uses {use.Groups[1].Value}");
+            var code = Regex.Replace(text, @"@\*.*?\*@|//[^\n]*|""[^""\n@]*""", " ", RegexOptions.Singleline);
+            foreach (Match use in Regex.Matches(code, @"(?<![\w.])([A-Z]\w+)(?=[.<>?\s])"))
+                if (named.TryGetValue(use.Value, out var other) && (other == "" || name.EndsWith(".razor")) && !MayUse(module, other)) wrong.Add($"{module}/{name} uses {use.Value} of {(other == "" ? "the app" : other)}");
+        }
+        Assert.Empty(wrong.Distinct());
+    }
+
+    [Fact]
+    public void No_file_of_the_app_is_longer_than_600_lines()
+        => Assert.Empty(Files().Select(f => (f.Name, Lines: f.Text.Count(c => c == '\n'))).Where(f => f.Lines > 600));
+
+    [AvaloniaFact]
+    public void What_a_module_adds_is_found()
+    {
+        using var app = new AppHarness();
+        var types = typeof(Spaice).Assembly.GetTypes();
+
+        // Two parts that need each other can't be made.
+        var services = new Microsoft.Extensions.DependencyInjection.ServiceCollection();
+        app.Store.App.AddTo(services);
+        Assert.Equal(Spaice.Parts.Count + 1, services.Count);
+
+        // Only parts are asked by the hooks.
+        Assert.Empty(types.Where(t => t is { IsClass: true, IsAbstract: false } && t.IsAssignableTo(typeof(IHook))).Except(Spaice.Parts));
+
+        // What shows in another module's page is given the app's data.
+        var shown = new[] { ShowsInAttribute.Chat, ShowsInAttribute.TaskButtons, ShowsInAttribute.TaskChatButtons }.SelectMany(ShowsInAttribute.Of).ToList();
+        Assert.Equal(types.Count(t => t.IsDefined(typeof(ShowsInAttribute), false)), shown.Count);
+        Assert.All(shown, t => Assert.True(t.GetProperty("Data")?.PropertyType == typeof(AppData) && t.GetProperty("Data")!.IsDefined(typeof(ParameterAttribute), false), t.Name));
+    }
+
+    [AvaloniaFact]
+    public void Every_command_has_a_name_of_its_own_and_says_what_it_does()
+    {
+        using var app = new AppHarness();
+        var commands = app.Store.App.Get<CommandList>().All;
+        Assert.Empty(commands.GroupBy(c => c.Name).Where(g => g.Count() > 1).Select(g => g.Key));
+        Assert.All(commands, c => Assert.False(string.IsNullOrWhiteSpace(c.Help), c.Name));
+    }
+
+    /// <summary>When a run ends its feature is checked first, then a change it was asked for is handed over, and a plan goes on last.</summary>
+    [AvaloniaFact]
+    public void What_follows_a_run_comes_in_its_order()
+    {
+        using var app = new AppHarness();
+        var order = app.Store.App.Get<Hooks>().Of<IFollowsTasks>().Select(x => x.GetType()).ToList();
+        Assert.True(order.IndexOf(typeof(Checks.FeatureChecks)) < order.IndexOf(typeof(Tasks.HandOvers)));
+        Assert.Equal(typeof(Tasks.Plans), order[^1]);
+    }
+}

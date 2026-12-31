@@ -32,7 +32,7 @@ public interface ICommands : IHook
 [Part]
 public sealed class CommandList(AppData data, CommandLog log, Hooks hooks)
 {
-    public IReadOnlyList<SpaiceCommand> All => field ??= hooks.Of<ICommands>().SelectMany(x => x.Commands).OrderBy(c => c.At).ToList();
+    public IReadOnlyList<SpaiceCommand> All => field ??= hooks.Of<ICommands>().SelectMany(x => x.Commands).OrderBy(c => c.At).ThenBy(c => c.Name, StringComparer.Ordinal).ToList();
 
     public SpaiceCommand? Find(string name) => All.FirstOrDefault(c => c.Name == name);
 

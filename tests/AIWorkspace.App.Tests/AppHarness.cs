@@ -335,6 +335,19 @@ public sealed class AppHarness : IDisposable
         Pump();
     }
 
+    /// <summary>Adds /Checkout, linked to /Banner as a task's plan does, with some css of its own.</summary>
+    public string UsingBanner()
+    {
+        NewFeature("Checkout", RootNode);
+        var checkout = Tree.NodeId(Project.Id, "Checkout");
+        Store.Solutions.Sol(Project.Id)!.Link("Checkout", ["Banner"]);
+        Store.Navigation.SelectNode(checkout);
+        this.Prompt("Make checkout blue", () => Write("css/checkout.css", ".checkout { background: navy; }\n"));
+        Done(Store.Data.U.Task!);
+        _ = Store.TaskBook.Task(Store.Data.U.Task)!.Recordings.Single();
+        return checkout;
+    }
+
     /// <summary>Lets Blazonia render, Avalonia lay out, and posted work run.</summary>
     public void Pump(int rounds = 6)
     {
