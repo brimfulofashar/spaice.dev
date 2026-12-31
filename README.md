@@ -109,7 +109,8 @@ dotnet test external/BlazorTextDiff/tests/BlazorTextDiff.Blazonia.Tests
 | `CLAUDE.md`, `GEMINI.md`, `.github/copilot-instructions.md` | Lead Claude Code, Gemini CLI, Antigravity and GitHub Copilot to `AGENTS.md` |
 | `KB.md` | The knowledge base: every feature with its command, every decision with its reason, what was not built, and the known limits |
 | `wiki` | The user guide: how to use spaice, from installing it to releasing, with every command |
-| `index.html`, `images` | The website, https://brimfulofashar.github.io/spaice.dev/ |
+| `index.html`, `site` | The website, https://brimfulofashar.github.io/spaice.dev/: the page, and the pieces of the app that visitors can try on it |
+| `images` | The user guide's screenshots |
 | `src/spaice.dev.App/Model` | The app's own data: projects, tasks with their prompts and recordings, file descriptions, where the user left off |
 | `src/spaice.dev.App/Base` | What every module stands on. `Solution`: one project's ChangeGraph repository, with what the blades read cached (`.Share.cs`: cloning, pushing and releasing; `.Notes.cs`: tasks, replies, descriptions and chats; `.Folders.cs`: recording from a task's folder). `AppData`: saving. `TaskFolder`: the folder a task works in. `Activity`: what is going on. `Hooks`: how the modules take part in each other's work |
 | `src/spaice.dev.App/Frame` | The window's own: what is picked, the blades and their frame, slash commands, names typed in the trees, the icons |

@@ -246,7 +246,11 @@ All commands: `/help` `/cd` `/ls` `/project` `/feature` `/period` `/assign` `/ta
 
 ### 3.11 The website
 
-[brimfulofashar.github.io/spaice.dev](https://brimfulofashar.github.io/spaice.dev/) is the single page `index.html`, served by GitHub Pages from `main`. Its Download button always gives the latest release's `spaice.exe`.
+[brimfulofashar.github.io/spaice.dev](https://brimfulofashar.github.io/spaice.dev/) is the single page `index.html`, with the pieces to try in `site`, served by GitHub Pages from `main`. Its Download button always gives the latest release's `spaice.exe`.
+
+It looks like the app, with its colours, its monospace font, its blades and its marks, in light or dark. It opens as the visitor's system is set. One switch in the top bar changes the page and the app on it, and is remembered. The eight things spaice does stand beside a tree that follows the reader, and the comparison with using an agent directly is a diff. A prompt at the bottom takes commands, reached with `/`: `/ls` and `/cd` for the parts of the page, `/chat` for the window in the banner, `/theme` for light or dark, `/download`, `/guide`, `/source` and `/help`. As in the app, `;` chains them and one that fails stops the rest.
+
+The sections have no screenshots but pieces of the app that work, all with the same made-up project, a bakery's website: answer a task's plan, compare the versions of a file, tick features to publish or release, rearrange proposed features, follow the map of the code, allow commands and try them, change the agent, keep several agents busy, and make releases by picking features. Nothing is sent anywhere and no agent runs. Every click shows its command, and the prompt takes those commands too while the section is on screen. Start over puts a piece back.
 
 ---
 
@@ -409,7 +413,7 @@ All commands: `/help` `/cd` `/ls` `/project` `/feature` `/period` `/assign` `/ta
 | 91 | The program is downloaded from GitHub releases, always as `spaice.exe` | Agreed | GitHub refuses files over 100 MB in a repository |
 | 92 | Sell the benefits, in plain words that don't sound written by AI | Owner | |
 | 93 | Work with any agent, and name no operating system | Owner | Agents are named only where it makes a difference |
-| 94 | Always dark | Owner | |
+| 94 | Light and dark, with one switch for the page and for the app on it. It opens as the system is set | Owner | It was always dark. The app has both |
 | 95 | No invented quotes, numbers or customers | Agent | |
 | 96 | Section titles of the form "Reuse not Rebuild" | Owner | The one on commands is "Keys or Clicks", because both are fine |
 | 97 | Compare "Merge, then release" with "Pick features, then release", in git-flow diagrams | Owner | The right-hand one shows a buggy feature left out of the next release |
@@ -417,8 +421,12 @@ All commands: `/help` `/cd` `/ls` `/project` `/feature` `/period` `/assign` `/ta
 | 99 | A line over the banner's window, from top to bottom, is dragged left and right: fully left shows all the blades, fully right just the chat, and the blades fold one by one in between | Owner | It was one fixed picture |
 | 100 | That window is HTML made to match the app, not a row of screenshots | Agent | The chat's text wraps differently at every width, so pictures would jump or weigh megabytes. It has to be kept in step with the app by hand |
 | 101 | Three cards under the window, one for each view (everything, chat beside changes, chat alone). The one the line is nearest to is lit, and a click takes the line there | Owner | Notes laid over the window covered the blades and only spoke of one position |
-| 102 | A switch in the title bar of the banner's window shows the app in its light or its dark colours. It opens in light | Owner | The app has both. The page itself stays dark, so a light window stands out more |
+| 102 | The banner's window follows the page's switch | Owner | It had its own switch in its title bar, when the page was always dark |
 | 103 | "Keys or Clicks" is the title over the banner's window, and its points are in the three cards, three to each. It has no section of its own | Owner | The section was very long, and the cards make the same point. The rest of it is in the user guide |
+| 122 | The page looks like the app: modern, in a monospace font, at home among AI developer tools. The banner stays as it was | Owner | It was navy and orange with rounded letters, which had nothing of the app |
+| 123 | It is built from the app's own things (colours, blades, tree, `[buttons]`, a diff for the comparison) and has a prompt that works, also for the piece of the app on screen | Agent | The page then shows what spaice is like to use before it is downloaded |
+| 124 | Each section has a piece of the app to play with, filled with a simple brochure site | Owner | They were screenshots. Trying it gives a better feel for the app. The pieces have to be kept in step with the app by hand |
+| 125 | The release diagrams and the map of the code are drawn in the app's style, and work too | Owner | They looked like they came from somewhere else |
 
 ### 4.8 How spaice is built and released
 
@@ -531,7 +539,7 @@ All commands: `/help` `/cd` `/ls` `/project` `/feature` `/period` `/assign` `/ta
 
 **Out of step**
 - **Licences.** `AGENTS.md` says to keep the libraries' licence files, but the main ones of Blazonia (with its `NOTICE`), BlazorTextDiff and MarkView.Avalonia are missing. The MIT licence asks for them to go along with the code.
-- **Pictures.** Ten files in `images` aren't used by the website, most of them from the removed prompt view.
+- **Pictures.** Ten files in `images` aren't used anywhere, most of them from the removed prompt view.
 
 ---
 

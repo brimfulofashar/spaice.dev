@@ -12,7 +12,7 @@ Check these five against the change, and update what is no longer true in the sa
 
 1. **`README.md`**: what the app does, how to run, test and publish it, the layout, and what was changed in the libraries under `external`.
 2. **`AGENTS.md`** (this file) and the files that lead to it: commands, layout, rules and traps.
-3. **The website, `index.html`**: what it says the app does, its commands, its questions and answers, and its screenshots in `images`.
+3. **The website, `index.html` and `site`**: what it says the app does, its commands, its questions and answers, and the pieces of the app that visitors can try.
 4. **The user guide, `wiki`**: the steps, the names of buttons, the commands and the messages it quotes.
 5. **The knowledge base, `KB.md`**: the features, the decisions with their reasons, and the known limits. It has no version numbers or dates.
 
@@ -57,8 +57,8 @@ dotnet publish src/spaice.dev.App -c Release -o <a new folder>
 | `src/Tools/ChangeGraph.Cli`, `src/Tools/ChangeGraph.Server` | ChangeGraph's command line, `cg`, and its server: two programs on top of `src/spaice.dev.App/VersionControl`. The app needs neither |
 | `external` | Other people's libraries the app is built with, as source |
 | `KB.md` | Every feature and every decision with its reason, and what was turned down |
-| `wiki` | The user guide, starting at `wiki/README.md`. It uses the website's screenshots too |
-| `index.html`, `images` | The website |
+| `wiki` | The user guide, starting at `wiki/README.md`. Its screenshots are in `images` |
+| `index.html`, `site` | The website: the page itself, and the pieces of the app that visitors can try on it (`play.js`, with their looks in `play.css`) |
 
 ## Modules
 
@@ -131,5 +131,9 @@ These are about the app and the projects people make with it, not about this rep
 
 - It speaks to users of any agent and any operating system: name an agent only where it makes a difference.
 - No made-up numbers, quotes or users.
-- The window in the banner is not a screenshot but HTML made to match the app (`.app` in `index.html`), so that dragging the line over it can fold the blades. When the app's look changes, change it there too, and compare it with a screenshot of the app at 1700 by 1000, in light and in dark (`.app.night`).
-- Look at it on a wide and a phone-sized window before committing.
+- It looks like the app: its colours (`App.axaml`), Cascadia Mono for everything, blades, the tree, `[buttons]`, `(•)` and `›`. What is added is made of the same things.
+- It is light or dark, and so is every piece of the app on it, with one switch: `.night` on the page's root is dark. The colours are variables at the top of `index.html`. Use those and nothing else, so that both keep working.
+- Its sections have no screenshots but pieces of the app that work (`site/play.js`), one for each section, by the section's id. They are written for the page, so keep them in step by hand: when the app behaves or says something differently, change it there too. They share one made-up project, a bakery's website. Every click runs a command of the app's, which the page's prompt takes as well while that section is on screen. Their class names must not be ones that `index.html` styles by themselves (such as `.out`), or a piece gets those styles too.
+- The prompt at the bottom takes a few commands, listed in `commands` in `index.html`. One that has a name of the app's does what it does there. A new section goes into `places` beside it, for `/ls`, `/cd` and the path in the top bar.
+- The window in the banner is not a screenshot but HTML made to match the app (`.app` in `index.html`), so that dragging the line over it can fold the blades. When the app's look changes, change it there too, and compare it with a screenshot of the app at 1700 by 1000, in light and in dark.
+- Look at it on a wide and a phone-sized window, in light and in dark, and try the pieces, before committing.
