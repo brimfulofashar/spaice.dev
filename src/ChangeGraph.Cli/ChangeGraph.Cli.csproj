@@ -21,7 +21,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="../ChangeGraph.Core/ChangeGraph.Core.csproj" />
+    <ProjectReference Include="../VersionControl/VersionControl.csproj" />
   </ItemGroup>
 
   <!-- The guide for AI agents, printed by 'cg help ai'. -->

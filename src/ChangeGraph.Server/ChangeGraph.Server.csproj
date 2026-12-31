@@ -13,7 +13,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="../ChangeGraph.Core/ChangeGraph.Core.csproj" />
+    <ProjectReference Include="../VersionControl/VersionControl.csproj" />
     <EmbeddedResource Include="page.html" LogicalName="page.html" />
   </ItemGroup>
 

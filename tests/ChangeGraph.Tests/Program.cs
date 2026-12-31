@@ -1,11 +1,11 @@
-using ChangeGraph.Engine;
-using ChangeGraph.Git;
-using ChangeGraph.Model;
-using ChangeGraph.Resolve;
-using ChangeGraph.Storage;
-using ChangeGraph.Syntax;
-using ChangeGraph.Syntax.Grammar;
-using ChangeGraph.Text;
+using VersionControl.Engine;
+using VersionControl.Git;
+using VersionControl.Model;
+using VersionControl.Resolve;
+using VersionControl.Storage;
+using VersionControl.Syntax;
+using VersionControl.Syntax.Grammar;
+using VersionControl.Text;
 
 namespace ChangeGraph.Tests;
 
@@ -975,11 +975,11 @@ public static partial class Tests
         var files = Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories)
             .Where(f => LanguageRegistry.Default.ForPath(f) != null).OrderBy(f => f, StringComparer.Ordinal)
             .Select(f => (Path: f, Text: File.ReadAllText(f))).ToList();
-        ChangeGraph.Syntax.Grammar.GrammarOutline.Histogram = new();
+        VersionControl.Syntax.Grammar.GrammarOutline.Histogram = new();
         foreach (var f in files) UnitExtractor.Parse(Path.GetFileName(f.Path), f.Text, LanguageRegistry.Default); // warm up
-        foreach (var (k, v) in ChangeGraph.Syntax.Grammar.GrammarOutline.Histogram.OrderByDescending(x => x.Value).Take(12)) Console.WriteLine($"    {k,-30} {v,9:N0}");
-        ChangeGraph.Syntax.Grammar.GrammarOutline.Histogram = null;
-        ChangeGraph.Syntax.Grammar.GrammarOutline.LexTicks = ChangeGraph.Syntax.Grammar.GrammarOutline.ParseTicks = 0;
+        foreach (var (k, v) in VersionControl.Syntax.Grammar.GrammarOutline.Histogram.OrderByDescending(x => x.Value).Take(12)) Console.WriteLine($"    {k,-30} {v,9:N0}");
+        VersionControl.Syntax.Grammar.GrammarOutline.Histogram = null;
+        VersionControl.Syntax.Grammar.GrammarOutline.LexTicks = VersionControl.Syntax.Grammar.GrammarOutline.ParseTicks = 0;
         var byLang = new SortedDictionary<string, (long Ticks, int Lines)>();
         for (var round = 0; round < 5; round++)
             foreach (var (path, text) in files)
@@ -994,9 +994,9 @@ public static partial class Tests
         double Ms(long ticks) => ticks * 1000.0 / System.Diagnostics.Stopwatch.Frequency / 5;
         foreach (var (lang, v) in byLang)
             Console.WriteLine($"  {lang,-11} {v.Lines,7} lines {Ms(v.Ticks),8:F1} ms  {v.Lines / Math.Max(0.001, Ms(v.Ticks) / 1000):N0} lines/s");
-        var cn = ChangeGraph.Syntax.Grammar.GrammarOutline.Counters;
+        var cn = VersionControl.Syntax.Grammar.GrammarOutline.Counters;
         Console.WriteLine($"  calls {cn.Calls / 6:N0} computed {cn.Computed / 6:N0} derive {cn.Derive / 6:N0}; recognize {Ms(cn.RecognizeTicks) * 5 / 6:F1} ms, derive {Ms(cn.DeriveTicks) * 5 / 6:F1} ms");
-        Console.WriteLine($"  lexing {Ms(ChangeGraph.Syntax.Grammar.GrammarOutline.LexTicks):F1} ms, parsing {Ms(ChangeGraph.Syntax.Grammar.GrammarOutline.ParseTicks):F1} ms (grammar languages only)");
+        Console.WriteLine($"  lexing {Ms(VersionControl.Syntax.Grammar.GrammarOutline.LexTicks):F1} ms, parsing {Ms(VersionControl.Syntax.Grammar.GrammarOutline.ParseTicks):F1} ms (grammar languages only)");
     }
 
     public static void Corpus_round_trip()
@@ -1544,6 +1544,45 @@ public static partial class Tests
         r.Repo.Undo();
         Check.True(!r.Repo.Store.HasRelease("v4") && Git(r.Dir, "tag").Trim().EndsWith("v3", StringComparison.Ordinal), "undoing a release takes its tag away");
         Check.Equal("Release v3", Git(r.Dir, "log", "-1", "--format=%s", "latest").Trim(), "and the branch goes back");
+    }
+
+    /// <summary>What a person has set for all their repositories counts where a repository says nothing else.</summary>
+    public static void TheUsersSettingsComeFirstAndTheRepositorysCount()
+    {
+        using var folder = new TempFolder("cguser-");
+        using var home = new TempFolder("cghome-");
+        Directory.CreateDirectory(home.Path);
+        string At(string path) => Path.Combine(folder.Path, path);
+        GitRepo.Init(folder.Path);
+        Directory.CreateDirectory(At("sub/cache"));
+        foreach (var path in new[] { "a.txt", "b.log", "keep.log", "c.tmp", "sub/d.log", "sub/cache/e.txt" }) File.WriteAllText(At(path), "x\r\n");
+        File.WriteAllText(At(".gitignore"), "!keep.log\n*.tmp\n");
+        var ignores = Path.Combine(home.Path, "ignore");
+        File.WriteAllText(ignores, "\uFEFF# mine\r\n*.log\r\ncache/\r\n!c.tmp\r\n");
+        string Untracked(GitSettings user) => string.Join(" ", GitStore.Open(folder.Path, user).Status().Where(s => s.Untracked).Select(s => s.Path.ToString()));
+
+        Check.Equal(".gitignore a.txt keep.log", Untracked(new([], ignores)), "the user's own list, and what the repository says against it");
+        Check.Equal(".gitignore a.txt b.log keep.log sub/cache/e.txt sub/d.log", Untracked(GitSettings.None), "a server works for nobody in particular");
+        Check.Equal(Untracked(GitSettings.None), Untracked(new([], Path.Combine(home.Path, "none"))), "one that is not there");
+        File.WriteAllBytes(ignores, [(byte)'*', (byte)'\n', 0xff, 0xfe]);
+        Check.Equal(Untracked(GitSettings.None), Untracked(new([], ignores)), "one that cannot be read does not stop anything");
+
+        // Line endings: as the user has it, until the repository says something else.
+        var found = new List<GitConfigEntry>();
+        Check.Throws<InvalidDataException>(() => GitConfigReader.Parse("[core]\n\tautocrlf = true\n[user\n\tname = Eve\n", found), "a mistake");
+        Check.Equal("autocrlf=true", string.Join(" ", found.Select(e => $"{e.Name}={e.Value}")), "what stands before it counts");
+        string Stored()
+        {
+            var store = GitStore.Open(folder.Path, new(found, null));
+            store.StageAll();
+            var id = store.ReadIndex().Single(e => e.Path.ToString() == "a.txt").File.Id;
+            using var o = store.ReadObject(id);
+            return System.Text.Encoding.UTF8.GetString(o.Bytes());
+        }
+        Check.Equal("x\n", Stored(), "stored without CR");
+        GitStore.Open(folder.Path).SetConfigValues("core", null, "autocrlf", ["false"]);
+        File.WriteAllText(At("a.txt"), "y\r\n");
+        Check.Equal("y\r\n", Stored(), "the repository's own setting counts");
     }
 
     public static void FilesThatAreNotCodeAreVersioned()
@@ -3086,7 +3125,7 @@ public static partial class Tests
             {
                 var row = rows.SingleOrDefault(r => r[2].Split(' ').ToHashSet().SetEquals(l.Spec.Extensions));
                 Check.True(row != null, $"{doc} has a row for {l.Name} with {string.Join(" ", l.Spec.Extensions)}");
-                Check.Equal(new ChangeGraph.Resolve.ResolveRules(l.Name, l.Grammar).ChecksTypes, row![^2].StartsWith("types", StringComparison.Ordinal), $"{doc}, {l.Name}: checks types");
+                Check.Equal(new VersionControl.Resolve.ResolveRules(l.Name, l.Grammar).ChecksTypes, row![^2].StartsWith("types", StringComparison.Ordinal), $"{doc}, {l.Name}: checks types");
             }
         }
     }

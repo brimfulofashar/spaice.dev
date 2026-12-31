@@ -1,7 +1,7 @@
-using ChangeGraph.Engine;
-using ChangeGraph.Git;
-using ChangeGraph.Model;
-using ChangeGraph.Storage;
+using VersionControl.Engine;
+using VersionControl.Git;
+using VersionControl.Model;
+using VersionControl.Storage;
 
 namespace spaice.dev.App.Base;
 

@@ -1,5 +1,5 @@
 using spaice.dev.App.Model;
-using ChangeGraph.Storage;
+using VersionControl.Storage;
 
 namespace spaice.dev.App.Base;
 
@@ -28,7 +28,7 @@ public sealed class Tree(AppData data, Solutions solutions)
         foreach (var p in data.D.Projects)
         {
             if (solutions.Sol(p.Id) is not { } s) continue;
-            List<ChangeGraph.Model.Feature> features;
+            List<VersionControl.Model.Feature> features;
             try { features = s.Features(); }
             catch (Exception e) when (e is CgException or IOException) { solutions.Fails(p.Id, e.Message); continue; }
             foreach (var f in features)

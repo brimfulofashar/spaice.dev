@@ -1,10 +1,10 @@
 using System.Diagnostics;
 using System.Threading.Channels;
-using ChangeGraph.Engine;
-using ChangeGraph.Git;
-using ChangeGraph.Model;
-using ChangeGraph.Storage;
-using ChangeGraph.Syntax;
+using VersionControl.Engine;
+using VersionControl.Git;
+using VersionControl.Model;
+using VersionControl.Storage;
+using VersionControl.Syntax;
 
 namespace ChangeGraph.Server;
 
@@ -148,7 +148,7 @@ public sealed class Workbench : BackgroundService
                 f.Needs.Select(n => n.On).ToList(), own.Count(c => marks.GetValueOrDefault(c)?.State == ChangeState.Revoked));
         }).OrderByDescending(f => f.When).ToList();
         _moved = true;
-        Now(s => new State("ready", s.Name, rows, releases.Select(r => new ReleaseRow(r.Name, r.On, r.Created, r.Commit[..9], r.Features.Where(f => f.Value.Selected).Select(f => (f.Value.Changes != null ? "part of /" : "/") + f.Key + (f.Value.UpTo != null ? $" up to {ChangeGraph.Storage.Ids.Short(f.Value.UpTo)}" : "")).ToList(), r.Conflicts.Count, r.Features.Where(f => !f.Value.Selected).Select(f => f.Key).ToList(), r.Name == newest, r.With ?? [])).Reverse().ToList(),
+        Now(s => new State("ready", s.Name, rows, releases.Select(r => new ReleaseRow(r.Name, r.On, r.Created, r.Commit[..9], r.Features.Where(f => f.Value.Selected).Select(f => (f.Value.Changes != null ? "part of /" : "/") + f.Key + (f.Value.UpTo != null ? $" up to {VersionControl.Storage.Ids.Short(f.Value.UpTo)}" : "")).ToList(), r.Conflicts.Count, r.Features.Where(f => !f.Value.Selected).Select(f => f.Key).ToList(), r.Name == newest, r.With ?? [])).Reverse().ToList(),
             s.Findings, true, s.Notes.Concat(repo.Notes).Distinct().TakeLast(5).ToList(), s.CheckSeconds, null, s.TakenOver, s.WorkedOut));
     }
 

@@ -1,5 +1,5 @@
-using ChangeGraph.Git;
-using ChangeGraph.Storage;
+using VersionControl.Git;
+using VersionControl.Storage;
 
 namespace ChangeGraph.Tests;
 
@@ -65,6 +65,31 @@ public static partial class Tests
         r.Repo.Switch("/main");
         InOrder(r, "in the end");
         if (GitIsThere) { Git(r.Dir, "fsck", "--strict"); Check.Equal("", Git(r.Dir, "status", "--porcelain").Trim(), "git agrees"); }
+    }
+
+    /// <summary>What a merge leaves in .git while it waits, and that nothing of it stays: not even what older versions of cg wrote.</summary>
+    public static void AWaitingMergeLeavesNoTraces()
+    {
+        using var folder = WithOldBranches();
+        var git = GitRepo.Open(folder.Path);
+        var (tip, other) = (git.HeadCommit!, git.Branches()["clash"]);
+        string At(string name) => Path.Combine(folder.Path, ".git", name);
+        string Traces() => string.Join(" ", MergeTraces.All.Where(t => File.Exists(At(t))));
+
+        Check.Equal("n.txt", string.Join(",", git.Merge(other, "Together")), "both changed this");
+        Check.Equal("MERGE_HEAD MERGE_MSG", Traces(), "as git leaves it");
+        Check.Equal(other + "\n", File.ReadAllText(At("MERGE_HEAD")), "what is merged");
+        Check.Throws<CgException>(() => git.Merge(other, "Again"), "one at a time");
+        File.WriteAllText(At("lokad-integration"), "merge\n");
+        git.TakeBack();
+        Check.Equal(" two\n", Traces() + " " + File.ReadAllText(Path.Combine(folder.Path, "n.txt")), "taken back");
+        Check.Equal(tip, git.HeadCommit, "to the same commit");
+
+        git.Merge(other, "Together");
+        File.WriteAllText(Path.Combine(folder.Path, "n.txt"), "two and three\n");
+        Check.Equal($"{tip} {other}", string.Join(" ", git.Commit(git.Finish("Together", null)).Parents), "a merge of both");
+        Check.Equal("", Traces(), "finished");
+        Check.Equal(0, git.Merge(other, "Once more").Count, "nothing to do");
     }
 
     public static void WhatGitBeganCanBeFinishedOrTakenBack()

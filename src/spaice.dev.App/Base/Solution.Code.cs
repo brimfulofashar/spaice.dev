@@ -1,7 +1,7 @@
 using System.Text;
-using ChangeGraph.Git;
-using ChangeGraph.Resolve;
-using ChangeGraph.Syntax;
+using VersionControl.Git;
+using VersionControl.Resolve;
+using VersionControl.Syntax;
 
 namespace spaice.dev.App.Base;
 
@@ -125,7 +125,7 @@ public sealed partial class Solution
 
     /// <summary>The files a feature's own work made, changed or deleted.</summary>
     public Dictionary<string, string> OwnFiles(string feature)
-        => Cached("own:" + feature, _ => Feature(feature) is { Changes.Count: > 0 } f ? ActsOf(f.Changes.Select(ChangeById).OfType<ChangeGraph.Model.Change>().Where(c => c.Origin == feature)) : []);
+        => Cached("own:" + feature, _ => Feature(feature) is { Changes.Count: > 0 } f ? ActsOf(f.Changes.Select(ChangeById).OfType<VersionControl.Model.Change>().Where(c => c.Origin == feature)) : []);
 
     /// <summary>Writes the original code (or, with <paramref name="trunk"/>, the trunk as it is now) into an empty folder, for an agent to read while the project's folder holds a feature.</summary>
     public void ExportStart(string folder, bool trunk)

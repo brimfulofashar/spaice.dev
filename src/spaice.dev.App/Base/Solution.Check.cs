@@ -1,8 +1,8 @@
 using System.Security.Cryptography;
 using System.Text;
-using ChangeGraph.Engine;
-using ChangeGraph.Git;
-using ChangeGraph.Storage;
+using VersionControl.Engine;
+using VersionControl.Git;
+using VersionControl.Storage;
 
 namespace spaice.dev.App.Base;
 

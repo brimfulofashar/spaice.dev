@@ -1,9 +1,9 @@
 using System.Net;
-using ChangeGraph.Engine;
-using ChangeGraph.Git;
-using ChangeGraph.Git.Transfer;
-using ChangeGraph.Share;
-using ChangeGraph.Storage;
+using VersionControl.Engine;
+using VersionControl.Git;
+using VersionControl.Git.Transfer;
+using VersionControl.Share;
+using VersionControl.Storage;
 
 namespace ChangeGraph.Tests;
 
@@ -185,9 +185,9 @@ public static partial class Tests
         // The whole of b, and the same without its last commit's files.
         byte[] Pack(Func<string, bool> with)
         {
-            var lib = Lokad.Git.Repository.Open(r.Dir);
+            var lib = GitStore.Open(r.Dir);
             using var read = new ObjectReader(lib);
-            var ids = Selection.Lacking(read, new[] { Lokad.Git.ObjectId.Parse(b) }, new[] { Lokad.Git.ObjectId.Parse(main) }).Where(i => with(i.ToString())).ToHashSet();
+            var ids = Selection.Lacking(read, new[] { ObjectId.Parse(b) }, new[] { ObjectId.Parse(main) }).Where(i => with(i.ToString())).ToHashSet();
             using var file = Packing.Write(lib, read, ids);
             var bytes = new byte[file.Length];
             file.ReadExactly(bytes);
@@ -213,8 +213,8 @@ public static partial class Tests
         Check.Contains(Answer($"{zero} {b} refs/heads/one\n{zero} {b} refs/heads/latest", whole), "ok refs/heads/one", "each for itself");
 
         // A folder in git with a name that would write into .git of whoever checks it out.
-        var evil = Lokad.Git.Repository.Open(r.Dir);
-        var file_ = Lokad.Git.ObjectId.Parse(git.WriteBlob("x"u8.ToArray()));
+        var evil = GitStore.Open(r.Dir);
+        var file_ = ObjectId.Parse(git.WriteBlob("x"u8.ToArray()));
         foreach (var name in new[] { "..", ".git", ".GIT", "a/b" })
         {
             var raw = new MemoryStream();
@@ -222,10 +222,10 @@ public static partial class Tests
             raw.Write(Convert.FromHexString(file_.ToString()));
             Check.Throws<Exception>(() =>
             {
-                var tree = evil.WriteObject(Lokad.Git.GitObjectKind.Tree, raw.ToArray());
+                var tree = evil.WriteObject(GitObjectKind.Tree, raw.ToArray());
                 using var read = new ObjectReader(evil);
-                using var pack = Packing.Write(evil, read, new HashSet<Lokad.Git.ObjectId> { tree, file_ });
-                Packing.TakeIn(Lokad.Git.Repository.Open(there.Path), pack);
+                using var pack = Packing.Write(evil, read, new HashSet<ObjectId> { tree, file_ });
+                Packing.TakeIn(GitStore.Open(there.Path), pack);
             }, "");
         }
         // Asking for something that is not there.
@@ -278,7 +278,7 @@ public static partial class Tests
         File.WriteAllLines(file, new[] { "https://bob:b%40b@example.org", "https://ada:a%3Aa@example.org", "http://eve:e@example.org:81" });
         git.Set("credential", "helper", $"store --file={file.Replace('\\', '/')}");
         git = GitRepo.Open(r.Dir);
-        Check.Equal(1, git.RemoteSettings.Count(s => s is { Section: "credential", Name: "helper" }), "no helper of the person who runs this is asked");
+        Check.Equal(1, git.Configuration.Count(s => s is { Section: "credential", Name: "helper" }), "no helper of the person who runs this is asked");
         var logins = new Logins(git);
         // What comes back is not printed, whatever it is.
         Check.True(logins.Get("https://example.org/shop.git") == "bob:b@b", "the first one");
@@ -298,8 +298,9 @@ public static partial class Tests
         }
 
         // How git writes settings down.
-        var said = GitSetting.In(["[url \"https://a.example/x]\\\"y\"] ; remark", "  insteadOf = \"a b\"  # why", "\tPushInsteadOf=c\\\\d", "[core]", "  longpaths", "  sshCommand = ssh -i \"C:/my keys/id\" \\", "-v"]);
-        Check.Equal("url|https://a.example/x]\"y|insteadof|a b, url|https://a.example/x]\"y|pushinsteadof|c\\d, core||longpaths|true, core||sshcommand|ssh -i C:/my keys/id -v", string.Join(", ", said.Select(s => $"{s.Section}|{s.Within}|{s.Name}|{s.Value}")), "settings");
+        var said = new List<GitConfigEntry>();
+        GitConfigReader.Parse(string.Join('\n', "[url \"https://a.example/x]\\\"y\"] ; remark", "  insteadOf = \"a b\"  # why", "\tPushInsteadOf=c\\\\d", "[core]", "  longpaths", "  sshCommand = ssh -i \"C:/my keys/id\" \\", "-v"), said);
+        Check.Equal("url|https://a.example/x]\"y|insteadof|a b, url|https://a.example/x]\"y|pushinsteadof|c\\d, core||longpaths|yes, core||sshcommand|ssh -i C:/my keys/id -v", string.Join(", ", said.Select(s => $"{s.Section}|{s.Subsection}|{s.Name}|{s.Value ?? "yes"}")), "settings");
         Check.Equal("ssh|-i|my keys/id||x", string.Join("|", Command.Words("ssh  -i 'my keys/id' \"\" x")), "words of a command");
     }
 

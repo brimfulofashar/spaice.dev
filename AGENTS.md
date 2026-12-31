@@ -38,7 +38,7 @@ dotnet publish src/spaice.dev.App -c Release -o <a new folder>
 - **Run some of the tests** with the built test program: `tests/spaice.dev.App.Tests/bin/Debug/net10.0/spaice.dev.App.Tests.exe -class spaice.dev.App.Tests.NotesTests` (or `-method "*part_of_a_name*"`). Several can run at the same time, which is much faster than the whole suite in one go. Before a commit, run them all.
 - **One test is skipped unless `CLAUDE_LIVE=1` is set.** It runs the real Claude Code on the user's account, so ask first.
 - **See the window without opening it:** set `SCREENSHOT_DIR` to a folder, and the tests save a PNG of each state there.
-- **ChangeGraph has its own tests.** After changing anything in `src/ChangeGraph.*` or `src/Lokad.Git`, run `dotnet run --project tests/ChangeGraph.Tests`. A name (or part of one) after `--` runs only those tests.
+- **ChangeGraph has its own tests.** After changing anything in `src/VersionControl` or `src/ChangeGraph.*`, run `dotnet run --project tests/ChangeGraph.Tests`. A name (or part of one) after `--` runs only those tests.
 
 ## Where things are
 
@@ -53,8 +53,8 @@ dotnet publish src/spaice.dev.App -c Release -o <a new folder>
 | `src/spaice.dev.App/Controls` | Avalonia controls. Their components in `generated` are generated: don't edit those |
 | `src/spaice.dev.App/Assets/signs.js` | Makes the font with the app's own tick, `✔`. Use that one in the app, not `✓`; a sign the monospace font lacks belongs there too. The website has a copy of the font in `index.html` |
 | `tests/spaice.dev.App.Tests` | Headless tests that drive the real window, in a folder for each module. `AppHarness.cs` sets one up, with a stand-in for the agent. `ModuleTests.cs` keeps the modules apart |
-| `src/ChangeGraph.Core` | ChangeGraph, which records the features. `src/ChangeGraph.Cli` is its command line and `src/ChangeGraph.Server` its server; the app needs neither. `docs/changegraph` explains how it works |
-| `src/Lokad.Git` | The implementation of git that ChangeGraph uses: other people's source, so change it only when there is no other way |
+| `src/VersionControl` | ChangeGraph, which records the features, with its own implementation of git in `Git`. The rest of it uses git only through `Git/GitRepo`. `Git` began as other people's source: keep `Git/LICENSE.txt` with it, but change it like any other code here. `docs/changegraph` explains how it all works |
+| `src/ChangeGraph.Cli`, `src/ChangeGraph.Server` | ChangeGraph's command line, `cg`, and its server: two programs on top of `src/VersionControl`. The app needs neither |
 | `external` | Other people's libraries the app is built with, as source |
 | `KB.md` | Every feature and every decision with its reason, and what was turned down |
 | `wiki` | The user guide, starting at `wiki/README.md`. It uses the website's screenshots too |

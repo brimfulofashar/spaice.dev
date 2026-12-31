@@ -1,6 +1,6 @@
-using ChangeGraph.Git;
-using ChangeGraph.Resolve;
-using ChangeGraph.Syntax;
+using VersionControl.Git;
+using VersionControl.Resolve;
+using VersionControl.Syntax;
 
 namespace ChangeGraph.Tests;
 

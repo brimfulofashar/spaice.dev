@@ -14,7 +14,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="../../src/ChangeGraph.Core/ChangeGraph.Core.csproj" />
+    <ProjectReference Include="../../src/VersionControl/VersionControl.csproj" />
   </ItemGroup>
 
   <!-- The documentation has to name every language. -->

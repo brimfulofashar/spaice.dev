@@ -102,7 +102,7 @@ Needs only the .NET 10 SDK, on any OS. ChangeGraph uses no NuGet packages and no
 
 ```sh
 dotnet build src/ChangeGraph.Cli
-dotnet run --project tests/ChangeGraph.Tests        # 166 tests, incl. randomized ones (25 of them compare with git, and are skipped without it)
+dotnet run --project tests/ChangeGraph.Tests        # 168 tests, incl. randomized ones (25 of them compare with git, and are skipped without it)
 src/ChangeGraph.Cli/demo.sh                           # walkthrough with the CLI
 ```
 
@@ -129,7 +129,7 @@ dotnet publish src/ChangeGraph.Cli -c Release -r win-x64 -o publish -p:SelfConta
 ```
 
 Use `linux-x64`, `osx-arm64` and so on for other platforms. The grammars are built into
-ChangeGraph.Core.dll. To change them or add languages, `cg grammar export` writes them to a
+VersionControl.dll. To change them or add languages, `cg grammar export` writes them to a
 `grammars` folder: one next to `cg` replaces the built-in set, and so does a folder named
 by `CG_GRAMMAR_DIR`. `cg grammar check` says which set is in use. `CG_SEEDS=150 dotnet run --project tests/ChangeGraph.Tests -- Random`
 runs the randomized tests harder. `CG_CORPUS=<folder>` adds a smoke test over real code:
@@ -139,7 +139,7 @@ restoring its top-level units with no drift.
 ### Parsing: one engine, one EBNF grammar per language
 
 Every language goes through the same engine (`Syntax/Grammar`). Everything
-language-specific lives in `src/ChangeGraph.Core/grammars/<language>/outline.ebnf`, a formal grammar in the W3C
+language-specific lives in `src/VersionControl/grammars/<language>/outline.ebnf`, a formal grammar in the W3C
 EBNF notation used by the [Railroad Diagram Generator](https://www.bottlecaps.de/rr/ui)
 (rr, source at [github.com/GuntherRademacher/rr](https://github.com/GuntherRademacher/rr)):
 paste a grammar there to see it as railroad diagrams. Each grammar follows its language's
@@ -938,8 +938,7 @@ a feature with `cg feature adopt <branch>`, which merges `r0` into it.
 **Instead of blame.** `cg log --symbol Order.Refund` lists the changes to a class, method or file, the newest first: who, why, in which
 features, and the first release that has each. It follows renames, and finds what is gone. What came before `r0` is one entry.
 
-**What there is no command for.** `cg` has no bisect or stash, does not look into submodules, and does not sign commits or run hooks. The library
-that it is built on (`src/Lokad.Git`) has none of these either. For the rest: `cg pull` takes single changes where git cherry-picks,
+**What there is no command for.** `cg` has no bisect or stash, does not look into submodules, and does not sign commits or run hooks. For the rest: `cg pull` takes single changes where git cherry-picks,
 `cg withdraw` takes them out where git reverts, and `cg feature rebase --onto` moves a feature to another release.
 
 ## What cg keeps at GitHub
@@ -1060,7 +1059,7 @@ agents in a project pick it up automatically, copy it there as `AGENTS.md` (or `
 
 ## Adding a language
 
-Add an entry to `src/ChangeGraph.Core/grammars/languages.json` (name and extensions) and write
+Add an entry to `src/VersionControl/grammars/languages.json` (name and extensions) and write
 `grammars/<name>/outline.ebnf`, with no code changes: in the source tree (they are built into
 cg), or in a folder from `cg grammar export` (used instead of the built-in ones). A minimal grammar:
 
@@ -1102,7 +1101,7 @@ R and Bash (line-sensitive, keyword blocks, heredocs), SQL (case-insensitive,
 ## How it works
 
 ```text
-src/ChangeGraph.Core
+src/VersionControl
   Resolve/  the code map: tokens, symbols and lookup, declared types, the walker that follows expressions; CodeGraph,
             Project.Shown and Project.Reach: the map that is kept, and which code an edit can be of concern to; Pages and
             Project.Pages/.Web: the code in pages, and links between pages, style sheets, scripts and C#
@@ -1111,10 +1110,13 @@ src/ChangeGraph.Core
   Text/     Lines + member markers, Myers diff, three-way merge
   Model/    Change, Op, Feature, Release, Operation, ...
   Git/      GitRepo (all that is done with a repository; .Remotes: fetch, push and clone; .Tidy: packs; .Hidden: refs/cg/data; .Unfinished: merges that wait), GitFiles, GitSettings,
-            CommitIndex (git's commit-graph file, and searching history with it). Only this folder knows the library behind it
+            CommitIndex (git's commit-graph file, and searching history with it). The rest of ChangeGraph uses git only through these
+  Git/Store/, Objects/, References/, Storage/, Worktrees/, Integration/  behind GitRepo: one repository as git keeps it (GitStore), its
+            objects, its branches and settings, its files on disk, the working folder, and merging. Much of it comes from
+            https://github.com/Lokad/Git (MIT, see Git/LICENSE.txt), cut down to what ChangeGraph uses
   Git/Transfer/  GitClient and GitService (the two sides of git's protocol), Connections (http, ssh, folders), Selection (what
             the other side lacks), Packing (packs, out and in)
-  Storage/  RepoStore (.git/cg, taking back what was cut off), Pack and PackStore (texts and changes, many to
+  Storage/  RepoStore (.git/cg, taking back what was cut off), Pack and DataPacks (texts and changes, many to
             a file), RepoLock (one command at a time), Files (replacing files as a whole)
   Share/    CgServer (talking to a cg-server), HiddenData (what cg keeps in other repositories), Exchange (what cg
             push and cg fetch do besides what git's do), Logins
@@ -1125,7 +1127,6 @@ src/ChangeGraph.Core
             did on the same feature; .Decide: what people know better; .Depend, .FeatureEdit)
 src/ChangeGraph.Cli      the cg command
 src/ChangeGraph.Server   cg-server: git over HTTP, and the page that shows features and makes releases
-src/Lokad.Git            a copy of https://github.com/Lokad/Git (MIT), which reads and writes git repositories in C#
 tests/ChangeGraph.Tests  scenario and randomized tests (plain console runner)
 ```
 
@@ -1191,7 +1192,7 @@ that a check costs that again only for a group in which something has moved.
 - **Not yet supported in git repositories:** Git LFS and other filters, sparse checkouts, partial clones, SHA-256 repositories.
   Submodules are versioned but not looked into. Files that are not UTF-8 text, or over 4 MB, are versioned as a whole.
 - **The server is a first version.** One repository, one password, no users, reviews or builds.
-- **The git library is new.** `src/Lokad.Git` is days old and by one author, and our side of the transfers is newer still. Our tests compare both
+- **Its git is new.** Neither the part that comes from Lokad/Git nor the transfers have been in use for long. The tests compare both
   with the real git. Tried so far: everything with GitHub from Windows,
   with git's own server side and with our own. Not tried: Azure DevOps, and
   sign-ins that are not a name with a password or token.
