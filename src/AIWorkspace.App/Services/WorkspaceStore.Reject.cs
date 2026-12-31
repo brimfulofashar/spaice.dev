@@ -40,7 +40,7 @@ public sealed partial class WorkspaceStore
     /// Rejects a task, with its open sub-tasks: they are closed, and what they changed is kept to look at but not recorded.
     /// What waited for it goes on without it.
     /// </summary>
-    /// <param name="why">The user's reason, for the task's history.</param>
+    /// <param name="why">The user's reason, for the task's history and for the agents that go on without it, or with it later.</param>
     public async Task Reject(string id, string? why = null)
     {
         if (Task(id) is not { Done: false } t || _closing.Contains(id)) return;
@@ -95,7 +95,7 @@ public sealed partial class WorkspaceStore
             var files = kept.GetValueOrDefault(x.Id);
             _kept.Remove(x.Id);
             x.Kept = files > 0 ? x.Base : null;
-            (x.Done, x.Rejected, x.RejectedWith, x.Auto) = (true, true, x == t ? null : t.Id, false);
+            (x.Done, x.Rejected, x.RejectedWith, x.RejectedFor, x.Auto) = (true, true, x == t ? null : t.Id, why?.Trim() ?? "", false);
             _closing.Remove(x.Id);
             _strays.Remove(x.Id);
             LetGo(x);
@@ -140,7 +140,23 @@ public sealed partial class WorkspaceStore
 
     /// <summary>The rejected parts of a plan that a part of it was to build on; all of them for the task itself, which comes last.</summary>
     private List<WorkTask> DoesWithout(WorkTask t)
-        => PartsOf(Task(t.PartOf) ?? t).Where(x => x != t && x is { Rejected: true, Recordings.Count: 0 } && (t.Parts is not null || t.Uses.Contains(FeatureOf(x)))).ToList();
+        => RejectedParts(t).Where(x => t.Parts is not null || t.Uses.Contains(FeatureOf(x))).ToList();
+
+    /// <summary>The parts of the plan a task belongs to that the user rejected, and that left nothing in their features.</summary>
+    private List<WorkTask> RejectedParts(WorkTask t)
+        => PartsOf(Task(t.PartOf) ?? t).Where(x => x != t && x is { Rejected: true, Recordings.Count: 0 }).ToList();
+
+    /// <summary>What an agent is told of why the user rejected a task: ", saying: “…”", or nothing when they didn't say.</summary>
+    private static string Saying(WorkTask t) => t.RejectedFor is { Length: > 0 } why ? $", saying: “{OneLine(why, 600)}”" : "";
+
+    /// <summary>
+    /// A prompt with what the agent can't know: that the user had rejected the task, and why. It goes with the first prompt
+    /// after the task was taken up again, since the agent's session holds nothing of it. An agent's own command is left as it is.
+    /// </summary>
+    private static string WithRejection(WorkTask t, string text)
+        => t.RejectedFor is null || text.StartsWith('/') ? text
+            : $"{text}\n\n(Since your last reply the user rejected this task{Saying(t)}. They have now taken it up again, with the edits it had. "
+              + (t.RejectedFor.Length > 0 ? "Keep to what they said, unless this prompt says otherwise.)" : "They gave no reason.)");
 
     private static void Open(WorkTask t) => (t.Done, t.Rejected, t.RejectedWith) = (false, false, null);
 

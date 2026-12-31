@@ -159,6 +159,15 @@ public sealed partial class Repository
 
         string? User(CodeView v, string file, int line) => v.UnitAt(file, line) is { } u && all.Resolve(u) is var id && from.ContainsKey(id) ? id : null;
         string? Used(CodeView v, Resolve.Symbol s) => v.UnitOf(s) is { } u ? all.Resolve(u) : null;
+        // With the others there, a page or method that they changed too has their lines as well: what those use is theirs.
+        var lines = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+        bool Wrote(string user, string file, int line)
+        {
+            if (view.TextAt(file, line) is not { Length: > 0 } text) return true;
+            if (!lines.TryGetValue(user, out var own))
+                lines[user] = own = ChangeGraph.Text.Lines.Split(here.Units[from[user]].Text).Select(l => l.Trim()).ToHashSet(StringComparer.Ordinal);
+            return own.Contains(text);
+        }
         void Found(string user, string used, string file, int line, bool sure)
         {
             if (!all.Units.TryGetValue(used, out var unit) || found.ContainsKey((user, used))) return;
@@ -174,7 +183,7 @@ public sealed partial class Repository
         static string Key(string? unit, Resolve.Symbol s) => unit + "#" + s.Label;
         var known = (alone?.Map.Uses ?? []).Where(u => u.Sure).Select(u => (User(alone!, u.FromFile, u.Line), Key(Used(alone!, u.To), u.To))).ToHashSet();
         foreach (var u in view.Map.Uses.Where(u => files.Contains(u.FromFile)).OrderByDescending(u => u.Sure).ThenBy(u => u.Line))
-            if (User(view, u.FromFile, u.Line) is { } user && Used(view, u.To) is { } used && (!has.Contains(used) || u.Sure && !known.Contains((user, Key(used, u.To))))) Found(user, used, u.FromFile, u.Line, u.Sure);
+            if (User(view, u.FromFile, u.Line) is { } user && Used(view, u.To) is { } used && (!has.Contains(used) || u.Sure && !known.Contains((user, Key(used, u.To)))) && Wrote(user, u.FromFile, u.Line)) Found(user, used, u.FromFile, u.Line, u.Sure);
         // A call that does not fit what the feature has, and fits once the others are there.
         var wrong = view.Map.Misfits.SelectMany(m => m.To.Select(s => (User(view, m.FromFile, m.Line), Used(view, s)))).ToHashSet();
         foreach (var m in alone?.Map.Misfits ?? [])
@@ -182,7 +191,7 @@ public sealed partial class Repository
                 if (User(alone!, m.FromFile, m.Line) is { } user && Used(alone!, s) is { } used && !wrong.Contains((user, used))) Found(user, used, m.FromFile, m.Line, true);
         foreach (var l in view.Map.Loose.Where(l => files.Contains(l.FromFile)))
             foreach (var s in l.Candidates)
-                if (User(view, l.FromFile, l.Line) is { } user && Used(view, s) is { } used && !has.Contains(used)) Found(user, used, l.FromFile, l.Line, false);
+                if (User(view, l.FromFile, l.Line) is { } user && Used(view, s) is { } used && !has.Contains(used) && Wrote(user, l.FromFile, l.Line)) Found(user, used, l.FromFile, l.Line, false);
         return found.Values.ToList();
     }
 

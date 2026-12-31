@@ -111,7 +111,7 @@ When you don't want what a task did, press **Reject** or type `/reject`. You can
 - **Its open sub-tasks are rejected with it.** Those that are done stay done.
 - **Nothing waits for it any more.** If it was part of a [plan](Plans.md), press **Continue the plan** to go on without it.
 
-Changed your mind? Click the task's box, or type `/reopen`. Its changes and its conversation come back, and you can go on where it stopped.
+Changed your mind? Click the task's box, or type `/reopen`. Its changes and its conversation come back, and you can go on where it stopped. With your next prompt the agent is told that you had turned the task down, and the reason if you gave one.
 
 You can't reject a task that is done, since its changes are in the feature already. Start a new task to change them.
 

@@ -99,7 +99,7 @@ Needs only the .NET 10 SDK, on any OS. There are no NuGet packages and no native
 
 ```sh
 dotnet build
-dotnet run --project tests/ChangeGraph.Tests        # 156 tests, incl. randomized ones (25 of them compare with git, and are skipped without it)
+dotnet run --project tests/ChangeGraph.Tests        # 163 tests, incl. randomized ones (25 of them compare with git, and are skipped without it)
 scripts/demo.sh                                       # walkthrough with the CLI
 ```
 

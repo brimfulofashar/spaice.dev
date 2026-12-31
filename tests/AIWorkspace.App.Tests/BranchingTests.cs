@@ -341,4 +341,33 @@ public class BranchingTests
         app.NewFeature("Latest", app.RootNode);
         Assert.Contains("can't be called Latest", app.Store.Problem?.Text);
     }
+
+    [AvaloniaFact]
+    public void Features_that_change_the_same_page_are_not_linked_by_what_the_other_added()
+    {
+        using var app = new AppHarness();
+        List<string> UsedBy(string f) => app.Store.Sol(app.Project.Id)!.UsesOf().GetValueOrDefault(f, []).ToList();
+        void Do(string feature, string text, Action work)
+        {
+            app.Store.SelectNode(WorkspaceStore.NodeId(app.Project.Id, feature));
+            app.Store.ClearTask();
+            app.Prompt(text, work);
+            app.Done(app.Store.U.Task!);
+        }
+        void Page(string find, string with) => app.Write("index.html", app.Read("index.html").Replace(find, with));
+
+        app.NewFeature("Footer");
+        Do("Footer", "Style the footer", () =>
+        {
+            app.Write("css/footer.css", "footer {\n  color: white;\n}\n");
+            Page("</head>", "  <link rel=\"stylesheet\" href=\"css/footer.css\">\n</head>");
+        });
+        Do("Banner", "Round corners", () => app.Write("css/banner.css", app.Read("css/banner.css") + ".round {\n  border-radius: 8px;\n}\n"));
+        Assert.DoesNotContain("footer.css", app.Read("index.html"));
+        Assert.Empty(UsedBy("Banner"));
+
+        // What its own page names is a use.
+        Do("Banner", "Use the footer's style", () => Page("<body>", "<body>\n  <link rel=\"stylesheet\" href=\"css/footer.css\">"));
+        Assert.Equal(["Footer"], UsedBy("Banner"));
+    }
 }
