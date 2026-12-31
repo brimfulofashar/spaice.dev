@@ -59,6 +59,33 @@
   </Style>
   <Style Selector="Button.crumb TextBlock"><Setter Property="TextTrimming" Value="CharacterEllipsis" /></Style>
 
+  <Style Selector="Button.worktext"><Setter Property="MaxWidth" Value="520" /></Style>
+  <Style Selector="Button.worktext TextBlock"><Setter Property="Foreground" Value="{DynamicResource WsSelB}" /></Style>
+  <Style Selector="Button.worktext TextBlock.warn"><Setter Property="Foreground" Value="{DynamicResource WsDelInk}" /></Style>
+
+  <!-- all work, in a drawer over the blades -->
+  <Style Selector="Border.drawer">
+    <Setter Property="Background" Value="{DynamicResource WsBox}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource WsLine}" />
+    <Setter Property="BorderThickness" Value="1,0,0,0" />
+    <Setter Property="BoxShadow" Value="{DynamicResource WsShadow}" />
+    <Setter Property="HorizontalAlignment" Value="Right" />
+    <Setter Property="Width" Value="400" />
+  </Style>
+  <Style Selector="Border.drawer StackPanel.group"><Setter Property="Margin" Value="0,10,0,4" /></Style>
+  <Style Selector="StackPanel.work"><Setter Property="Margin" Value="0,2,0,6" /></Style>
+  <Style Selector="StackPanel.work TextBlock.more"><Setter Property="Margin" Value="31,0,0,2" /></Style>
+  <Style Selector="StackPanel.work TextBlock.more.warn"><Setter Property="Foreground" Value="{DynamicResource WsDelInk}" /></Style>
+  <Style Selector="StackPanel.work StackPanel.does"><Setter Property="Margin" Value="28,0,0,0" /></Style>
+  <!-- the icon of a kind of work: in the drawer, the top bar and beside a feature -->
+  <Style Selector="PathIcon.work"><Setter Property="Width" Value="12" /><Setter Property="Height" Value="12" /></Style>
+  <Style Selector="PathIcon.work.working"><Setter Property="Foreground" Value="{DynamicResource WsAddInk}" /></Style>
+  <Style Selector="PathIcon.work.waiting, PathIcon.work.ended"><Setter Property="Foreground" Value="{DynamicResource WsMuted}" /></Style>
+  <Style Selector="PathIcon.work.you"><Setter Property="Foreground" Value="{DynamicResource WsAcc}" /></Style>
+  <Style Selector="PathIcon.work.clash"><Setter Property="Foreground" Value="{DynamicResource WsDelInk}" /></Style>
+  <Style Selector="StackPanel.marks"><Setter Property="Margin" Value="8,0,8,0" /></Style>
+  <Style Selector="StackPanel.marks TextBlock"><Setter Property="FontSize" Value="11" /><Setter Property="Foreground" Value="{DynamicResource WsMuted}" /></Style>
+
   <!-- blades -->
   <Style Selector="Border.blade">
     <Setter Property="Background" Value="{DynamicResource WsBlade}" />

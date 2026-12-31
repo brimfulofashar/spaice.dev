@@ -302,9 +302,9 @@ public sealed partial class WorkspaceStore
             "cd" => CdOptions(arg),
             "log" or "diff" or "why" => (Changes()?.Rows.Select(r => r.Path) ?? []),
             "peek" => Enum.GetValues<Blade>().Select(b => b.ToString().ToLowerInvariant()),
-            "jobs" => [.. _jobs.Select(j => j.Number.ToString()), "clear", "most "],
+            "jobs" => [.. Work().Select(w => w.Number.ToString()), WorkOpen ? "close" : "open", "clear", "most "],
             "folder" => ["open", "show"],
-            "stop" => ["all"],
+            "stop" => [.. Work().Where(w => w.CanStop).Select(w => w.Number.ToString()), "all"],
             "check" => ["show", "fix", "stop"],
             "handover" => ["go", "wait", "here", "open", "drop"],
             "done" => ["here", "move"],
@@ -743,6 +743,11 @@ public sealed partial class WorkspaceStore
 
     internal Task CmdStop(string args)
     {
+        if (args.Trim() is { Length: > 0 } a && a.All(char.IsAsciiDigit))
+        {
+            if (Numbered(a) is { } one && (StopWorkOn(one) ?? $"Nothing goes on for “{one.Title}” that can be stopped.") is { Length: > 0 } told) Out(told);
+            return Done;
+        }
         if (_command is { } c)
         {
             c.Cancel();
@@ -750,11 +755,9 @@ public sealed partial class WorkspaceStore
         }
         var all = args.Trim().Equals("all", StringComparison.OrdinalIgnoreCase);
         // A task that waits for another feature isn't at work itself: what it waits for is stopped, or not begun at all.
-        if (!all && Task(U.Task) is { } waiting && WaitsFor(waiting) is { } waited)
+        if (!all && Task(U.Task) is { } waiting && WaitsFor(waiting) is not null)
         {
-            if (!_running.ContainsKey(waited.Id)) { HandOverDrop(waiting.Id); return Done; }
-            Stop(waited.Id);
-            Out($"Stopping the work on “{waited.Title}” in /{FeatureOf(waited)}.");
+            if (StopWorkOn(waiting) is { Length: > 0 } said) Out(said);
             return Done;
         }
         var keys = !all && Task(U.Task) is { } t && _running.ContainsKey(t.Id) ? [t.Id]
@@ -763,7 +766,7 @@ public sealed partial class WorkspaceStore
         if (keys.Count == 0) { Out(checking ? "The check is stopped." : "Nothing is running."); return Done; }
         if (keys.Count > 1 && !all)
         {
-            Err($"{Plural(keys.Count, "agent")} are at work here: open the task to stop (/jobs lists them), or /stop all.");
+            Err($"{Plural(keys.Count, "agent")} are at work here: /stop <number> stops one (/jobs lists them), /stop all stops them all.");
             return Done;
         }
         foreach (var k in keys) Stop(k);

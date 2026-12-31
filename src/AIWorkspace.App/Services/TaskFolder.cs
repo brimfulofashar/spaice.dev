@@ -25,6 +25,18 @@ public interface IWorkFolder
     void LookAgain();
 }
 
+/// <summary>The edits in a folder at one moment.</summary>
+public sealed class FolderEdits(GitFiles files, List<string> paths, GitFiles before)
+{
+    public IReadOnlyList<string> Paths => paths;
+
+    /// <summary>A file with the edits, or null when it isn't there.</summary>
+    public string? Now(string path) => files.ContainsKey(path) ? files[path] : null;
+
+    /// <summary>The file before them, or null when it wasn't there.</summary>
+    public string? Before(string path) => before.ContainsKey(path) ? before[path] : null;
+}
+
 /// <summary>
 /// The folder one task works in: a copy of its feature's files, beside the app's own data, so that tasks don't get in
 /// each other's way or the user's. For git it is a linked worktree of the project's repository (as "git worktree add"
@@ -152,6 +164,24 @@ public sealed class TaskFolder : IWorkFolder
             _look = look;
             return look;
         }
+    }
+
+    /// <summary>The edits as they were read last.</summary>
+    public FolderEdits Edits()
+    {
+        var (files, edited, before) = Look();
+        return new(files, edited, before);
+    }
+
+    /// <summary>
+    /// The edits as they are now, while an agent goes on making them: nothing is kept of it, and nobody waits for it. What
+    /// an agent commits there isn't seen until the folder is looked at again after its run.
+    /// </summary>
+    public FolderEdits Peek()
+    {
+        var git = GitRepo.Open(Folder);
+        var files = git.FilesOnDisk(out var edited);
+        return new(files, edited, git.FilesOf(Commit));
     }
 
     public void LookAgain()

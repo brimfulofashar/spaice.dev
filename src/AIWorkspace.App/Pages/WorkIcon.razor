@@ -1,0 +1,17 @@
+@* The icon of a kind of work, the same in the top bar, the drawer and beside a feature; or, without one, of two tasks that change the same places. *@
+<PathIcon Classes="@("work " + Look.Name)" Data="@Look.Icon" VerticalAlignment="VerticalAlignment.Center" ToolTip.Tip="@Tip" AutomationProperties.Name="@Tip" />
+
+@code {
+    [Parameter] public WorkKind? Kind { get; set; }
+
+    [Parameter] public string? Tip { get; set; }
+
+    (string Name, A.Media.Geometry Icon) Look => Kind switch
+    {
+        WorkKind.Working => ("working", Icons.Working),
+        WorkKind.Waiting => ("waiting", Icons.Waiting),
+        WorkKind.You => ("you", Icons.ForYou),
+        WorkKind.Ended => ("ended", Icons.Ended),
+        _ => ("clash", Icons.Clash),
+    };
+}

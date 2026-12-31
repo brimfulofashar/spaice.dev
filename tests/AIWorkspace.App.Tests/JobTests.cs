@@ -77,9 +77,9 @@ public class JobTests
         Run(app, "/cd /Menu");
         Assert.Empty(Jobs(app));
         Run(app, "/jobs");
-        Assert.Equal("Nothing is going on, and nothing ended while you were elsewhere.", app.Store.Shell[^1].Text);
-        Run(app, "/jobs 1");
-        Assert.Equal(("err", "There's no job 1. /jobs lists them."), (app.Store.Shell[^1].Who, app.Store.Shell[^1].Text));
+        Assert.Equal("[1] edits not recorded yet: Make the banner red in /Banner", app.Store.Shell[^1].Text);
+        Run(app, "/jobs 2");
+        Assert.Equal(("err", "There's no job 2. /jobs lists them."), (app.Store.Shell[^1].Who, app.Store.Shell[^1].Text));
     }
 
     [AvaloniaFact]
@@ -125,12 +125,13 @@ public class JobTests
         Assert.Equal("[2] problem: Make the banner red in /Banner", Line(app));
         app.Screenshot("65-jobs");
         app.Click(app.ButtonWithText("1 more"));
-        Assert.Equal("[1] answered: What is this?\n[2] problem: Make the banner red in /Banner", app.Store.Shell[^1].Text);
+        Assert.Equal("[1] answered: What is this?\n[2] problem: Make the banner red in /Banner\n    Out of tokens.", app.Store.Shell[^1].Text);
 
         app.Click(app.All<Button>().First(b => Avalonia.Automation.AutomationProperties.GetName(b) == "Drop the reports"));   // both chats have it
         Assert.Empty(Jobs(app));
         Assert.Equal("/jobs clear", app.Store.Shell[^1].Text);
-        Assert.Equal(["clear", "most "], app.Store.Suggest("/jobs ").Select(s => s.Label));
+        // Its edits are still there to record or discard.
+        Assert.Equal(["2", "open", "clear", "most "], app.Store.Suggest("/jobs ").Select(s => s.Label));
     }
 
     [AvaloniaFact]

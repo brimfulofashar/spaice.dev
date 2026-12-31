@@ -169,6 +169,12 @@ public sealed class HandOverTests
         app.Screenshot("90-handover-in-line");
         app.Store.SelectNode(NodeOf(app, "Footer"));
         Assert.Contains("waiting for a change in /Footer: Add a sale banner in /Banner", app.Store.JobsElsewhere().Select(app.Store.JobText));
+        // The list of all work says who waits for whom.
+        var item = app.Store.Work().Single(w => w.Task == t);
+        Assert.Equal((WorkKind.Waiting, true, $"waits for “{r.Title}” there, which starts when “Make the footer grey” is out of the way"), (item.Kind, item.CanStop, item.Why));
+        Assert.Equal(2, app.Store.Work().Count);
+        app.Wait(app.Store.Submit("/jobs open")!);
+        app.Screenshot("92-who-waits");
 
         hold.SetResult();
         app.Wait(going);

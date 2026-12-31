@@ -81,6 +81,7 @@ public sealed partial class WorkspaceStore
             t.Plan is not null ? "plan to review" : null,
             t is { Queued: not null, Done: false } && t.Plan is null && !running ? t.AskedBy is null ? "waits for its turn in the plan" : "not begun yet" : null,
             StraysOf(t).Count > 0 ? "changed other features' files" : null,
+            OverlapsOf(t) is [{ Clash: true } same, ..] ? $"changes the same places as “{Task(same.Other)!.Title}”" : null,
             IsRecording(t.Id) ? "being recorded" : HasEdits(t) ? "edits not recorded yet" : null,
         }.OfType<string>().ToList();
         return states.Count == 0 ? null : string.Join(" · ", states);

@@ -15,7 +15,22 @@ public static class Icons
     /// <summary>Dark colours.</summary>
     public static readonly Geometry Moon = Lines("M16.9 12.1 A7.2 7.2 0 1 1 7.9 3.1 A5.8 5.8 0 0 0 16.9 12.1 Z");
 
-    static Geometry Lines(string path) => Geometry.Parse(path).GetWidenedGeometry(new Pen(Brushes.Black, 1.1, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round));
+    /// <summary>An agent is at work. This and the next four are our own too, heavier, since they are drawn smaller.</summary>
+    public static readonly Geometry Working = Geometry.Parse("M6 3.6 A0.9 0.9 0 0 1 7.4 2.9 L16.4 9.2 A1 1 0 0 1 16.4 10.8 L7.4 17.1 A0.9 0.9 0 0 1 6 16.4 Z");
+
+    /// <summary>It waits: a clock.</summary>
+    public static readonly Geometry Waiting = Lines("M17.5 10 A7.5 7.5 0 1 1 2.5 10 A7.5 7.5 0 1 1 17.5 10 Z M10 5.6V10.4L13 12.2", 1.9);
+
+    /// <summary>It needs the user: a speech bubble.</summary>
+    public static readonly Geometry ForYou = Lines("M4 3.5H16 A1.5 1.5 0 0 1 17.5 5V12.5A1.5 1.5 0 0 1 16 14H10L6 17.5V14H4A1.5 1.5 0 0 1 2.5 12.5V5A1.5 1.5 0 0 1 4 3.5Z M6.5 7.2H13.5 M6.5 10.3H11", 1.9);
+
+    /// <summary>It ended.</summary>
+    public static readonly Geometry Ended = Lines("M3.5 10.8L7.8 15L16.5 5.5", 2.2);
+
+    /// <summary>Two tasks change the same places: a warning sign.</summary>
+    public static readonly Geometry Clash = Lines("M10 2.8L18 16.8H2Z M10 8V11.8 M10 14.2V14.4", 1.9);
+
+    static Geometry Lines(string path, double weight = 1.1) => Geometry.Parse(path).GetWidenedGeometry(new Pen(Brushes.Black, weight, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round));
 
     /// <summary>Add.</summary>
     public static readonly Geometry Add = StreamGeometry.Parse("M10 2.5C10.2761 2.5 10.5 2.72386 10.5 3V9.5H17C17.2761 9.5 17.5 9.72386 17.5 10C17.5 10.2761 17.2761 10.5 17 10.5H10.5V17C10.5 17.2761 10.2761 17.5 10 17.5C9.72386 17.5 9.5 17.2761 9.5 17V10.5H3C2.72386 10.5 2.5 10.2761 2.5 10C2.5 9.72386 2.72386 9.5 3 9.5H9.5V3C9.5 2.72386 9.72386 2.5 10 2.5Z");

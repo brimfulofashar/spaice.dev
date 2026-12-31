@@ -111,9 +111,12 @@ Folder names are checked against Windows' rules by spaice itself, because .NET's
 | Done | Records the edits in the feature, with the title as the reason and the agent's final reply. It sends nothing to GitHub | `/done`, or Space in the tree |
 | Reopen | A done task takes no prompts until it is marked as not done. Finishing it again adds a second recording | `/reopen` |
 | Discard edits | Throws away the task's edits not recorded yet, or, in a feature, those made by hand in the solution folder | `/discard`, asks first |
-| Stop | Ends the agent's run, or a running `!command` | `/stop [all]`, Esc |
-| A folder per task | Each task works in its own copy of its feature's files, beside the app's data. It survives a restart and is removed when the task is done or deleted. The edits reach the feature, and the solution folder if it shows that feature, when the task is done | `/folder [open]`, **Open folder** |
+| Stop | Ends the agent's run, or a running `!command` | `/stop [<number>, all]`, Esc |
+| A folder per task | Each task works in its own copy of its feature's files, beside the app's data. It survives a restart and is removed when the task is done or deleted. The edits reach the feature, and the solution folder if it shows that feature, when the task is done | `/folder [open [<number>]]`, **Open folder** |
 | Several at once | Tasks run side by side, in one feature or several. Three agents work at once unless you change it; further prompts wait their turn. A task and its sub-tasks take turns | `/jobs most <n>` |
+| A list of all work | The top bar counts what is at work, waits, needs you or has ended, in every project. A click lists it: each task with how it is doing, what it waits for and why, with buttons to go there, open its folder or stop it. It is a drawer over the blades, which stay where they are. It closes with Esc, or when you go to a task | click the count, or `/jobs open`, `/jobs close` |
+| Work beside a feature | Icons after a feature's name say that an agent is at work there, that something waits, that something needs you, or that two tasks change the same places, with a number when there are several. Pointing at one names the tasks. A folded feature shows those of the features under it | automatic |
+| Two tasks in the same file | Said while the agents are still at work. When two open tasks change the same places, in one feature or two, both chats say so once, and it shows in the Tasks blade, the list and the top bar. Other places in the same file only show in the list. Nobody is stopped: you can stop one, or let both go on | automatic |
 | Check after recording | The project's build or test commands run on the feature after each recorded task. The tree says checking, passes or fails; a failure shows the end of what the command said, with a button to have the last task's agent fix it | `/check`, `/check show`, `fix`, `stop` |
 | Handing work over | An agent that needs a change in another feature asks for it. It becomes a small task there: made by the same agent when nobody works there, after the run that is going on otherwise. With unrecorded edits there and nobody at work, you choose. The first agent then goes on by itself | `/handover [go, wait, here, open, drop]` |
 | Edits that belong elsewhere | A task that changed files that mainly belong to another feature isn't recorded until you say whether they move there or stay | `/done move`, `/done here` |
@@ -368,44 +371,46 @@ All commands: `/help` `/cd` `/ls` `/project` `/feature` `/period` `/assign` `/ta
 | 81 | In a feature or project the work stays in the order it happened: going back to a task adds a block at the end | Agreed | Nothing already read moves, and the newest is always at the bottom |
 | 82 | The chat under the tasks shows the picked task only | Agreed | The Chat blade already shows the feature and the project |
 | 83 | Work going on elsewhere is one line above the prompt, gone once you have been there | Agreed | As a shell reports its background jobs. How it goes comes first in the line, since a narrow chat cuts the end |
-| 84 | A plan's parts show under the task that started them | Agreed | Each is a task in its own feature, so the task's chat only said that they were made |
-| 85 | Light and dark both have soft tones: nothing is pure white or pure black | Owner | The light cards were pure white, and the dark background was almost black |
-| 86 | The window follows the system until the user picks light or dark | Agent | As before for whoever picks nothing. The button switches between the two; going back to the system's is a command |
-| 87 | What is picked is filled in, without a border, the same in every list | Owner | Projects and files had a border and the trees and History had none, for no reason but how each was built |
+| 84 | All work is one list in a drawer over the blades, with icons beside the features | Owner | A list under the top bar pushed all the blades down. The icons say where something goes on without opening it |
+| 85 | Two tasks in the same places get a warning, and nobody is stopped | Agreed | You can stop one early, or let both carry on, since the second task's agent puts the two together anyway |
+| 86 | A plan's parts show under the task that started them | Agreed | Each is a task in its own feature, so the task's chat only said that they were made |
+| 87 | Light and dark both have soft tones: nothing is pure white or pure black | Owner | The light cards were pure white, and the dark background was almost black |
+| 88 | The window follows the system until the user picks light or dark | Agent | As before for whoever picks nothing. The button switches between the two; going back to the system's is a command |
+| 89 | What is picked is filled in, without a border, the same in every list | Owner | Projects and files had a border and the trees and History had none, for no reason but how each was built |
 
 ### 4.7 The website
 
 | # | Decision | Who | Why, and what it replaced |
 |---|---|---|---|
-| 88 | One page on GitHub Pages, from the root of this repository | Owner | The first version, in a `docs` folder, was deleted |
-| 89 | The program is downloaded from GitHub releases, always as `spaice.exe` | Agreed | GitHub refuses files over 100 MB in a repository |
-| 90 | Sell the benefits, in plain words that don't sound written by AI | Owner | |
-| 91 | Work with any agent, and name no operating system | Owner | Agents are named only where it makes a difference |
-| 92 | Always dark | Owner | |
-| 93 | No invented quotes, numbers or customers | Agent | |
-| 94 | Section titles of the form "Reuse not Rebuild" | Owner | The one on commands is "Keys or Clicks", because both are fine |
-| 95 | Compare "Merge, then release" with "Pick features, then release", in git-flow diagrams | Owner | The right-hand one shows a buggy feature left out of the next release |
-| 96 | Say plainly that Codex and Antigravity support hasn't been proven | Agent | To come out once each has done a real task |
-| 97 | A line over the banner's window, from top to bottom, is dragged left and right: fully left shows all the blades, fully right just the chat, and the blades fold one by one in between | Owner | It was one fixed picture |
-| 98 | That window is HTML made to match the app, not a row of screenshots | Agent | The chat's text wraps differently at every width, so pictures would jump or weigh megabytes. It has to be kept in step with the app by hand |
-| 99 | Three cards under the window, one for each view (everything, chat beside changes, chat alone). The one the line is nearest to is lit, and a click takes the line there | Owner | Notes laid over the window covered the blades and only spoke of one position |
-| 100 | A switch in the title bar of the banner's window shows the app in its light or its dark colours. It opens in light | Owner | The app has both. The page itself stays dark, so a light window stands out more |
-| 101 | "Keys or Clicks" is the title over the banner's window, and its points are in the three cards, three to each. It has no section of its own | Owner | The section was very long, and the cards make the same point. The rest of it is in the user guide |
+| 90 | One page on GitHub Pages, from the root of this repository | Owner | The first version, in a `docs` folder, was deleted |
+| 91 | The program is downloaded from GitHub releases, always as `spaice.exe` | Agreed | GitHub refuses files over 100 MB in a repository |
+| 92 | Sell the benefits, in plain words that don't sound written by AI | Owner | |
+| 93 | Work with any agent, and name no operating system | Owner | Agents are named only where it makes a difference |
+| 94 | Always dark | Owner | |
+| 95 | No invented quotes, numbers or customers | Agent | |
+| 96 | Section titles of the form "Reuse not Rebuild" | Owner | The one on commands is "Keys or Clicks", because both are fine |
+| 97 | Compare "Merge, then release" with "Pick features, then release", in git-flow diagrams | Owner | The right-hand one shows a buggy feature left out of the next release |
+| 98 | Say plainly that Codex and Antigravity support hasn't been proven | Agent | To come out once each has done a real task |
+| 99 | A line over the banner's window, from top to bottom, is dragged left and right: fully left shows all the blades, fully right just the chat, and the blades fold one by one in between | Owner | It was one fixed picture |
+| 100 | That window is HTML made to match the app, not a row of screenshots | Agent | The chat's text wraps differently at every width, so pictures would jump or weigh megabytes. It has to be kept in step with the app by hand |
+| 101 | Three cards under the window, one for each view (everything, chat beside changes, chat alone). The one the line is nearest to is lit, and a click takes the line there | Owner | Notes laid over the window covered the blades and only spoke of one position |
+| 102 | A switch in the title bar of the banner's window shows the app in its light or its dark colours. It opens in light | Owner | The app has both. The page itself stays dark, so a light window stands out more |
+| 103 | "Keys or Clicks" is the title over the banner's window, and its points are in the three cards, three to each. It has no section of its own | Owner | The section was very long, and the cards make the same point. The rest of it is in the user guide |
 
 ### 4.8 How spaice is built and released
 
 | # | Decision | Who | Why, and what it replaced |
 |---|---|---|---|
-| 102 | Avalonia, with the interface written in Razor through Blazonia, and MarkView for Markdown | Owner | |
-| 103 | BlazorTextDiff for the diffs, with a renderer of our own | Owner | It draws web pages, so its comparison was kept and the drawing rewritten |
-| 104 | One self-contained program: no installer, no .NET needed | Agreed | |
-| 105 | Tests drive the real window without showing it, with a stand-in for the agent | Agent | The test with the real Claude Code runs only when asked, since it uses the account |
-| 106 | v2.0.0 rather than v1.5.0 for the new ChangeGraph | Agreed | Older projects can't be opened as they are |
-| 107 | Files end their lines with LF in every checkout | Agreed | Nine tests failed on a Windows checkout |
-| 108 | The libraries are in this repository as plain copies with our changes | Owner | They existed on one computer only, and a fresh clone didn't build |
-| 109 | `AGENTS.md` holds the rules; `CLAUDE.md`, `GEMINI.md` and Copilot's file lead to it | Owner | One place to keep current |
-| 110 | README, `AGENTS.md`, the website, the user guide and this file are brought up to date before every commit | Owner | |
-| 111 | `bin`, `obj` and `dist` are ignored | Owner | |
+| 104 | Avalonia, with the interface written in Razor through Blazonia, and MarkView for Markdown | Owner | |
+| 105 | BlazorTextDiff for the diffs, with a renderer of our own | Owner | It draws web pages, so its comparison was kept and the drawing rewritten |
+| 106 | One self-contained program: no installer, no .NET needed | Agreed | |
+| 107 | Tests drive the real window without showing it, with a stand-in for the agent | Agent | The test with the real Claude Code runs only when asked, since it uses the account |
+| 108 | v2.0.0 rather than v1.5.0 for the new ChangeGraph | Agreed | Older projects can't be opened as they are |
+| 109 | Files end their lines with LF in every checkout | Agreed | Nine tests failed on a Windows checkout |
+| 110 | The libraries are in this repository as plain copies with our changes | Owner | They existed on one computer only, and a fresh clone didn't build |
+| 111 | `AGENTS.md` holds the rules; `CLAUDE.md`, `GEMINI.md` and Copilot's file lead to it | Owner | One place to keep current |
+| 112 | README, `AGENTS.md`, the website, the user guide and this file are brought up to date before every commit | Owner | |
+| 113 | `bin`, `obj` and `dist` are ignored | Owner | |
 
 ---
 
@@ -491,7 +496,7 @@ All commands: `/help` `/cd` `/ls` `/project` `/feature` `/period` `/assign` `/ta
 **To decide**
 - **Moving a made feature to another parent.** Agreed as the next step after rearranging the proposal and the order. A feature with work needs its work moved along.
 - **Every agent's brief, kept current.** Tell Codex and Antigravity about work recorded since a long task began. Suggested, not started.
-- **Next steps for working side by side.** One list of all running tasks, showing who waits for whom, with a warning when two change the same file; then the parts of a plan at once. Agreed as the next steps, not started.
+- **Next step for working side by side.** The parts of a plan at once. Agreed as the next step, not started.
 - **A real task that hands work over**, with each of the agents.
 - **Fetching others' commits and undoing a deletion inside spaice**, so that nobody needs `cg`. The library can do both.
 - **A real task with Codex and with Antigravity**, after which the caution on the website can go.

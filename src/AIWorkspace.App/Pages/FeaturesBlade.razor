@@ -89,6 +89,7 @@
     AC.TreeView? _dragged;
     HashSet<string> _folded = [], _selSub = [], _uses = [], _by = [], _usedNodes = [];
     List<string> _checked = [], _used = [];
+    ILookup<string, WorkItem> _work = Array.Empty<WorkItem>().ToLookup(w => "");
     string _release = "";
     bool _filtering;
 
@@ -121,10 +122,21 @@
         _selSub = n is null ? [] : S.Subtree(n.Id).ToHashSet();
         (_uses, _by) = n is not null && S.HasDependencies(p.Id) ? S.LinksOf(n.Id) : ([], []);
         _filtering = S.Filtering;
+        _work = S.Work().Where(w => w.Kind != WorkKind.Ended).ToLookup(w => w.Task.Node);
         (_checked, _used) = S.Selection(p.Id);
         _usedNodes = _used.Select(f => WorkspaceStore.NodeId(p.Id, f)).ToHashSet();
         if (S.RForm is null) _release = "";
         _tree.Update(S.TopNodes(p.Id).SelectMany(Items).ToImmutableList());
+    }
+
+    /// <summary>What goes on in a feature, and in those under it when they are folded away: an icon for each kind of work, and one for tasks that change the same places.</summary>
+    IEnumerable<(WorkKind? Kind, string Tip, int Many)> MarksOf(FeatureNode n)
+    {
+        var here = _folded.Contains(n.Id) ? S.Subtree(n.Id).SelectMany(id => _work[id]).OrderBy(w => w.Kind).ThenBy(w => w.Number).ToList() : _work[n.Id].ToList();
+        foreach (var kind in here.GroupBy(w => w.Kind))
+            yield return (kind.Key, string.Join('\n', kind.Select(w => $"{w.Task.Title}: {w.State}")), kind.Count());
+        if (here.Where(w => w.Overlaps is [{ Clash: true }, ..]).ToList() is { Count: > 0 } same)
+            yield return (null, string.Join('\n', same.SelectMany(w => w.Overlaps.Where(o => o.Clash).Select(S.OverlapText)).Distinct()), 1);
     }
 
     /// <summary>The project's features as tree items, with a slot for a sub-feature being added.</summary>
@@ -342,7 +354,19 @@
                 {
                     <Border DockPanel.Dock="@AC.Dock.Right" Classes="count"><TextBlock Text="@count.ToString()" /></Border>
                 }
-                <TextBlock Text="@n.Name" TextTrimming="TextTrimming.CharacterEllipsis" VerticalAlignment="VerticalAlignment.Center" />
+                <DockPanel HorizontalAlignment="HorizontalAlignment.Left">
+                    <StackPanel DockPanel.Dock="@AC.Dock.Right" Classes="marks" Orientation="Orientation.Horizontal" Spacing="4">
+                        @foreach (var (kind, tip, many) in MarksOf(n))
+                        {
+                            <WorkIcon Kind="kind" Tip="@tip" />
+                            @if (many > 1)
+                            {
+                                <TextBlock Text="@many.ToString()" VerticalAlignment="VerticalAlignment.Center" />
+                            }
+                        }
+                    </StackPanel>
+                    <TextBlock Text="@n.Name" TextTrimming="TextTrimming.CharacterEllipsis" VerticalAlignment="VerticalAlignment.Center" />
+                </DockPanel>
             </DockPanel>
         }
     };

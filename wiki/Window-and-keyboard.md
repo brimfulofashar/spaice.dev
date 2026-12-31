@@ -44,6 +44,23 @@ A prompt that has to wait for another agent says `waiting for its turn`, and a t
 - **See them all** with `/jobs`, if there are several.
 - **Drop the ones that ended** with **×**, or `/jobs clear`.
 
+### See all work at once
+
+The top right of the window counts the work in all your projects, for example `2 working · 1 waiting · 1 for you`. Click it to open the list, or type `/jobs open`. It lies over your blades without moving them:
+
+![The list of all work at the right, over the blades, and the same icons beside the features](../images/work-list.png)
+
+- **At work** is what agents are doing now.
+- **Waiting** says what each task waits for: its turn, a change in another feature, or a part of its plan.
+- **For you** is what needs you: a plan to review, a question, a problem, or edits you haven't recorded.
+- **Ended** is what finished while you were somewhere else.
+
+Click a task to go there. **Stop** stops it, and **Open folder** opens its copy of the files. A line in red says that another task [changes the same places in a file](Tasks.md#when-two-tasks-change-the-same-thing).
+
+The list closes when you go to a task, or with `Esc`, **×** or `/jobs close`. Until then, you can use everything beside it.
+
+The same icons stand beside each feature with work in it, so you can see where something is going on without opening the list. Point at one to see which tasks it's about. A folded feature shows the icons of the features under it.
+
 ## Make room
 
 - **Resize a blade** by dragging its right edge.
@@ -66,7 +83,7 @@ spaice starts in the colours your system uses, light or dark.
 |---|---|
 | `Alt+1` | Go to the chat |
 | `Alt+2` to `Alt+5` | Go to Projects, Features, Tasks or Changes |
-| `Esc` | In the chat box: stop the agent. In a dialog: cancel |
+| `Esc` | In the chat box: stop the agent. In a dialog: cancel. Otherwise: close the list of all work |
 
 **In the chat box**
 

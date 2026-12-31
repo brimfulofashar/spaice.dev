@@ -89,10 +89,10 @@ In the lists below, `< >` is something you fill in, `[ ]` is optional, and `|` m
 | `/done`, `/reopen` | Marks the task as done or not done |
 | `/done <move \| here>` | When a task [changed another feature's files](Tasks.md#when-a-task-changed-another-features-files): `move` records those there, `here` with this task |
 | `/handover [go \| wait \| here \| open \| drop]` | Shows the [change in another feature](Tasks.md#when-an-agent-needs-another-feature) a task waits for, or answers it. `go` makes it now, `wait` waits for the edits there, `here` makes it in this feature, `open` goes to it, `drop` goes on without it |
-| `/stop [all]` | Stops this task's agent, or a `!` command or check. `all` stops every agent in the project, and its checks |
+| `/stop [<number> \| all]` | Stops this task's agent, or a `!` command or check. With a number, the work `/jobs` lists under it. `all` stops every agent in the project, and its checks |
 | `/check [show \| fix \| stop]` | Runs the project's check commands on this feature now. `show` says how it went last, `fix` asks the agent to make it pass, `stop` stops it |
 | `/discard` | Throws away the task's edits not recorded yet, after asking. In a feature, those you made in the project's folder |
-| `/folder [open \| show]` | Says where the task's files and the project's folder are. `open` opens the task's folder; `show` puts this feature in the project's folder |
+| `/folder [open [<number>] \| show]` | Says where the task's files and the project's folder are. `open` opens the task's folder, or with a number that of the task `/jobs` lists under it; `show` puts this feature in the project's folder |
 | `/share` | Lets the task's chat go to GitHub, after asking |
 
 ## Plans
@@ -141,7 +141,7 @@ If nothing is ticked, `/publish` and `/release` tick the feature you're in and u
 | `/theme [light \| dark \| system]` | Light or dark colours, or whichever your system uses. On its own, says which it is |
 | `/close <features \| tasks \| changes \| file>` | Closes a blade, or the open file |
 | `/problem [fix \| dismiss]` | Shows the message at the top, does what it offers, or hides it |
-| `/jobs [<number> \| clear \| most <n>]` | Lists the work going on elsewhere and what ended there. With a number, goes to it. `clear` drops the ones that ended. `most 5` lets five agents work at once |
+| `/jobs [<number> \| open \| close \| clear \| most <n>]` | Lists all work: what agents are doing, what waits and for whom, and what needs you. With a number, goes to it. `open` shows the list over the blades, and `close` shuts it. `clear` drops the ones that ended. `most 5` lets five agents work at once |
 | `/more` | Shows more of what happened earlier in this feature or project |
 | `/clear` | Removes the commands typed in this feature or task, and those below it, from the chat. The conversation stays |
 

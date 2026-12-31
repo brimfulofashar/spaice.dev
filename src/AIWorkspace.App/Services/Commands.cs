@@ -30,10 +30,10 @@ public static class SpaiceCommands
         new("handover", "[go | wait | here | open | drop]", "Show the change in another feature this task waits for, or say how it goes on: go makes it now, wait holds it until the edits there are recorded, here has it made in this task's own feature, open goes to its task, drop goes on without it", (s, a) => s.CmdHandOver(a)),
         new("done", "[here | move]", "Mark the task as done: records its edits into the feature. Edits to files that mainly belong to another feature are asked about: here records them with this task, move in that feature", (s, a) => s.CmdDone(a)),
         new("reopen", "", "Mark the task as not done, to give it more prompts", (s, a) => s.CmdReopen(a)),
-        new("stop", "[all]", "Stop this task's agent, or the command or check that's running; all stops every agent in the project, and its checks", (s, a) => s.CmdStop(a)),
+        new("stop", "[<number> | all]", "Stop this task's agent, or the command or check that's running; with a number, the work /jobs lists under it; all stops every agent in the project, and its checks", (s, a) => s.CmdStop(a)),
         new("check", "[show | fix | stop]", "Run the project's check commands on this feature with everything recorded in it, as after each task; show says how it went last, fix has the agent make it pass", (s, a) => s.CmdCheck(a)),
         new("discard", "", "Throw away the task's edits not recorded yet, or those in the solution folder (asks first)", (s, a) => s.CmdDiscard(a)),
-        new("folder", "[open | show]", "Say where the task's files and the solution folder are; open opens that folder; show puts this feature's files in the solution folder", (s, a) => s.CmdFolder(a)),
+        new("folder", "[open [<number>] | show]", "Say where the task's files and the solution folder are; open opens that folder, or with a number that of the task /jobs lists under it; show puts this feature's files in the solution folder", (s, a) => s.CmdFolder(a)),
         // files
         new("log", "[file | number]", "List the files the task changed; with a file, its versions", (s, a) => s.CmdLog(a)),
         new("files", "[list | tree]", "Show the changed files as a list, or the whole solution as a tree", (s, a) => s.CmdFiles(a)),
@@ -59,7 +59,7 @@ public static class SpaiceCommands
         new("unfold", "<chat | projects | features | tasks | changes | files | task-chat>", "Open what /fold folded", (s, a) => s.CmdFold(a, false)),
         new("chat", "<full | partial | strip>", "Give the Chat blade the whole width (the other blades fold), put it back beside them, or fold it", (s, a) => s.CmdChat(a)),
         new("theme", "[light | dark | system]", "Show the window in light or dark colours, or in those of the system", (s, a) => s.CmdTheme(a)),
-        new("jobs", "[<number> | clear | most <n>]", "List what is going on, and what ended while you were elsewhere; with a number, go to it; clear drops the ended ones; most says how many agents may work at once", (s, a) => s.CmdJobs(a)),
+        new("jobs", "[<number> | open | close | clear | most <n>]", "List all work: what agents are on, what waits and for whom, and what waits for you; with a number, go to it; open shows the list in a drawer and close shuts it; clear drops the ended ones; most says how many agents may work at once", (s, a) => s.CmdJobs(a)),
         new("more", "", "Show more of what happened earlier in this feature or project", (s, a) => s.CmdMore(a)),
         new("clear", "", "Clear the command lines from this place in the chat", (s, a) => s.CmdClear(a)),
     ];
