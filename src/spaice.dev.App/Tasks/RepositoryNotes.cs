@@ -41,7 +41,7 @@ public sealed class RepositoryNotes(AppData data, Activity activity, Solutions s
             var said = told.Descriptions.GetValueOrDefault(g.Key);
             var task = said?.Task is { } id ? told.Tasks.GetValueOrDefault(id) : null;
             var chat = task is null ? [] : ChatOf(s, told, said!.Task!, feature).Messages;
-            var recording = new Recording { Group = g.Key, Time = time, Reply = said?.Text is { Length: > 0 } reply ? reply : null, Pushed = p.Remote is not null && s.IsPushed(feature) };
+            var recording = new Recording { Group = g.Key, Time = time, Reply = said?.Text is { Length: > 0 } reply ? reply : null, Pushed = p.Remote is not null && s.IsThere(feature, changes) };
             var note = new Message
             {
                 Who = "note", Time = time,
@@ -53,6 +53,8 @@ public sealed class RepositoryNotes(AppData data, Activity activity, Solutions s
             var node = Tree.NodeId(p.Id, feature);
             if (data.D.Tasks.Find(t => task is not null && t.Cg == said!.Task && t.Node == node) is { } same)
             {
+                // With edits kept here it stays rejected: as a done task it would no longer show them.
+                if (same is { Rejected: true, Kept: null }) same.DoneElsewhere();
                 same.Recordings.Add(recording);
                 same.Messages.Add(note);
                 same.Reply = recording.Reply ?? same.Reply;
@@ -74,7 +76,31 @@ public sealed class RepositoryNotes(AppData data, Activity activity, Solutions s
             p.Adopted.Add(g.Key);
             added = true;
         }
+        added |= Log(p, told, names.Where(n => !s.IsTrunk(n)).ToHashSet(StringComparer.Ordinal));
         return Learn(p, s) || added;
+    }
+
+    /// <summary>
+    /// Rejected tasks that aren't here become rejected tasks: they are a log of what was tried and turned down. One that
+    /// was only known from there and has been taken up again goes from the list; what is recorded for it brings it back.
+    /// </summary>
+    private bool Log(Project p, ToldNotes told, HashSet<string> features)
+    {
+        var known = data.D.Tasks.Where(t => t.Project == p.Id).Select(t => t.Cg).OfType<string>().Union(p.Adopted).ToHashSet(StringComparer.Ordinal);
+        var news = told.Tasks.Where(x => x.Value.RejectedIn is { } feature && features.Contains(feature) && !known.Contains(x.Key)).ToList();
+        foreach (var (id, note) in news)
+        {
+            var time = note.Time.ToUnixTimeMilliseconds();
+            data.D.Tasks.Add(new WorkTask
+            {
+                Id = NewId("t-"), Node = Tree.NodeId(p.Id, note.RejectedIn!), Title = note.Title, Time = time, Done = true, Rejected = true, Cg = id, CgTitle = note.Title,
+                Messages = [new Message { Who = "note", Time = time, Text = $"Rejected{(note.Author is { Length: > 0 } a ? " by " + a : "")}. Nothing of it was recorded." }],
+            });
+        }
+        var back = data.D.Tasks.RemoveAll(t => t.Project == p.Id && t is { LeftNothing: true, Untold: false, Session: null, Kept: null, Cg: { } id } && t.Messages.All(m => m.Who == "note")
+                                               && told.Tasks.TryGetValue(id, out var note) && note.RejectedIn is null);
+        if (back > 0 && data.U.Task is { } open && !data.D.Tasks.Exists(t => t.Id == open)) (data.U.Task, data.U.File, data.U.Version, data.U.Compare) = (null, null, null, null);
+        return news.Count + back > 0;
     }
 
     /// <summary>The note a recording leaves in its task begins with this. Of a task's notes it is the one its feature's chat shows.</summary>
@@ -88,11 +114,12 @@ public sealed class RepositoryNotes(AppData data, Activity activity, Solutions s
         if (solutions.Proj(t.Project) is not { } p || t.Plan is not null || activity.IsPlanning(t.Id)) return null;
         // What was recorded outside the app and adopted is as ChangeGraph has it.
         var own = t.Recordings.Where(r => !p.Adopted.Contains(r.Group)).ToList();
-        if (!start && t.Session is null && own.Count == 0 && t.Cg is null) return null;
+        // One the user turned down is kept as a log, also when it was never begun; not those that only went with another.
+        if (!start && t.Session is null && own.Count == 0 && t.Cg is null && t is not { Rejected: true, RejectedWith: null }) return null;
         var agent = workers.AgentOf(t);
         var by = agent.Name + (Roles.SetupOf(p, t.Feature, agent).Model is { Length: > 0 } model ? $" ({model})" : "");
-        var title = Solution.TitleOf(t.Title);
-        return new TaskNotes(t.Id, t.Cg, title, t.Cg is not null && title != t.CgTitle, t.Feature, agent.Name, by,
+        var title = Solution.TitleOf(t.PublicName);
+        return new TaskNotes(t.Id, t.Cg, title, t.Cg is not null && title != t.CgTitle, t.Untold, t.LeftNothing, t.Feature, agent.Name, by,
             own.Select(r => new WorkNotes(r.Group, r.Time, r.Reply, new Dictionary<string, string>(r.About))).ToList(), t.CgChat,
             start || t.Session is null ? null : Transcript.Write(title, agent.Name, t.Feature, t.Messages));
     }
@@ -114,8 +141,9 @@ public sealed class RepositoryNotes(AppData data, Activity activity, Solutions s
                 if (book.Task(k.Key) is { } t)
                 {
                     // Renamed elsewhere, and not here.
-                    if (t.CgTitle is not null && k.Title != t.CgTitle && Solution.TitleOf(t.Title) == t.CgTitle) t.Title = k.Title;
+                    if (t.CgTitle is not null && k.Title != t.CgTitle && Solution.TitleOf(t.PublicName) == t.CgTitle) t.Call(k.Title);
                     (t.Cg, t.CgTitle, t.CgChat) = (k.Id, k.Title, k.ChatName);
+                    if (k.Rejected == t.LeftNothing) t.Untold = false;
                 }
             data.Save();
             return null;
@@ -140,7 +168,7 @@ public sealed class RepositoryNotes(AppData data, Activity activity, Solutions s
     /// <summary>Renames a task, here and in ChangeGraph.</summary>
     public void RenameTask(WorkTask t, string title)
     {
-        t.Title = title;
+        t.Call(title);
         if (t.Cg is not null && solutions.Proj(t.Project) is { } p && solutions.Sol(p.Id) is { } s) KeepTask(p, s, t);
     }
 
@@ -158,7 +186,7 @@ public sealed class RepositoryNotes(AppData data, Activity activity, Solutions s
             if (note.Title != t.CgTitle)
             {
                 // Renamed here as well: that is told to ChangeGraph next, and the last word counts.
-                if (Solution.TitleOf(t.Title) == t.CgTitle) t.Title = note.Title;
+                if (Solution.TitleOf(t.PublicName) == t.CgTitle) t.Call(note.Title);
                 t.CgTitle = note.Title;
                 news = true;
             }

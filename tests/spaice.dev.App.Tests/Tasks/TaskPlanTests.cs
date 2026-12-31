@@ -187,7 +187,7 @@ public class TaskPlanTests
         Assert.Contains("This feature uses the features below", heroBrief);
         Assert.Contains($"A copy of the solution with all of it is in {heroRead}", heroBrief);
         Assert.Null(Prompts()[0].Read);   // the icon uses nothing
-        Assert.Contains("- /Components/CallToAction: “Build a reusable call-to-action button component.”", heroBrief);
+        Assert.Contains("- /Components/CallToAction: “Build a reusable call-to-action button component”", heroBrief);
         Assert.All(Prompts(), r => Assert.Contains("Feature names are not folder names", r.System));
         Assert.Contains("Feature names are not folder names", app.Agent.Requests.Last(r => r.Schema == TaskPlans.TaskPlanSchema).Prompt);
     }
@@ -238,7 +238,7 @@ public class TaskPlanTests
         var cta = app.Store.Data.D.Tasks.Single(t => t.PartOf == task.Id);
         Assert.False(cta.Done);
         var status = app.Store.Plans.PlanStatus(task)!.Value;
-        Assert.StartsWith("Waiting for “Build a CTA button.” in /Components/CallToAction", status.Text);
+        Assert.StartsWith("Waiting for “Build a CTA button” in /Components/CallToAction", status.Text);
         Assert.Same(cta, status.Waiting);
         Assert.False(app.Store.Plans.CanContinuePlan(task));   // nothing to continue until it's done
         app.Store.Navigation.SelectTask(task.Id);

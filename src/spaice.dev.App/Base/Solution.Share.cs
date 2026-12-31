@@ -1,4 +1,3 @@
-using System.Text.Json;
 using VersionControl.Engine;
 using VersionControl.Git;
 using VersionControl.Git.Transfer;
@@ -10,15 +9,45 @@ namespace spaice.dev.App.Base;
 
 /// <summary>main on GitHub has commits that didn't come from spaice.</summary>
 /// <param name="items">What they are, the latest first.</param>
-public sealed class OutsideChangesException(List<string> items) : Exception("main on GitHub has commits that weren't made by spaice.")
+/// <param name="tip">The commit main is at there: what may be replaced, if the user says so.</param>
+public sealed class OutsideChangesException(List<string> items, string tip) : Exception("main on GitHub has commits that weren't made by spaice.")
 {
     public List<string> Items { get; } = items;
+    public string Tip { get; } = tip;
 }
+
+/// <summary>Someone else has released meanwhile: a release here has to come after theirs.</summary>
+/// <param name="theirs">Their releases, the latest first, with who made each.</param>
+public sealed class OvertakenException(List<(string Name, string By)> theirs) : Exception("Someone else has released meanwhile.")
+{
+    public List<(string Name, string By)> Theirs { get; } = theirs;
+}
+
+/// <summary>GitHub has work in a feature that isn't here, so what is here wasn't sent.</summary>
+public sealed class BehindException(string why) : Exception(why);
 
 /// <param name="Branches">The features' branches that are on GitHub now.</param>
 /// <param name="News">How many of them moved there.</param>
 /// <param name="Note">What went less well, though the branches are there.</param>
 public sealed record Sent(List<string> Branches, int News, string? Note);
+
+/// <summary>What others had sent to GitHub, once it is here.</summary>
+/// <param name="Made">The features that are new.</param>
+/// <param name="Changed">Those that have more in them now.</param>
+/// <param name="Releases">The new releases, each with who made it.</param>
+/// <param name="Clashes">The features that someone here and someone there changed in the same places: they were left as they are.</param>
+/// <param name="Held">The features that couldn't be changed now, each with why.</param>
+/// <param name="Unread">Why what comes with the code, such as the tasks' names, isn't here, if so.</param>
+public sealed record Got(List<string> Made, List<string> Changed, List<string> Releases, List<Clash> Clashes, List<string> Held, string? Unread)
+{
+    /// <summary>The features with tasks that others turned down, one for each task.</summary>
+    public List<string> Rejected { get; init; } = [];
+
+    public bool HasNews => Made.Count + Changed.Count + Releases.Count + Rejected.Count > 0;
+}
+
+/// <param name="New">Whether GitHub has got further since the last look.</param>
+public sealed record Clash(string Feature, List<string> Files, bool New);
 
 /// <summary>What a release would hold, put together without making it.</summary>
 /// <param name="Conflicts">What two of its features changed at once: it can't be made until that is resolved.</param>
@@ -51,9 +80,6 @@ public sealed partial class Solution
 
     private static TransferWays Ways(ILogins logins, Action<long>? progress = null) => new(logins, null, progress);
 
-    private static bool Fails(Exception e)
-        => e is CgException or HttpRequestException or IOException or InvalidDataException or JsonException;
-
     /// <summary>
     /// Clones a repository into the folder. Its features come along, and what ChangeGraph has worked out about them, when
     /// it was started there; if not, it is started here.
@@ -84,7 +110,7 @@ public sealed partial class Solution
                 data?.Refresh(Ways(logins!));
             }
         }
-        catch (Exception e) when (Fails(e)) { data = null; }
+        catch (Exception e) when (Exchange.Fails(e)) { data = null; }
         using (server)
         {
             var solution = Init(folder);
@@ -93,7 +119,7 @@ public sealed partial class Solution
                 if (server is not null) Exchange.ShareMarks(solution._repo, server, Origin);
                 else data?.TakeMarks(solution._repo);
             }
-            catch (Exception e) when (Fails(e)) { /* the links it says are found again as work is recorded */ }
+            catch (Exception e) when (Exchange.Fails(e)) { /* the links it says are found again as work is recorded */ }
             return solution;
         }
     }
@@ -101,6 +127,101 @@ public sealed partial class Solution
     /// <summary>Whether everything recorded in a feature is on GitHub, as of the last push.</summary>
     public bool IsPushed(string feature)
         => Feature(feature) is { } f && (f.Remote || Cached("there", r => r.Git.RemoteBranches()).GetValueOrDefault(Origin + "/" + f.Branch) == f.Tip);
+
+    /// <summary>Whether something recorded in a feature is on GitHub, though the feature here may have more.</summary>
+    public bool IsThere(string feature, IReadOnlyList<Change> changes)
+        => IsPushed(feature) || Feature(feature) is { } f && Cached("there:" + feature, r =>
+            r.Git.RemoteBranches().GetValueOrDefault(Origin + "/" + f.Branch) is { } tip
+            && ChangesAt(r, tip, r.Store.AllReleases().ToDictionary(x => x.Name, x => x.ChangeSet, StringComparer.Ordinal)) is { } had ? had : []) is var there && changes.All(c => there.Contains(c.Id));
+
+    /// <summary>Whether anything of the project has been sent to GitHub, or come from there: the sign-in works, then.</summary>
+    public bool HasMetGitHub => Remote is not null && Cached("met", r => r.Git.RemoteBranches().Keys.Any(b => b.StartsWith(Origin + "/", StringComparison.Ordinal)));
+
+    /// <summary>
+    /// Gets what others have sent to GitHub: features, releases, and what was said about tasks. A feature that both sides
+    /// went on with gets the work of both, unless they changed the same places (<see cref="Got.Clashes"/>). main moves on
+    /// to their releases. Nothing is sent. Others can go on with the repository while it is on its way.
+    /// </summary>
+    public Got Get(Action<long>? progress = null)
+    {
+        var had = Releases().Select(x => x.Name).ToHashSet(StringComparer.Ordinal);
+        var git = GitRepo.Open(Folder);
+        var logins = new Logins(git);
+        using var there = Exchange.Fetch(git, Origin, logins, Ways(logins, progress));
+        return Change(r =>
+        {
+            r.Together("git", () => 0);
+            r.ReadAhead();
+            string? unread = null;
+            try { there.TakeOver(r, Origin); }
+            catch (Exception e) when (Exchange.Fails(e)) { unread = e.Message.Split('\n')[0]; }
+
+            var moved = there.Moved.Where(m => m is { IsTag: false, No: null, To: not null }).Select(m => (Branch: m.Name[(m.Name.IndexOf('/') + 1)..], New: m.From is null)).ToDictionary(m => m.Branch, m => m.New, StringComparer.Ordinal);
+            var (joined, clashes, held) = (new HashSet<string>(StringComparer.Ordinal), new List<Clash>(), new List<string>());
+            foreach (var (f, tip, _) in r.Behind(Origin).Where(b => !IsTrunk(b.Feature.Name)).ToList())
+                try
+                {
+                    if (r.Join(f.Name, tip, "GitHub", clean: true) is not { } result) continue;
+                    if (result.Conflicts.Count > 0) clashes.Add(new Clash(f.Name, result.Conflicts, moved.ContainsKey(f.Branch)));
+                    else joined.Add(f.Name);
+                }
+                catch (CgException e) { held.Add($"/{f.Name}: {e.Message}"); }
+            FollowTrunk(r);
+
+            // By branch, as GitHub has them: only what is a feature here counts.
+            var features = r.Store.AllFeatures().Where(f => !IsTrunk(f.Name) && f.Tip is not null)
+                .Select(f => (f.Name, f.Remote, Branch: f.Remote ? f.Branch[(f.Branch.IndexOf('/') + 1)..] : f.Branch)).ToList();
+            return new Got(
+                features.Where(f => f.Remote && moved.GetValueOrDefault(f.Branch)).Select(f => f.Name).Order(StringComparer.Ordinal).ToList(),
+                features.Where(f => f.Remote ? moved.TryGetValue(f.Branch, out var made) && !made : joined.Contains(f.Name)).Select(f => f.Name).Order(StringComparer.Ordinal).ToList(),
+                r.Store.AllReleases().Where(x => !had.Contains(x.Name)).OrderByDescending(x => x.Created).Select(x => $"{x.Name} by {r.Git.Commit(x.Commit).Author}").ToList(),
+                clashes, held, unread);
+        });
+    }
+
+    /// <summary>
+    /// Brings what GitHub has of a feature into it, also where someone here changed the same places: both versions are in
+    /// those files then, between marks. Returns the files.
+    /// </summary>
+    public List<string> TakeBoth(string feature)
+        => Change(r => r.Behind(Origin).FirstOrDefault(b => b.Feature.Name == feature) is { Tip: { } tip } ? r.Join(feature, tip, "GitHub")?.Conflicts ?? [] : []);
+
+    /// <summary>Moves main on to the latest release that is on GitHub's, when it only has to go forward for that.</summary>
+    private void FollowTrunk(Repository r)
+    {
+        if (r.Git.Branches().GetValueOrDefault(Trunk) is not { } mine || r.Git.RemoteBranches().GetValueOrDefault(Origin + "/" + Trunk) is not { } theirs) return;
+        if (mine == theirs || !r.Git.IsAncestor(mine, theirs)) return;
+        if (TheirLatest(r) is not { } last || last.Commit == mine || !r.Git.IsAncestor(mine, last.Commit)) return;
+        // Edits made in the folder by hand stay: main follows the next time.
+        if (r.Store.HasHead && r.Head == Trunk && r.DirtyFiles().Count > 0) return;
+        MoveTrunk(r, mine, last.Commit, "release " + last.Name);
+    }
+
+    /// <summary>Has main name another release, and the folder show it if it holds main.</summary>
+    private void MoveTrunk(Repository r, string from, string to, string why)
+    {
+        r.Git.Move([(Trunk, from, to)], why);
+        if (r.Git.HeadBranch == Trunk) r.Git.Show(Trunk, from, to, careful: true);
+        r.Together("git", () => 0);
+    }
+
+    /// <summary>The latest release on GitHub's main, as far as it is known here.</summary>
+    private Release? TheirLatest(Repository r)
+        => r.Git.RemoteBranches().GetValueOrDefault(Origin + "/" + Trunk) is not { } theirs ? null
+            : r.Store.AllReleases().Where(x => !IsStart(x) && r.Git.IsAncestor(x.Commit, theirs)).MaxBy(x => x.Created);
+
+    /// <summary>
+    /// The release that the next one comes after, and who made it when that was someone else: the one main is at, or
+    /// GitHub's when a release made here never got there. Null when there is none.
+    /// </summary>
+    public (Release Release, string? Other)? LatestRelease()
+        => Cached("latest", r =>
+        {
+            var mine = r.Git.Branches().GetValueOrDefault(Trunk);
+            var last = TheirLatest(r) is { } theirs && (mine is null || !r.Git.IsAncestor(theirs.Commit, mine)) ? theirs
+                : r.Store.AllReleases().FirstOrDefault(x => x.Commit == mine && !IsStart(x));
+            return Tuple.Create(last is null ? ((Release, string?)?)null : (last, r.Git.Commit(last.Commit) is var c && c.Email != r.Git.UserEmail ? c.Author : null));
+        }).Item1;
 
     /// <summary>The branch a feature is, as git and GitHub name it.</summary>
     public string BranchOf(string feature)
@@ -122,32 +243,62 @@ public sealed partial class Solution
         });
 
     /// <summary>
-    /// Publishes a release: main becomes exactly that release, then its tag and the features it holds follow. With commits
-    /// on GitHub's main that aren't here, nothing is sent (<see cref="OutsideChangesException"/>) unless
-    /// <paramref name="replace"/> says to replace them.
+    /// Publishes a release: main becomes exactly that release, with its tag, then the features it holds follow. When someone
+    /// else has released meanwhile, nothing is sent (<see cref="OvertakenException"/>): a release is never replaced. With
+    /// other commits on GitHub's main that aren't here, nothing is sent either (<see cref="OutsideChangesException"/>).
     /// </summary>
-    public Sent PublishRelease(string name, bool replace, Action<long>? progress = null)
+    /// <param name="replace">The commit main may be at on GitHub, though it isn't here: what the user said to replace.</param>
+    public Sent PublishRelease(string name, string? replace = null, Action<long>? progress = null)
         => Change(r =>
         {
             var logins = new Logins(r.Git);
             var release = r.Store.GetRelease(name);
-            // main alone: whether it can move decides whether anything goes.
-            var moved = r.Git.Push(Origin, [("refs/heads/" + Trunk, release.Commit)], Ways(logins, progress), force: replace, follow: false);
+            // Without its tag, others couldn't tell what the commit on main is: whether both can go decides whether anything does.
+            var moved = r.Git.Push(Origin, [("refs/heads/" + Trunk, release.Commit), ("refs/tags/" + name, release.Tag)], Ways(logins, progress), force: replace is not null, whole: true, only: replace);
             if (moved.FirstOrDefault(m => m.No is not null) is { } no)
-                throw no.No == GitRepo.NotHere ? new OutsideChangesException(OnTheirTrunk(r, release.Commit, logins)) : new CgException($"{Trunk} was refused: {no.No}");
+            {
+                // Someone else may have got there first, also in the moment between looking and sending.
+                var (tip, theirs) = OnTheirTrunk(r, release.Commit, logins);
+                if (theirs.Where(c => Repository.ReleaseOf(c) is not null).Select(c => (Repository.ReleaseOf(c)!, c.Author)).ToList() is { Count: > 0 } releases) throw new OvertakenException(releases);
+                if (theirs.Count > 0) throw new OutsideChangesException(theirs.Select(c => $"{c.Subject} ({c.Author}, {c.Time.LocalDateTime:d MMM yyyy})").ToList(), tip!);
+                throw new CgException($"{(no.IsTag ? "the release " + no.Name : Trunk)} was refused: {no.No}");
+            }
             r.Git.Follow(Trunk, Origin);
             var features = release.Features.Keys.Where(f => !IsTrunk(f) && r.Store.HasFeature(f) && r.Store.GetFeature(f) is { Remote: false, Tip: not null }).ToList();
             return Send(r, logins, features, r.Store.AllReleases().Where(x => IsStart(x) || r.Git.IsAncestor(x.Commit, release.Commit)).ToList(), progress, latest: true);
         });
 
-    /// <summary>The commits on GitHub's main that aren't in a release here, the latest first.</summary>
-    private List<string> OnTheirTrunk(Repository r, string ours, ILogins logins)
+    /// <summary>
+    /// Takes back a release that isn't on GitHub, since someone else's came first: main goes back to the one before, and the
+    /// name is free. So does an earlier one here that never got there either and has the name of one of theirs, or theirs
+    /// couldn't be here. What was recorded in features stays as it is.
+    /// </summary>
+    public void TakeBack(string name, IEnumerable<string> theirs)
+    {
+        TakeBack(name);
+        foreach (var same in theirs.Where(HasRelease).ToList()) TakeBack(same);
+    }
+
+    private void TakeBack(string name)
+        => Change(r =>
+        {
+            var release = r.Store.GetRelease(name);
+            if (r.Git.RemoteBranches().GetValueOrDefault(Origin + "/" + Trunk) is { } there && r.Git.IsAncestor(release.Commit, there)) return;
+            var before = r.Store.AllReleases().Where(x => x.Name != name && r.Git.IsAncestor(x.Commit, release.Commit)).MaxBy(x => x.Created)!;
+            if (r.Store.HasHead && r.Head == Trunk && r.DirtyFiles() is { Count: > 0 } edited)
+                throw new CgException($"The folder is on /{Trunk} and has edits not recorded yet ({string.Join(", ", edited.Take(5))}).");
+            if (r.Git.Branches().GetValueOrDefault(Trunk) == release.Commit) MoveTrunk(r, release.Commit, before.Commit, "take back release " + name);
+            r.ReleaseDelete(name);
+        });
+
+    /// <summary>Where GitHub's main is, and the commits on it that a release here doesn't follow, the latest first.</summary>
+    private (string? Tip, List<GitCommitInfo> Commits) OnTheirTrunk(Repository r, string ours, ILogins logins)
     {
         r.Git.Fetch(Origin, Ways(logins));
         r.Together("git", () => 0);
-        if (r.Git.RemoteBranches().GetValueOrDefault(Origin + "/" + Trunk) is not { } theirs) return [];
+        if (r.Git.RemoteBranches().GetValueOrDefault(Origin + "/" + Trunk) is not { } theirs) return (null, []);
         var mine = r.Git.History(ours).ToHashSet(StringComparer.Ordinal);
-        return r.Git.History(theirs).Where(c => !mine.Contains(c)).Select(r.Git.Commit).Select(c => $"{c.Subject} ({c.Author}, {c.Time.LocalDateTime:d MMM yyyy})").ToList();
+        return (theirs, r.Git.History(theirs).Where(c => !mine.Contains(c)).Select(r.Git.Commit).ToList());
     }
 
     private static Sent Send(Repository r, ILogins logins, IReadOnlyList<string> names, List<Release> releases, Action<long>? progress, bool latest = false)
@@ -162,7 +313,7 @@ public sealed partial class Solution
         void Try(Action share)
         {
             try { share(); }
-            catch (Exception e) when (Fails(e)) { note = "What ChangeGraph knows about them wasn't sent along: " + e.Message.Split('\n')[0]; }
+            catch (Exception e) when (Exchange.Fails(e)) { note = "What ChangeGraph knows about them wasn't sent along: " + e.Message.Split('\n')[0]; }
         }
         var ownStart = server is null || (server.Start ?? r.Start) == r.Start;
         if (server is not null && ownStart) Try(() => Exchange.Offer(r, server, features.Select(f => f.Tip!)));
@@ -183,9 +334,12 @@ public sealed partial class Solution
             });
         git.Tidy();
         if (refused.Count > 0)
-            throw new CgException((there.Count > 0 ? "The rest is there, but " : "") + string.Join("; ", refused.Select(m =>
+        {
+            var why = (there.Count > 0 ? "The rest is there, but " : "") + string.Join("; ", refused.Select(m =>
                 (m.IsTag ? $"the release {m.Name}" : features.Find(f => f.Branch == m.Name) is { } f ? "/" + f.Name : m.Name) + " was refused: "
-                + (m.No == GitRepo.NotHere ? "GitHub has commits in it that aren't here. 'cg fetch --merge --all' at the command line brings them in" : m.No))) + ".");
+                + (m.No == GitRepo.NotHere ? "GitHub has work in it that isn't here" : m.No))) + ".";
+            throw refused.Exists(m => features.Exists(f => m.Ref == "refs/heads/" + f.Branch)) ? new BehindException(why) : new CgException(why);
+        }
         return new Sent(there.Select(f => f.Branch).ToList(), moved.Count(m => m.Ref.StartsWith("refs/heads/", StringComparison.Ordinal)), note);
     }
 
@@ -231,7 +385,8 @@ public sealed partial class Solution
             if (back && r.DirtyFiles() is { Count: > 0 } edited)
                 throw new CgException($"The folder is on /{Trunk}, which only holds releases, and has edits not recorded yet ({string.Join(", ", edited.Take(5))}). Start a task in a feature to take them there, or discard them.");
             foreach (var f in features) MakeLocal(r, f);
-            var report = r.ReleaseCreate(name, features.Select(f => "/" + f).ToList(), on ?? Start(r).Name, latest: true);
+            var report = r.ReleaseCreate(name, features.Select(f => "/" + f).ToList(), on ?? Start(r).Name, latest: true,
+                after: new[] { r.Git.Branches().GetValueOrDefault(Trunk), TheirLatest(r)?.Commit }.OfType<string>().ToList());
             // The folder follows main only while it isn't on it: ChangeGraph takes a branch that moved under it for new work.
             if (back) r.Switch("/" + features[0]);
             var was = r.Git.Branches().GetValueOrDefault(Trunk);

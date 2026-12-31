@@ -184,9 +184,9 @@ public class JobTests
         while (app.Store.Activity.Running.Count == 0) app.Pump(1);
         app.Pump();
 
-        // Under the task: the part being built, then the one that waits, each with its feature and no heading for it.
+        // Under the task: the part being built, which its agent has named by now, then the one that waits, each with its feature and no heading for it.
         string[] Shown() => app.Store.Conversation.Chat().Blocks.Where(b => b.Depth > 0).Select(b => $"{b.Depth} {b.Task!.Title} {(b.IsPart ? "part" : "")} {b.Feature}".TrimEnd()).ToArray();
-        Assert.Equal(["1 Build an icon. part", "1 Build a button. part"], Shown());
+        Assert.Equal(["1 Build an icon part", "1 Build a button. part"], Shown());
         Assert.NotEmpty(app.Texts("[ ] ↳ Build a button."));
         Assert.Contains(app.All<TextBlock>(), t => t.Text?.StartsWith("part in /Buttons · waits for its turn in the plan") == true);
         app.Screenshot("66-plan-parts");
@@ -204,22 +204,22 @@ public class JobTests
 
         // In the task, the parts come before its own turn, with what was asked, answered and recorded.
         Run(app, "/jobs 1");
-        Assert.Equal(["1 Build an icon. part", "1 Build a button. part"], Shown());
+        Assert.Equal(["1 Build an icon part", "1 Build a button part"], Shown());
         var icon = app.Store.Conversation.Chat().Blocks.First(b => b.IsPart);
         Assert.Equal(["you", "claude", "note"], icon.Entries.Select(e => e.Message!.Who));
         Assert.True(icon.Task!.Done);
         app.Screenshot("68-plan-done");
 
         // A part goes to its own feature, by a command that does the same; there it is a task like any other.
-        app.MouseClick(app.All<Button>().First(b => b.Classes.Contains("task") && b.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text == "[✔] ↳ Build an icon.")));
+        app.MouseClick(app.All<Button>().First(b => b.Classes.Contains("task") && b.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text == "[✔] ↳ Build an icon")));
         Assert.Equal((icon.Task.Node, icon.Task.Id), (app.Store.Data.U.Node, app.Store.Data.U.Task));
-        Assert.Equal("/cd /Icons; /task Build an icon.", app.Store.CommandLog.Shell[^1].Text);
+        Assert.Equal("/cd /Icons; /task Build an icon", app.Store.CommandLog.Shell[^1].Text);
         Run(app, "/cd ..");
-        Assert.Equal(["1 Build an icon."], Shown());
+        Assert.Equal(["1 Build an icon"], Shown());
 
         // From the task's feature the parts are a level further down, still under it; from main too, once.
         app.Store.Navigation.SelectNode(hero);
-        Assert.Equal(["1 Create a hero", "2 Build an icon. part", "2 Build a button. part", "1 Create a hero"], Shown());
+        Assert.Equal(["1 Create a hero", "2 Build an icon part", "2 Build a button part", "1 Create a hero"], Shown());
         app.Store.Navigation.SelectNode(app.RootNode);
         Assert.Equal(1, app.Store.Conversation.Chat().Blocks.Count(b => b.Task == icon.Task));
         Assert.DoesNotContain(app.Store.Conversation.Chat().Blocks, b => b.Feature == "/Icons");
@@ -247,6 +247,6 @@ public class JobTests
         Run(app, "/cd /Menu");
         Finish(app, plan);
         app.Agent.Error = null;
-        Assert.Equal("[1] plan waits for “Build an icon.”: Add an icon in /Banner", Line(app));
+        Assert.Equal("[1] plan waits for “Build an icon”: Add an icon in /Banner", Line(app));
     }
 }

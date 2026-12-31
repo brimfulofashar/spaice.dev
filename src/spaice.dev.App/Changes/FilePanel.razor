@@ -71,7 +71,7 @@
                                     {
                                         <TextBlock Classes="muted" Text="The two versions are the same." />
                                     }
-                                    @if (selAfter is null && old is null)
+                                    @if (selAfter is null && selBefore is null && old is null)
                                     {
                                         <TextBlock Classes="muted" Text="Deleted, with no earlier version to show." />
                                     }

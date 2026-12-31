@@ -8,7 +8,7 @@ namespace spaice.dev.App.Shipping;
 
 /// <summary>Sends features to GitHub, each as its own branch.</summary>
 [Part]
-public sealed class Publishing(AppData data, Notices notices, Solutions solutions, TaskBook book, RepositoryNotes notes, Picks picks)
+public sealed class Publishing(AppData data, Notices notices, Solutions solutions, TaskBook book, RepositoryNotes notes, Picks picks, Teammates teammates)
 {
     // ---------- publishing ----------
 
@@ -39,18 +39,36 @@ public sealed class Publishing(AppData data, Notices notices, Solutions solution
         {
             var sending = Sending(what);
             var unkept = await notes.Keep(p, s);
-            var sent = RepositoryNotes.Told(await Task.Run(() => s.Push(features, sending)), unkept);
+            var sent = RepositoryNotes.Told(await Send(p, s, features, sending), unkept);
             notes.MarkPushed(p, s, features);
             Safely(() => notes.Learn(p, s), false);
             notices.Problem = new Problem((sent.News == 0 ? $"{p.Remote} has them already: " : $"Published to {p.Remote}: ")
                                   + string.Join(", ", features.Select(f => $"/{f} → {s.BranchOf(f)}")) + "." + (sent.Note is { } note ? " " + note : ""), Good: true);
         }
+        catch (ClashException ex) { notices.Problem = teammates.Settle(p, s, ex.Clashes, "Not published."); }
         catch (Exception ex) when (IsTrouble(ex))
         {
             notices.Problem = new Problem("Not published: " + ex.Message, "Try again", () => _ = Publish(p, s, features));
         }
         notices.Busy = null;
         data.Commit();
+    }
+
+    /// <summary>
+    /// Sends features. When someone else has sent work in one of them, that is brought together with what is here first,
+    /// and both go; <see cref="ClashException"/> when they changed the same places.
+    /// </summary>
+    private async Task<Sent> Send(Project p, Solution s, List<string> features, Action<long> sending)
+    {
+        try { return await Task.Run(() => s.Push(features, sending)); }
+        catch (BehindException)
+        {
+            var got = await teammates.Get(p, s);
+            if (got.Clashes.Where(c => features.Contains(c.Feature)).ToList() is { Count: > 0 } clashes) throw new ClashException(clashes);
+            var sent = await Task.Run(() => s.Push(features, sending));
+            return got.Changed.Intersect(features).ToList() is { Count: > 0 } both
+                ? sent with { Note = $"What others had sent in {string.Join(", ", both.Select(f => "/" + f))} is here now, too." + (sent.Note is { } note ? " " + note : "") } : sent;
+        }
     }
 
     /// <summary>Says in the top bar how much has been sent, a few times a second: "Publishing 3 features…  1.4 MB".</summary>
@@ -103,10 +121,15 @@ public sealed class Publishing(AppData data, Notices notices, Solutions solution
             var sending = Sending(what);
             List<string> features = [t.Feature, .. FeatureMap.Brings(s, [t.Feature])];
             var unkept = await notes.Keep(p, s);
-            var sent = RepositoryNotes.Told(await Task.Run(() => s.Push(features, sending)), unkept);
+            var sent = RepositoryNotes.Told(await Send(p, s, features, sending), unkept);
             notes.MarkPushed(p, s, features);
             Safely(() => notes.Learn(p, s), false);
             t.Say("note", $"Pushed to {p.Remote}: " + string.Join(", ", features.Select(f => $"/{f} → {s.BranchOf(f)}")) + "." + (sent.Note is { } note ? " " + note : ""));
+        }
+        catch (ClashException ex)
+        {
+            notices.Problem = teammates.Settle(p, s, ex.Clashes, "Not pushed.");
+            t.Say("error", notices.Problem.Text);
         }
         catch (Exception ex) when (IsTrouble(ex))
         {

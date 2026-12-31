@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using VersionControl.Git;
+using VersionControl.Storage;
 
 namespace spaice.dev.App.Base;
 
@@ -42,7 +43,7 @@ public sealed class KeptEdits : IWorkFolder
         Remove(making);
         from.CopyEdits(Path.Combine(making, "was"), Path.Combine(making, "now"));
         Remove(folder);
-        Directory.Move(making, folder);
+        Files.MoveFolder(making, folder);
     }
 
     /// <summary>Puts the edits in a task's folder, which has the files they were made on.</summary>

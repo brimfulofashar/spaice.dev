@@ -22,7 +22,8 @@ public sealed class AgentTurns(AppData data, TaskBook book)
     /// <summary>What an agent says and does while it works on a task: shown in its chat as it comes.</summary>
     /// <param name="step">How something it does is told.</param>
     /// <param name="after">What else follows from it.</param>
-    public Action<AgentEvent> Shows(WorkTask task, AgentInfo agent, Func<string, string>? step = null, Action<AgentEvent>? after = null)
+    /// <param name="said">What is shown of something it says; nothing when that is empty.</param>
+    public Action<AgentEvent> Shows(WorkTask task, AgentInfo agent, Func<string, string>? step = null, Action<AgentEvent>? after = null, Func<string, string>? said = null)
     {
         var ui = SynchronizationContext.Current;
         return e => Post(ui, () =>
@@ -30,7 +31,7 @@ public sealed class AgentTurns(AppData data, TaskBook book)
             switch (e.Kind)
             {
                 case "session": task.KeepSession(agent.Id, e.Text); break;
-                case "text": task.Say("step", e.Text); break;
+                case "text": if ((said?.Invoke(e.Text) ?? e.Text) is { Length: > 0 } text) task.Say("step", text); break;
                 case "tool": task.Say("tool", step?.Invoke(e.Text) ?? e.Text); break;
                 case "commands": SetAgentCommands(e.Text); break;
             }

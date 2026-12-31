@@ -37,7 +37,7 @@ git client and shows which features fit together.
 | Scoped (forward) undo | `cg withdraw` removes a change from one feature. Features that pulled it keep it and one of them becomes its owner. |
 | Undo with a reason | `revoke` (it is wrong) and `supersede` (use this fix) notify every holder without removing anything silently. |
 | Changed under you | Editing a symbol notifies other features that carry or use it. |
-| Conflicts | Stored, not blocking. A resolution is recorded for the pair of changes and reused automatically in every later combination that contains both. |
+| Conflicts | Stored, not blocking. A resolution is recorded for the changes that conflicted there and reused automatically in every later combination that contains them. |
 | Concurrent members | Two features adding members at the same spot both land; no conflict. |
 | Same symbol, created twice | When two features each create the same file, namespace or class independently, combining them links the two into one symbol instead of duplicating or replacing it. Members such as methods link only when their text is identical, so overloads stay separate. `pull` shows linked changes as "already there". |
 | Nested features | `FeatureA/SubFeature1` sees everything in `FeatureA` plus its own work, with no rebase when the parent moves on. `cg feature land` moves its changes up into the parent. If the parent withdraws a change the sub-feature's work depends on, the sub-feature adopts it instead of breaking. Releasing a sub-feature brings its parents. |
@@ -1041,7 +1041,10 @@ task txi5syu3a9k3sjkwi  "Fee is a hundred times too high"
 - **After `cg task new`** the recordings of the current feature are for that task, until `cg task start <other>` or `cg task stop`. `--task` names one for a single recording. Commits
   made with plain git have none; `cg describe <recording> --task <task>` says it later. A task may have recordings in several features.
 - **Conversations stay on your computer** unless you say `--share` or `cg task share`. Then the next `cg push` gives them to everyone who can read the repository, and that cannot be taken
-  back. Passwords and keys are easily pasted into one, so look through it first. Tasks, descriptions and purposes always go along with a push.
+  back. Passwords and keys are easily pasted into one, so look through it first. Descriptions and purposes always go along with a push, and so do tasks, each with its latest title and details only: an earlier title that was never
+  pushed stays on your computer.
+- **An app on top of `cg` can hold a task back** (`Repository.TaskHold`) until something is recorded for it, a conversation about it is shared, or it is turned down (`TaskReject`). One that was turned down says so in
+  `cg task list` and `cg task show`, with the feature it was in.
 - **The last word counts.** Nothing is edited: saying it again adds another one, which everyone sees instead.
 - **A purpose stays with its file** when that is renamed, and `cg purpose <file>` says how many recordings have changed the file since it was written.
 - `cg log` and `cg show` have the task and the description of each recording. None of it is in a commit.

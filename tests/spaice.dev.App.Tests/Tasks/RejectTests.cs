@@ -157,6 +157,7 @@ public sealed class RejectTests
         app.Wait(app.Store.Reopening.ToggleDone(t.Id));
         app.Wait(app.Store.Rejecting.Reject(t.Id));
         app.Wait(app.Store.Tidier.Tidying);
+        Assert.True(t.Rejected, app.Store.Notices.Problem?.Text);
         Assert.Equal(Changed, Files(app));
 
         Command(app, "/task delete");

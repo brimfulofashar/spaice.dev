@@ -18,7 +18,8 @@ public sealed partial class Repository
     /// that one of them has taken out.
     /// </summary>
     /// <param name="from">What to call the other side: "origin".</param>
-    public JoinResult? Join(string feature, string tip, string from)
+    /// <param name="clean">Only when both sides fit together: otherwise nothing is done, and the result says where they don't.</param>
+    public JoinResult? Join(string feature, string tip, string from, bool clean = false)
     {
         using var _ = Lock("fetch");
         feature = Existing(feature);
@@ -62,12 +63,22 @@ public sealed partial class Repository
                 _joining = (feature, tip, from);
                 var news = New(mine, f);
                 var snap = _materializer.Build(FullSet(f));
+                if (clean && snap.Conflicts.Count > 0) throw new Clash(PathsOf(snap));
                 if (news.Count is > 0 and < 500)
                     try { NotifyChangedUnderYou(feature, SnapshotAt(mine.Tip), news); } catch (CgException) { /* only news to others */ }
-                return new JoinResult(news.Count, false, kept, snap.Conflicts.Select(c => c.Path).Distinct().Order(StringComparer.Ordinal).ToList());
+                return new JoinResult(news.Count, false, kept, PathsOf(snap));
             });
         }
+        catch (Clash c) { return new JoinResult(0, false, new(), c.Paths); }
         finally { _joining = null; }
+
+        static List<string> PathsOf(Snapshot snap) => snap.Conflicts.Select(c => c.Path).Distinct().Order(StringComparer.Ordinal).ToList();
+    }
+
+    /// <summary>Takes back a join that was only to be made if it fits.</summary>
+    private sealed class Clash(List<string> paths) : Exception
+    {
+        public List<string> Paths { get; } = paths;
     }
 
     /// <summary>The release and all changes of two lines of history, without those that one of them has taken out since they parted.</summary>

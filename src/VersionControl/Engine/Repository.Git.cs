@@ -389,6 +389,9 @@ public sealed partial class Repository
 
     private static List<string> Said(string message, string what) => message.Split('\n').Where(l => l.StartsWith(what, StringComparison.Ordinal)).Select(l => l[what.Length..].Trim()).ToList();
 
+    /// <summary>The release a commit was made as, going by what it says; null when it is none.</summary>
+    public static string? ReleaseOf(GitCommitInfo commit) => Said(commit.Message, ReleaseLine) is [var name] ? name : null;
+
     /// <summary>The tag that names the start of ChangeGraph's history, if somebody has begun it.</summary>
     private static GitTagInfo? StartTag(GitRepo git) => git.TagList().FirstOrDefault(t => t.Message != null && Said(t.Message, ReleaseLine).Count == 1 && Said(t.Message, BaseLine).Count == 0);
 

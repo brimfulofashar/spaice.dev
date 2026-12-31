@@ -7,11 +7,13 @@ namespace spaice.dev.App.Base;
 /// <summary>What spaice has on a task, for ChangeGraph to keep.</summary>
 /// <param name="Key">The task's id in spaice.</param>
 /// <param name="Id">Its id in ChangeGraph, once it has one.</param>
+/// <param name="Title">What it is called where others can read it.</param>
 /// <param name="Renamed">Whether it was renamed here since ChangeGraph last had its title.</param>
+/// <param name="Judged">Whether it was rejected or taken up again here since ChangeGraph was told; Rejected says which.</param>
 /// <param name="By">The agent that works on it, with its model when one was chosen.</param>
 /// <param name="ChatName">What ChangeGraph calls its chat, once that is kept.</param>
 /// <param name="Chat">What was said so far; null when that isn't spaice's to keep.</param>
-public sealed record TaskNotes(string Key, string? Id, string Title, bool Renamed, string Feature, string Agent, string By, List<WorkNotes> Work, string? ChatName, string? Chat);
+public sealed record TaskNotes(string Key, string? Id, string Title, bool Renamed, bool Judged, bool Rejected, string Feature, string Agent, string By, List<WorkNotes> Work, string? ChatName, string? Chat);
 
 /// <param name="Time">When it was recorded.</param>
 /// <param name="Reply">The agent's final reply: what the recording does for the task.</param>
@@ -19,7 +21,7 @@ public sealed record TaskNotes(string Key, string? Id, string Title, bool Rename
 public sealed record WorkNotes(string Group, long Time, string? Reply, IReadOnlyDictionary<string, string> About);
 
 /// <summary>A task as ChangeGraph has it now.</summary>
-public sealed record KeptTask(string Key, string Id, string Title, string? ChatName);
+public sealed record KeptTask(string Key, string Id, string Title, bool Rejected, string? ChatName);
 
 /// <param name="Mine">Whether it was kept under the name this computer records with.</param>
 /// <param name="Shared">Whether it goes to GitHub with the next push, or is there.</param>
@@ -29,8 +31,9 @@ public sealed record Talk(string Id, string Task, string Name, bool Mine, bool S
 public sealed record ToldNotes(Dictionary<string, Note> Tasks, Dictionary<string, Note> Descriptions, List<Talk> Talks);
 
 /// <summary>
-/// Tasks, the agent's replies, what files are for, and chats, as ChangeGraph keeps them beside the changes (.git/cg). The
-/// first three go along with every push; a chat stays on this computer until the user shares it.
+/// Tasks, the agent's replies, what files are for, and chats, as ChangeGraph keeps them beside the changes (.git/cg).
+/// Replies and descriptions go along with every push, and so do tasks that recorded something or were rejected. All others,
+/// questions among them, stay on this computer, as a chat does until the user shares it.
 /// </summary>
 public sealed partial class Solution
 {
@@ -103,6 +106,7 @@ public sealed partial class Solution
             foreach (var t in tasks)
             {
                 var id = Named(r, t);
+                if (t.Judged) r.TaskReject(id, t.Rejected ? t.Feature : null, null);
                 if (start && r.Store.HasHead && r.Head == t.Feature && r.CurrentTask != id) r.TaskStart(id);
                 foreach (var w in t.Work)
                 {
@@ -116,7 +120,8 @@ public sealed partial class Solution
                     var last = r.AllNotes().LastOrDefault(n => n.Kind == NoteKind.Conversation && n.Task == id && n.Title == name);
                     if (last?.Body != Hashing.Sha256(chat)) r.TaskSay(id, name, chat, t.By, share: false, null);
                 }
-                kept.Add(new KeptTask(t.Key, id, r.Tasks()[id].Title, name));
+                var now = r.Tasks()[id];
+                kept.Add(new KeptTask(t.Key, id, now.Title, now.RejectedIn is not null, name));
             }
             // Only the latest word on each file, unless something was said about it since.
             foreach (var x in tasks.SelectMany(t => t.Work.SelectMany(w => w.About.Select(a => (t.Feature, Path: a.Key, w.Time, Text: a.Value, t.By)))).GroupBy(x => (x.Feature, x.Path)).Select(g => g.MaxBy(x => x.Time)))
@@ -138,11 +143,12 @@ public sealed partial class Solution
         if ((t.Id ?? _made.GetValueOrDefault(t.Key)) is { } id && tasks.TryGetValue(id, out var was))
         {
             if (t.Renamed && was.Title != t.Title) r.TaskEdit(id, t.Title, null, null, null);
+            r.TaskHold(id);   // one that ChangeGraph had before it could hold any back
             return id;
         }
         // A new task takes over the folder's feature, which may be another one, or be busy with another task.
         var current = r.CurrentTask;
-        var made = _made[t.Key] = r.TaskNew(t.Title, null, null, null).Id;
+        var made = _made[t.Key] = r.TaskNew(t.Title, null, null, null, hold: true).Id;
         if (r.Store.HasHead && r.CurrentTask != current) r.TaskStart(current is not null && tasks.ContainsKey(current) ? current : null);
         return made;
     }

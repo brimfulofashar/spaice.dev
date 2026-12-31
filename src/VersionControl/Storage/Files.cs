@@ -6,7 +6,7 @@ namespace VersionControl.Storage;
 /// Reading and writing files so that others can look at them meanwhile and a crash or power cut leaves the old
 /// file or the new one, never half of one.
 /// </summary>
-internal static class Files
+public static class Files
 {
     private const string Partial = ".cg-tmp";
     public static bool IsPartial(string path) => path.EndsWith(Partial, StringComparison.Ordinal);

@@ -36,7 +36,7 @@ public sealed partial class Repository
 
     /// <summary>Whether something that came from elsewhere is a note, named by what it says.</summary>
     private static bool IsWhole(Note? n)
-        => n is { Author: not null, Title.Length: <= 1000, Text.Length: <= MostText } && Enum.IsDefined(n.Kind) && IsId(n.Id)
+        => n is { Author: not null, Title.Length: <= 1000, Text.Length: <= MostText, RejectedIn: null or { Length: > 0 and <= 1000 } } && Enum.IsDefined(n.Kind) && IsId(n.Id)
            && (n.Task == null || IsId(n.Task)) && (n.Edits == null || IsId(n.Edits)) && n.Kind switch
            {
                NoteKind.Task => n.Title.Length > 0,
@@ -116,14 +116,41 @@ public sealed partial class Repository
     }
 
     /// <summary>A task to do; recordings of the current feature are for it from now on.</summary>
-    public Note TaskNew(string title, string? details, string? link, string? author) => Mutate("task new", title.Trim(), () =>
+    /// <param name="hold">Whether it stays here for now: see <see cref="TaskHold"/>.</param>
+    public Note TaskNew(string title, string? details, string? link, string? author, bool hold = false) => Mutate("task new", title.Trim(), () =>
     {
         if (title.Trim().Length == 0) throw new CgException("Say what is to be done: cg task new <title>");
         if (link != null && Tasks().FirstOrDefault(t => t.Value.Link == link) is { Key: not null } there) throw new CgException($"{link} is task {Ids.Short(there.Key)} already (\"{there.Value.Title}\"): 'cg task start {Ids.Short(there.Key)}'");
         var n = Add(Finish(new Note { Kind = NoteKind.Task, Title = title.Trim(), Text = details?.Trim() ?? "", Link = link }, author));
+        if (hold) Hold(n.Id);
         if (Store.HasHead) SetTask(n.Id);
         return n;
     });
+
+    /// <summary>Keeps a task on this computer until there is something for others in it: see <see cref="NotesToShare"/>.</summary>
+    public void TaskHold(string task)
+    {
+        var id = TaskCalled(task);
+        if (!Store.GetNotes().Held.Contains(id)) Mutate("task hold", Tasks()[id].Title, () => { Hold(id); return 0; });
+    }
+
+    /// <summary>Within a command.</summary>
+    private void Hold(string task)
+    {
+        var table = Store.GetNotes();
+        if (table.Held.Contains(task)) return;
+        table.Held.Add(task);
+        Store.SaveNotes(table);
+    }
+
+    /// <summary>Says that a task was turned down in a feature with nothing recorded for it, or, with null, that it is to be done after all.</summary>
+    public void TaskReject(string task, string? feature, string? author)
+    {
+        var id = TaskCalled(task);
+        var was = Tasks()[id];
+        if (was.RejectedIn != feature)
+            Mutate(feature != null ? "task reject" : "task take up", was.Title, () => Add(Finish(new Note { Kind = NoteKind.Task, Edits = id, Title = was.Title, Text = was.Text, Link = was.Link, RejectedIn = feature }, author)));
+    }
 
     public Note TaskEdit(string task, string? title, string? details, string? link, string? author)
     {
@@ -131,7 +158,7 @@ public sealed partial class Repository
         var was = Tasks()[id];
         if (title == null && details == null && link == null) throw new CgException("Say what is to be different: --title, -m or --link");
         if (title?.Trim().Length == 0) throw new CgException("A task needs a title");
-        return Mutate("task edit", title?.Trim() ?? was.Title, () => Add(Finish(new Note { Kind = NoteKind.Task, Edits = id, Title = title?.Trim() ?? was.Title, Text = details?.Trim() ?? was.Text, Link = link ?? was.Link }, author)));
+        return Mutate("task edit", title?.Trim() ?? was.Title, () => Add(Finish(new Note { Kind = NoteKind.Task, Edits = id, Title = title?.Trim() ?? was.Title, Text = details?.Trim() ?? was.Text, Link = link ?? was.Link, RejectedIn = was.RejectedIn }, author)));
     }
 
     /// <param name="task">Null: recordings are for no task from now on.</param>
@@ -288,19 +315,46 @@ public sealed partial class Repository
 
     // ---- between computers --------------------------------------------------------------------------------
 
-    /// <summary>The ids of what others may have: all but conversations that nobody has shared.</summary>
+    /// <summary>
+    /// The ids of what others may have: all but conversations that nobody has shared, tasks that are held here
+    /// (<see cref="NoteTable.Held"/>), and what a task was called before. The last word on a task says all there is to it.
+    /// </summary>
     public List<string> NotesToShare()
     {
         var table = Store.GetNotes();
-        var shared = table.Shared.ToHashSet();
-        return table.Known.Where(id => id[0] != LetterOf(NoteKind.Conversation) || shared.Contains(id)).ToList();
+        var (shared, held) = (table.Shared.ToHashSet(StringComparer.Ordinal), table.Held.ToHashSet(StringComparer.Ordinal));
+        var notes = AllNotes();
+        var tasks = TasksIn(notes);
+        held.ExceptWith(notes.Where(n => n.Kind == NoteKind.Description || n.Kind == NoteKind.Conversation && shared.Contains(n.Id)).Select(n => n.Task).OfType<string>());
+        held.ExceptWith(tasks.Where(t => t.Value.RejectedIn != null).Select(t => t.Key));
+        return notes.Where(n => n.Kind switch
+        {
+            NoteKind.Conversation => shared.Contains(n.Id),
+            NoteKind.Task => tasks[n.Edits ?? n.Id] == n && !held.Contains(n.Edits ?? n.Id),
+            _ => true,
+        }).Select(n => n.Id).ToList();
     }
+
+    /// <summary>What others may have and don't yet, as it travels.</summary>
+    public List<(string Id, byte[] Note)> NotesToSend(Func<string, bool> isThere) => NotesToShare().Where(id => !isThere(id)).Select(id => (id, Packed(Store.GetNote(id)!))).ToList();
+
+    private byte[] Packed(Note n) => Json.Pack(new NoteParcel { Note = n, Text = n.Body != null ? Store.Objects.Get(n.Body) : null });
 
     public HashSet<string> KnownNotes() => Store.GetNotes().Known.ToHashSet(StringComparer.Ordinal);
 
-    /// <summary>A note as it travels, with the text of a conversation. Nothing that is not to be shared is given away.</summary>
+    /// <summary>A note that was asked for, with the text of a conversation. Nothing that is not to be shared is given away.</summary>
     public byte[]? NoteToSend(string id)
-        => NotesToShare().Contains(id) && Store.GetNote(id) is { } n ? Json.Pack(new NoteParcel { Note = n, Text = n.Body != null ? Store.Objects.Get(n.Body) : null }) : null;
+    {
+        var table = Store.GetNotes();
+        if (!table.Known.Contains(id) || Store.GetNote(id) is not { } n) return null;
+        return n.Kind switch
+        {
+            NoteKind.Conversation => table.Shared.Contains(id),
+            // What nobody holds back needs no closer look.
+            NoteKind.Task => !table.Held.Contains(n.Edits ?? n.Id) || NotesToShare().Contains(id),
+            _ => true,
+        } ? Packed(n) : null;
+    }
 
     /// <summary>A note that came from elsewhere, if that is what it is.</summary>
     public static NoteParcel? ReadNote(byte[]? json)

@@ -21,7 +21,7 @@ public sealed class Questions(AppData data, Activity activity, Notices notices, 
         period.StretchPeriodToNow();
         if (task is null)
         {
-            data.D.Tasks.Add(task = new WorkTask { Id = NewId("t-"), Node = main.Id, Title = TitleOf(text), Time = Now });
+            data.D.Tasks.Add(task = new WorkTask { Id = NewId("t-"), Node = main.Id, Title = TitleOf(text), Unnamed = true, Time = Now });
             data.U.Task = task.Id;
             data.U.File = data.U.Version = data.U.Compare = null;
         }
@@ -42,7 +42,7 @@ public sealed class Questions(AppData data, Activity activity, Notices notices, 
         {
             // The folder may hold a feature's version of the files; the question is about the project.
             var copy = s.Head.Length > 0 && !s.IsTrunk(s.Head) ? copies.CopyFolder(p.Id, s.Trunk) : null;
-            var brief = QuestionBrief(p, s, copy);
+            var brief = QuestionBrief(p, s, copy) + (task.Unnamed ? "\n\n" + TaskNames.Ask : "");
             if (copy is not null) await Task.Run(() => s.ExportStart(copy, trunk: true));
             result = cancel.IsCancellationRequested ? new AgentResult(task.Session, null, "Stopped.")
                 : await agents.Ask(agent, p, new AgentRequest(p.Folder, text, task.Session, [], AgentMode.ReadOnly, System: brief, Read: copy, Keep: true), agents.Shows(task, agent), cancel.Token);
@@ -55,7 +55,7 @@ public sealed class Questions(AppData data, Activity activity, Notices notices, 
         activity.Ran(task.Id);
         if (fresh && result is { Error: not null, Reply: null }) task.ForgetSession();
         else task.KeepSession(agent.Id, result.Session);
-        if (result.Reply is { Length: > 0 } reply) task.Answered(reply, reply);
+        if (result.Reply is { Length: > 0 } whole && TaskNames.Take(task, whole) is var reply) task.Answered(reply, reply);
         if (result.Error is { } error) task.Say("error", error);
         jobs.JobEnds(task, stopped ? null : result.Error is null ? JobEnd.Answered : JobEnd.Problem);
         data.Commit();

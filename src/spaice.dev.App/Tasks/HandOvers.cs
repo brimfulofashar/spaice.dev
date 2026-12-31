@@ -43,17 +43,18 @@ public sealed partial class HandOvers(AppData data, Activity activity, Notices n
     [GeneratedRegex(@"^[ \t]*(?<fence>`{3,}|~{3,})[ \t]*hand-?over[ \t]*\r?\n(?<in>.*?)(?:^[ \t]*\k<fence>[ \t]*\r?$|\z)", RegexOptions.Multiline | RegexOptions.Singleline | RegexOptions.IgnoreCase)]
     private static partial Regex Request();
 
-    [GeneratedRegex(@"^\s*feature\s*:[ \t]*(?<feature>[^\r\n]+)\r?\n\s*change\s*:\s*(?<work>.+)$", RegexOptions.Singleline | RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^\s*feature\s*:[ \t]*(?<feature>[^\r\n]+)\r?\n(?:\s*name\s*:[ \t]*(?<name>[^\r\n]*)\r?\n)?\s*change\s*:\s*(?<work>.+)$", RegexOptions.Singleline | RegexOptions.IgnoreCase)]
     private static partial Regex Asked();
 
     /// <summary>The change in another feature that a reply asks for, with the rest of the reply; null when it asks for none.</summary>
-    public static (string Said, string Feature, string Work)? HandOverIn(string? reply)
+    /// <remarks>Its name is what the task there is called; null when the agent didn't say.</remarks>
+    public static (string Said, string Feature, string? Name, string Work)? HandOverIn(string? reply)
     {
         if (reply is null || Request().Match(reply) is not { Success: true } block || Asked().Match(block.Groups["in"].Value) is not { Success: true } asked) return null;
         var feature = asked.Groups["feature"].Value.Trim().Trim('`', '"').Trim('/');
         if (feature.StartsWith("main/", StringComparison.Ordinal)) feature = feature[5..];
         var work = asked.Groups["work"].Value.Trim();
-        return feature.Length == 0 || work.Length == 0 ? null : (reply.Remove(block.Index, block.Length).Trim(), feature, work);
+        return feature.Length == 0 || work.Length == 0 ? null : (reply.Remove(block.Index, block.Length).Trim(), feature, TaskNames.Clean(asked.Groups["name"].Value), work);
     }
 
     /// <summary>What an agent is told of the other features: whose code is whose, and how to ask for a change there. Null when there are none.</summary>
@@ -70,6 +71,7 @@ public sealed partial class HandOvers(AppData data, Activity activity, Notices n
         sb.AppendLine($"What you change is recorded in /{feature} alone. When this task can't do without a change in the code of one of the features above, don't make it here and don't work around it: end your reply with the lines below, and stop there.")
           .AppendLine("```handover")
           .AppendLine("feature: /" + others[0])
+          .AppendLine("name: what the change comes to, in at most eight words, with nothing private in it")
           .AppendLine("change: what to change there and why, with the names, for someone who hasn't seen this task")
           .AppendLine("```")
           .Append("The change is then made and recorded there, and you are told when to go on. Ask only for what this task needs, and for one feature at a time.");
@@ -143,7 +145,7 @@ public sealed partial class HandOvers(AppData data, Activity activity, Notices n
     // ---------- going on ----------
 
     /// <summary>What it asks for in another feature is told in a note of its own.</summary>
-    public string Shown(WorkTask t, string reply) => t.Own && HandOverIn(reply) is var (said, _, _) ? said : reply;
+    public string Shown(WorkTask t, string reply) => t.Own && HandOverIn(reply) is var (said, _, _, _) ? said : reply;
 
     /// <summary>The task isn't over while it waits for another feature, or goes on by itself.</summary>
     public AfterRun? RunEnds(WorkTask t, bool ok, string? reply)
@@ -158,11 +160,11 @@ public sealed partial class HandOvers(AppData data, Activity activity, Notices n
     /// first is a task there from now on. Returns the task to record, and what to tell the agent when it asked for something
     /// that can't be.
     /// </summary>
-    private (WorkTask? Made, string? Answer) TakeRequest(WorkTask t, (string Said, string Feature, string Work)? ask, Project p, Solution s)
+    private (WorkTask? Made, string? Answer) TakeRequest(WorkTask t, (string Said, string Feature, string? Name, string Work)? ask, Project p, Solution s)
     {
         var made = workers.MakesFor(t);
         if (made is not null) t.StopWaiting();
-        if (ask is not var (_, name, work)) return (made, null);
+        if (ask is not var (_, name, called, work)) return (made, null);
         var features = s.WorkFeatures().Select(f => f.Name).ToList();
         var feature = features.Find(f => f.Equals(name, StringComparison.OrdinalIgnoreCase));
         if (made is { Edited: false } && feature == made.Feature)
@@ -182,7 +184,7 @@ public sealed partial class HandOvers(AppData data, Activity activity, Notices n
             t.Say("note", $"{workers.AgentOf(t).Name} asked for a change in another feature that can't be made. {why}");
             return (made, null);
         }
-        var r = new WorkTask { Id = NewId("t-"), Node = Tree.NodeId(p.Id, feature), Title = TitleOf(work), Time = Now, AskedBy = t.Id, Queued = work, Own = true };
+        var r = new WorkTask { Id = NewId("t-"), Node = Tree.NodeId(p.Id, feature), Title = called ?? TitleOf(work), Unnamed = called is null, Time = Now, AskedBy = t.Id, Queued = work, Own = true };
         r.Say("note", $"Asked for by “{t.Title}” in /{t.Feature}: {work}");
         data.D.Tasks.Add(r);
         t.WaitFor(r, hold: root.Asked > HandOversMost ? "many" : null);

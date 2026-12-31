@@ -124,9 +124,17 @@ spaice uses the sign-in that git has on your computer. Push something once in a 
 
 If the repository's address starts with `git@` or `ssh://`, your key must work without asking for a passphrase, or be loaded in `ssh-agent`. An address that starts with `https://` avoids this.
 
-### "… was refused: GitHub has commits in it that aren't here"
+### "Someone else changed the same places as you"
 
-Someone else sent commits to that feature. Nothing was overwritten. spaice can't bring those commits in yet, and the `cg` command in the message isn't part of the download. Agree with your teammate who works in which feature.
+You and a teammate changed the same lines of a feature. Nothing was sent or overwritten: your version is here, theirs is on GitHub.
+
+1. Press **Bring both together**. Both versions are now in the file, one after the other.
+2. Start a task in that feature and ask the agent to make one version of them.
+3. Mark it as done and push.
+
+### "Not released yet: … has released … meanwhile"
+
+A teammate's release came first, and it stays. Yours now builds on theirs. Check it in the release box, then press **Release** again.
 
 ### A release wasn't published
 

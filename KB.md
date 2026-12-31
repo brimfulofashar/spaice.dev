@@ -105,12 +105,13 @@ Folder names are checked against Windows' rules by spaice itself, because .NET's
 
 | Feature | What it does | Command |
 |---|---|---|
-| Start a task | A prompt with no task picked starts one; its first line is the title | type it, or `/new` first |
+| Start a task | A prompt with no task picked starts one; its first line is the title until the agent names it | type it, or `/new` first |
+| Names | The agent gives a task a short name with its plan, or else with its first reply. One you give it counts instead. Until there is one, others see "Task in /Banner" and you see your first line | `/task rename <title>` |
 | Sub-tasks | Nested as deep as you like. A task can't be done while one is open. Each records its own changes. One can't be added or reopened while a task above it has unrecorded edits or the agent is working on it; the bar offers to mark that task as done | `/task sub <title>` |
 | Open, rename, delete | By number from `/ls`, or by the start of the title. Deleting keeps what was recorded in the feature | `/task <number or title>`, `rename`, `delete` |
 | Done | Records the edits in the feature, with the title as the reason and the agent's final reply. It sends nothing to GitHub | `/done`, or Space in the tree |
 | Reopen | A done task takes no prompts until it is marked as not done. Finishing it again adds a second recording | `/reopen` |
-| Reject | Closes a task that isn't wanted, without recording what it changed. It stays in the list with its chat and its edits, to look at, and takes its open sub-tasks along. Nothing waits for it any more. Marking it as not done brings its edits back. A done task can't be rejected | `/reject [<why>]`, **Reject** |
+| Reject | Closes a task that isn't wanted, without recording what it changed. It stays in the list with its chat and its edits, to look at, and takes its open sub-tasks along. Nothing waits for it any more. Marking it as not done brings its edits back. A done task can't be rejected. Its name goes along with the next push, as a log of what was turned down | `/reject [<why>]`, **Reject** |
 | Discard edits | Throws away the task's edits not recorded yet, or, in a feature, those made by hand in the solution folder | `/discard`, asks first |
 | Stop | Ends the agent's run, or a running `!command` | `/stop [<number>, all]`, Esc |
 | A folder per task | Each task works in its own copy of its feature's files, beside the app's data. It survives a restart and is removed when the task is done, rejected or deleted. The edits reach the feature, and the solution folder if it shows that feature, when the task is done | `/folder [open [<number>]]`, **Open folder** |
@@ -188,10 +189,13 @@ Files, History, the diff, "Why it changed" and "About this file" are all in this
 | Release | Makes one tagged commit from `r0`, the ticked features and what they build on, and moves `main` to it. With a GitHub repository, it is published too | `/release <name>` |
 | Build on | Starts from an earlier release instead: everything in that one stays, ticked or not | `/release <name> on <release>` |
 | Check before releasing | Shows whether the features fit together. Two that changed the same thing are named, and Release stays off until that is settled | in the release box |
-| Commits on GitHub's `main` | Commits that spaice didn't make are listed, and replaced only when you say so | asks first |
+| Get what others sent | Brings teammates' new features, their work in features you have too, their releases and their tasks. spaice also looks by itself when it opens and as you go, at most every ten minutes, and only once the project has been to GitHub | `/get` |
+| Both changed the same feature | Work in different places is put together, also when a push needs it. Where both changed the same place, both versions are kept, and a button puts them into the feature for a task to make one of them | automatic, `/problem fix` |
+| Someone released first | Your release isn't sent and theirs stays. The release box opens again, with yours on top of theirs | automatic |
+| Commits on GitHub's `main` | Commits that spaice didn't make are listed, and replaced only when you say so. A release is never replaced | asks first |
 | Commits on the local `main` | Commits made by hand are kept as a feature named `main-before-<release>` | automatic |
 | Progress | The top bar shows what is being sent, and the window stays usable | automatic |
-| Tasks travel along | Task names, final replies and file descriptions go with every push, so a clone has them | automatic |
+| Tasks travel along | The names of done and rejected tasks, final replies and file descriptions go with every push, so a clone has them. Questions and unfinished tasks don't | automatic |
 | Share a chat | Lets one task's chat go with the next push. It can't be taken back afterwards | `/share`, asks first |
 
 What is kept where:
@@ -199,7 +203,9 @@ What is kept where:
 | What | On this computer | On GitHub |
 |---|---|---|
 | Code, features, releases | The project's git repository | With a push, publish or release |
-| Task names, final replies, file descriptions | ChangeGraph's data in `.git/cg` | With every push, in `refs/cg/data` |
+| Names of tasks that recorded something or were rejected, final replies, file descriptions | ChangeGraph's data in `.git/cg` | With every push, in `refs/cg/data` |
+| Questions, tasks that recorded nothing yet, a task's earlier names | The app's own file and `.git/cg` | Never |
+| The first line of a prompt, and why a task was rejected | The app's own file, and in the chat in `.git/cg` | Only with a chat you shared |
 | Chats (prompts and what the agent said) | The app's own file and `.git/cg` | Only a chat you shared |
 | Projects, settings, agent sessions, plans, layout, which files belong to which feature, the features' roles and what tasks asked other features for | The app's own file, `%LOCALAPPDATA%\spaice.dev\workspace.json` | Never |
 
@@ -222,7 +228,7 @@ What is kept where:
 | History | Earlier lines, and a search through them | ↑ ↓, Ctrl+R |
 | Problem bar | What went wrong, sometimes with something to do about it | `/problem [fix or dismiss]` |
 
-All commands: `/help` `/cd` `/ls` `/project` `/feature` `/period` `/assign` `/task` `/new` `/plan` `/handover` `/done` `/reject` `/reopen` `/stop` `/discard` `/log` `/files` `/diff` `/version` `/compare` `/diffview` `/why` `/tick` `/untick` `/share` `/push` `/publish` `/release` `/yes` `/no` `/problem` `/peek` `/close` `/fold` `/unfold` `/chat` `/theme` `/jobs` `/folder` `/check` `/more` `/clear`
+All commands: `/help` `/cd` `/ls` `/project` `/feature` `/period` `/assign` `/task` `/new` `/plan` `/handover` `/done` `/reject` `/reopen` `/stop` `/discard` `/log` `/files` `/diff` `/version` `/compare` `/diffview` `/why` `/tick` `/untick` `/share` `/push` `/get` `/publish` `/release` `/yes` `/no` `/problem` `/peek` `/close` `/fold` `/unfold` `/chat` `/theme` `/jobs` `/folder` `/check` `/more` `/clear`
 
 ### 3.10 The window
 
@@ -340,11 +346,13 @@ All commands: `/help` `/cd` `/ls` `/project` `/feature` `/period` `/assign` `/ta
 | 49 | You name a release yourself, and it goes to `main` with a tag of that name | Agreed | |
 | 50 | A release holds only the ticked features and what they depend on. Nothing comes from earlier releases | Owner | Each release used to build on the one before, so a feature that had shipped couldn't be taken out |
 | 51 | Only tagged releases are on `main`. Everything else is in a feature | Owner | Nothing is ever pulled from `main`. ChangeGraph would put releases on a branch called `latest` and treat `main` as a feature, so spaice moves `main` itself |
-| 52 | Ask before replacing commits on GitHub's `main` | Owner | Publishing used to be refused, with no way forward. The replaced commits also leave the branch's history |
+| 52 | Ask before replacing commits on GitHub's `main`, and never replace a release | Owner | Publishing used to be refused, with no way forward. The replaced commits also leave the branch's history. A teammate's release counted as such commits, so one click could remove it |
 | 53 | Binary files are recorded and released like any other file | Owner | They were skipped without a word, so pages were released without their images |
 | 54 | Publishing never holds up the window, and shows how far it is | Owner | The window used to hang |
-| 55 | An optional "Build on" an earlier release, with `r0` as the default | Owner | For adding to a release or fixing an old one, without giving up decision 50 |
+| 55 | An optional "Build on" an earlier release, with `r0` as the default | Owner | For adding to a release or fixing an old one, without giving up decision 50. Decision 116 is the exception |
 | 56 | Two features that change the same thing stop the release until it is settled | Owner | Accepted as it is; the release box shows it beforehand |
+| 116 | When the latest release is a teammate's, a new one builds on it unless you choose otherwise | Agent | On the original code, the next release would drop the teammate's features without anyone having decided it. The box says what is left out when you choose `r0` |
+| 117 | What teammates sent is brought in without being asked for, but only read. Nothing is sent, and where two people changed the same place, nothing is mixed until you say so | Agent | New work of others showed up only with `cg` or in a new clone |
 
 ### 4.5 What is kept, and privacy
 
@@ -353,6 +361,10 @@ All commands: `/help` `/cd` `/ls` `/project` `/feature` `/period` `/assign` `/ta
 | 57 | History has one entry per recording, not one per small change | Owner | |
 | 58 | ChangeGraph also keeps tasks, replies and file descriptions, so they travel with the project | Owner | They were only in the app's own file |
 | 59 | Names, replies and descriptions go with every push. Chats only when shared | Agent | A chat can hold anything, and can't be taken back once pushed |
+| 118 | The agent sums a task up in a short name, which takes the place of the first line of its prompt. It comes with the plan or the first reply, so it costs no request of its own | Owner | The first line was sent to GitHub as the name, with whatever had been typed in it |
+| 119 | Of a task, others get only the name it has when it is sent, and a neutral one if it was never named | Agreed | Every earlier name went along too, so renaming a task didn't help |
+| 120 | Rejected tasks are sent, under their short names. Questions, and tasks that recorded nothing, aren't | Owner | What was tried and turned down is a log worth having. A question is nobody else's business |
+| 121 | Why a task was rejected stays on this computer | Agent | It is typed freely, like a prompt |
 | 60 | Keeping these notes never holds up the agent, a plan or the screen. If it fails, the next push makes up for it | Agent | A plan's status had been waiting for it |
 
 ### 4.6 The window and the chat
@@ -481,7 +493,7 @@ All commands: `/help` `/cd` `/ls` `/project` `/feature` `/period` `/assign` `/ta
 - ChangeGraph can miss a link it can't see in the code: reflection, configuration, ids shared between files.
 - When a newer ChangeGraph reads a file better than the one that recorded it, the first edit of that file lists more changes than were made. Nothing is lost, but two features that both do this to one file get a conflict.
 - Two features that work alone can still break each other. Nothing builds or tests the combination before it is released. The check could run there, too.
-- There is no way in spaice to bring in commits that someone else pushed to a feature. The message points to `cg fetch --merge --all`.
+- A feature that a teammate deleted on GitHub stays in your project until you delete it there too.
 - Bringing back a deleted feature needs `cg op undo`.
 - A release that wasn't published before spaice was closed can't be published by itself afterwards. It goes along with the next one.
 - An SSH key with a passphrase needs `ssh-agent`.
@@ -495,6 +507,9 @@ All commands: `/help` `/cd` `/ls` `/project` `/feature` `/period` `/assign` `/ta
 **Working together**
 - If someone still on v2.0.0 pushes, task names, replies and descriptions disappear from GitHub until someone on v2.1.0 pushes again.
 - In a clone, sub-tasks are ordinary tasks.
+- The agent is told to keep private things out of a task's name, but nothing checks that it did.
+- A commit keeps the name its task had when it was marked as done. Tasks from before there were short names keep the first line as their name, and what is on GitHub already stays there.
+- A task that recorded something before it was rejected is an ordinary done task for others.
 - Projects from v1.4.0 or earlier start afresh.
 
 **The program**
@@ -510,7 +525,7 @@ All commands: `/help` `/cd` `/ls` `/project` `/feature` `/period` `/assign` `/ta
 - **Moving a made feature to another parent.** Agreed as the next step after rearranging the proposal and the order. A feature with work needs its work moved along.
 - **Every agent's brief, kept current.** Tell Codex and Antigravity about work recorded since a long task began. Suggested, not started.
 - **A real task that hands work over, and a real plan with parts at the same time**, with Codex and with Antigravity.
-- **Fetching others' commits and undoing a deletion inside spaice**, so that nobody needs `cg`. ChangeGraph can do both.
+- **Undoing a deletion inside spaice**, so that nobody needs `cg`. ChangeGraph can do it.
 - **A real task with Codex and with Antigravity**, after which the caution on the website can go.
 - **`/peek`** is named after the removed prompt view; `/show` would say better what it does.
 

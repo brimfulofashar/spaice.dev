@@ -224,7 +224,9 @@ public sealed partial class Solution : IWorkFolder
             var parent = Parents(path).FirstOrDefault(r.Store.HasFeature);
             if (parent == Trunk) throw new CgException($"/{Trunk} only holds releases, so features go beside it, not in it.");
             if (parent is not null) MakeLocal(r, parent);
-            r.FeatureNew("/" + path, parent is null ? Start(r).Name : null);
+            var made = r.FeatureNew("/" + path, parent is null ? Start(r).Name : null);
+            // One of this name may have been deleted here before: what others do in it counts again.
+            if (r.Git.RemoteNames().Contains(Origin)) r.Git.LeaveOut(Origin, made.Branch, false);
         });
 
     /// <summary>"A/B/C" → "A/B", "A".</summary>
@@ -242,6 +244,7 @@ public sealed partial class Solution : IWorkFolder
             var was = Within(r, path).ToList();
             var result = r.FeatureRename("/" + path, name);
             ForgetPushed(r, was);
+            if (r.Git.RemoteNames().Contains(Origin)) foreach (var branch in Within(r, result.To).ToList()) r.Git.LeaveOut(Origin, branch, false);
             return result.To;
         });
 
@@ -260,11 +263,13 @@ public sealed partial class Solution : IWorkFolder
         => r.Store.AllFeatures().Where(f => f.Name == path || f.Name.StartsWith(path + "/", StringComparison.Ordinal)).Select(f => f.Branch).ToList();
 
     /// <summary>
-    /// Forgets where branches of these names were on GitHub: with the feature gone or renamed here, ChangeGraph would show
-    /// the old one again from there. Nothing changes on GitHub.
+    /// Forgets where branches of these names were on GitHub, and doesn't get them again: with the feature gone or renamed
+    /// here, ChangeGraph would show the old one again from there. Nothing changes on GitHub.
     /// </summary>
     private static void ForgetPushed(Repository r, IEnumerable<string> branches)
     {
+        if (!r.Git.RemoteNames().Contains(Origin)) return;
+        foreach (var branch in branches.ToList()) r.Git.LeaveOut(Origin, branch, true);
         var there = r.Git.RemoteBranches();
         var gone = branches.Select(b => Origin + "/" + b).Where(there.ContainsKey).Select(b => ("refs/remotes/" + b, (string?)there[b], (string?)null)).ToList();
         if (gone.Count == 0) return;

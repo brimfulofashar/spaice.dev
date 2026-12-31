@@ -58,7 +58,7 @@ public sealed class Runs(AppData data, Activity activity, Notices notices, TaskB
         {
             did |= e.Kind is "text" or "tool";
             if (e.Kind == "tool" && activity.IsRunning(task.Id)) overlaps.CompareSoon(p.Id, live: true);
-        });
+        }, said: text => TaskNames.Take(task, text));
 
         // The agent doesn't wait for this: a publish under way would hold it up.
         notes.KeepTask(p, s, task, start: true);
@@ -80,6 +80,7 @@ public sealed class Runs(AppData data, Activity activity, Notices notices, TaskB
             result = new AgentResult(task.Session, null, ex.Message);
         }
 
+        if (result.Reply is { } reply) result = result with { Reply = TaskNames.Take(task, reply) };
         var stopped = cancel.IsCancellationRequested;
         // What the agent changed is looked up before the window shows it, and not on its thread.
         if (task.Own) await folders.LookAt(task);

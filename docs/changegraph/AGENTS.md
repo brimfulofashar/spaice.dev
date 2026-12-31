@@ -120,7 +120,7 @@ config key, a template), declare it (6.10). `*.min.js` and `*.min.css` are one u
 |---|---|---|
 | `cg status` | see the current feature, unrecorded edits, conflicts, unread notices | `On feature '/main' (base r0)` then `Unrecorded edits:` lines `  edit method Total`, or `No unrecorded edits.`; conflicts as `Conflict in <file> <unit>: <changeA> vs <changeB> (edit and record to resolve)` |
 | `cg feature list [<path>] [-r] [--all]` | see features; `--all` = whole tree; `*` marks the current one | indented tree, `Name/` has sub-features, `N changes` |
-| `cg task list` / `cg task show <task>` | the tasks (`*`: the one that recordings are for) / one task: its recordings, what they do for it, their files, its conversations. `<task>`: id, link, issue key or title | `* <group>  <date>  <author>  "<intent>"  [/<feature>]`, the description, `    file <path>` lines, `  conversation <id>  <name>` |
+| `cg task list` / `cg task show <task>` | the tasks (`*`: the one that recordings are for) / one task: its recordings, what they do for it, their files, its conversations. `rejected in /<feature>`: it was turned down, so don't take it up unasked. `<task>`: id, link, issue key or title | `* <group>  <date>  <author>  "<intent>"  [/<feature>]`, the description, `    file <path>` lines, `  conversation <id>  <name>` |
 | `cg task read <conversation>` | a conversation, word for word | the text |
 | `cg purpose [<file>] [--missing]` | what a file is for; without a file: all of them; `--missing`: those of which nobody has said it | `<path>: <text>`; one per line with `--missing` |
 | `cg log --symbol <name>` | why a class, method or file is as it is: every change to it from every feature, the newest first. Read it before you change code whose purpose is not clear | `<kind> <name>  (<file>)`, then `* <date>  <author>  "<intent>"  [in <release>]` or `[not released, in /<feature>]`, then `    <change>  <summary>` lines |
@@ -324,7 +324,7 @@ A conflict appears in a feature that holds two changes editing the same unit dif
 ```
 To resolve: edit the file to the correct code (remove all marker lines), then
 `cg record -m "Resolve Total: keep discount"`. `cg status` should then show no conflict. The
-resolution is stored and reused wherever the same two changes meet (also for teammates after a
+resolution is stored and reused wherever the same changes meet (also for teammates after a
 `cg push`). To resolve a release conflict, pull one side into the feature that has the other
 (`cg pull /Other --symbol Total`), resolve there, then trial the release again.
 

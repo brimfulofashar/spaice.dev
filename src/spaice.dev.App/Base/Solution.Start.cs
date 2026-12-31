@@ -25,6 +25,9 @@ public sealed partial class Solution
     /// <summary>The release of the original code: what every top-level feature starts at.</summary>
     public string StartName => Cached("start", r => Start(r).Name);
 
+    /// <summary>When the original code was committed.</summary>
+    public DateTimeOffset StartTime => Cached("startTime", r => Tuple.Create(r.Git.Commit(r.Store.AllReleases().First(x => x.On is null).Commit).Time)).Item1;
+
     /// <summary>Whether a release is the original code, as it is now or as it was before the start was moved.</summary>
     public bool IsStart(Release release) => release.On is null || release.Features.Count > 0 && release.Features.Keys.All(IsTrunk);
 

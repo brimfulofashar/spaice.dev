@@ -30,6 +30,9 @@ public static class Icons
     /// <summary>Two tasks change the same places: a warning sign.</summary>
     public static readonly Geometry Clash = Lines("M10 2.8L18 16.8H2Z M10 8V11.8 M10 14.2V14.4", 1.9);
 
+    /// <summary>Get what others have sent: an arrow down onto a line. Our own, like the sun and the moon.</summary>
+    public static readonly Geometry Get = Lines("M10 2.8V13 M5.8 8.9L10 13.1L14.2 8.9 M3.5 16.7H16.5");
+
     static Geometry Lines(string path, double weight = 1.1) => Geometry.Parse(path).GetWidenedGeometry(new Pen(Brushes.Black, weight, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round));
 
     /// <summary>Add.</summary>

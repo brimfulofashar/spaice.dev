@@ -10,7 +10,9 @@ A task is one piece of work in a feature. It holds what you asked, what the agen
 2. Make sure no task is picked: press **Task**, or type `/new`.
 3. Type what you want and press **Enter**. `Shift+Enter` makes a new line.
 
-The first line becomes the task's title. The agent already knows what the feature is for, what earlier tasks did in it and what its files are for, so you don't have to explain that again.
+The first line is the task's title until the agent gives it a short name, such as *Add a gold banner*. To choose your own, [rename it](#rename-or-delete-a-task): the agent leaves that one alone.
+
+The agent already knows what the feature is for, what earlier tasks did in it and what its files are for, so you don't have to explain that again.
 
 If the work belongs in more than one feature, you get [a plan](Plans.md) to look at first.
 
@@ -109,6 +111,7 @@ When you don't want what a task did, press **Reject** or type `/reject`. You can
 - **Nothing of it is recorded.** Your feature stays as it was.
 - **The task stays in the list,** marked `[×]`. Click it to read its chat, and to see in **Changes** what it had changed.
 - **Its open sub-tasks are rejected with it.** Those that are done stay done.
+- **It goes on the project's log.** With the next push, [your teammates see](Working-with-others.md#what-others-can-see) that it was tried and turned down, and by whom. They don't see your reason, its chat or what it had changed.
 - **Nothing waits for it any more.** If it was part of a [plan](Plans.md), press **Continue the plan** to go on without it.
 
 Changed your mind? Click the task's box, or type `/reopen`. Its changes and its conversation come back, and you can go on where it stopped. With your next prompt the agent is told that you had turned the task down, and the reason if you gave one.
@@ -123,6 +126,8 @@ You can't reject a task that is done, since its changes are in the feature alrea
 | Delete it | **Delete** or `Delete` | `/task delete` |
 
 Deleting a task takes it and its sub-tasks off the list. What they recorded stays in the feature. Edits that weren't recorded yet are thrown away, and its chat is gone from spaice. To keep those, [reject the task](#turn-a-task-down) instead.
+
+Renaming or deleting a task doesn't change what is on GitHub already: an old name stays in the history there.
 
 ## What the notes under a task mean
 

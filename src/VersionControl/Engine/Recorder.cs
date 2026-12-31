@@ -96,14 +96,18 @@ public sealed partial class Recorder(RepoStore store, LanguageRegistry languages
             {
                 c.Group = group;
                 if (Seed == null) continue;
-                var below = c.Ops.SelectMany(o => Below(o, _ => null)).Select(b => b.On).Concat(Settles(unit) is { } x ? [x.ChangeA, x.ChangeB] : []).OfType<string>().Distinct().Order(StringComparer.Ordinal).ToList();
+                var below = c.Ops.SelectMany(o => Below(o, _ => null)).Select(b => b.On).Concat(Settles(unit)).OfType<string>().Distinct().Order(StringComparer.Ordinal).ToList();
                 c.Upon = below.Count > 0 ? Ids.Of('b', string.Join(' ', below)) : null;
                 c.Id = c.NameFrom(Seed);
             }
         }
 
-        /// <summary>The conflict that an edit of this unit puts an end to.</summary>
-        private ConflictInfo? Settles(string unit) => _coreEdited.Contains(unit) ? _snap.Conflicts.FirstOrDefault(x => x.Unit == unit && x.ChangeA != "" && x.ChangeB != "") : null;
+        /// <summary>
+        /// The changes whose conflicts an edit of this unit puts an end to: all there are in it, since whoever edits it has
+        /// all of them before their eyes. Two edits in a row on one side conflict with the other side one after the other.
+        /// </summary>
+        private List<string> Settles(string unit)
+            => _coreEdited.Contains(unit) ? _snap.Conflicts.Where(x => x.Unit == unit && x.ChangeA != "" && x.ChangeB != "").SelectMany(x => new[] { x.ChangeA, x.ChangeB }).Distinct().ToList() : [];
 
         /// <summary>The changes without which one cannot be applied, and why.</summary>
         /// <param name="pending">What to give for one of this recording, which makes this unit.</param>
@@ -440,12 +444,11 @@ public sealed partial class Recorder(RepoStore store, LanguageRegistry languages
 
             AddUses(unitId, c, (on, reason, basis) => Dep(on, reason, basis));
 
-            // Editing a conflicted unit records a resolution for that pair of changes.
-            if (Settles(unitId) is { } conflict)
+            // Editing a conflicted unit records a resolution for those changes.
+            if (Settles(unitId) is { Count: > 0 } settled)
             {
-                c.Resolves = new List<string> { conflict.ChangeA, conflict.ChangeB };
-                Dep(conflict.ChangeA, "resolves conflict");
-                Dep(conflict.ChangeB, "resolves conflict");
+                c.Resolves = settled;
+                foreach (var other in settled) Dep(other, "resolves conflict");
             }
 
             c.Deps = deps;

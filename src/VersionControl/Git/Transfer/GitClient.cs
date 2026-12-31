@@ -228,21 +228,22 @@ internal sealed class GitClient(GitStore repo, IConnection to, Action<string>? s
     /// <param name="orders">Full names, what each is there now and what it is to be; null removes it.</param>
     /// <param name="there">All that is there: with it goes all that leads to it.</param>
     /// <returns>What was refused, and why.</returns>
-    public Dictionary<string, string> Put(IReadOnlyList<(string Ref, ObjectId? From, ObjectId? To)> orders, IEnumerable<ObjectId> there) => Put(orders, file =>
+    public Dictionary<string, string> Put(IReadOnlyList<(string Ref, ObjectId? From, ObjectId? To)> orders, IEnumerable<ObjectId> there, bool whole = false) => Put(orders, file =>
     {
         using var read = new ObjectReader(repo);
         var ends = repo.Boundaries;
         Packing.Write(repo, read, Selection.Lacking(read, orders.Where(o => o.To != null).Select(o => o.To!.Value), there, ends, ends), _can.Contains("ofs-delta"), file);
-    });
+    }, whole);
 
     /// <param name="write">Writes the pack with what is needed.</param>
-    public Dictionary<string, string> Put(IReadOnlyList<(string Ref, ObjectId? From, ObjectId? To)> orders, Action<FileStream> write)
+    /// <param name="whole">Asks for all of them or none, where the other side can do that.</param>
+    public Dictionary<string, string> Put(IReadOnlyList<(string Ref, ObjectId? From, ObjectId? To)> orders, Action<FileStream> write, bool whole = false)
     {
         if (orders.Any(o => o.To == null) && !_can.Contains("delete-refs")) throw new CgException("The other side does not let anyone remove branches");
         if (!_can.Contains("report-status")) throw new CgException("The other side does not say what became of a push");
         using var request = Scratch.CreateFile(65536);
         var lines = new PacketWriter(request);
-        var can = "report-status" + string.Concat(new[] { "side-band-64k", "object-format=sha1" }.Where(_can.Contains).Select(c => " " + c)) + (_can.Any(c => c.StartsWith("agent=", StringComparison.Ordinal)) ? " agent=git/2.0-changegraph" : "");
+        var can = "report-status" + string.Concat(new[] { "side-band-64k", "object-format=sha1", whole ? "atomic" : "" }.Where(_can.Contains).Select(c => " " + c)) + (_can.Any(c => c.StartsWith("agent=", StringComparison.Ordinal)) ? " agent=git/2.0-changegraph" : "");
         for (var i = 0; i < orders.Count; i++) lines.Line($"{orders[i].From?.ToString() ?? GitService.Zero} {orders[i].To?.ToString() ?? GitService.Zero} {orders[i].Ref}" + (i == 0 ? "\0 " + can : ""));
         lines.Flush();
         if (orders.Any(o => o.To != null)) write(request);

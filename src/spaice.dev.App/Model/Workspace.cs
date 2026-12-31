@@ -58,6 +58,7 @@ public sealed class Project
     /// <summary>
     /// Recordings made outside this app (with the cg command line, or on another computer) that were turned into done
     /// tasks here, by group: so one whose task was deleted doesn't come back.
+    /// So are deleted tasks themselves, by their ids in ChangeGraph: a rejected one has no recording.
     /// </summary>
     [JsonPropertyName("adopted")] public List<string> Adopted { get; set; } = [];
 }
@@ -144,6 +145,8 @@ public sealed class WorkTask
     /// <summary>The parent task, for a sub-task.</summary>
     [JsonPropertyName("parent")] public string? Parent { get; set; }
     [JsonPropertyName("title")] public string Title { get; set; } = "";
+    /// <summary>Whether its title is only the first line of what it is to do, since neither its agent nor the user has named it yet.</summary>
+    [JsonPropertyName("unnamed")] public bool Unnamed { get; set; }
     [JsonPropertyName("t")] public long Time { get; set; }
     /// <summary>Whether it is closed: recorded, or rejected.</summary>
     [JsonPropertyName("done")] public bool Done { get; set; }
@@ -193,6 +196,8 @@ public sealed class WorkTask
     [JsonPropertyName("cg")] public string? Cg { get; set; }
     /// <summary>The title ChangeGraph had last: when the task's is another, it was renamed here.</summary>
     [JsonPropertyName("cgTitle")] public string? CgTitle { get; set; }
+    /// <summary>Whether it was rejected, or taken up again, since ChangeGraph was told how it stands.</summary>
+    [JsonPropertyName("untold")] public bool Untold { get; set; }
     /// <summary>What ChangeGraph calls the task's chat, once it keeps that.</summary>
     [JsonPropertyName("cgChat")] public string? CgChat { get; set; }
     /// <summary>The file changes recorded into the feature each time the task was completed.</summary>
@@ -203,6 +208,13 @@ public sealed class WorkTask
 
     /// <summary>The ChangeGraph feature it works in.</summary>
     [JsonIgnore] public string Feature => Node[(Node.IndexOf(':') + 1)..];
+
+    // ---------- its name ----------
+
+    /// <summary>What it is called where others can read it: in commits, and on GitHub. What the user typed isn't for them.</summary>
+    [JsonIgnore] public string PublicName => Unnamed ? $"Task in /{Feature}" : Title;
+
+    public void Call(string name) => (Title, Unnamed) = (name, false);
 
     // ---------- its chat ----------
 
@@ -253,10 +265,13 @@ public sealed class WorkTask
     /// <param name="why">The user's reason, empty when they didn't say.</param>
     /// <param name="kept">Whether the edits it had are kept beside the app's data.</param>
     public void Reject(WorkTask? with, string why, bool kept)
-        => (Done, Rejected, RejectedWith, RejectedFor, Auto, Kept) = (true, true, with?.Id, why, false, kept ? Base : null);
+        => (Done, Rejected, RejectedWith, RejectedFor, Auto, Kept, Untold) = (true, true, with?.Id, why, false, kept ? Base : null, true);
 
     /// <summary>Opens it again. Why it was rejected stays until its agent was told.</summary>
-    public void Reopen() => (Done, Rejected, RejectedWith) = (false, false, null);
+    public void Reopen() => (Done, Untold, Rejected, RejectedWith) = (false, Untold || Rejected, false, null);
+
+    /// <summary>Someone else took it up after it was rejected, and recorded something for it.</summary>
+    public void DoneElsewhere() => (Done, Untold, Rejected, RejectedWith) = (true, false, false, null);
 
     // ---------- its plan ----------
 
@@ -307,6 +322,8 @@ public sealed class PlanPart
     [JsonPropertyName("purpose")] public string Purpose { get; set; } = "";
     /// <summary>The files and folders there already that mainly belong to a new feature.</summary>
     [JsonPropertyName("files")] public List<string> Files { get; set; } = [];
+    /// <summary>What its task is called; empty when the agent didn't say.</summary>
+    [JsonPropertyName("name")] public string Name { get; set; } = "";
     /// <summary>What to build there; empty when it is there already.</summary>
     [JsonPropertyName("work")] public string Work { get; set; } = "";
     /// <summary>The features (other than its own parents) it builds on.</summary>

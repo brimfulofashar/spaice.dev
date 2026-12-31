@@ -12,7 +12,7 @@ public sealed class Prompts(AppData data, Activity activity, Notices notices, So
     Planning planning, Questions questions)
 {
     /// <summary>
-    /// Sends a prompt to the agent for the picked task, or starts a task with it (its first line becomes the title). The
+    /// Sends a prompt to the agent for the picked task, or starts a task with it (its first line is the title until the agent names it). The
     /// agent works in the task's own folder, beside those of other tasks; what it did is recorded when the task is marked
     /// as done.
     /// </summary>
@@ -48,7 +48,7 @@ public sealed class Prompts(AppData data, Activity activity, Notices notices, So
         var isNew = task is null;
         if (task is null)
         {
-            data.D.Tasks.Add(task = new WorkTask { Id = NewId("t-"), Node = n.Id, Title = TitleOf(text), Time = Now });
+            data.D.Tasks.Add(task = new WorkTask { Id = NewId("t-"), Node = n.Id, Title = TitleOf(text), Unnamed = true, Time = Now });
             data.U.Task = task.Id;
             data.U.File = data.U.Version = data.U.Compare = null;
         }

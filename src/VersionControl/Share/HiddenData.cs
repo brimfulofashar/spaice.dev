@@ -189,7 +189,7 @@ public sealed class HiddenData
             var theirs = Theirs(repo);
             var both = repo.MergeMarks(_remote, theirs);
             var ids = repo.WhatIsLacking(tips, Lacks);
-            var notes = repo.NotesToShare().Where(n => !_state.Files.ContainsKey(NotesIn + n + ".json")).ToList();
+            var notes = repo.NotesToSend(n => _state.Files.ContainsKey(NotesIn + n + ".json"));
             if (ids.Count == 0 && notes.Count == 0 && Start != null && Json.Serialize(both) == Json.Serialize(theirs)) return Done(0, 0);
 
             var folder = Path.Combine(repo.Store.CacheDir, "send");
@@ -200,7 +200,7 @@ public sealed class HiddenData
                 var files = _state.Files.Where(f => f.Key.StartsWith(PacksIn, StringComparison.Ordinal) && !gone.Contains(f.Key)).Select(f => new HiddenFile(f.Key, f.Value)).ToList();
                 files.AddRange(packs.Select(p => new HiddenFile(PacksIn + Path.GetFileName(p), null, File: p)));
                 files.AddRange(_state.Files.Where(f => f.Key.StartsWith(NotesIn, StringComparison.Ordinal)).Select(f => new HiddenFile(f.Key, f.Value)));
-                files.AddRange(notes.Select(n => new HiddenFile(NotesIn + n + ".json", null, Bytes: repo.NoteToSend(n))));
+                files.AddRange(notes.Select(n => new HiddenFile(NotesIn + n.Id + ".json", null, Bytes: n.Note)));
                 files.Add(new(MarksFile, null, Bytes: Json.Pack(both)));
                 files.Add(new(StartFile, null, Bytes: Encoding.ASCII.GetBytes(repo.Start + "\n")));
                 files.Add(new(ReadmeFile, null, Bytes: Encoding.UTF8.GetBytes(Readme)));
@@ -217,7 +217,7 @@ public sealed class HiddenData
                     continue;
                 }
                 Directory.CreateDirectory(_folder);
-                foreach (var n in notes) if (repo.NoteToSend(n) is { } sent) Files.Write(NotePath(NotesIn + n + ".json"), sent);
+                foreach (var (n, note) in notes) Files.Write(NotePath(NotesIn + n + ".json"), note);
                 var next = new State { Commit = commit, Start = repo.Start, Marks = both, Files = new(named, StringComparer.Ordinal), Sizes = _state.Sizes.Where(s => named.ContainsKey(s.Key)).ToDictionary() };
                 foreach (var p in packs)
                 {

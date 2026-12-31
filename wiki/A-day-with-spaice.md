@@ -19,7 +19,7 @@ The usual round, with the clicks on the left and the commands on the right. Use 
 ## Five things that make it easier
 
 - **Start the next task while the first one runs.** Each task has its own copy of the files, so they don't get in each other's way.
-- **Ask for one thing per task.** The task's first line becomes the reason that is recorded with each file.
+- **Ask for one thing per task.** The task's name becomes the reason that is recorded with each file.
 - **Nothing goes to GitHub by itself.** Done records your work on your computer. Push, Publish and Release send it.
 - **Press `Tab` in the chat** to complete commands, features and files.
 - **Come back to a file later** and open **Why it changed**: it tells you which request changed it.

@@ -429,6 +429,9 @@ public sealed class Note
     /// <summary>Of a task: the first note about it, whose id is the task's, if this is not the first.</summary>
     public string? Edits { get; set; }
 
+    /// <summary>Of a task that was turned down, with nothing recorded for it: the feature it was in.</summary>
+    public string? RejectedIn { get; set; }
+
     /// <summary>Of a conversation or a description: the task.</summary>
     public string? Task { get; set; }
 
@@ -451,8 +454,11 @@ public sealed class NoteTable
 {
     public List<string> Known { get; set; } = new();
 
-    /// <summary>Conversations that go to others. The other notes always do.</summary>
+    /// <summary>Conversations that go to others.</summary>
     public List<string> Shared { get; set; } = new();
+
+    /// <summary>Tasks that stay here until something is recorded for them, they are rejected, or a conversation about them is shared.</summary>
+    public List<string> Held { get; set; } = new();
 }
 
 /// <summary>A note on its way to another computer.</summary>
