@@ -48,8 +48,8 @@ public class PromptTests
 
         app.Wait(app.Store.Submit("/ls")!);
         var ls = LastOut(app);
-        Assert.Contains("1 ✓ Add a banner to the home page", ls);
-        Assert.Contains("2 ✓ Let visitors close the banner", ls);
+        Assert.Contains("1 ✔ Add a banner to the home page", ls);
+        Assert.Contains("2 ✔ Let visitors close the banner", ls);
 
         app.Wait(app.Store.Submit("/task 2")!);
         Assert.Equal(app.Close.Id, app.Store.U.Task);

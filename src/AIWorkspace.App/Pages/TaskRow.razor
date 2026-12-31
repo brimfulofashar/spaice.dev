@@ -2,9 +2,9 @@
    what it shows has changed: with many tasks, drawing them all takes a noticeable time. *@
 @{ _drawn = Row; }
 <Grid ColumnDefinitions="@("Auto,*")" Classes="@(Row.Outside ? "task out" : "task")">
-    <Button Classes="@(Row.Done ? "check on" : "check")" ToolTip.Tip="@(Row.Done ? "Mark as not done, to give it more prompts (Space)" : Row.Question ? "Mark as done: only a tick, a question records nothing (Space)" : $"Mark as done: records its edits into /{Row.Feature} (Space)")" OnClick="Tick" IsEnabled="@Row.Free" VerticalAlignment="VerticalAlignment.Top"
+    <Button Classes="@(Row is { Done: true, Rejected: false } ? "check on" : "check")" ToolTip.Tip="@(Row.Rejected ? "Take it up again, with the edits it had (Space)" : Row.Done ? "Mark as not done, to give it more prompts (Space)" : Row.Question ? "Mark as done: only a tick, a question records nothing (Space)" : $"Mark as done: records its edits into /{Row.Feature} (Space)")" OnClick="Tick" IsEnabled="@Row.Free" VerticalAlignment="VerticalAlignment.Top"
             Margin="@(new A.Thickness(0, 5, 6, 0))">
-        <TextBlock Text="@(Row.Done ? "x" : " ")" />
+        <TextBlock Text="@(Row.Rejected ? "×" : Row.Done ? "✔" : " ")" />
     </Button>
     @if (Row.Naming)
     {
@@ -13,7 +13,11 @@
     else
     {
         <StackPanel Grid.Column="1" Margin="@(new A.Thickness(0, 3))">
-            <TextBlock Classes="@(Row.Done ? "done" : "")" Text="@Row.Title" TextWrapping="TextWrapping.Wrap" />
+            <TextBlock Classes="@(Row.Rejected ? "rejected" : Row.Done ? "done" : "")" Text="@Row.Title" TextWrapping="TextWrapping.Wrap" />
+            @if (Row.From is { } from && S.Task(from) is { } whole)
+            {
+                <Button Classes="goto from" HorizontalAlignment="HorizontalAlignment.Left" ToolTip.Tip="@($"Go to “{whole.Title}” in /{FeatureOf(whole)} (/cd /{FeatureOf(whole)}; /task {whole.Title})")" OnClick="() => S.Visit(from)"><TextBlock Text="@Row.FromText" /></Button>
+            }
             <TextBlock Classes="meta" Text="@Row.Meta" />
         </StackPanel>
     }
@@ -21,7 +25,7 @@
 
 @code {
     /// <summary>All that a row shows, so that two of them being equal means there is nothing to draw.</summary>
-    public sealed record Shown(string Id, string Title, string Feature, string Meta, bool Done, bool Free, bool Outside, bool Naming, bool Question);
+    public sealed record Shown(string Id, string Title, string Feature, string Meta, bool Done, bool Free, bool Outside, bool Naming, bool Question, string? From, string? FromText, bool Rejected);
 
     Shown? _drawn;
 

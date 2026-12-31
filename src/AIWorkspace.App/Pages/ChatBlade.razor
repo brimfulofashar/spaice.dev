@@ -36,6 +36,12 @@
                     <TextBlock Classes="here" Text="@step.Text" />
                 }
             }
+            @if (S.Task(S.U.Task) is { } open && S.MadeFor(open) is { } from)
+            {
+                var id = from.Id;
+                <TextBlock Classes="muted" Text="·" VerticalAlignment="VerticalAlignment.Center" />
+                <Button Classes="goto" ToolTip.Tip="@($"Go to “{from.Title}” ({S.GoToCommand(from)})")" OnClick="() => S.Visit(id)"><TextBlock Text="@S.MadeForText(open)" /></Button>
+            }
         }
     </Actions>
     <ChildContent>

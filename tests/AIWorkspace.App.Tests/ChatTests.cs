@@ -63,7 +63,7 @@ public class ChatTests
         Assert.Equal(1, first.Steps);
         Assert.Equal(2, app.Store.Chat().Blocks[2].Prompts);
         var drawn = Drawn(app);
-        Assert.Contains("[x] Add a banner to the home page", drawn);
+        Assert.Contains("[✔] Add a banner to the home page", drawn);
         Assert.Contains("Added a gold banner above the heading, styled in css/banner.css.", drawn);
         Assert.DoesNotContain("Edit index.html", drawn);
         Assert.Contains("/Banner/Colours", drawn);
@@ -236,7 +236,7 @@ public class ChatTests
         Run(app, "/cd /Banner");
         Button Goto(string text) => app.All<Button>().First(b => b.Classes.Contains("goto") && b.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text == text));
 
-        app.MouseClick(Goto("[x] Let visitors close the banner"));
+        app.MouseClick(Goto("[✔] Let visitors close the banner"));
         Assert.Equal(app.Close.Id, app.Store.U.Task);
         Assert.Equal("/task Let visitors close the banner", app.Store.Shell[^1].Text);
         Assert.Equal(app.Store.Place, app.Store.Shell[^1].At);

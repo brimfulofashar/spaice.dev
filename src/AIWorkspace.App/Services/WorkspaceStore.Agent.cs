@@ -53,6 +53,7 @@ public sealed partial class WorkspaceStore
     private string? AtWork(string projectId, Func<WorkTask, bool>? among = null)
         => D.Tasks.Find(t => ProjectOf(t) == projectId && !IsQuestion(t) && IsBusy(t) && among?.Invoke(t) != false) is not { } t ? null
             : _recording.Contains(t.Id) ? $"“{t.Title}” is being recorded. Wait a moment for it to finish."
+            : _closing.Contains(t.Id) ? $"“{t.Title}” {ClosingText(t)}. Wait a moment for it to finish."
             : $"{AgentOf(t).Name} is working on “{(MakerOf(t) ?? t).Title}”. Wait for it to finish, or stop it.";
 
     /// <summary>The tasks whose edits are being recorded, in the background: some seconds in a large project.</summary>
@@ -113,7 +114,7 @@ public sealed partial class WorkspaceStore
         if (task is { Queued: not null }) { Fail(QueuedText(task)); return null; }
         if (task is not null && WaitsFor(task) is { } waited) { Fail(HandingText(waited)); return null; }
         if (task is not null && MakerOf(task) is not null) { Fail(AtWork(p.Id, x => x == task)!); return null; }
-        if (task is not null && _recording.Contains(task.Id)) { Fail(AtWork(p.Id, x => x == task)!); return null; }
+        if (task is not null && (_recording.Contains(task.Id) || _closing.Contains(task.Id))) { Fail(AtWork(p.Id, x => x == task)!); return null; }
         if (task is not null && _running.ContainsKey(task.Id)) { Fail($"{AgentOf(task).Name} is already working on this task. Wait for it to finish, or stop it."); return null; }
         if (Shaping(p.Id) is { } shaping) { Fail(shaping); return null; }
         // main takes no work: what is typed there is a question about the project.
@@ -332,7 +333,7 @@ public sealed partial class WorkspaceStore
         if (Task(id) is not { } t) return;
         if (MakerOf(t) is not null) { Fail(AtWork(ProjectOf(t), x => x == t)!); return; }
         if (_running.ContainsKey(id)) { Fail(AgentOf(t).Name + " is working on this task. Wait for it to finish, or stop it."); return; }
-        if (_recording.Contains(id)) return;   // already on its way
+        if (_recording.Contains(id) || _closing.Contains(id)) return;   // already on its way
         if (IsBuilding(t) && !_recordingPart.Contains(id))
         {
             Fail("Its plan is building now: each part is marked as done when the agent finishes it. Wait for the plan to finish (or stop it) before marking its tasks as done or not done.");
@@ -341,11 +342,12 @@ public sealed partial class WorkspaceStore
         var p = Proj(ProjectOf(t));
         var s = Sol(ProjectOf(t));
 
+        if (t.Rejected) { await TakeUp(t); return; }
         if (t.Done)
         {
             if (Task(t.Parent) is { } above && SubTaskRefused(above, "reopening its sub-task")) return;
             // Reopened: so are the tasks above it, which are no longer complete.
-            foreach (var x in TaskChain(t).Where(x => x.Done)) x.Done = false;
+            foreach (var x in TaskChain(t).Where(x => x.Done)) Open(x);
             Say(t, "note", "Marked as not done. Its next completion records what it changes as a new recording.");
             Commit();
             return;
@@ -462,8 +464,8 @@ public sealed partial class WorkspaceStore
             Commit();
         }
         await handedBack;
-        // A part of a plan that waited for this goes on with the next part.
-        if (t.PartOf is { } whole && !_building.Contains(whole) && Task(whole) is { } w && CanContinuePlan(w)) await ContinuePlan(whole);
+        // A plan that waited for this goes on.
+        await GoOnWithPlan(t);
     }
 
     /// <summary>The schema of the agent's answer when it describes a recording's files.</summary>
@@ -595,7 +597,7 @@ public sealed partial class WorkspaceStore
                            "Build only this part, so the other parts can use it.")
                .AppendLine($"The whole task: {OneLine(asked, 600)}");
             var others = (whole.Parts ?? []).Where(x => x.Task != t.Id && x.Work.Length > 0).ToList();
-            if (others.Count > 0) top.AppendLine("The other parts: " + string.Join(" ", others.Select(x => $"/{x.Feature}: {OneLine(x.Work, 200)}")));
+            if (others.Count > 0) top.AppendLine("The other parts, some of which may be built at the same time by others, in folders of their own: " + string.Join(" ", others.Select(x => $"/{x.Feature}: {OneLine(x.Work, 200)}")));
         }
         if (Task(t.AskedBy) is { } asker)
             top.AppendLine($"The task “{asker.Title}” in /{FeatureOf(asker)} needs this change, and waits for it. Do only what is asked, as small as it can be, so that what is there keeps working. " +

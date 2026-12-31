@@ -264,7 +264,7 @@
     <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
   <Style Selector="Button.tw TextBlock"><Setter Property="Foreground" Value="{DynamicResource WsMuted}" /><Setter Property="FontSize" Value="10" /></Style>
-  <!-- tick boxes as text: [x] done or ticked, [~] some of it, [ ] not -->
+  <!-- boxes as text. On a task: [✔] done, [×] rejected, [ ] open. The × is the monospace font's, and the ✔ is ours, drawn to match it (Assets/signs.js). To choose with: [x] ticked, [~] some of it, [ ] not -->
   <Style Selector="Button.check">
     <Setter Property="Template" Value="{StaticResource Bracketed}" />
     <Setter Property="Background" Value="Transparent" />
@@ -544,6 +544,8 @@
   <Style Selector="Button.goto.task"><Setter Property="Margin" Value="0,4,0,0" /></Style>
   <Style Selector="Button.goto.task TextBlock.t"><Setter Property="Foreground" Value="{DynamicResource WsInk}" /></Style>
   <Style Selector="Button.goto.task TextBlock.meta"><Setter Property="Foreground" Value="{DynamicResource WsMuted}" /><Setter Property="Margin" Value="29,0,0,0" /></Style>
+  <!-- the task that a task was made for, in its row -->
+  <Style Selector="Button.goto.from"><Setter Property="Padding" Value="0" /><Setter Property="FontSize" Value="11.5" /></Style>
   <!-- what goes on elsewhere, above the prompt -->
   <Style Selector="DockPanel.job"><Setter Property="Margin" Value="0,0,0,4" /></Style>
   <Style Selector="DockPanel.job Button.goto TextBlock"><Setter Property="Foreground" Value="{DynamicResource WsInk}" /></Style>
@@ -601,6 +603,10 @@
     <Setter Property="Foreground" Value="{DynamicResource WsInk}" />
   </Style>
   <Style Selector="TreeView.tree TreeViewItem TextBlock.meta, TreeView.tree TreeViewItem TextBlock.muted">
+    <Setter Property="Foreground" Value="{DynamicResource WsMuted}" />
+  </Style>
+  <Style Selector="TextBlock.rejected"><Setter Property="Foreground" Value="{DynamicResource WsMuted}" /></Style>
+  <Style Selector="TreeView.tree TreeViewItem TextBlock.rejected">
     <Setter Property="Foreground" Value="{DynamicResource WsMuted}" />
   </Style>
   <Style Selector="TreeView.tree TreeViewItem TextBlock.done">

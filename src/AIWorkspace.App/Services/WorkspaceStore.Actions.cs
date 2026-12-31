@@ -389,6 +389,12 @@ public sealed partial class WorkspaceStore
     private bool SubTaskRefused(WorkTask above, string doing)
     {
         if (IsQuestion(above)) { Fail("A question has no sub-tasks: ask on in its conversation, or pick a feature for work."); return true; }
+        // Taking up a task whose own edits come back would leave a sub-task without them.
+        if (TaskChain(above).Find(x => x is { Rejected: true, Kept: not null }) is { } rejected)
+        {
+            Fail($"“{rejected.Title}” was rejected, with edits of its own. Mark that task as not done before {doing}.", "Open that task", () => GoTo(rejected));
+            return true;
+        }
         if (TaskChain(above).Find(x => IsBusy(x) || HasEdits(x)) is not { } owner) return false;
         if (_running.ContainsKey(owner.Id))
         {
@@ -396,6 +402,7 @@ public sealed partial class WorkspaceStore
             return true;
         }
         if (_recording.Contains(owner.Id)) { Fail($"“{owner.Title}” is being recorded. Wait a moment for it to finish before {doing}."); return true; }
+        if (_closing.Contains(owner.Id)) { Fail($"“{owner.Title}” {ClosingText(owner)}. Wait a moment for it to finish before {doing}."); return true; }
         if (!owner.Own)
         {
             var s = Sol(ProjectOf(above));
@@ -563,11 +570,14 @@ public sealed partial class WorkspaceStore
         var p = Proj(ProjectOf(t));
         var pending = PendingOf(t);
         var recorded = ids.Select(Task).OfType<WorkTask>().Sum(x => x.Recordings.Count);
+        var kept = ids.Select(Task).Any(x => x?.Kept is not null);
         var text = $"{t.Title}{subs} will be deleted."
                    + (recorded > 0 ? $" What it recorded ({Plural(recorded, "recording")}) stays in /{FeatureOf(t)}." : "")
                    + (ids.Select(Task).Any(x => x?.Cg is not null) ? " ChangeGraph keeps its name, the replies and the chat with the repository." : "")
                    + (pending.Count > 0 ? $" Its edits not recorded yet ({Plural(pending.SelectMany(x => x.Folder.DirtyFiles()).Distinct().Count(), "file")}) are thrown away." : "")
-                   + " This can't be undone.";
+                   + (kept ? " The rejected edits kept with it go too." : "")
+                   + " This can't be undone."
+                   + (t.Done || IsQuestion(t) ? "" : " To keep it in the list with its chat and its edits, reject it instead.");
         Ask("Delete task", text, () =>
         {
             if (AtWork(ProjectOf(t), x => ids.Contains(x.Id)) is { } now) { Fail(now); return; }
@@ -605,7 +615,11 @@ public sealed partial class WorkspaceStore
         // What a task only asked for goes with it; what was begun stays.
         s.UnionWith(D.Tasks.Where(t => t is { AskedBy: { } by, Queued: not null } && s.Contains(by)).Select(t => t.Id).ToList());
         var projects = D.Tasks.Where(t => s.Contains(t.Id)).Select(ProjectOf).Distinct().ToList();
-        foreach (var t in D.Tasks.Where(t => s.Contains(t.Id))) DropFolder(t);
+        foreach (var t in D.Tasks.Where(t => s.Contains(t.Id)))
+        {
+            DropFolder(t);
+            DropKept(t);
+        }
         foreach (var t in D.Tasks.Where(t => t.Handing is { } h && s.Contains(h.Task) && !s.Contains(t.Id)).ToList())
         {
             var waited = !t.Handing!.Self;

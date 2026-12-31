@@ -34,6 +34,7 @@
   </Target>
 
   <ItemGroup>
+    <AvaloniaResource Include="Assets\*.ttf" />
     <None Include="Assets\FluentIcons-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 

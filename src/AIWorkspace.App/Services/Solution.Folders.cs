@@ -21,6 +21,9 @@ public sealed partial class Solution
     /// <summary>Makes a folder with the feature's newest files.</summary>
     public TaskFolder MakeFolder(string folder, string feature) => TaskFolder.Make(folder, GitDir, TipOf(feature));
 
+    /// <summary>Makes a folder with the files of an earlier commit.</summary>
+    public TaskFolder MakeFolderAt(string folder, string commit) => TaskFolder.Make(folder, GitDir, commit);
+
     /// <summary>A task's folder as it was left, or null when it isn't there any more.</summary>
     public TaskFolder? OpenFolder(string folder, string commit) => TaskFolder.Open(folder, GitDir, commit);
 

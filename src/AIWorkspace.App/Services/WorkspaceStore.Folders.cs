@@ -32,7 +32,7 @@ public sealed partial class WorkspaceStore
     public bool HasEdits(WorkTask t) => t.Own ? t is { Base: not null, Edited: true } : Proj(ProjectOf(t))?.Editing == t.Id;
 
     /// <summary>Whether something is going on for a task that needs its files left alone.</summary>
-    private bool IsBusy(WorkTask t) => _running.ContainsKey(t.Id) || _recording.Contains(t.Id) || MakerOf(t) is not null;
+    private bool IsBusy(WorkTask t) => _running.ContainsKey(t.Id) || _recording.Contains(t.Id) || _closing.Contains(t.Id) || MakerOf(t) is not null;
 
     /// <summary>The folder a task's files are in: its own, or the solution's.</summary>
     public string WorkFolder(WorkTask t) => t is { Own: true, Base: not null } ? FolderPath(t) : Proj(ProjectOf(t))?.Folder ?? "";
@@ -49,9 +49,16 @@ public sealed partial class WorkspaceStore
         return found;
     }
 
+    /// <summary>
+    /// The edits to show for a task: those not recorded yet, and for a rejected one those that were kept. What a rejected
+    /// sub-task had changed isn't among what the task above it did, unless that was rejected too.
+    /// </summary>
+    private List<(WorkTask Task, IWorkFolder Folder)> EditsOf(WorkTask t)
+        => [.. PendingOf(t), .. (t.Rejected ? TaskSubtree(t.Id).Select(Task).OfType<WorkTask>() : []).Select(x => (x, KeptOf(x))).Where(x => x.Item2 is not null).Select(x => (x.x, (IWorkFolder)x.Item2!))];
+
     /// <summary>The task among these whose edits a file has, with its folder.</summary>
     private (WorkTask Task, IWorkFolder Folder)? PendingIn(WorkTask t, string path)
-        => PendingOf(t) is var all && all.FindIndex(x => x.Folder.DirtyFiles().Contains(path)) is >= 0 and var i ? all[i] : null;
+        => EditsOf(t) is var all && all.FindIndex(x => x.Folder.DirtyFiles().Contains(path)) is >= 0 and var i ? all[i] : null;
 
     /// <summary>
     /// Says why a task can't be worked on now, if it can't: it builds on what the tasks above it did and they on what it
@@ -62,6 +69,7 @@ public sealed partial class WorkspaceStore
         if (TaskChain(t).Select(x => x.Id).Union(TaskSubtree(t.Id)).Where(id => id != t.Id).Select(Task).OfType<WorkTask>().FirstOrDefault(x => IsBusy(x) || HasEdits(x)) is not { } other) return false;
         var which = $"“{other.Title}”, {(TaskChain(t).Contains(other) ? "which this is a sub-task of" : "a sub-task of this one")},";
         if (_recording.Contains(other.Id)) Fail($"{which} is being recorded. Wait a moment for it to finish.");
+        else if (_closing.Contains(other.Id)) Fail($"{which} {ClosingText(other)}. Wait a moment for it to finish.");
         else if (_running.ContainsKey(other.Id)) Fail($"{AgentOf(other).Name} is working on {which.TrimEnd(',')}. Wait for it to finish, then mark that task as done.", "Open that task", () => GoTo(other));
         else Fail($"{which} has edits not recorded yet. Mark it as done to record them, or discard them, first.", "Open that task", () => GoTo(other));
         return true;
@@ -150,16 +158,21 @@ public sealed partial class WorkspaceStore
             if (missing.Count > 0) Say(t, "note", $"Not copied to this task's folder: {string.Join(", ", missing)}. The project's settings say what to copy.");
             // Saved before anything is done in it, so that it is known for this task's whatever happens.
             Commit();
-            if (had is null)
-                foreach (var command in p.Prepare.ToList())
-                    if (!cancel.IsCancellationRequested && await RunQuietly(path, command, cancel) is { } why)
-                        Say(t, "note", $"“{command}” didn't work in this task's folder: {why} {AgentOf(t).Name} goes on without it.");
+            if (had is null) await RunPrepare(t, p, cancel);
         }
         finally
         {
             _preparing.Remove(t.Id);
             CommitSoon();
         }
+    }
+
+    /// <summary>Runs what the project has to run in each new folder.</summary>
+    private async Task RunPrepare(WorkTask t, Project p, CancellationToken cancel)
+    {
+        foreach (var command in p.Prepare.ToList())
+            if (!cancel.IsCancellationRequested && await RunQuietly(FolderPath(t), command, cancel) is { } why)
+                Say(t, "note", $"“{command}” didn't work in this task's folder: {why} {AgentOf(t).Name} goes on without it.");
     }
 
     /// <summary>Runs a command to its end, for its effect; returns what went wrong, with the last it said, or null.</summary>

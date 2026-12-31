@@ -53,7 +53,7 @@ public sealed partial class WorkspaceStore
             foreach (var r in x.Recordings)
                 foreach (var (path, act) in s.ActsOf(s.Group(r.Group)))
                     rows[path] = new FileRow(path, rows.TryGetValue(path, out var was) && was.Act == "A" && act != "D" ? "A" : act, x.Id, r.Time, false);
-        foreach (var (x, folder) in PendingOf(t))
+        foreach (var (x, folder) in EditsOf(t))
             foreach (var (path, act) in folder.PendingActs())
                 if (!(rows.TryGetValue(path, out var was) && was.Pending))
                     rows[path] = new FileRow(path, was is { Act: "A" } && act != "D" ? "A" : act, x.Id, Now, true);
@@ -67,7 +67,7 @@ public sealed partial class WorkspaceStore
     {
         if (Sol(ProjectOf(t)) is not { } s) return [];
         var files = s.FilesOf(FeatureOf(t)).ToHashSet(StringComparer.Ordinal);
-        foreach (var (_, folder) in PendingOf(t))
+        foreach (var (_, folder) in EditsOf(t))
             foreach (var (path, act) in folder.PendingActs()) if (act == "A") files.Add(path);
         return files;
     }
@@ -117,7 +117,7 @@ public sealed partial class WorkspaceStore
         var subs = t is null ? [] : TaskSubtree(t.Id).ToHashSet();
         var all = new List<FileVersion>();
         if (t is not null && PendingIn(t, path) is var (by, folder))
-            all.Add(new FileVersion(Pending, folder.PendingActs().GetValueOrDefault(path, "M"), Now, by.Id, "Edits not recorded yet", FeatureOf(by)));
+            all.Add(new FileVersion(Pending, folder.PendingActs().GetValueOrDefault(path, "M"), Now, by.Id, by.Rejected ? "Rejected edits" : "Edits not recorded yet", FeatureOf(by)));
         foreach (var g in RecordingsOfFile(s, path))
         {
             var first = g.Changes[0];
@@ -172,7 +172,7 @@ public sealed partial class WorkspaceStore
 
     /// <summary>A version's short name: "this task", "edits not recorded yet", the original file, or the task's title.</summary>
     public string NameOf(FileVersion x)
-        => x.Id == Pending ? "edits not recorded yet"
+        => x.Id == Pending ? Task(x.Task) is { Rejected: true } ? "rejected edits" : "edits not recorded yet"
             : x.Feature == Imported ? "the original file"
             : x.Task is not null && x.Task == U.Task ? "this task, " + When(x.Time)
             : x.Title;
@@ -182,7 +182,7 @@ public sealed partial class WorkspaceStore
         => string.Join(" · ", new[]
         {
             x.Feature == Imported ? "as the solution was first recorded" : x.Feature is { Length: > 0 } f ? "/" + f : null,
-            x.Id == Pending ? "not recorded yet" : When(x.Time),
+            x.Id == Pending ? Task(x.Task) is { Rejected: true } ? "not recorded" : "not recorded yet" : When(x.Time),
         }.Where(s => !string.IsNullOrEmpty(s)));
 
     // ---------- Markdown for the viewers in Changes ----------
@@ -224,7 +224,8 @@ public sealed partial class WorkspaceStore
     {
         var t = Task(v.Task);
         if (v.Id == Pending)
-            return $"## Not recorded yet\nThese edits are recorded into **/{v.Feature}** when *{t?.Title}* is marked as done."
+            return (t is { Rejected: true } ? $"## Rejected\nThese edits aren't recorded in **/{v.Feature}**: *{t.Title}* was rejected. They come back when it is marked as not done."
+                : $"## Not recorded yet\nThese edits are recorded into **/{v.Feature}** when *{t?.Title}* is marked as done.")
                    + (t?.Reply is { } reply ? "\n\n" + reply : "");
         if (Sol(U.Project) is not { } s || U.File is not { } path || ChangesOf(s, v, path) is not [var first, ..] cs) return "";
         if (first.Origin == Imported)

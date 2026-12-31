@@ -165,7 +165,7 @@
                     {
                         <TextBlock Classes="meta" Text="Recording its edits…" />
                     }
-                    if (T.Plan is { } plan)
+                    if (T is { Plan: { } plan, Rejected: false })
                     {
                         @PlanCard(T, plan)
                     }
@@ -182,10 +182,15 @@
                                     <Button Classes="ghost" HorizontalAlignment="HorizontalAlignment.Left" OnClick='() => { S.Echo("/plan open"); S.SelectNode(wnode); S.SelectTask(wid); }'
                                             ToolTip.Tip="Go to that part's task, in its feature"><Icon Of="Icons.Open" Text="Open that task" /></Button>
                                 }
+                                @if (S.CanStopPlan(T))
+                                {
+                                    <Button Classes="ghost" HorizontalAlignment="HorizontalAlignment.Left" OnClick="Stop"
+                                            ToolTip.Tip="Stop the parts being built; the rest of the plan waits (/stop)"><Icon Of="Icons.Dismiss" Text="Stop the plan" /></Button>
+                                }
                                 else if (S.CanContinuePlan(T))
                                 {
                                     <Button Classes="primary" HorizontalAlignment="HorizontalAlignment.Left" OnClick='() => { S.Echo("/plan next"); return S.ContinuePlan(tid); }'
-                                            ToolTip.Tip="Build the plan's next parts, in order (/plan next)"><Icon Of="Icons.Send" Text="Continue the plan" /></Button>
+                                            ToolTip.Tip="Build the plan's next parts (/plan next)"><Icon Of="Icons.Send" Text="Continue the plan" /></Button>
                                 }
                             </StackPanel>
                         </Border>
@@ -315,9 +320,9 @@
                 b.Depth == 1 && b.Steps > 0 ? Plural(b.Steps, "step") : null,
                 When(b.Time),
             }.OfType<string>());
-            <Button Classes="@("goto task" + outside)" ToolTip.Tip="@($"Go to this {Kind(t)}, to see all of it ({S.GoToCommand(t)})")" OnClick="() => Go(id)">
+            <Button Classes="@("goto task" + outside)" ToolTip.Tip="@($"Go to this {Kind(t)}, to see all of it ({S.GoToCommand(t)})")" OnClick="() => S.Visit(id)">
                 <StackPanel>
-                    <TextBlock Classes="t" TextWrapping="TextWrapping.Wrap" Text="@($"[{(t.Done ? "x" : " ")}] {(t.Parent is null && !b.IsPart ? "" : "↳ ")}{t.Title}")" />
+                    <TextBlock Classes="t" TextWrapping="TextWrapping.Wrap" Text="@($"[{(t.Rejected ? "×" : t.Done ? "✔" : " ")}] {(t.Parent is null && !b.IsPart ? "" : "↳ ")}{t.Title}")" />
                     <TextBlock Classes="meta" Text="@about" />
                 </StackPanel>
             </Button>
@@ -345,13 +350,6 @@
     {
         S.Echo(("/jobs " + args).TrimEnd());
         S.CmdJobs(args);
-    }
-
-    void Go(string id)
-    {
-        if (S.Task(id) is not { } t) return;
-        S.Echo(S.GoToCommand(t));
-        S.GoTo(t);
     }
 
     /// <summary>How many lines of a prompt or an answer show from a level above: the rest is in its task.</summary>
@@ -431,15 +429,13 @@
     {
         var id = t.Id;
         var own = FeatureOf(t);
-        var step = 0;
         <Border Classes="plan">
             <StackPanel Spacing="6">
                 <TextBlock Classes="h3" Text="Where this work goes" />
                 <TextBlock Classes="meta" TextWrapping="TextWrapping.Wrap"
-                           Text="Built in this order. Each part in another feature becomes its own task there, recorded when the agent finishes it; this task comes last and builds on them." />
-                @foreach (var x in plan)
+                           Text="Each part in another feature becomes its own task there, recorded when the agent finishes it. Parts that don't need each other are built at the same time; this task comes last and builds on them." />
+                @foreach (var (x, n, begins) in WorkspaceStore.Steps(plan, own))
                 {
-                    var n = x.Work.Length > 0 || x.Feature == own ? ++step : 0;
                     <Border Classes="part">
                         <StackPanel Spacing="2">
                             <DockPanel>
@@ -476,20 +472,25 @@
                             {
                                 <TextBlock Classes="meta" TextWrapping="TextWrapping.Wrap" Text="@("Uses " + string.Join(", ", x.Uses.Select(f => "/" + f)))" />
                             }
+                            @if (begins is not null)
+                            {
+                                <TextBlock Classes="meta" TextWrapping="TextWrapping.Wrap" Text="@begins" />
+                            }
                         </StackPanel>
                     </Border>
                 }
                 <StackPanel Orientation="Orientation.Horizontal" Spacing="6" HorizontalAlignment="HorizontalAlignment.Right">
                     <Button Classes="ghost" OnClick='() => { S.Echo("/plan cancel"); S.CancelTaskPlan(id); }' ToolTip.Tip="Drop this task: nothing has been made (/plan cancel)"><Icon Of="Icons.Dismiss" Text="Cancel" /></Button>
                     <Button Classes="ghost" OnClick='() => { S.Echo("/plan here"); return S.AllHere(id); }' ToolTip.Tip="@($"Ignore the plan: {S.CurrentAgent.Name} does all of it in /{own} (/plan here)")"><TextBlock Text="@("All in " + (S.Node(t.Node)?.Name ?? own))" /></Button>
-                    <Button Classes="primary" OnClick='() => { S.Echo("/plan go"); return S.ApproveTaskPlan(id); }' ToolTip.Tip="Make the new features and the parts' tasks, and build them in order (/plan go)"><Icon Of="Icons.Check" Text="Go ahead" /></Button>
+                    <Button Classes="primary" OnClick='() => { S.Echo("/plan go"); return S.ApproveTaskPlan(id); }' ToolTip.Tip="Make the new features and the parts' tasks, and build them (/plan go)"><Icon Of="Icons.Check" Text="Go ahead" /></Button>
                 </StackPanel>
             </StackPanel>
         </Border>
     };
 
     string Placeholder(FeatureNode? n, WorkTask? t)
-        => t is { Done: true } ? $"This {Kind(t)} is done. Mark it as not done to add to it."
+        => t is { Rejected: true } ? $"This {Kind(t)} was rejected. Mark it as not done to go on with it."
+            : t is { Done: true } ? $"This {Kind(t)} is done. Mark it as not done to add to it."
             : t is { Plan: not null } ? "Review the plan above first."
             : t is { Queued: not null } ? (t.AskedBy is null ? "This task waits for its turn in the plan." : "This change hasn't been begun yet.")
             : t is not null && S.IsHanding(t) ? "Waits for a change in another feature: see above."

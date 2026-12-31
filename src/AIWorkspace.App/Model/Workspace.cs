@@ -145,7 +145,14 @@ public sealed class WorkTask
     [JsonPropertyName("parent")] public string? Parent { get; set; }
     [JsonPropertyName("title")] public string Title { get; set; } = "";
     [JsonPropertyName("t")] public long Time { get; set; }
+    /// <summary>Whether it is closed: recorded, or rejected.</summary>
     [JsonPropertyName("done")] public bool Done { get; set; }
+    /// <summary>Whether it was closed without recording what it had changed (it is <see cref="Done"/> as well): kept for its history.</summary>
+    [JsonPropertyName("rejected")] public bool Rejected { get; set; }
+    /// <summary>For a task that was only rejected along with another, above it or whose plan it is a part of: that task. The two are taken up again together.</summary>
+    [JsonPropertyName("rejectedWith")] public string? RejectedWith { get; set; }
+    /// <summary>For a rejected task with edits: the commit they were made on. The edits are kept beside the app's data (see KeptEdits).</summary>
+    [JsonPropertyName("kept")] public string? Kept { get; set; }
     [JsonPropertyName("msgs")] public List<Message> Messages { get; set; } = [];
     /// <summary>The agent's session the task's prompts continue, so each prompt sees the earlier ones.</summary>
     [JsonPropertyName("session")] public string? Session { get; set; }
@@ -221,6 +228,8 @@ public sealed class PlanPart
     [JsonPropertyName("work")] public string Work { get; set; } = "";
     /// <summary>The features (other than its own parents) it builds on.</summary>
     [JsonPropertyName("uses")] public List<string> Uses { get; set; } = [];
+    /// <summary>Other features of the plan that its own uses already, itself or through others: it is built after those too.</summary>
+    [JsonPropertyName("after")] public List<string> After { get; set; } = [];
     /// <summary>The task doing it, once the plan is approved.</summary>
     [JsonPropertyName("task")] public string? Task { get; set; }
 }

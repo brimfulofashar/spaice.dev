@@ -1,0 +1,287 @@
+using AIWorkspace.App.Model;
+using AIWorkspace.App.Services;
+using Avalonia.Controls;
+using Avalonia.Headless.XUnit;
+using Avalonia.Media;
+using Avalonia.VisualTree;
+using Xunit;
+
+namespace AIWorkspace.App.Tests;
+
+/// <summary>A task that isn't wanted can be closed without recording it: it stays, with its chat and what it changed, and can be taken up again.</summary>
+public sealed class RejectTests
+{
+    private static WorkTask Edited(AppHarness app, string title = "Make the banner red")
+    {
+        app.Store.SelectNode(app.BannerNode);
+        app.Store.ClearTask();
+        app.Prompt(title, () =>
+        {
+            app.Write("css/banner.css", app.Read("css/banner.css") + ".red { color: red; }\n");
+            app.Write("pages/red.html", "<p>Red</p>\n");
+            app.Delete("js/banner.js");
+        });
+        app.Pump();
+        return app.Store.Task(app.Store.U.Task)!;
+    }
+
+    private static void Command(AppHarness app, string command)
+    {
+        app.Wait(app.Store.Submit(command)!);
+        app.WaitForRecording();
+        app.Wait(app.Store.Keeping);
+        app.Wait(app.Store.Tidying);
+        app.Pump();
+    }
+
+    private static string Files(AppHarness app) => string.Join(", ", app.Store.Changes()!.Rows.Select(r => $"{r.Act} {r.Path}"));
+
+    private static string KeptIn(AppHarness app) => Path.Combine(Path.GetDirectoryName(app.DataFile)!, "kept");
+
+    private const string Changed = "M css/banner.css, D js/banner.js, A pages/red.html";
+
+    [AvaloniaFact]
+    public void A_rejected_task_keeps_its_chat_and_its_edits_and_records_nothing()
+    {
+        using var app = new AppHarness();
+        var t = Edited(app);
+        Assert.Equal(Changed, Files(app));
+        var (folder, recorded, said) = (app.FolderOf(t), app.Store.Sol(app.Project.Id)!.FilesOf("Banner").ToList(), t.Messages.Count);
+
+        app.Click(app.ButtonWithText("Reject"));
+        app.WaitForRecording();
+        app.Wait(app.Store.Tidying);
+        app.Pump();
+        Assert.True(t is { Done: true, Rejected: true, Recordings.Count: 0 });
+        Assert.Equal("/reject", app.Store.Shell[^1].Text);
+        Assert.Equal(recorded, app.Store.Sol(app.Project.Id)!.FilesOf("Banner"));
+        Assert.False(Directory.Exists(folder));   // only what it changed is kept
+        Assert.Equal(4, Directory.EnumerateFiles(KeptIn(app), "*", SearchOption.AllDirectories).Count());
+
+        // It is in the list, marked, with all that was said and what it changed.
+        Assert.Contains(t, app.Store.D.Tasks);
+        Assert.Equal(said + 1, t.Messages.Count);
+        Assert.Equal("Rejected. What it changed in 3 files isn't recorded. It is kept here, to look at.", t.Messages[^1].Text);
+        Assert.Equal(Changed, Files(app));
+        app.Store.SelectFile("css/banner.css");
+        app.Pump();
+        var version = app.Store.History()!.Sel;
+        Assert.Equal("rejected edits", app.Store.NameOf(version));
+        var (before, after) = app.Store.TextsOf(version);
+        Assert.Equal(before + ".red { color: red; }\n", after);
+        Assert.Equal("Task · rejected", app.Store.PlaceStatus());
+        Assert.NotEmpty(app.Texts("×"));
+        Assert.NotEmpty(app.Texts("✔"));   // those that are done
+        // The tick is the app's own, drawn to go with the monospace font: the boxes are as wide, and the titles in line.
+        Assert.True(FontManager.Current.TryMatchCharacter('✔', FontStyle.Normal, FontWeight.Bold, FontStretch.Normal, null, null, out var typeface));
+        Assert.Equal("Spaice Signs", typeface.FontFamily.Name);
+        var boxes = app.All<Button>().Where(b => b.Classes.Contains("check") && b.Content is not null && b.GetVisualDescendants().OfType<TextBlock>().Any(x => x.Text is "✔" or "×")).ToList();
+        Assert.Equal(3, boxes.Count);
+        Assert.All(boxes, b => Assert.InRange(b.Bounds.Width, boxes[0].Bounds.Width - 0.6, boxes[0].Bounds.Width + 0.6));
+        Assert.All(boxes, b => Assert.InRange(b.Bounds.Height, boxes[0].Bounds.Height - 0.6, boxes[0].Bounds.Height + 0.6));
+        Assert.Empty(app.Texts("Discard edits"));
+        Assert.False(app.ButtonWithText("Reject").IsEnabled);
+        Assert.StartsWith("## Rejected\nThese edits aren't recorded in **/Banner**", app.Store.WhyOf(version));
+        app.Screenshot("65-rejected");
+
+        // It isn't work any more, for the user or anybody, and takes no prompts.
+        Assert.DoesNotContain(app.Store.Work(), w => w.Task == t);
+        Assert.False(app.Store.HasEdits(t));
+        Assert.StartsWith("This task was rejected. /reopen it", app.Store.PromptBlocked());
+        Command(app, "/ls");
+        Assert.Contains("× Make the banner red   (rejected)", app.Store.Shell[^1].Text);
+        Command(app, "/done");
+        Assert.StartsWith("It was rejected. /reopen it first", app.Store.Shell[^1].Text);
+        Command(app, "/cd /Banner");
+        Assert.Equal("3 tasks, none open, 1 rejected", app.Store.PlaceStatus());
+    }
+
+    [AvaloniaFact]
+    public void A_rejected_task_is_taken_up_again_as_it_was_left_even_after_a_restart()
+    {
+        using var app = new AppHarness();
+        var t = Edited(app);
+        var session = t.Session;
+        Command(app, "/reject Too loud for the shop");
+        Assert.StartsWith("Rejected: Too loud for the shop. What it changed", t.Messages[^1].Text);
+
+        // Other work goes into the same file meanwhile.
+        app.Store.ClearTask();
+        app.Prompt("Say it louder", () => app.Write("css/banner.css", "/* loud */\n" + app.Read("css/banner.css")));
+        app.Done(app.Store.U.Task!);
+
+        // Another window on the same data has it all.
+        app.Wait(app.Store.Tidying);
+        var again = new WorkspaceStore(app.DataFile, app.Agent);
+        var same = again.Task(t.Id)!;
+        again.SelectNode(same.Node);
+        again.SelectTask(same.Id);
+        Assert.True(same is { Done: true, Rejected: true });
+        Assert.Equal(Changed, string.Join(", ", again.Changes()!.Rows.Select(r => $"{r.Act} {r.Path}")));
+
+        app.Store.SelectTask(t.Id);
+        Command(app, "/reopen");
+        Assert.True(t is { Done: false, Rejected: false, Kept: null, Edited: true });
+        Assert.Equal(session, t.Session);
+        Assert.Equal("Taken up again. Its edits in 3 files are back in its folder.", t.Messages[^1].Text);
+        Assert.Equal(Changed, Files(app));
+        Assert.EndsWith(".red { color: red; }\n", File.ReadAllText(Path.Combine(app.FolderOf(t), "css/banner.css")));
+        Assert.False(File.Exists(Path.Combine(app.FolderOf(t), "js/banner.js")));
+        Assert.Empty(Directory.EnumerateFiles(KeptIn(app), "*", SearchOption.AllDirectories));
+
+        // Marked as done, it goes in with what was recorded since.
+        app.Done(t.Id);
+        Assert.True(t is { Done: true, Rejected: false, Recordings.Count: 1 });
+        var css = app.Read("css/banner.css");
+        Assert.StartsWith("/* loud */", css);
+        Assert.Contains(".red { color: red; }", css);
+    }
+
+    [AvaloniaFact]
+    public void A_rejected_task_can_be_rejected_again_or_deleted_with_what_was_kept()
+    {
+        using var app = new AppHarness();
+        var t = Edited(app);
+        Command(app, "/task delete");
+        Assert.EndsWith("To keep it in the list with its chat and its edits, reject it instead.", app.Store.Confirm!.Text);
+        app.Store.Answer(false);
+
+        app.Wait(app.Store.Reject(t.Id));
+        app.Wait(app.Store.ToggleDone(t.Id));
+        app.Wait(app.Store.Reject(t.Id));
+        app.Wait(app.Store.Tidying);
+        Assert.Equal(Changed, Files(app));
+
+        Command(app, "/task delete");
+        Assert.Contains("The rejected edits kept with it go too.", app.Store.Confirm!.Text);
+        app.Store.Answer(true);
+        app.Wait(app.Store.Tidying);
+        Assert.Null(app.Store.Task(t.Id));
+        Assert.Empty(Directory.EnumerateFiles(KeptIn(app), "*", SearchOption.AllDirectories));
+    }
+
+    [AvaloniaFact]
+    public void What_is_done_or_at_work_cant_be_rejected()
+    {
+        using var app = new AppHarness();
+        app.Store.SelectNode(app.BannerNode);
+        app.Store.SelectTask(app.Banner.Id);
+        app.Pump();
+        Assert.False(app.ButtonWithText("Reject").IsEnabled);
+        Command(app, "/reject");
+        Assert.False(app.Banner.Rejected);
+        Assert.Contains("is in its feature", app.Store.Shell[^1].Text);
+
+        app.Store.ClearTask();
+        app.Agent.Work = _ => "Built.";
+        app.Agent.Hold = new TaskCompletionSource();
+        var run = app.Store.Send("Take your time");
+        app.Pump();
+        var t = app.Store.Task(app.Store.U.Task)!;
+        app.Wait(app.Store.Reject(t.Id));
+        Assert.False(t.Done);
+        Assert.Contains("is working on", app.Store.Problem!.Text);
+        app.Agent.Hold.SetResult();
+        app.Wait(run);
+
+        // One that changed nothing has nothing to keep.
+        app.Wait(app.Store.Reject(t.Id));
+        Assert.True(t is { Rejected: true, Kept: null });
+        Assert.Equal("Rejected.", t.Messages[^1].Text);
+    }
+
+    [AvaloniaFact]
+    public void Sub_tasks_go_along_and_do_not_hold_up_the_task_above()
+    {
+        using var app = new AppHarness();
+        app.Store.SelectNode(app.BannerNode);
+        app.Store.ClearTask();
+        app.Prompt("Make it bigger", () => { });
+        var top = app.Store.Task(app.Store.U.Task)!;
+        Command(app, "/task sub One");
+        app.Prompt("Write one", () => app.Write("one.txt", "1\n"));
+        var one = app.Store.Task(app.Store.U.Task)!;
+
+        // Rejected, a sub-task isn't counted, and what it changed isn't the task's.
+        Command(app, "/reject");
+        app.Store.SelectTask(top.Id);
+        app.Pump();
+        Assert.Equal("", Files(app));
+        app.Wait(app.Store.ToggleDone(top.Id));
+        Assert.True(top.Done);
+        app.Wait(app.Store.ToggleDone(one.Id));
+        Assert.True(top is { Done: false } && one is { Done: false, Edited: true });
+
+        // With the task above it, both are rejected, and both come back.
+        app.Wait(app.Store.Reject(top.Id));
+        Assert.True(top.Rejected && one.Rejected);
+        Assert.Equal("Rejected with “Make it bigger”. What it changed in 1 file isn't recorded. It is kept here, to look at.", one.Messages[^1].Text);
+        Assert.Equal("A one.txt", Files(app));
+        app.Wait(app.Store.ToggleDone(top.Id));
+        Assert.True(top is { Done: false, Rejected: false } && one is { Done: false, Rejected: false, Edited: true });
+        Assert.True(File.Exists(Path.Combine(app.FolderOf(one), "one.txt")));
+    }
+
+    [AvaloniaFact]
+    public void A_plan_goes_on_without_a_rejected_part()
+    {
+        using var app = new AppHarness();
+        app.Store.SelectNode(app.BannerNode);
+        app.Store.ClearTask();
+        app.Agent.TaskPlan = _ => """
+            {"parts":[{"feature":"/Icon","new":true,"work":"Build an icon"},{"feature":"/Button","new":true,"work":"Build a button","uses":["/Icon"]},{"feature":"/Banner","work":"Use it","uses":["/Button"]}]}
+            """;
+        app.Wait(app.Store.Send("Make the page"));
+        app.Agent.TaskPlan = null;
+        var t = app.Store.Task(app.Store.U.Task)!;
+
+        // A task whose plan waits for an answer can be rejected, and has its plan back afterwards.
+        Command(app, "/reject");
+        Assert.True(t is { Rejected: true, Plan: not null });
+        Assert.Empty(app.Texts("Where this work goes"));
+        Assert.Empty(app.Store.Work());
+        Command(app, "/plan go");
+        Assert.StartsWith("This task was rejected.", app.Store.Shell[^1].Text);
+        Assert.Single(app.Store.D.Tasks, x => x.Node == t.Node && !x.Done || x.Rejected);
+        Command(app, "/reopen");
+        Assert.NotEmpty(app.Texts("Where this work goes"));
+
+        // The icon fails: the button, which needs it, waits.
+        app.Agent.Error = "No more today.";
+        app.Wait(app.Store.ApproveTaskPlan(t.Id));
+        app.Agent.Error = null;
+        WorkTask Part(string f) => app.Store.D.Tasks.Single(x => x.PartOf == t.Id && x.Node == WorkspaceStore.NodeId(app.Project.Id, f));
+        var (icon, button) = (Part("Icon"), Part("Button"));
+        Assert.True(!icon.Done && button.Queued is not null && !app.Store.CanContinuePlan(t));
+
+        // Rejected, it isn't waited for: the plan can go on when the user says so, and the button does without it.
+        var runs = app.Agent.Prompts.Count;
+        app.Wait(app.Store.Reject(icon.Id));
+        Assert.Equal(runs, app.Agent.Prompts.Count);
+        Assert.True(app.Store.CanContinuePlan(t));
+        app.Agent.Work = _ => { app.Write("button.html", "<b>\n"); return "Built."; };
+        app.Wait(app.Store.ContinuePlan(t.Id));
+        Assert.Contains(app.Agent.Prompts, r => r.Prompt.StartsWith("Build a button", StringComparison.Ordinal) && r.Prompt.Contains("“Build an icon” in /Icon was to come before this. The user rejected it"));
+        Assert.True(button is { Done: true, Rejected: false });
+        Assert.DoesNotContain(button.Messages, m => m.Text.Contains("uses /Icon"));   // it's empty
+        Assert.Null(t.Queued);
+        Assert.StartsWith("Make the page\n\n“Build an icon” in /Icon was to come before this. The user rejected it", app.Agent.Prompts[^1].Prompt);
+
+        // Rejecting a task whose plan wasn't built takes the parts nobody began along, and brings them back.
+        app.Store.ClearTask();
+        app.Store.SelectNode(app.BannerNode);
+        app.Agent.TaskPlan = _ => """{"parts":[{"feature":"/Icon","work":"Build a star"},{"feature":"/Button","work":"Build a switch","uses":["/Icon"]},{"feature":"/Banner","work":"Use both"}]}""";
+        app.Wait(app.Store.Send("Make another"));
+        app.Agent.TaskPlan = null;
+        var two = app.Store.Task(app.Store.U.Task)!;
+        app.Agent.Error = "No more today.";
+        app.Wait(app.Store.ApproveTaskPlan(two.Id));
+        app.Agent.Error = null;
+        var parts = app.Store.D.Tasks.Where(x => x.PartOf == two.Id).ToList();
+        app.Wait(app.Store.Reject(two.Id));
+        Assert.Equal([false, true], parts.Select(x => x.Rejected));
+        Assert.Null(app.Store.PlanStatus(two));
+        app.Wait(app.Store.ToggleDone(two.Id));
+        Assert.All(parts, x => Assert.False(x.Rejected));
+    }
+}

@@ -313,6 +313,44 @@ public sealed class TaskFolder : IWorkFolder
         }
     }
 
+    /// <summary>Copies the edited files elsewhere, as they were before the edits and as they are now.</summary>
+    public void CopyEdits(string was, string now)
+    {
+        lock (_gate)
+        {
+            var look = Look();
+            Directory.CreateDirectory(was);
+            Directory.CreateDirectory(now);
+            foreach (var path in look.Edited)
+            {
+                if (look.Base.Get(path)?.Read is { } read)
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(was, path))!);
+                    File.WriteAllBytes(Path.Combine(was, path), read());
+                }
+                if (File.Exists(Path.Combine(Folder, path))) CopyFile(Path.Combine(Folder, path), Path.Combine(now, path));
+            }
+        }
+    }
+
+    /// <summary>Puts edited files in the folder; those that aren't among them there are deleted.</summary>
+    public void PutEdits(string now, IEnumerable<string> paths)
+    {
+        lock (_gate)
+        {
+            foreach (var path in paths)
+                if (File.Exists(Path.Combine(now, path))) CopyFile(Path.Combine(now, path), Path.Combine(Folder, path));
+                else File.Delete(Path.Combine(Folder, path));
+            _look = null;
+        }
+    }
+
+    private static void CopyFile(string file, string to)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+        File.Copy(file, to, overwrite: true);
+    }
+
     /// <summary>
     /// Copies files and folders that git ignores, such as .env, from the solution folder: they are in no commit. Returns
     /// those that couldn't be copied, with why.
@@ -345,11 +383,5 @@ public sealed class TaskFolder : IWorkFolder
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { problems.Add($"{name} ({e.Message})"); }
         }
         return problems;
-
-        static void CopyFile(string file, string to)
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(to)!);
-            File.Copy(file, to, overwrite: true);
-        }
     }
 }

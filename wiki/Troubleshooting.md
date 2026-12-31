@@ -36,7 +36,7 @@ If the message is about the solution folder, you have changed files in it yourse
 
 ### "… sub-task is not done yet"
 
-A task can't be finished while it has open sub-tasks. Finish them first. One you haven't used can be marked as done as it is, or deleted.
+A task can't be finished while it has open sub-tasks. Finish them first. One you don't want can be [rejected](Tasks.md#turn-a-task-down), or deleted.
 
 ### "Not recorded yet: other work … changed the same places"
 

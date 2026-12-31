@@ -212,6 +212,7 @@ public sealed partial class WorkspaceStore
     {
         var t = Task(U.Task);
         if (Node(U.Node) is not { } n) return U.Project is null ? "Pick a project first: /cd <project>:" : "Pick a feature first: /cd <feature>";
+        if (t is { Rejected: true }) return $"This {(t.Parent is null ? "task" : "sub-task")} was rejected. /reopen it to go on with it, or /new to start another.";
         if (t is { Done: true }) return $"This {(t.Parent is null ? "task" : "sub-task")} is done. /reopen it to add to it, or /new to start another.";
         if (t is { Plan: not null }) return "Review the plan first: /plan go, /plan here or /plan cancel.";
         if (t is { Queued: not null }) return QueuedText(t);
@@ -549,8 +550,8 @@ public sealed partial class WorkspaceStore
         for (var i = 0; i < tasks.Count; i++)
         {
             var t = tasks[i];
-            var mark = t.Done ? "✓" : _running.ContainsKey(t.Id) || IsPlanning(t.Id) ? "●" : "○";
-            sb.AppendLine($"{i + 1,3} {mark} {(t.Parent is not null ? "↳ " : "")}{t.Title}{(t.Id == U.Task ? "   ← open" : "")}");
+            var mark = t.Rejected ? "×" : t.Done ? "✔" : _running.ContainsKey(t.Id) || IsPlanning(t.Id) ? "●" : "○";
+            sb.AppendLine($"{i + 1,3} {mark} {(t.Parent is not null ? "↳ " : "")}{t.Title}{(t.Rejected ? "   (rejected)" : "")}{(t.Id == U.Task ? "   ← open" : "")}");
         }
         if (n.IsTrunk && Sol(n.Project) is { } sol) sb.AppendLine("Releases: " + string.Join(", ", Safely(sol.Releases, []).Select(r => r.Name)));
         if (tasks.Count == 0) sb.AppendLine(n.IsTrunk ? "No questions asked here yet: type one about the project. Work goes in features." : "No tasks here yet: type a prompt to start one.");
@@ -623,7 +624,7 @@ public sealed partial class WorkspaceStore
             var rows = Changes()?.Rows ?? [];
             _listedFiles = rows.Select(r => r.Path).ToList();
             Out(rows.Count == 0 ? "This task hasn't changed any files yet."
-                : string.Join("\n", rows.Select((r, i) => $"{i + 1,3} {r.Act} {r.Path}" + (r.Pending ? "   (not recorded yet)" : ""))));
+                : string.Join("\n", rows.Select((r, i) => $"{i + 1,3} {r.Act} {r.Path}" + (!r.Pending ? "" : Task(r.Task) is { Rejected: true } ? "   (rejected)" : "   (not recorded yet)"))));
             return Done;
         }
         if (FileArg(args) is not { } path) return Done;
@@ -721,6 +722,7 @@ public sealed partial class WorkspaceStore
     internal async Task CmdDone(string args)
     {
         if (Task(U.Task) is not { } t) { Err("Open a task first."); return; }
+        if (t.Rejected) { Out("It was rejected. /reopen it first, to go on with it or to record what it changed."); return; }
         if (t.Done) { Out("It's done already. /reopen gives it more prompts."); return; }
         var where = args.Trim().ToLowerInvariant();
         if (where is not ("" or "here" or "move")) { Err("/done [here | move]: here records edits to other features' files with this task, move records them in those features."); return; }
@@ -732,6 +734,14 @@ public sealed partial class WorkspaceStore
         if (Task(U.Task) is not { } t) { Err("Open a task first."); return; }
         if (!t.Done) { Out("It's open already."); return; }
         await ToggleDone(t.Id);
+    }
+
+    internal async Task CmdReject(string args)
+    {
+        if (Task(U.Task) is not { } t) { Err("Open a task first."); return; }
+        if (t.Rejected) { Out("It was rejected already. /reopen takes it up again."); return; }
+        if (t.Done) { Err("This task is done: what it did is in its feature. Start a new task to take it out or change it."); return; }
+        await Reject(t.Id, args);
     }
 
     /// <summary>Stops the "!" command that's running, else the agent working on the picked task (or the one at work in the project).</summary>
@@ -754,8 +764,8 @@ public sealed partial class WorkspaceStore
             return Done;
         }
         var all = args.Trim().Equals("all", StringComparison.OrdinalIgnoreCase);
-        // A task that waits for another feature isn't at work itself: what it waits for is stopped, or not begun at all.
-        if (!all && Task(U.Task) is { } waiting && WaitsFor(waiting) is not null)
+        // A task that waits for another feature, or for the parts of its plan, isn't at work itself: what it waits for is stopped, or not begun at all.
+        if (!all && Task(U.Task) is { } waiting && (WaitsFor(waiting) is not null || CanStopPlan(waiting)))
         {
             if (StopWorkOn(waiting) is { Length: > 0 } said) Out(said);
             return Done;
@@ -769,6 +779,8 @@ public sealed partial class WorkspaceStore
             Err($"{Plural(keys.Count, "agent")} are at work here: /stop <number> stops one (/jobs lists them), /stop all stops them all.");
             return Done;
         }
+        // A plan whose parts are stopped begins no others.
+        foreach (var plan in keys.Select(k => Task(k)?.PartOf).OfType<string>().Where(x => all && _building.Contains(x))) _halted.Add(plan);
         foreach (var k in keys) Stop(k);
         Out($"Stopping {(keys.Count == 1 ? "the agent" : Plural(keys.Count, "agent"))}. What {(keys.Count == 1 ? "it" : "they")} already changed stays in the task's folder.");
         return Done;
@@ -839,12 +851,13 @@ public sealed partial class WorkspaceStore
     internal async Task CmdPlan(string args)
     {
         if (Task(U.Task) is not { } t) { Err("Open a task first."); return; }
+        if (t.Rejected) { Err("This task was rejected. /reopen it to go on with its plan."); return; }
         switch (args.Trim().ToLowerInvariant())
         {
             case "":
                 if (t.Plan is { } plan)
                     Out("Where this work goes, in build order:\n"
-                        + string.Join("\n", plan.Select((x, i) => $"{i + 1,3}. /{x.Feature}{(x.New ? " (new)" : "")}: {(x.Work.Length > 0 ? x.Work : "holds the new features below")}"))
+                        + string.Join("\n", Steps(plan, FeatureOf(t)).Select(x => $"{(x.Number > 0 ? x.Number + "." : ""),4} /{x.Part.Feature}{(x.Part.New ? " (new)" : "")}: {(x.Part.Work.Length > 0 ? x.Part.Work : "holds the new features below")}{(x.Begins is null ? "" : $" ({x.Begins})")}"))
                         + "\nAnswer with /plan go, /plan here (all in this feature) or /plan cancel.");
                 else if (PlanStatus(t) is var (status, _)) Out(status);
                 else Out("This task has no plan.");
@@ -859,8 +872,9 @@ public sealed partial class WorkspaceStore
             case var m when m.StartsWith("move ", StringComparison.Ordinal) && t.Plan is { } parts:
             {
                 var (num, where) = Word(args.Trim()[5..]);
-                if (!int.TryParse(num, out var i) || i < 1 || i > parts.Count || where.Length == 0) { Err($"/plan move <1–{parts.Count}> <feature>"); break; }
-                var part = parts[i - 1];
+                // The numbers are those the plan shows: a new feature that only holds others has none.
+                var steps = Steps(parts, FeatureOf(t));
+                if (!int.TryParse(num, out var i) || i < 1 || steps.Find(x => x.Number == i).Part is not { } part || where.Length == 0) { Err($"/plan move <1–{steps.Max(x => x.Number)}> <feature>"); break; }
                 if (part.Feature == FeatureOf(t)) { Err("That part is this task's own: it stays in its feature."); break; }
                 var to = where.Trim('/');
                 var all = Sol(ProjectOf(t))?.Features().Select(f => f.Name).ToList() ?? [];
