@@ -4,7 +4,7 @@ This file tells a coding agent (Claude Code, Codex, Antigravity or another) how 
 
 `CLAUDE.md`, `GEMINI.md` and `.github/copilot-instructions.md` lead to this file, for the agents that look for those names. Codex, Cursor and others read this one by themselves. Rules go here, not there. When one of the rules that Copilot's file repeats changes, change it there too.
 
-spaice is a desktop app for building software feature by feature with a coding agent. It is C# on .NET 10, with an Avalonia window written in Razor through Blazonia. ChangeGraph, which is part of this repository, records each feature as a git branch. In the code the app is called `AIWorkspace`; its users know it as spaice.
+spaice is a desktop app for building software feature by feature with a coding agent. It is C# on .NET 10, with an Avalonia window written in Razor through Blazonia. ChangeGraph, which is part of this repository, records each feature as a git branch. Its projects, namespaces and program are called `spaice.dev`; in texts it is spaice.
 
 ## Before every commit
 
@@ -23,19 +23,19 @@ If one of them needs no change, leave it alone, and say in your report that you 
 Run them from the repository's root.
 
 ```powershell
-dotnet run --project src/AIWorkspace.App
+dotnet run --project src/spaice.dev.App
 ```
 
 ```powershell
-dotnet test --project tests/AIWorkspace.App.Tests
+dotnet test --project tests/spaice.dev.App.Tests
 ```
 
 ```powershell
-dotnet publish src/AIWorkspace.App -c Release -o <a new folder>
+dotnet publish src/spaice.dev.App -c Release -o <a new folder>
 ```
 
-- **Try the app on scratch data.** Without `AIWORKSPACE_DATA` it opens the user's real workspace, `%LOCALAPPDATA%\AIWorkspace\workspace.json`. Set that variable to a file in a temporary folder first, and open a throwaway project.
-- **Run some of the tests** with the built test program: `tests/AIWorkspace.App.Tests/bin/Debug/net10.0/AIWorkspace.App.Tests.exe -class AIWorkspace.App.Tests.NotesTests` (or `-method "*part_of_a_name*"`). Several can run at the same time, which is much faster than the whole suite in one go. Before a commit, run them all.
+- **Try the app on scratch data.** Without `SPAICE_DEV_DATA` it opens the user's real workspace, `%LOCALAPPDATA%\spaice.dev\workspace.json`. Set that variable to a file in a temporary folder first, and open a throwaway project.
+- **Run some of the tests** with the built test program: `tests/spaice.dev.App.Tests/bin/Debug/net10.0/spaice.dev.App.Tests.exe -class spaice.dev.App.Tests.NotesTests` (or `-method "*part_of_a_name*"`). Several can run at the same time, which is much faster than the whole suite in one go. Before a commit, run them all.
 - **One test is skipped unless `CLAUDE_LIVE=1` is set.** It runs the real Claude Code on the user's account, so ask first.
 - **See the window without opening it:** set `SCREENSHOT_DIR` to a folder, and the tests save a PNG of each state there.
 - **ChangeGraph has its own tests.** After changing anything in `src/ChangeGraph.*` or `src/Lokad.Git`, run `dotnet run --project tests/ChangeGraph.Tests`. A name (or part of one) after `--` runs only those tests.
@@ -44,15 +44,15 @@ dotnet publish src/AIWorkspace.App -c Release -o <a new folder>
 
 | Path | Holds |
 |---|---|
-| `src/AIWorkspace.App/Model/Workspace.cs` | What the app saves: projects, tasks, messages, recordings |
-| `src/AIWorkspace.App/Spaice.cs` | An open workspace: finds the parts of all modules and gives them to each other. `MainPage.razor` puts the blades together |
-| `src/AIWorkspace.App/Base` | What every module stands on: the saved data (`AppData`), one project's ChangeGraph repository (`Solution*.cs`), the tasks and features as they are (`TaskBook`, `Tree`), what is going on (`Activity`) and the hooks (`Hooks.cs`) |
-| `src/AIWorkspace.App/Frame` | The window's own: what is picked, the blades, the commands (`SpaiceCommand.cs`), names typed in place, the places other modules show in (`ShowsIn.cs`) |
-| `src/AIWorkspace.App/Agents` | The agents; `ClaudeCode.cs`, `Codex.cs` and `Antigravity.cs` each run one. `Base/CommandShim.cs` finds the program behind a `.cmd` file from npm |
-| `src/AIWorkspace.App/Changes`, `Tasks`, `Checks`, `Shipping`, `Features`, `Projects`, `Chat` | The other modules, each with its logic, its commands and its pages |
-| `src/AIWorkspace.App/Controls` | Avalonia controls. Their components in `generated` are generated: don't edit those |
-| `src/AIWorkspace.App/Assets/signs.js` | Makes the font with the app's own tick, `✔`. Use that one in the app, not `✓`; a sign the monospace font lacks belongs there too. The website has a copy of the font in `index.html` |
-| `tests/AIWorkspace.App.Tests` | Headless tests that drive the real window, in a folder for each module. `AppHarness.cs` sets one up, with a stand-in for the agent. `ModuleTests.cs` keeps the modules apart |
+| `src/spaice.dev.App/Model/Workspace.cs` | What the app saves: projects, tasks, messages, recordings |
+| `src/spaice.dev.App/Spaice.cs` | An open workspace: finds the parts of all modules and gives them to each other. `MainPage.razor` puts the blades together |
+| `src/spaice.dev.App/Base` | What every module stands on: the saved data (`AppData`), one project's ChangeGraph repository (`Solution*.cs`), the tasks and features as they are (`TaskBook`, `Tree`), what is going on (`Activity`) and the hooks (`Hooks.cs`) |
+| `src/spaice.dev.App/Frame` | The window's own: what is picked, the blades, the commands (`SpaiceCommand.cs`), names typed in place, the places other modules show in (`ShowsIn.cs`) |
+| `src/spaice.dev.App/Agents` | The agents; `ClaudeCode.cs`, `Codex.cs` and `Antigravity.cs` each run one. `Base/CommandShim.cs` finds the program behind a `.cmd` file from npm |
+| `src/spaice.dev.App/Changes`, `Tasks`, `Checks`, `Shipping`, `Features`, `Projects`, `Chat` | The other modules, each with its logic, its commands and its pages |
+| `src/spaice.dev.App/Controls` | Avalonia controls. Their components in `generated` are generated: don't edit those |
+| `src/spaice.dev.App/Assets/signs.js` | Makes the font with the app's own tick, `✔`. Use that one in the app, not `✓`; a sign the monospace font lacks belongs there too. The website has a copy of the font in `index.html` |
+| `tests/spaice.dev.App.Tests` | Headless tests that drive the real window, in a folder for each module. `AppHarness.cs` sets one up, with a stand-in for the agent. `ModuleTests.cs` keeps the modules apart |
 | `src/ChangeGraph.Core` | ChangeGraph, which records the features. `src/ChangeGraph.Cli` is its command line and `src/ChangeGraph.Server` its server; the app needs neither. `docs/changegraph` explains how it works |
 | `src/Lokad.Git` | The implementation of git that ChangeGraph uses: other people's source, so change it only when there is no other way |
 | `external` | Other people's libraries the app is built with, as source |
@@ -62,7 +62,7 @@ dotnet publish src/AIWorkspace.App -c Release -o <a new folder>
 
 ## Modules
 
-A module is a folder of `src/AIWorkspace.App` with everything of one subject. Features of spaice are built side by side, so a new one should be new files, with no line changed in a file that others change too.
+A module is a folder of `src/spaice.dev.App` with everything of one subject. Features of spaice are built side by side, so a new one should be new files, with no line changed in a file that others change too.
 
 - **A module uses only those below it**, from the bottom up: `Model`, `Base`, `Frame`, `Agents`, `Changes`, `Tasks`, `Checks`, `Shipping`, `Features`, `Projects`, `Chat`. A new one comes on top and needs to be listed nowhere. `ModuleTests` fails when one uses what it shouldn't, or when a file is longer than 600 lines.
 - **A class marked `[Part]` is found when the app starts.** There is one of it, and it names the parts it uses as parameters of its constructor. Two can't need each other: let the lower one offer a hook.
@@ -123,7 +123,7 @@ These are about the app and the projects people make with it, not about this rep
 - **Add files by name, never `git add -A`.** Some of the user's own files may lie here, untracked but not ignored. `bin`, `obj` and `dist` are ignored.
 - **The repository is public.** Nothing private goes in: no names or addresses, no paths from someone's computer, no keys. Check screenshots too.
 - **The website is live as soon as `main` changes** (GitHub Pages, from the root). Its Download button gives the latest release, so don't leave it describing something no release has: say so when a release should follow.
-- A release is a tag such as `v2.1.0` on `main`, with the published `AIWorkspace.exe` attached as `spaice.exe`: the website links to that name. Open that very file and try it before releasing it. The notes say what is new, and what to know before updating.
+- A release is a tag such as `v2.1.0` on `main`, with the published `spaice.dev.exe` attached as `spaice.exe`: the website links to that name. Open that very file and try it before releasing it. The notes say what is new, and what to know before updating.
 - Leave the `dist` folder alone: it may hold the copy the user runs.
 
 ## Writing for the website

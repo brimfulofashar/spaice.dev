@@ -36,7 +36,7 @@ A desktop app for building software feature by feature with a coding agent (Clau
 | **Brief** | What spaice tells the agent about the feature and the work already done in it |
 | **ChangeGraph** | The part of spaice that records changes by feature on top of git. `cg` is its own command-line program, which spaice doesn't need |
 
-In the code the app is called `AIWorkspace`; users know it as spaice.
+The projects, namespaces and program are called `spaice.dev`; in texts the app is spaice.
 
 ---
 
@@ -201,7 +201,7 @@ What is kept where:
 | Code, features, releases | The project's git repository | With a push, publish or release |
 | Task names, final replies, file descriptions | ChangeGraph's data in `.git/cg` | With every push, in `refs/cg/data` |
 | Chats (prompts and what the agent said) | The app's own file and `.git/cg` | Only a chat you shared |
-| Projects, settings, agent sessions, plans, layout, which files belong to which feature, the features' roles and what tasks asked other features for | The app's own file, `%LOCALAPPDATA%\AIWorkspace\workspace.json` | Never |
+| Projects, settings, agent sessions, plans, layout, which files belong to which feature, the features' roles and what tasks asked other features for | The app's own file, `%LOCALAPPDATA%\spaice.dev\workspace.json` | Never |
 
 ### 3.9 Chat and commands
 

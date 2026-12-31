@@ -1,0 +1,172 @@
+using spaice.dev.App.Agents;
+using spaice.dev.App.Base;
+using spaice.dev.App.Checks;
+using spaice.dev.App.Features;
+using spaice.dev.App.Frame;
+using spaice.dev.App.Model;
+using ChangeGraph.Storage;
+using static spaice.dev.App.Base.Trouble;
+using static spaice.dev.App.Base.Words;
+
+namespace spaice.dev.App.Projects;
+
+/// <summary>The /project command: shows and changes the picked project. Adding one, and planning its features, is in <see cref="ProjectDialogCommands"/>.</summary>
+[Part]
+public sealed class ProjectCommands(AppData data, Solutions solutions, CommandLog log, FeatureChecks checks, FeatureEdits features, ProjectForms forms,
+    ProjectDialogCommands dialog) : ICommands
+{
+    public IEnumerable<SpaiceCommand> Commands =>
+    [
+        new(120, "project", "[<what> …]", "Show the project. new <name> [in <folder>], open <folder>, clone <url> <folder>, settings, rename <name>, remote <url | none>, agent <claude | codex | antigravity>, model <name | default>, effort <level | default>, allow|deny <command>, copy [not] <file> (into each task's folder, for one git ignores), prepare [not] <command> (run in each new one), check [not] <command> (has to pass after each recorded task), plan [<text>] (plan features for it), start [main] (where features start), remove; while adding or planning: describe <text>, suggest, keep|drop <feature>, move <feature> under|before|after <feature>, create [bare], back, cancel", CmdProject, Options),
+    ];
+
+    /// <summary>What can follow /project.</summary>
+    private IEnumerable<string> Options(string typed)
+    {
+        var agent = Roles.AgentOf(solutions.Proj(data.U.Project));
+        return ["new ", "open ", "clone ", "settings", "rename ", "remote ", .. AgentCatalog.All.Select(a => "agent " + a.Id), "model default", .. agent.Models.Select(m => "model " + m),
+            "effort default", .. agent.Efforts.Select(x => "effort " + x), "allow ", "deny ", "copy ", "copy not ", "prepare ", "prepare not ", "check ", "check not ", "remove", "plan", "start", "start main",
+            "describe ", "suggest", .. dialog.Planned(typed), "create", "create bare", "back", "cancel"];
+    }
+
+    private Task CmdProject(string args)
+    {
+        var (verb, rest) = Word(args);
+        if (dialog.Run(verb, rest) is { } doing) return doing;
+        var p = solutions.Proj(data.U.Project);
+        if (verb is "agent" or "model" or "effort" && (p is not null || forms.PForm is not null))
+        {
+            if (verb == "agent") Agent(p, rest);
+            else ModelOrEffort(p, verb, rest);
+        }
+        else if (verb == "") Show(p);
+        else if (verb == "start") Start(rest);
+        else if (verb is not ("settings" or "rename" or "remote" or "agent" or "model" or "effort" or "allow" or "deny" or "copy" or "prepare" or "check" or "remove"))
+            log.Err("/project [new | open | clone | settings | rename | remote | agent | model | effort | allow | deny | remove | plan | start | describe | suggest | keep | drop | move | create | back | cancel]");
+        else if (p is null) log.Err("Pick a project first.");
+        else Change(p, verb, rest);
+        return Done;
+    }
+
+    private void Change(Project p, string verb, string rest)
+    {
+        switch (verb)
+        {
+            case "settings":
+                forms.BeginProjectForm("settings");
+                return;
+            case "rename":
+                if (rest.Length == 0) log.Err("/project rename <name>");
+                else p.Name = rest;
+                return;
+            case "remote":
+                Remote(p, rest);
+                return;
+            case "allow" or "deny":
+                Allow(p, verb, rest);
+                return;
+            case "copy" or "prepare" or "check":
+                List(p, verb, rest);
+                return;
+            case "remove":
+                forms.AskRemoveProject();
+                log.SayAnswer();
+                return;
+        }
+    }
+
+    private void Show(Project? p)
+    {
+        if (forms.PForm is { } open) { log.Out(ProjectDialogCommands.Status(open)); return; }
+        if (p is null) { log.Out(data.D.Projects.Count == 0 ? "No projects yet: /project new <name>, /project open <folder> or /project clone <url> <folder>." : "No project is picked: /cd <project>:"); return; }
+        log.Out($"{p.Name}:  {p.Folder}\nGitHub: {p.Remote ?? "none (/project remote <url>)"}\nAgent: {Roles.AgentLine(p)}\nAllowed commands: " + (p.Commands.Count > 0 ? string.Join(", ", p.Commands) : "none (/project allow <command>)")
+            + (p.Copies.Count > 0 ? "\nCopied to each task's folder: " + string.Join(", ", p.Copies) : "") + (p.Prepare.Count > 0 ? "\nRun in each task's new folder: " + string.Join(", ", p.Prepare) : "")
+            + (p.Checks.Count > 0 ? "\nChecked after each recorded task with: " + string.Join(", ", p.Checks) : ""));
+    }
+
+    private void Remote(Project p, string rest)
+    {
+        if (rest.Length == 0) { log.Out($"GitHub: {p.Remote ?? "none"}"); return; }
+        var url = rest.Equals("none", StringComparison.OrdinalIgnoreCase) ? "" : rest;
+        try { solutions.Sol(p.Id)?.SetRemote(url); }
+        catch (CgException ex) { log.Err(ex.Message); return; }
+        p.Remote = url.Length > 0 ? url : null;
+        log.Out(p.Remote is null ? "No GitHub repository now." : $"GitHub: {p.Remote}");
+    }
+
+    /// <summary>/project agent. While the dialog is open, it is the one being set up.</summary>
+    private void Agent(Project? p, string rest)
+    {
+        var known = string.Join(", ", AgentCatalog.All.Select(a => a.Id));
+        if (rest.Length == 0) { log.Out($"Agent: {(forms.PForm is { } shown ? Roles.AgentLine(shown.Agent, shown.Setup) : Roles.AgentLine(p!))}\nOne of: {known}"); return; }
+        if (AgentCatalog.Find(rest) is not { } agent) { log.Err($"There's no agent “{rest}”. One of: {known}"); return; }
+        if (forms.PForm is { } form) { form.Agent = agent.Id; log.Out($"Agent: {Roles.AgentLine(form.Agent, form.Setup)}"); return; }
+        p!.Agent = agent == AgentCatalog.Claude ? null : agent.Id;
+        log.Out($"Agent: {Roles.AgentLine(p)}. New tasks use it; tasks already started keep theirs." + (agent.Locate() is null ? $"\n{agent.Name} wasn't found on this computer. {agent.Setup}" : ""));
+    }
+
+    private void ModelOrEffort(Project? p, string verb, string rest)
+    {
+        var agent = forms.PForm is { } form ? AgentCatalog.Of(form.Agent) : Roles.AgentOf(p);
+        var setup = forms.PForm?.Setup ?? p!.AgentSetups.GetValueOrDefault(agent.Id) ?? new AgentSetup();
+        if (rest.Length == 0) { log.Out($"{agent.Name}'s {verb}: {(verb == "model" ? setup.Model : setup.Effort) ?? "its default"}\n/project {verb} <{string.Join(" | ", Roles.Known(agent, verb))} | default>"); return; }
+        if (Roles.With(setup, agent, verb, rest, out var problem) is not { } now) { log.Err(problem!); return; }
+        if (forms.PForm is { } open) open.Setup = now;
+        else if (now == new AgentSetup()) p!.AgentSetups.Remove(agent.Id);
+        else p!.AgentSetups[agent.Id] = now;
+        log.Out($"Agent: {Roles.AgentLine(agent.Id, now)}");
+    }
+
+    private void Allow(Project p, string verb, string rest)
+    {
+        if (rest.Length == 0) { log.Err($"/project {verb} <command>, e.g. /project {verb} npm test"); return; }
+        var had = p.Commands.Any(c => c.Equals(rest, StringComparison.OrdinalIgnoreCase));
+        if (verb == "allow" && !had) p.Commands.Add(rest);
+        if (verb == "deny") p.Commands.RemoveAll(c => c.Equals(rest, StringComparison.OrdinalIgnoreCase));
+        log.Out("Allowed commands: " + (p.Commands.Count > 0 ? string.Join(", ", p.Commands) : "none"));
+    }
+
+    /// <summary>/project copy, prepare and check: adds to the list, or with "not" takes from it.</summary>
+    private void List(Project p, string verb, string rest)
+    {
+        var list = verb switch { "copy" => p.Copies, "prepare" => p.Prepare, _ => p.Checks.ToList() };
+        var (stop, what) = Word(rest);
+        var off = stop.Equals("not", StringComparison.OrdinalIgnoreCase);
+        if (off) rest = what;
+        if (verb != "copy" && rest.Length > 0 && !off && PlainCommand.Problem(rest) is { } no) { log.Err(Cap(no)); return; }
+        if (off) list.RemoveAll(c => c.Equals(rest, StringComparison.OrdinalIgnoreCase));
+        else if (rest.Length > 0 && !list.Contains(rest)) list.Add(rest);
+        if (verb == "check")
+        {
+            checks.SetChecks(p, list);
+            log.Out(list.Count > 0 ? $"Checked after each recorded task with: {string.Join(", ", list)}. /check checks this feature now." : "Features aren't checked: /project check <command>, e.g. /project check dotnet test");
+            return;
+        }
+        log.Out((verb == "copy" ? "Copied to each task's folder: " : "Run in each task's new folder: ")
+            + (list.Count > 0 ? string.Join(", ", list) : verb == "copy" ? "nothing (/project copy <file or folder>, for one git ignores)" : "nothing (/project prepare <command>)"));
+    }
+
+    /// <summary>/project start: says where features start; with main (or, while adding a project, r0) it says where they should.</summary>
+    private void Start(string where)
+    {
+        var form = forms.PForm is { Opened: not null } f ? f : null;
+        if ((form?.Opened ?? solutions.Sol(data.U.Project)) is not { } s) { log.Err("Pick a project first."); return; }
+        var ahead = Safely(() => s.Ahead, null);
+        if (where.Length == 0)
+        {
+            log.Out(ahead is null ? $"Features start from {s.StartName}, the original code; /{s.Trunk} has nothing newer." : FeatureMap.AheadText(ahead, s.Trunk) + (ahead.CanMove ? $" /project start {s.Trunk}" : ""));
+            return;
+        }
+        var trunk = where.Trim('/').Equals(s.Trunk, StringComparison.OrdinalIgnoreCase);
+        if (!trunk && !where.Equals(s.StartName, StringComparison.OrdinalIgnoreCase)) { log.Err($"/project start [{s.Trunk}]"); return; }
+        if (ahead is null) { log.Out($"Features start from {s.StartName}, and /{s.Trunk} has nothing newer."); return; }
+        if (trunk && !ahead.CanMove) { log.Err(FeatureMap.AheadText(ahead, s.Trunk)); return; }
+        if (form is not null)
+        {
+            form.FromMain = trunk;
+            log.Out(trunk ? $"Features will start from /{s.Trunk} as it is now." : $"Features will start from {ahead.Start}.");
+        }
+        else if (trunk) _ = features.StartFromMain(data.U.Project!);
+        else log.Out($"Features start from {s.StartName} already.");
+    }
+}

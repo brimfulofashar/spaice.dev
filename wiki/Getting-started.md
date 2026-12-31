@@ -31,7 +31,7 @@ Windows may warn you the first time, because the program isn't signed. Choose **
 
 ![The window on first start: the chat, and empty blades for projects, features and tasks](images/first-window.png)
 
-**To update later,** close spaice and replace the file with the new one. Your projects and tasks stay. Projects made with v1.4.0 or earlier are the exception: see [Troubleshooting](Troubleshooting.md#a-project-from-an-older-version).
+**To update later,** close spaice and replace the file with the new one. Your projects and tasks stay. When you update from v2.10.1 or earlier, the list of projects starts empty once: press **Open** and choose each project's folder again. What was recorded there is still in it, but tasks that were open are not carried over. Projects made with v1.4.0 or earlier are the exception: see [Troubleshooting](Troubleshooting.md#a-project-from-an-older-version).
 
 ## 3. Make a project
 
