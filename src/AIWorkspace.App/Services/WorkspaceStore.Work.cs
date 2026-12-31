@@ -92,10 +92,10 @@ public sealed partial class WorkspaceStore
         return IsQuestion(t) ? other : (other is null ? "" : other + ":") + "/" + FeatureOf(t);
     }
 
-    /// <summary>The list in a few words, for the window's top bar: "2 working · 1 waiting · 1 for you".</summary>
-    public static string WorkText(IReadOnlyList<WorkItem> work)
-        => string.Join(" · ", new[] { (WorkKind.Working, "working"), (WorkKind.Waiting, "waiting"), (WorkKind.You, "for you"), (WorkKind.Ended, "ended") }
-            .Select(x => (N: work.Count(w => w.Kind == x.Item1), Text: x.Item2)).Where(x => x.N > 0).Select(x => $"{x.N} {x.Text}"));
+    /// <summary>How much there is of each kind of work, for the window's top bar: "2 working", "1 for you".</summary>
+    public static IReadOnlyList<(WorkKind Kind, string Text)> WorkCounts(IEnumerable<WorkItem> work)
+        => work.GroupBy(w => w.Kind).OrderBy(g => g.Key)
+            .Select(g => (g.Key, $"{g.Count()} {g.Key switch { WorkKind.Working => "working", WorkKind.Waiting => "waiting", WorkKind.You => "for you", _ => "ended" }}")).ToList();
 
     /// <summary>Whether something is going on for a task that can be stopped.</summary>
     private bool CanStop(WorkTask t) => _running.ContainsKey(t.Id) || WaitsFor(t) is not null || _building.Contains(t.Id) && NextPart(t) is { } part && _running.ContainsKey(part.Id);
@@ -126,10 +126,13 @@ public sealed partial class WorkspaceStore
         return $"Stopping the work on “{waited.Title}” in /{FeatureOf(waited)}.";
     }
 
-    /// <summary>Opens or closes the list of work under the top bar.</summary>
+    /// <summary>Whether the drawer with the list of work is open. It isn't kept: spaice opens without it.</summary>
+    public bool WorkOpen { get; private set; }
+
+    /// <summary>Opens or closes the drawer with the list of work.</summary>
     public void ShowWork(bool open)
     {
-        U.WorkOpen = open;
+        WorkOpen = open;
         Commit();
     }
 

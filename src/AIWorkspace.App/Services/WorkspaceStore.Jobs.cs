@@ -113,7 +113,7 @@ public sealed partial class WorkspaceStore
     public string GoToCommand(WorkTask t)
         => (Node(U.Node) is { } n && Subtree(n.Id).Contains(t.Node) ? "" : $"/cd /{FeatureOf(t)}; ") + "/task " + t.Title;
 
-    /// <summary>/jobs: lists all work, goes to one of them, opens or closes the list under the top bar, drops the reports of what ended, or says how many agents may work at once.</summary>
+    /// <summary>/jobs: lists all work, goes to one of them, opens or closes the drawer with them, drops the reports of what ended, or says how many agents may work at once.</summary>
     internal Task CmdJobs(string args)
     {
         var a = args.Trim();
@@ -124,13 +124,14 @@ public sealed partial class WorkspaceStore
         }
         else if (a.Split(' ')[0].Equals("most", StringComparison.OrdinalIgnoreCase)) CmdMost(a["most".Length..].Trim());
         else if (a.Length == 0) Out(WorkLines() is { Length: > 0 } lines ? lines : NoWork);
-        else if (a.Equals("open", StringComparison.OrdinalIgnoreCase))
-        {
-            ShowWork(true);
-            if (Work().Count == 0) Out(NoWork + " The list opens when something does.");
-        }
+        else if (a.Equals("open", StringComparison.OrdinalIgnoreCase)) ShowWork(true);
         else if (a.Equals("close", StringComparison.OrdinalIgnoreCase)) ShowWork(false);
-        else if (Numbered(a) is { } t) GoTo(t);
+        else if (Numbered(a) is { } t)
+        {
+            // The drawer would lie over what the user goes to see.
+            ShowWork(false);
+            GoTo(t);
+        }
         return Done;
     }
 }

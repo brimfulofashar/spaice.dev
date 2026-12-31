@@ -60,6 +60,8 @@ public sealed class WorkListTests
         }).ToList();
     }
 
+    private static string Counts(AppHarness app) => string.Join(" · ", WorkspaceStore.WorkCounts(app.Store.Work()).Select(c => c.Text));
+
     private static List<string> Notes(WorkTask t) => t.Messages.Where(m => m.Who == "note").Select(m => m.Text).ToList();
 
     [AvaloniaFact]
@@ -78,14 +80,18 @@ public sealed class WorkListTests
         var (one, two, three) = (begun[0].Task, begun[1].Task, begun[2].Task);
         app.Store.SelectNode(NodeOf(app, "Menu"));
         app.Pump();
-        Assert.Equal("1 working · 2 waiting", WorkspaceStore.WorkText(app.Store.Work()));
+        Assert.Equal("1 working · 2 waiting", Counts(app));
         Assert.Equal([(1, WorkKind.Working), (2, WorkKind.Waiting), (3, WorkKind.Waiting)], app.Store.Work().Select(w => (w.Number, w.Kind)));
         Assert.Equal("next, when “Add one” ends; 1 agent may work at once", ItemOf(app, two).Why);
         Assert.Equal("1 task before it; 1 agent may work at once", ItemOf(app, three).Why);
 
-        // The top bar opens the list, by a command that does the same, and it stays while the blades are used.
+        // The top bar opens the drawer, by a command that does the same. It lies over the blades, which stay as they
+        // are and can be used.
+        List<Avalonia.Rect> Blades() => app.All<Border>().Where(b => b.Classes.Contains("blade")).Select(b => b.Bounds).ToList();
+        var before = Blades();
         app.Click(app.Named("Work"));
-        Assert.True(app.Store.U.WorkOpen);
+        Assert.True(app.Store.WorkOpen);
+        Assert.Equal(before, Blades());
         Assert.Equal("/jobs open", app.Store.Shell[^1].Text);
         app.Screenshot("90-work-list");
         Assert.NotEmpty(app.Texts("[2] Add two"));
@@ -103,15 +109,59 @@ public sealed class WorkListTests
         Run(app, "/stop 2");
         Assert.Equal("There's no job 2. /jobs lists them.", Said(app));
 
-        Run(app, "/jobs 3");
-        Assert.Equal(three.Id, app.Store.U.Task);
+        // Its own button and Esc close it, and so does going to a task, which it would lie over.
         app.Click(app.Named("Close the list"));
-        Assert.False(app.Store.U.WorkOpen);
+        Assert.False(app.Store.WorkOpen);
+        app.Click(app.Named("Work"));
+        app.PressKey(Avalonia.Input.Key.Escape, Avalonia.Input.PhysicalKey.Escape);
+        Assert.False(app.Store.WorkOpen);
+        app.Click(app.Named("Work"));
+        app.Click(app.ButtonWithText("[3] Add three"));
+        Assert.Equal((three.Id, false), (app.Store.U.Task, app.Store.WorkOpen));
         Assert.Empty(app.Texts("[3] Add three"));
         app.Agent.Hold!.SetResult();
         app.Wait(begun[0].Run);
         app.Wait(begun[2].Run);
         Assert.Contains(one, app.Store.D.Tasks);
+    }
+
+    [AvaloniaFact]
+    public void Icons_beside_a_feature_say_what_goes_on_in_it_and_under_it_when_folded()
+    {
+        using var app = new AppHarness();
+        app.NewFeature("Colours", app.BannerNode);
+        // The icons beside a feature: what each says, by the look it has.
+        List<string> Icons(string name)
+            => app.All<StackPanel>().Where(p => p.Classes.Contains("marks") && p.Parent is DockPanel row && row.Children.OfType<TextBlock>().Any(t => t.Text == name))
+                .SelectMany(p => p.Children).Select(c => c is PathIcon i ? i.Classes.Single(x => x is "working" or "waiting" or "you" or "clash" or "ended") + " " + Avalonia.Automation.AutomationProperties.GetName(i) : ((TextBlock)c).Text!).ToList();
+        Assert.Empty(Icons("Banner"));
+
+        Open(app, "Banner/Colours", "Make it blue", ("css/banner.css", Css.Replace("gold", "navy")));
+        Open(app, "Banner/Colours", "Make it red", ("css/banner.css", Css.Replace("gold", "red")));
+        Run(app, "/jobs most 1");
+        app.Agent.Work = null;
+        var begun = Begin(app, "Add one", "Add two");
+        Until(app, () => Icons("Banner").Contains("working Add one: planning"));
+        Assert.Equal(["working Add one: planning", "waiting Add two: waiting for its turn"], Icons("Banner"));
+        var under = Icons("Colours");
+        Assert.Equal(["you Make it blue: edits not recorded yet\nMake it red: edits not recorded yet", "2"], under.Take(2));
+        Assert.StartsWith("clash “Make it red” changes the same places in css/banner.css", Assert.Single(under.Skip(2)));
+        app.Screenshot("93-feature-icons");
+        Run(app, "/theme dark");
+        Run(app, "/jobs open");
+        app.Screenshot("94-drawer-dark");
+        Run(app, "/theme light");
+
+        // Folded, a feature stands for those under it.
+        app.Store.SetFold(app.BannerNode, false);
+        app.Pump();
+        Assert.Equal(5, Icons("Banner").Count);
+        app.Agent.Hold!.SetResult();
+        foreach (var (_, run) in begun) app.Wait(run);
+        app.Pump();
+        app.Store.SetFold(app.BannerNode, true);
+        app.Pump();
+        Assert.Empty(Icons("Banner"));
     }
 
     [AvaloniaFact]
@@ -129,7 +179,7 @@ public sealed class WorkListTests
         Run(app, "/stop 1");
         Assert.Equal("Nothing goes on for “Make it red” that can be stopped.", Said(app));
         app.Done(red.Id);
-        Assert.Equal("1 ended", WorkspaceStore.WorkText(app.Store.Work()));
+        Assert.Equal("1 ended", Counts(app));
         Run(app, "/jobs clear");
         Assert.Empty(app.Store.Work());
         Assert.DoesNotContain(app.All<Button>(), b => Avalonia.Automation.AutomationProperties.GetName(b) == "Work");
@@ -180,7 +230,7 @@ public sealed class WorkListTests
             """.ReplaceLineEndings("\n"), Said(app));
         app.Screenshot("91-same-places");
         Assert.NotEmpty(app.Texts("[1] Make it blue"));
-        Assert.NotEmpty(app.Texts(" · same places"));
+        Assert.NotEmpty(app.Texts("same places"));
         Assert.Contains(app.All<TextBlock>(), t => t.Text?.Contains("changes the same places as “Make it red”") == true);
 
         // Another prompt in one of them doesn't say it again.
@@ -193,9 +243,9 @@ public sealed class WorkListTests
         app.Done(blue.Id);
         Compared(app);
         Assert.Empty(app.Store.OverlapsOf(red));
-        Assert.DoesNotContain(app.All<TextBlock>(), t => t.Classes.Contains("more"));   // nor in the list
-        Assert.Equal(["For you", "Ended"], app.All<TextBlock>().Where(t => t.Classes.Contains("group")).Select(t => t.Text));
-        Assert.Empty(app.Texts(" · same places"));
+        Assert.DoesNotContain(app.All<TextBlock>(), t => t.Classes.Contains("more") && t.Text!.Contains("changes"));   // nor in the list
+        Assert.Equal(["For you", "Ended"], app.All<TextBlock>().Where(t => t.Parent is StackPanel p && p.Classes.Contains("group")).Select(t => t.Text));
+        Assert.Empty(app.Texts("same places"));
     }
 
     [AvaloniaFact]
@@ -210,7 +260,7 @@ public sealed class WorkListTests
         Assert.Empty(Notes(foot));
         Run(app, "/jobs");
         Assert.Contains("“Rename the shop” changes index.html too", Said(app));
-        Assert.Empty(app.Texts(" · same places"));
+        Assert.Empty(app.Texts("same places"));
     }
 
     [AvaloniaFact]

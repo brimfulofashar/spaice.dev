@@ -20,14 +20,19 @@
                 }
                 @if (work.Count > 0)
                 {
-                    var how = S.U.WorkOpen ? "close" : "open";
+                    var how = S.WorkOpen ? "close" : "open";
                     <Button DockPanel.Dock="@AC.Dock.Right" Classes="crumb worktext" VerticalAlignment="VerticalAlignment.Center" AutomationProperties.Name="Work"
-                            ToolTip.Tip="@((clash ? "Two tasks change the same places in a file. " : "") + (S.U.WorkOpen ? "Close the list of all work" : "List all work: what agents are on, what waits and for whom") + $" (/jobs {how})")" OnClick='() => S.Click("/jobs " + how)'>
-                        <StackPanel Orientation="Orientation.Horizontal">
-                            <TextBlock Text="@WorkText(work)" />
+                            ToolTip.Tip="@((clash ? "Two tasks change the same places in a file. " : "") + (S.WorkOpen ? "Close the list of all work" : "List all work: what agents are on, what waits and for whom") + $" (/jobs {how})")" OnClick='() => S.Click("/jobs " + how)'>
+                        <StackPanel Orientation="Orientation.Horizontal" Spacing="5">
+                            @foreach (var (kind, text) in WorkCounts(work))
+                            {
+                                <WorkIcon Kind="kind" />
+                                <TextBlock Text="@text" Margin="@(new A.Thickness(0, 0, 7, 0))" />
+                            }
                             @if (clash)
                             {
-                                <TextBlock Classes="warn" Text=" · same places" />
+                                <WorkIcon />
+                                <TextBlock Classes="warn" Text="same places" />
                             }
                         </StackPanel>
                     </Button>
@@ -63,11 +68,7 @@
             </Border>
         }
 
-        @if (S.U.WorkOpen && work.Count > 0)
-        {
-            <Border DockPanel.Dock="@AC.Dock.Top" Classes="worklist"><WorkList S="S" Items="work" /></Border>
-        }
-
+        <Panel>
         <Border Classes="app">
             @* The chat and the row of the other blades: whichever fills the window. Not a Grid: Avalonia's goes on
                measuring by a column's old type (Auto or *) when its columns are replaced. *@
@@ -90,6 +91,11 @@
                 </ScrollViewer>
             </BladeRow>
         </Border>
+        @if (S.WorkOpen)
+        {
+            <Border Classes="drawer"><WorkList S="S" Items="work" /></Border>
+        }
+        </Panel>
     </DockPanel>
 
     @if (S.PForm is not null)
@@ -150,7 +156,7 @@
 
     /// <summary>
     /// The window's keys, before the focused control sees them: Alt+1 goes to the chat's prompt and Alt+2–5 go to a
-    /// blade, opening it if it is folded; Esc in the prompt stops what's running.
+    /// blade, opening it if it is folded; Esc in the prompt stops what's running, and else closes the drawer with the list of work.
     /// </summary>
     void OnKey(object? sender, AI.KeyEventArgs e)
     {
@@ -171,6 +177,11 @@
                 e.Handled = true;
                 S.Echo("/stop");
                 S.StopWork();
+            }
+            else if (S.WorkOpen && S.FeatureRoleForm is null)
+            {
+                e.Handled = true;
+                S.Click("/jobs close");
             }
         }
     }

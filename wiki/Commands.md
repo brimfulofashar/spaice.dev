@@ -141,7 +141,7 @@ If nothing is ticked, `/publish` and `/release` tick the feature you're in and u
 | `/theme [light \| dark \| system]` | Light or dark colours, or whichever your system uses. On its own, says which it is |
 | `/close <features \| tasks \| changes \| file>` | Closes a blade, or the open file |
 | `/problem [fix \| dismiss]` | Shows the message at the top, does what it offers, or hides it |
-| `/jobs [<number> \| open \| close \| clear \| most <n>]` | Lists all work: what agents are doing, what waits and for whom, and what needs you. With a number, goes to it. `open` keeps the list in view under the top bar, and `close` shuts it. `clear` drops the ones that ended. `most 5` lets five agents work at once |
+| `/jobs [<number> \| open \| close \| clear \| most <n>]` | Lists all work: what agents are doing, what waits and for whom, and what needs you. With a number, goes to it. `open` shows the list over the blades, and `close` shuts it. `clear` drops the ones that ended. `most 5` lets five agents work at once |
 | `/more` | Shows more of what happened earlier in this feature or project |
 | `/clear` | Removes the commands typed in this feature or task, and those below it, from the chat. The conversation stays |
 

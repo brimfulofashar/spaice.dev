@@ -155,7 +155,11 @@ public sealed partial class WorkspaceStore
                     if (!cancel.IsCancellationRequested && await RunQuietly(path, command, cancel) is { } why)
                         Say(t, "note", $"“{command}” didn't work in this task's folder: {why} {AgentOf(t).Name} goes on without it.");
         }
-        finally { _preparing.Remove(t.Id); }
+        finally
+        {
+            _preparing.Remove(t.Id);
+            CommitSoon();
+        }
     }
 
     /// <summary>Runs a command to its end, for its effect; returns what went wrong, with the last it said, or null.</summary>

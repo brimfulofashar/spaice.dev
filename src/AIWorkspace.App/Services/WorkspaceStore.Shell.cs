@@ -302,7 +302,7 @@ public sealed partial class WorkspaceStore
             "cd" => CdOptions(arg),
             "log" or "diff" or "why" => (Changes()?.Rows.Select(r => r.Path) ?? []),
             "peek" => Enum.GetValues<Blade>().Select(b => b.ToString().ToLowerInvariant()),
-            "jobs" => [.. Work().Select(w => w.Number.ToString()), U.WorkOpen ? "close" : "open", "clear", "most "],
+            "jobs" => [.. Work().Select(w => w.Number.ToString()), WorkOpen ? "close" : "open", "clear", "most "],
             "folder" => ["open", "show"],
             "stop" => [.. Work().Where(w => w.CanStop).Select(w => w.Number.ToString()), "all"],
             "check" => ["show", "fix", "stop"],

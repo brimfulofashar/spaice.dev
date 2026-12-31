@@ -59,7 +59,7 @@ public static class SpaiceCommands
         new("unfold", "<chat | projects | features | tasks | changes | files | task-chat>", "Open what /fold folded", (s, a) => s.CmdFold(a, false)),
         new("chat", "<full | partial | strip>", "Give the Chat blade the whole width (the other blades fold), put it back beside them, or fold it", (s, a) => s.CmdChat(a)),
         new("theme", "[light | dark | system]", "Show the window in light or dark colours, or in those of the system", (s, a) => s.CmdTheme(a)),
-        new("jobs", "[<number> | open | close | clear | most <n>]", "List all work: what agents are on, what waits and for whom, and what waits for you; with a number, go to it; open keeps the list in view and close shuts it; clear drops the ended ones; most says how many agents may work at once", (s, a) => s.CmdJobs(a)),
+        new("jobs", "[<number> | open | close | clear | most <n>]", "List all work: what agents are on, what waits and for whom, and what waits for you; with a number, go to it; open shows the list in a drawer and close shuts it; clear drops the ended ones; most says how many agents may work at once", (s, a) => s.CmdJobs(a)),
         new("more", "", "Show more of what happened earlier in this feature or project", (s, a) => s.CmdMore(a)),
         new("clear", "", "Clear the command lines from this place in the chat", (s, a) => s.CmdClear(a)),
     ];
