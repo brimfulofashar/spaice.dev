@@ -26,6 +26,7 @@ The chat is always somewhere: in a project, a feature or a task. The path in its
 
 - **Go into a task or a feature** by clicking its name in the chat.
 - **Go back up** by clicking a part of the path in the heading, or with `/cd ..`
+- **Go to the task it was made for** by clicking **part of "…"** or **asked for by "…"** in the heading.
 - **See older work** with the button at the top, or `/more`. A feature starts with its latest work.
 
 Commands stay where you typed them, so another feature's chat doesn't show them. If you leave something half typed, it waits for you there. The chat under the tasks only ever shows the picked task.
@@ -51,7 +52,7 @@ The top right of the window counts the work in all your projects, for example `2
 ![The list of all work at the right, over the blades, and the same icons beside the features](../images/work-list.png)
 
 - **At work** is what agents are doing now.
-- **Waiting** says what each task waits for: its turn, a change in another feature, or a part of its plan.
+- **Waiting** says what each task waits for: its turn, a change in another feature, or the parts of its plan.
 - **For you** is what needs you: a plan to review, a question, a problem, or edits you haven't recorded.
 - **Ended** is what finished while you were somewhere else.
 
@@ -117,7 +118,8 @@ spaice starts in the colours your system uses, light or dark.
 
 | Sign | Meaning |
 |---|---|
-| `[ ]` `[x]` | On a feature: not ticked, ticked. On a task: not done, done |
+| `[ ]` `[✔]` `[×]` | On a task: open, done, [rejected](Tasks.md#turn-a-task-down) |
+| `[ ]` `[x]` | On a feature: not ticked, ticked |
 | `[~]` | Only part of what's under the feature is ticked, or it goes along with one that is |
 | **in folder** | The feature whose files are in your project's folder now |
 | **checking**, **to check**, **passes**, **fails** | How the feature's [check](Projects.md#have-every-feature-checked) goes. Without a mark, it wasn't checked as it is now |

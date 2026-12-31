@@ -11,5 +11,6 @@ public static class TestApp
     public static AppBuilder BuildAvaloniaApp()
         => AppBuilder.Configure<App>()
             .UseSkia()
+            .WithSigns()
             .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false });
 }

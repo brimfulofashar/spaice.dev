@@ -40,7 +40,7 @@ Each task has its own copy of the files, away from your project's folder. You se
 ![Tasks in one feature: three being worked on, one waiting for its turn, and one whose agent has put two versions together](../images/agents-together.png)
 
 - **To try a task's edits before you finish it,** press **Open folder** in the Changes blade, or type `/folder open`.
-- **To throw them away,** press **Discard edits** or type `/discard`. This can't be undone.
+- **To throw them away,** press **Discard edits** or type `/discard`. This can't be undone. To close the task but keep them to look at, [reject it](#turn-a-task-down).
 - **To see what every agent is doing,** and what waits for what, click the count at the top right of the window. [More on the list](Window-and-keyboard.md#see-all-work-at-once).
 - **Three agents work at once.** Further prompts wait for their turn. `/jobs most 5` changes the number. Every agent uses your account, so more of them use it up faster.
 - **If the agent needs files that git ignores,** such as `.env` or `node_modules`, [tell the project so](Projects.md#get-each-tasks-folder-ready).
@@ -102,6 +102,19 @@ Press **Sub-task** or type `/task sub Make it gold`. A sub-task has its own chat
 
 **Finish the sub-tasks before you go back to the main task.** If you prompt the main task while some are open, they have to wait for it, and it can't be finished until each of them is marked as done. You can do that even if nothing has happened in them yet, and reopen them once the main task is done.
 
+## Turn a task down
+
+When you don't want what a task did, press **Reject** or type `/reject`. You can say why: `/reject Too loud for the shop`.
+
+- **Nothing of it is recorded.** Your feature stays as it was.
+- **The task stays in the list,** marked `[×]`. Click it to read its chat, and to see in **Changes** what it had changed.
+- **Its open sub-tasks are rejected with it.** Those that are done stay done.
+- **Nothing waits for it any more.** If it was part of a [plan](Plans.md), press **Continue the plan** to go on without it.
+
+Changed your mind? Click the task's box, or type `/reopen`. Its changes and its conversation come back, and you can go on where it stopped.
+
+You can't reject a task that is done, since its changes are in the feature already. Start a new task to change them.
+
 ## Rename or delete a task
 
 | To | Do this | Or type |
@@ -109,7 +122,7 @@ Press **Sub-task** or type `/task sub Make it gold`. A sub-task has its own chat
 | Rename it | **Rename** or `F2` | `/task rename Add a gold banner` |
 | Delete it | **Delete** or `Delete` | `/task delete` |
 
-Deleting a task takes it and its sub-tasks off the list. What they recorded stays in the feature. Edits that weren't recorded yet are thrown away.
+Deleting a task takes it and its sub-tasks off the list. What they recorded stays in the feature. Edits that weren't recorded yet are thrown away, and its chat is gone from spaice. To keep those, [reject the task](#turn-a-task-down) instead.
 
 ## What the notes under a task mean
 
@@ -118,9 +131,11 @@ Deleting a task takes it and its sub-tasks off the list. What they recorded stay
 | edits not recorded yet | It has edits that aren't finished |
 | its folder is being made | Its copy of the files is being made ready |
 | waits for its turn | As many agents as may are at work. It starts by itself |
+| rejected | You [turned it down](#turn-a-task-down). Nothing of it was recorded |
 | not pushed | It's recorded here, but not on GitHub yet |
 | 2 recordings | It was reopened and finished again |
 | 1/3 sub-tasks done | Two sub-tasks are still open |
 | plan to review | It waits for your answer to [its plan](Plans.md) |
 | waits for its turn in the plan | It is part of a plan, and starts by itself |
-| part of "…" | It was made by the plan of that task |
+| part of "…" | It was made by the plan of that task. Click it to go there |
+| asked for by "…" | The agent at work on that task needed this change. Click it to go there |

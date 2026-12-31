@@ -409,6 +409,44 @@ public sealed class HandOverTests
     }
 
     [AvaloniaFact]
+    public void Rejecting_either_task_leaves_nothing_waiting()
+    {
+        using var app = Open(r => r.Prompt == "Make the footer grey" ? "Nothing to change." : Asks("Footer"));
+        var (_, going, hold) = AtWork(app, "Footer", "Make the footer grey");
+        var (t, run) = Start(app, "Banner", "Add a sale banner");
+        app.Wait(run);
+        var (other, second) = Start(app, "Banner", "Add a winter banner");
+        app.Wait(second);
+
+        // A change nobody has begun isn't rejected by itself: the task that waits for it says what is to happen.
+        var r = AskedOf(app, t);
+        app.Wait(app.Store.Reject(r.Id));
+        Assert.False(r.Rejected);
+        Assert.Contains("“Add a sale banner” waits for it", app.Store.Problem!.Text);
+
+        // With the task that asked, it goes: it was only for that one.
+        app.Wait(app.Store.Reject(other.Id));
+        Assert.True(other is { Rejected: true, Handing: null });
+        Assert.DoesNotContain(app.Store.D.Tasks, x => x.AskedBy == other.Id);
+
+        // One that was begun, and failed, can be: the task that waited says so, and takes prompts again.
+        app.Agent.Error = "No quota left";
+        hold.SetResult();
+        app.Wait(going);
+        Settle(app);
+        app.Agent.Error = null;
+        Assert.True(app.Store.IsHanding(t) && r.Queued is null);
+        app.Wait(app.Store.Reject(r.Id));
+        Assert.True(r.Rejected);
+        Assert.Null(t.Handing);
+        Assert.Equal("“Add a class .note to the footer's styles.” in /Footer, which this one waited for, was rejected. Say how to go on.", t.Messages[^1].Text);
+        app.Agent.Work = _ => "Done without.";
+        app.Store.SelectTask(t.Id);
+        app.Wait(app.Store.Send("Do without it")!);
+        Assert.Equal("Done without.", t.Reply);
+    }
+
+    [AvaloniaFact]
     public void A_change_in_the_feature_it_is_in_reaches_the_task_too()
     {
         using var app = Open(r =>

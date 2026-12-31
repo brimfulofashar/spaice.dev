@@ -86,7 +86,7 @@ public sealed partial class WorkspaceStore
             JobEnd.Waiting when WaitsFor(t) is { } asked => $"needs an answer about /{FeatureOf(asked)}",
             JobEnd.Waiting => PlanStatus(t) is { Waiting: { } part } ? $"plan waits for “{OneLine(part.Title, 40)}”" : "plan can go on",
             JobEnd.Problem => "problem",
-            _ when _building.Contains(t.Id) && NextPart(t) is { } next => BuildingText(t, next),
+            _ when _building.Contains(t.Id) => BuildingText(t),
             _ when WaitsFor(t) is { } asked => $"waiting for a change in /{FeatureOf(asked)}",
             _ when IsWaiting(t.Id) => "waiting for its turn",
             _ when IsPlanning(t.Id) => "planning",
@@ -108,6 +108,21 @@ public sealed partial class WorkspaceStore
         }
         SelectTask(t.Id);
     }
+
+    /// <summary>A click that goes to a task. It shows in the chat as the command that does the same.</summary>
+    public void Visit(string id)
+    {
+        if (Task(id) is not { } t) return;
+        Echo(GoToCommand(t));
+        GoTo(t);
+    }
+
+    /// <summary>The task that a task was made for, while it's there: the one whose plan it is a part of, or that asked for it.</summary>
+    public WorkTask? MadeFor(WorkTask t) => Task(t.PartOf ?? t.AskedBy);
+
+    /// <summary>Says which task that is, for the link that leads there.</summary>
+    public string? MadeForText(WorkTask t)
+        => MadeFor(t) is { } from ? $"{(t.PartOf is null ? "asked for by" : "part of")} “{from.Title}”" : null;
 
     /// <summary>The command that opens a task from here: one elsewhere needs its feature first.</summary>
     public string GoToCommand(WorkTask t)

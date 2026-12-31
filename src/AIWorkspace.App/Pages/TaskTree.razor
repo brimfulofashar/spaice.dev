@@ -93,22 +93,22 @@ else
     {
         var id = t.Id;
         var kids = _kids[id].ToList();
+        var counted = kids.Where(k => !k.Rejected).ToList();
         var recs = t.Recordings.Count;
         var running = S.Running.Contains(id);
-        var recording = S.IsRecording(id);
+        var recording = S.IsRecording(id) || S.IsClosing(id);
         var meta = string.Join(" · ", new[]
         {
             t.Parent is null && t.Node != Node.Id ? S.Node(t.Node)?.Name : null,
-            t.PartOf is not null && S.Task(t.PartOf) is { } whole ? $"part of “{whole.Title}”" : null,
-            t.AskedBy is not null && S.Task(t.AskedBy) is { } asker ? $"asked for by “{asker.Title}”" : null,
             S.StateOf(t),
             recs > 1 ? $"{recs} recordings" : null,
             S.NotPushed(t) ? "not pushed" : null,
-            kids.Count > 0 ? $"{kids.Count(k => k.Done)}/{kids.Count} sub-tasks done" : null,
+            counted.Count > 0 ? $"{counted.Count(k => k.Done)}/{counted.Count} sub-tasks done" : null,
             When(t.Time),
         }.Where(x => !string.IsNullOrEmpty(x)));
         return new(id, t.Title, FeatureOf(t), meta, t.Done, !running && !recording && !S.IsBuilding(t),
             filtering && !S.TaskSubtree(id).Any(x => S.Task(x) is { } y && S.TaskInPeriod(y)),
-            S.Edit is { Kind: 't', IsNew: false } e && e.Id == id, S.IsQuestion(t));
+            S.Edit is { Kind: 't', IsNew: false } e && e.Id == id, S.IsQuestion(t),
+            S.MadeFor(t)?.Id, S.MadeForText(t), t.Rejected);
     }
 }

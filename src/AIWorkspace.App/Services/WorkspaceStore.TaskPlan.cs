@@ -10,9 +10,9 @@ namespace AIWorkspace.App.Services;
 /// A new task's plan: before anything is made, the agent (reading only) decides which features its work belongs in,
 /// reusing features that fit (an empty one especially) and proposing new ones where none does. When it all fits the
 /// task's own feature the task just starts. When it spreads, the plan waits for approval; then each part in another
-/// feature becomes its own task there, built and recorded in order, and the features that use one are linked to it: the
-/// agent gets its code to read, and it goes along when they are published or released. The task itself comes last and
-/// stays open, like any task.
+/// feature becomes its own task there, built and recorded once those it needs are (so those that don't need each other are
+/// built at the same time), and the features that use one are linked to it: the agent gets its code to read, and it goes
+/// along when they are published or released. The task itself comes last and stays open, like any task.
 /// </summary>
 public sealed partial class WorkspaceStore
 {
@@ -79,6 +79,7 @@ public sealed partial class WorkspaceStore
         }
         var feature = FeatureOf(task);
         var parts = result.Error is null ? Safely(() => ParseTaskPlan(result.Reply, feature, s.WorkFeatures().Select(f => f.Name).ToHashSet(StringComparer.Ordinal), s.Trunk), null) : null;
+        if (parts is not null) parts = Safely(() => WithUsesNow(parts, feature, f => s.HasFeature(f) ? AllUses(s, f) : []), parts);
         if (parts is null)
             Say(task, "note", $"{agent.Name} couldn't plan where this work goes ({result.Error ?? "its answer had no plan"}), so it works on it all in /{feature}.");
         else if (Spreads(parts))
@@ -130,6 +131,8 @@ public sealed partial class WorkspaceStore
             .AppendLine($"- The part for /{feature} is this task itself: put it last. The other parts come first, each before the parts that use it.")
             .AppendLine("- \"uses\" lists the features a part builds on (existing ones, or new ones in the plan), other than its own parent features. " +
                         "Whatever a part uses goes along with it when it is published or released.")
+            .AppendLine("- Parts that don't use each other are built at the same time, by agents who don't see each other's work. So when a part needs something another one makes, say so in \"uses\"; " +
+                        "and don't say so when it doesn't, since it would wait for nothing.")
             .AppendLine($"- If all the work fits /{feature}, reply with that one part and nothing in \"uses\".")
             .AppendLine("- \"work\" says what to build in that feature, in a few sentences, for someone who hasn't seen the task.")
             .AppendLine("- " + LayoutRule)
@@ -232,24 +235,98 @@ public sealed partial class WorkspaceStore
         // A planned part with nothing to do makes nothing: drop it, unless it's a new feature (or another part's parent).
         list.RemoveAll(x => x != own && !x.New && x.Work.Length == 0);
 
-        // Build order: each part after the parts it uses (and after its parent, when that is planned); the task's own last.
+        return InOrder(list, own);
+    }
+
+    /// <summary>
+    /// The plan in build order, counting what the features use already: a part comes after the parts in features its own
+    /// uses, whether the agent said so or not. Where the plan has it the other way round, the plan goes.
+    /// </summary>
+    public static List<PlanPart> WithUsesNow(List<PlanPart> plan, string feature, Func<string, IReadOnlyCollection<string>> usesNow)
+    {
+        var own = plan.Find(x => x.Feature == feature)!;
+        foreach (var x in plan) x.After = [];
+        plan = InOrder(plan, own);
+        foreach (var x in plan.Where(x => x != own && !x.New).ToList())
+        {
+            var uses = usesNow(x.Feature);
+            foreach (var y in plan.Where(y => y != own && !BuildsOn(x, y) && uses.Contains(y.Feature)).ToList())
+            {
+                if (y == x || Needs(plan, y).Contains(x)) continue;
+                x.After.Add(y.Feature);
+                plan = InOrder(plan, own);
+            }
+        }
+        return plan;
+    }
+
+    /// <summary>Whether a part builds on another: it uses it, its feature does already, or it is in a feature under it.</summary>
+    private static bool BuildsOn(PlanPart x, PlanPart y) => x != y && (x.Uses.Contains(y.Feature) || x.After.Contains(y.Feature) || x.Feature.StartsWith(y.Feature + "/", StringComparison.Ordinal));
+
+    /// <summary>A plan's parts in build order: each after the parts it builds on, the task's own last.</summary>
+    private static List<PlanPart> InOrder(List<PlanPart> parts, PlanPart own)
+    {
         var ordered = new List<PlanPart>();
         var placing = new HashSet<PlanPart>();
         void Place(PlanPart x)
         {
             if (ordered.Contains(x) || !placing.Add(x)) return;   // placed, or in a cycle: leave it where it is
-            var parent = x.Feature.Contains('/') ? x.Feature[..x.Feature.LastIndexOf('/')] : null;
-            foreach (var y in list.Where(y => y != own && (x.Uses.Contains(y.Feature) || y.Feature == parent))) Place(y);
+            foreach (var y in parts.Where(y => y != own && BuildsOn(x, y))) Place(y);
             ordered.Add(x);
         }
-        foreach (var x in list.Where(x => x != own)) Place(x);
+        foreach (var x in parts.Where(x => x != own)) Place(x);
         ordered.Add(own);
         return ordered;
     }
 
     /// <summary>
+    /// The parts that have to be done before one can begin: those it builds on, and what those build on. Only parts before
+    /// it in the plan's order count, so that two that use each other don't wait for each other for ever.
+    /// </summary>
+    private static List<PlanPart> Needs(List<PlanPart> plan, PlanPart part)
+    {
+        var found = new List<PlanPart>();
+        void Add(PlanPart x)
+        {
+            foreach (var y in plan.TakeWhile(y => y != x).Where(y => BuildsOn(x, y) && !found.Contains(y)).ToList())
+            {
+                found.Add(y);
+                Add(y);
+            }
+        }
+        Add(part);
+        return found;
+    }
+
+    /// <summary>
+    /// The parts of a task's plan, with their number (0 for a new feature nothing is built in) and when each begins, in
+    /// words; null where that goes without saying, since there is only one part before the task itself.
+    /// </summary>
+    public static List<(PlanPart Part, int Number, string? Begins)> Steps(List<PlanPart> plan, string own)
+    {
+        var steps = plan.Where(x => x.Work.Length > 0 || x.Feature == own).ToList();
+        int Number(PlanPart x) => steps.IndexOf(x) + 1;
+        string? Begins(PlanPart x)
+        {
+            if (steps.Count < 3 || Number(x) == 0) return null;
+            if (x.Feature == own) return "Begins when the others are done";
+            var needs = Needs(plan, x).Where(steps.Contains).ToList();
+            // Not those that go without saying, since another one needs them.
+            var last = needs.Where(y => !needs.Exists(z => z != y && Needs(plan, z).Contains(y))).Select(Number).Order().Select(n => n.ToString()).ToList();
+            return last.Count == 0 ? "Begins right away" : $"Begins when {Listed(last)} {(last.Count == 1 ? "is" : "are")} done";
+        }
+        return plan.Select(x => (x, Number(x), Begins(x))).ToList();
+    }
+
+    /// <summary>What a run that the user stopped says.</summary>
+    private const string StoppedText = "Stopped.";
+
+    /// <summary>"a", "a and b", "a, b and c".</summary>
+    private static string Listed(IReadOnlyList<string> all) => all.Count < 2 ? string.Concat(all) : $"{string.Join(", ", all.SkipLast(1))} and {all[^1]}";
+
+    /// <summary>
     /// Goes ahead with a task's plan: makes its new features, a task in each other feature for its part, and builds them
-    /// in order (<see cref="ContinuePlan"/>).
+    /// (<see cref="ContinuePlan"/>).
     /// </summary>
     public async Task ApproveTaskPlan(string id)
     {
@@ -291,7 +368,7 @@ public sealed partial class WorkspaceStore
         Say(t, "note", (made.Count > 0 ? $"Made {Plural(made.Count, "feature")}: {string.Join(", ", made.Select(x => "/" + x.Feature))}. " : "")
                        + (steps.Count > 0
                            ? $"Building {Plural(steps.Count, "part")} first, each as its own task in its feature and recorded there when {AgentOf(t).Name} finishes it: "
-                             + string.Join("; ", steps.Select(x => $"/{x.Feature}")) + ". Then this task, building on them."
+                             + string.Join("; ", steps.Select(x => $"/{x.Feature}")) + "." + (ReadyParts(t).Count > 1 ? " Those that don't need each other are built at the same time." : "") + " Then this task, building on them."
                            : "Working on it here" + (t.Uses.Count > 0 ? ", building on " + string.Join(", ", t.Uses.Select(f => "/" + f)) : "") + "."));
         Commit();
         await ContinuePlan(t.Id);
@@ -341,6 +418,8 @@ public sealed partial class WorkspaceStore
             x.Uses = x.Uses.Select(u => u == from ? to : u).Distinct().Where(u => Usable(x.Feature, u)).ToList();
         // A new feature that only held the moved one goes too.
         plan.RemoveAll(x => x.New && x.Work.Length == 0 && !plan.Any(y => y.Feature.StartsWith(x.Feature + "/", StringComparison.Ordinal)));
+        // What the parts use may have changed, and with it which come first.
+        t.Plan = Safely(() => WithUsesNow(plan, FeatureOf(t), f => s.HasFeature(f) ? AllUses(s, f) : []), plan);
         Commit();
     }
 
@@ -350,80 +429,162 @@ public sealed partial class WorkspaceStore
     /// <summary>The tasks whose plan is building its parts now (running, recording, describing).</summary>
     private readonly HashSet<string> _building = new(StringComparer.Ordinal);
 
-    /// <summary>Whether this task's plan, or the plan it is a part of, is building now.</summary>
-    public bool IsBuilding(WorkTask t) => _building.Contains(t.Id) || t.PartOf is { } whole && _building.Contains(whole);
+    /// <summary>The parts being built now, from when a plan begins them until they are recorded or left off.</summary>
+    private readonly HashSet<string> _inHand = new(StringComparer.Ordinal);
 
-    /// <summary>The plan's next part to build: the first not done, or null when only the task itself is left.</summary>
-    private WorkTask? NextPart(WorkTask t)
-        => (t.Parts ?? []).Select(x => Task(x.Task)).OfType<WorkTask>().FirstOrDefault(x => !x.Done) is { } next && next != t ? next : null;
+    /// <summary>The plans the user stopped: what is being recorded ends, and nothing else begins.</summary>
+    private readonly HashSet<string> _halted = new(StringComparer.Ordinal);
 
-    /// <summary>Whether a task's approved plan can go on: its next part is waiting for its turn, and nothing is running or building.</summary>
-    public bool CanContinuePlan(WorkTask t)
-        => !_building.Contains(t.Id) && Shaping(ProjectOf(t)) is null && !IsBusy(t) && (NextPart(t) is not { } part || !IsBusy(part)) && (NextPart(t) is { Queued: not null } || t.Parts is not null && NextPart(t) is null && t.Queued is not null);
+    /// <summary>Set for a plan that is building to look again for parts that can begin.</summary>
+    private readonly Dictionary<string, TaskCompletionSource> _lookAgain = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// Where a task's plan is, for its chat: the part being built, the next one, or the part that has to be marked as
-    /// done before the rest goes on (with that task, to open it). Null when there's no plan, or only the task itself is left.
+    /// Whether this task's plan is building now, or the plan it is a part of. A part that was left off is out of it, though
+    /// others are still being built: it takes prompts and can be marked as done.
+    /// </summary>
+    public bool IsBuilding(WorkTask t) => _building.Contains(t.Id) || t.PartOf is { } whole && _building.Contains(whole) && !LeftOff(t);
+
+    /// <summary>Whether a part was begun and nobody goes on with it for the plan: it was stopped, had a problem, was reopened, or waits for another feature.</summary>
+    private bool LeftOff(WorkTask part) => part is { Done: false, Queued: null } && !_inHand.Contains(part.Id);
+
+    /// <summary>The tasks of a plan's parts, in its order, the task itself last.</summary>
+    private List<WorkTask> PartsOf(WorkTask t) => (t.Parts ?? []).Select(x => Task(x.Task)).OfType<WorkTask>().ToList();
+
+    /// <summary>The plan's parts that can begin: nothing was begun for them yet, and all they need is done.</summary>
+    private List<WorkTask> ReadyParts(WorkTask t)
+        => t.Parts is not { } plan ? []
+            : plan.Where(x => Task(x.Task) is { Done: false, Queued: not null } part && part != t && !IsBusy(part) && Needs(plan, x).TrueForAll(y => Task(y.Task) is not { } needed || needed.Done && !_inHand.Contains(needed.Id)))
+                .Select(x => Task(x.Task)!).ToList();
+
+    /// <summary>Whether all parts of a task's plan are done, so that only the task itself is left.</summary>
+    private bool PartsDone(WorkTask t) => PartsOf(t).TrueForAll(x => x == t || x.Done);
+
+    /// <summary>Whether a task's approved plan can go on: a part can begin, or the task itself can, and the plan isn't building.</summary>
+    public bool CanContinuePlan(WorkTask t)
+        => t is { Parts: not null, Rejected: false } && !_building.Contains(t.Id) && Shaping(ProjectOf(t)) is null && !IsBusy(t) && (ReadyParts(t).Count > 0 || PartsDone(t) && t.Queued is not null);
+
+    /// <summary>
+    /// Where a task's plan is, for its chat: the parts being built, the next ones, and those that have to be marked as done
+    /// before the rest goes on (with the first of those tasks, to open it). Null when there's no plan, or only the task itself is left.
     /// </summary>
     public (string Text, WorkTask? Waiting)? PlanStatus(WorkTask t)
     {
-        if (t.Parts is not { } parts) return null;
-        var tasks = parts.Select(x => Task(x.Task)).OfType<WorkTask>().ToList();
-        var next = NextPart(t);
-        if (_building.Contains(t.Id))
+        if (t.Parts is null || t.Rejected) return null;
+        var tasks = PartsOf(t);
+        var open = tasks.Where(x => x != t && !x.Done).ToList();
+        var building = _building.Contains(t.Id);
+        var lines = new List<string>();
+        if (building)
         {
-            if (next is null) return null;
-            var n = tasks.IndexOf(next) + 1;
-            return (Running.Contains(next.Id)
-                ? $"Building part {n} of {tasks.Count}: “{next.Title}” in /{FeatureOf(next)}…"
-                : $"Recording part {n} of {tasks.Count}, “{next.Title}”, in /{FeatureOf(next)}…", null);
+            var going = tasks.Where(x => _inHand.Contains(x.Id)).ToList();
+            string Number(WorkTask x) => $"part {tasks.IndexOf(x) + 1}";
+            if (going is [var one])
+                lines.Add(Running.Contains(one.Id)
+                    ? $"Building {Number(one)} of {tasks.Count}: “{one.Title}” in /{FeatureOf(one)}…"
+                    : $"Recording {Number(one)} of {tasks.Count}, “{one.Title}”, in /{FeatureOf(one)}…");
+            else if (going.Count > 1)
+                lines.Add($"Building {going.Count} of {tasks.Count} parts at the same time:"
+                    + string.Concat(going.Select(x => $"\n- {Number(x)}, “{x.Title}” in /{FeatureOf(x)}: {(IsWaiting(x.Id) ? "waits for its turn" : Running.Contains(x.Id) ? "being built" : "being recorded")}")));
         }
-        if (next is null) return t.Queued is not null ? ("The parts are built: this task is next.", null) : null;
-        if (IsHanding(next)) return ($"“{next.Title}” in /{FeatureOf(next)} waits for a change in another feature. The plan goes on when it is done.", next);
-        if (IsBusy(next)) return ($"“{next.Title}” in /{FeatureOf(next)} is being worked on. The plan goes on when it is done.", next);
-        if (next.Queued is not null) return ($"Next: “{next.Title}” in /{FeatureOf(next)}.", null);
-        return ($"Waiting for “{next.Title}” in /{FeatureOf(next)}: it isn't marked as done (it was stopped, had a problem, or was reopened). " +
-                "Check it and mark it as done to record it; the plan then goes on by itself.", next);
+        else if (open.Count == 0) return t.Queued is not null ? (tasks.Exists(x => x.Rejected) ? "No part is left to build: this task is next." : "The parts are built: this task is next.", null) : null;
+        var left = open.Where(LeftOff).ToList();
+        var idle = left.Where(x => !IsHanding(x) && !IsBusy(x)).ToList();
+        string Named(IEnumerable<WorkTask> some) => Listed(some.Select(x => $"“{x.Title}” in /{FeatureOf(x)}").ToList());
+        foreach (var x in left.Except(idle))
+            lines.Add($"{Named([x])} {(IsHanding(x) ? "waits for a change in another feature" : "is being worked on")}. The plan goes on when it is done.");
+        if (idle.Count == 1)
+            lines.Add($"Waiting for {Named(idle)}: it isn't marked as done (it was stopped, had a problem, or was reopened). Check it and mark it as done to record it; the plan then goes on by itself.");
+        else if (idle.Count > 1)
+            lines.Add($"Waiting for {Named(idle)}: they aren't marked as done (they were stopped, had a problem, or were reopened). Check each and mark it as done to record it; the plan then goes on by itself.");
+        if (!building && ReadyParts(t) is { Count: > 0 } next)
+            lines.Add($"Next{(next.Count > 1 ? ", at the same time" : "")}: {Named(next)}."
+                + string.Concat(next.Where(x => _troubled.Contains(x.Id)).Select(x => x.Messages.FindLast(m => m.Who == "error")).OfType<Message>().Select(m => m.Text).Where(why => why != StoppedText).Distinct().Select(why => "\nIt couldn't begin: " + OneLine(why, 200))));
+        return lines.Count == 0 ? null : (string.Join('\n', lines), idle.FirstOrDefault() ?? left.FirstOrDefault());
     }
 
     /// <summary>
-    /// Builds the plan's parts in order: each part's task in its feature, recorded (marked as done) when the agent
-    /// finishes it, so the next can build on it. Stops at a part that failed, was stopped, or is open for more prompts;
-    /// Continue picks it up from there. The task itself comes last and stays open.
+    /// Builds the plan's parts, each in a task in its feature that is recorded (marked as done) when the agent finishes
+    /// it. A part begins once all it needs is done, so those that don't need each other are built at the same time, as
+    /// far as agents may (see <see cref="Turn"/>). One that failed, was stopped, or is open for more prompts holds up only
+    /// those that need it, and the task itself, which comes last and stays open. When nothing more can begin the plan
+    /// ends here; Continue, or marking what holds it up as done, picks it up again.
     /// </summary>
     public async Task ContinuePlan(string id)
     {
-        if (Task(id) is not { Parts: { } parts } t || Proj(ProjectOf(t)) is not { } p || Sol(p.Id) is not { } s) return;
+        if (Task(id) is not { Parts: not null } t || Proj(ProjectOf(t)) is not { } p || Sol(p.Id) is not { } s) return;
         if (!_building.Add(t.Id)) return;   // already going
+        _halted.Remove(t.Id);
         JobStarts(t);
+        var (begun, going) = (new HashSet<string>(StringComparer.Ordinal), new List<Task>());
         try
         {
-            foreach (var x in parts)
+            while (true)
             {
-                if (Task(x.Task) is not { } part || part.Done) continue;
-                // A part not done and not waiting for its turn holds the plan up (PlanStatus says so); the task itself
-                // takes prompts from here as any task does.
-                if (part.Queued is null) return;
-                if (part == t) _building.Remove(t.Id);   // the task's own turn: it isn't a part being built
-                if (!await RunQueued(part, p, s) || part == t) return;
-                // It waits for another feature: it is recorded when it has gone on and finished, and the plan with it.
-                if (IsHanding(part)) { part.Auto = true; return; }
-                if (part.Done) continue;
-                _recordingPart.Add(part.Id);
-                try { await ToggleDone(part.Id); }
-                finally { _recordingPart.Remove(part.Id); }
-                if (!part.Done) return;
+                var again = _lookAgain[t.Id] = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                // One that couldn't begin isn't tried over and over.
+                if (!_halted.Contains(t.Id))
+                    foreach (var part in ReadyParts(t).Where(x => begun.Add(x.Id)).ToList()) going.Add(BuildPart(part, p, s));
+                if (going.Count == 0) break;
+                Commit();
+                await System.Threading.Tasks.Task.WhenAny([.. going, again.Task]);
+                foreach (var ended in going.Where(x => x.IsCompleted).ToList())
+                {
+                    going.Remove(ended);
+                    await ended;
+                }
             }
+            if (_halted.Contains(t.Id) || !PartsDone(t) || t.Queued is null) return;
+            // The task's own turn: it isn't a part being built, and takes prompts from here as any task does.
+            _building.Remove(t.Id);
+            await RunQueued(t, p, s);
         }
         finally
         {
             _building.Remove(t.Id);
+            _lookAgain.Remove(t.Id);
             // The task's own turn has told how it ended; before that, the plan stopped at a part.
             if (!IsHanding(t) && !IsBusy(t) && _jobs.Exists(j => j.Task == t.Id && j.End is null)) JobEnds(t, PlanStatus(t) is null ? null : JobEnd.Waiting);
             Commit();
             NextAsked(p.Id);
         }
     }
+
+    /// <summary>Has one part built, and records it when the agent finished it.</summary>
+    private async Task BuildPart(WorkTask part, Project p, Solution s)
+    {
+        var text = part.Queued;
+        _inHand.Add(part.Id);
+        try
+        {
+            if (!await RunQueued(part, p, s))
+            {
+                // Nothing was done for it: it was stopped before its turn came, or the agent couldn't start. It can begin another time.
+                if (part is { Session: null, Edited: false, Done: false } && !IsHanding(part)) part.Queued = text;
+                return;
+            }
+            // It waits for another feature: it is recorded when it has gone on and finished, and the plan goes on with it.
+            if (IsHanding(part)) { part.Auto = true; return; }
+            if (part.Done) return;
+            _recordingPart.Add(part.Id);
+            try { await ToggleDone(part.Id); }
+            finally { _recordingPart.Remove(part.Id); }
+        }
+        finally { _inHand.Remove(part.Id); }
+    }
+
+    /// <summary>A part of a plan was marked as done: the plan goes on with what needed it, beside the parts it is still building.</summary>
+    private async Task GoOnWithPlan(WorkTask part)
+    {
+        if (Task(part.PartOf) is not { } whole) return;
+        if (_building.Contains(whole.Id)) _lookAgain.GetValueOrDefault(whole.Id)?.TrySetResult();
+        else if (CanContinuePlan(whole)) await ContinuePlan(whole.Id);
+    }
+
+    /// <summary>The parts of a plan that agents are on, or that wait for their turn.</summary>
+    private List<WorkTask> PartsAtWork(WorkTask t) => _building.Contains(t.Id) ? PartsOf(t).Where(x => _inHand.Contains(x.Id) && _running.ContainsKey(x.Id)).ToList() : [];
+
+    /// <summary>Whether a task's plan is building parts that can be stopped.</summary>
+    public bool CanStopPlan(WorkTask t) => PartsAtWork(t).Count > 0;
 
     /// <summary>
     /// Whether work in <paramref name="feature"/> can use <paramref name="used"/>: not itself, and not one of its parents
@@ -448,10 +609,14 @@ public sealed partial class WorkspaceStore
         }
         else if (BusyInChain(t)) return false;
         var feature = FeatureOf(t);
+        // What it was to build on may have been rejected since the plan was made. A feature with nothing in it isn't used.
+        var without = DoesWithout(t);
+        var empty = without.Select(FeatureOf).Where(f => Safely(() => s.OwnFiles(f).Count == 0, false)).ToList();
+        foreach (var x in without) text += $"\n\n“{x.Title}” in /{FeatureOf(x)} was to come before this. The user rejected it, so it isn't there: do without it.";
         List<string> linked;
         try
         {
-            linked = s.Link(feature, t.Uses.Where(u => s.HasFeature(u) && Usable(feature, u)));
+            linked = s.Link(feature, t.Uses.Where(u => s.HasFeature(u) && !empty.Contains(u) && Usable(feature, u)));
         }
         catch (CgException ex)
         {
@@ -462,7 +627,7 @@ public sealed partial class WorkspaceStore
         }
         if (linked.Count > 0) Say(t, "note", $"/{feature} uses {string.Join(", ", linked.Select(f => "/" + f))} from now on: their work stays in their own features, and goes along when /{feature} is published or released.");
         t.Queued = null;
-        return await Begin(t, p, s, text, silent: t.AskedBy is not null || t.PartOf is null && t.Messages.Any(m => m.Who == "you"));
+        return await Begin(t, p, s, text, silent: t.AskedBy is not null || t.Messages.Exists(m => m.Who == "you"));
     }
 
     /// <summary>A task's title from what it is to do: its first line, cut short.</summary>

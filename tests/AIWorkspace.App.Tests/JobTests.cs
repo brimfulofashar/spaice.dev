@@ -211,7 +211,7 @@ public class JobTests
         app.Screenshot("68-plan-done");
 
         // A part goes to its own feature, by a command that does the same; there it is a task like any other.
-        app.MouseClick(app.All<Button>().First(b => b.Classes.Contains("task") && b.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text == "[x] ↳ Build an icon.")));
+        app.MouseClick(app.All<Button>().First(b => b.Classes.Contains("task") && b.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text == "[✔] ↳ Build an icon.")));
         Assert.Equal((icon.Task.Node, icon.Task.Id), (app.Store.U.Node, app.Store.U.Task));
         Assert.Equal("/cd /Icons; /task Build an icon.", app.Store.Shell[^1].Text);
         Run(app, "/cd ..");

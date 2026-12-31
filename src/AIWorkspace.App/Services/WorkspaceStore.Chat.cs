@@ -74,6 +74,8 @@ public sealed partial class WorkspaceStore
     public string? StateOf(WorkTask t)
     {
         var running = _running.ContainsKey(t.Id);
+        if (_closing.Contains(t.Id)) return ClosingText(t);
+        if (t.Rejected) return "rejected";
         var states = new[]
         {
             IsWaiting(t.Id) ? "waits for its turn" : IsPreparing(t.Id) ? "its folder is being made" : IsPlanning(t.Id) ? "planning" : running ? AgentOf(t).Name + " is working" : MakerOf(t) is not null ? AgentOf(t).Name + " is making it" : null,
@@ -96,7 +98,8 @@ public sealed partial class WorkspaceStore
         var tasks = D.Tasks.Where(x => under.Contains(x.Node)).ToList();
         var asked = n.IsTrunk ? tasks.Count(x => x.Node == n.Id) : 0;
         var (work, open) = (tasks.Count - asked, tasks.Count(x => !x.Done && !(n.IsTrunk && x.Node == n.Id)));
-        return (work == 0 ? "No tasks yet" : $"{Plural(work, "task")}, {(open == 0 ? "all done" : open + " open")}")
+        var rejected = tasks.Count(x => x.Rejected);
+        return (work == 0 ? "No tasks yet" : $"{Plural(work, "task")}, {(open > 0 ? open + " open" : rejected > 0 ? "none open" : "all done")}{(rejected > 0 ? $", {rejected} rejected" : "")}")
                + (asked > 0 ? $" · {Plural(asked, "question")}" : "")
                + (Proj(n.Project) is { } p && CheckOf(p, n.Feature) is CheckState.Failed ? " · doesn't pass its check" : "");
     }

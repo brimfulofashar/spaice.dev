@@ -25,7 +25,7 @@
                 var folder = S.WorkFolder(T);
                 <Button Classes="ghost" ToolTip.Tip="@($"This task's own copy of the files, where {S.AgentOf(T).Name} works (/folder open): {folder}")" OnClick='() => { S.Echo("/folder open"); S.OpenFolder(folder); }'><Icon Of="Icons.Folder" Text="Open folder" /></Button>
             }
-            @if (T is not null && view!.Rows.Exists(r => r.Pending))
+            @if (T is not null && view!.Rows.Exists(r => r.Pending && S.Task(r.Task) is { Rejected: false }))
             {
                 var task = T;
                 <Button Classes="ghost" ToolTip.Tip="Throw away the edits not recorded yet: the files go back to the feature's (asks first)" IsEnabled="@(!S.TaskSubtree(T.Id).Exists(x => S.Running.Contains(x) || S.IsRecording(x)))" OnClick="() => S.AskDiscardEdits(task)"><Icon Of="Icons.Reset" Text="Discard edits" /></Button>
@@ -178,7 +178,7 @@
     {
         var parts = new List<string>();
         if (c.Task != t.Id && S.Task(c.Task) is { } sub) parts.Add("in sub-task: " + sub.Title);
-        if (c.Pending) parts.Add("not recorded yet");
+        if (c.Pending) parts.Add(S.Task(c.Task) is { Rejected: true } ? "rejected, not recorded" : "not recorded yet");
         return parts.Count > 0 ? string.Join(" · ", parts) : null;
     }
 

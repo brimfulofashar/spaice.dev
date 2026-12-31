@@ -87,6 +87,7 @@ In the lists below, `< >` is something you fill in, `[ ]` is optional, and `|` m
 | `/task sub <title>` | Adds a sub-task |
 | `/task rename <title>`, `/task delete` | Renames or deletes the open task |
 | `/done`, `/reopen` | Marks the task as done or not done |
+| `/reject [<why>]` | [Turns the task down](Tasks.md#turn-a-task-down): nothing is recorded, and it stays in the list with its chat and its changes. `/reopen` brings it back |
 | `/done <move \| here>` | When a task [changed another feature's files](Tasks.md#when-a-task-changed-another-features-files): `move` records those there, `here` with this task |
 | `/handover [go \| wait \| here \| open \| drop]` | Shows the [change in another feature](Tasks.md#when-an-agent-needs-another-feature) a task waits for, or answers it. `go` makes it now, `wait` waits for the edits there, `here` makes it in this feature, `open` goes to it, `drop` goes on without it |
 | `/stop [<number> \| all]` | Stops this task's agent, or a `!` command or check. With a number, the work `/jobs` lists under it. `all` stops every agent in the project, and its checks |
@@ -102,10 +103,11 @@ In the lists below, `< >` is something you fill in, `[ ]` is optional, and `|` m
 | `/plan` | Shows the plan, or how far it is |
 | `/plan go` | Carries it out |
 | `/plan here` | Does everything in the feature you're in |
-| `/plan move <number> <feature>` | Moves a part to another feature |
+| `/plan move <number> <feature>` | Moves a part to another feature. The number is the one the plan shows |
 | `/plan cancel` | Drops the task |
 | `/plan open` | Opens the part that is holding things up |
 | `/plan next` | Carries on with the plan |
+| `/stop` | In the task you started, stops all parts being built |
 
 ## Changes
 

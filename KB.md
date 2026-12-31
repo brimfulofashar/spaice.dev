@@ -110,9 +110,10 @@ Folder names are checked against Windows' rules by spaice itself, because .NET's
 | Open, rename, delete | By number from `/ls`, or by the start of the title. Deleting keeps what was recorded in the feature | `/task <number or title>`, `rename`, `delete` |
 | Done | Records the edits in the feature, with the title as the reason and the agent's final reply. It sends nothing to GitHub | `/done`, or Space in the tree |
 | Reopen | A done task takes no prompts until it is marked as not done. Finishing it again adds a second recording | `/reopen` |
+| Reject | Closes a task that isn't wanted, without recording what it changed. It stays in the list with its chat and its edits, to look at, and takes its open sub-tasks along. Nothing waits for it any more. Marking it as not done brings its edits back. A done task can't be rejected | `/reject [<why>]`, **Reject** |
 | Discard edits | Throws away the task's edits not recorded yet, or, in a feature, those made by hand in the solution folder | `/discard`, asks first |
 | Stop | Ends the agent's run, or a running `!command` | `/stop [<number>, all]`, Esc |
-| A folder per task | Each task works in its own copy of its feature's files, beside the app's data. It survives a restart and is removed when the task is done or deleted. The edits reach the feature, and the solution folder if it shows that feature, when the task is done | `/folder [open [<number>]]`, **Open folder** |
+| A folder per task | Each task works in its own copy of its feature's files, beside the app's data. It survives a restart and is removed when the task is done, rejected or deleted. The edits reach the feature, and the solution folder if it shows that feature, when the task is done | `/folder [open [<number>]]`, **Open folder** |
 | Several at once | Tasks run side by side, in one feature or several. Three agents work at once unless you change it; further prompts wait their turn. A task and its sub-tasks take turns | `/jobs most <n>` |
 | A list of all work | The top bar counts what is at work, waits, needs you or has ended, in every project. A click lists it: each task with how it is doing, what it waits for and why, with buttons to go there, open its folder or stop it. It is a drawer over the blades, which stay where they are. It closes with Esc, or when you go to a task | click the count, or `/jobs open`, `/jobs close` |
 | Work beside a feature | Icons after a feature's name say that an agent is at work there, that something waits, that something needs you, or that two tasks change the same places, with a number when there are several. Pointing at one names the tasks. A folded feature shows those of the features under it | automatic |
@@ -129,13 +130,16 @@ Folder names are checked against Windows' rules by spaice itself, because .NET's
 | Feature | What it does | Command |
 |---|---|---|
 | Plan first | Before a new task changes anything, the agent decides which features its work belongs in, reusing one that fits. If it all fits the picked feature, the task just starts | automatic for new tasks |
-| Plan card | When the work spreads, the chat shows the parts in build order. Nothing is made until you answer | `/plan`, `/plan go`, `here`, `cancel` |
+| Plan card | When the work spreads, the chat shows the parts in build order, and when each begins. Nothing is made until you answer | `/plan`, `/plan go`, `here`, `cancel` |
 | Put it in | Moves a part to another feature | `/plan move <n> <feature>` |
 | Same name, same feature | A proposed new feature named like an existing one becomes that one | automatic |
 | Nothing to build | A part whose code is there already only makes the feature and says which files are its own. No agent run is started for it | automatic |
-| Linked tasks | Each part is a task in its own feature, built in order and recorded when the agent finishes it. The original task comes last and stays open | automatic |
+| Linked tasks | Each part is a task in its own feature, recorded when the agent finishes it. The original task comes last and stays open | automatic |
+| Parts at the same time | A part begins once the parts it needs are recorded: those it uses, those its feature uses already, and those above it. Parts that don't need each other are built at the same time, within the number of agents that may work at once | automatic |
+| Stop the plan | Stops every part being built. One that hadn't begun can go on later | **Stop the plan**, or `/stop` in the plan's own task |
 | Parts under their task | The task's chat shows each part where it was built, with what was asked, answered and recorded, and the parts still to come. From the task's feature they are a line each, under the task | automatic |
-| Stuck part | The plan waits if a part fails, is stopped or is reopened. Marking that part as done resumes it | `/plan next`, `/plan open` |
+| Back to the task | A part names the task it is part of, in its row and in the chat's heading, and a change another task asked for names that task. A click goes there | click it, or `/cd /<feature>; /task <title>` |
+| Stuck part | A part that fails, is stopped or is reopened holds up the parts that need it, and the original task. The others go on. Marking it as done lets what waited begin, also while others are being built | `/plan next`, `/plan open` |
 
 Only new tasks are planned. Later prompts to a task, and sub-tasks, aren't.
 
@@ -210,7 +214,7 @@ What is kept where:
 | Long histories | A feature or project starts with its latest 30 blocks | `/more` |
 | Commands stay where they were typed | Another place doesn't show them, and an answer that comes late goes to where its command was typed. From a level above, a command shows with the first line of its answer | `/clear` clears this place and those below it |
 | A draft for each place | What was typed and not sent waits there. ↑ still goes through everything typed | automatic |
-| Work elsewhere | One line above the prompt says what goes on where you aren't, and how it ended: planning, working, recording, building part 2 of 3, finished, answered, recorded, a plan to review, a plan that waits, a problem. What ended comes first, with how many more there are. It goes away once you have been there. What you stopped yourself isn't reported, and neither is what the chat shows already | click it, or `/jobs`, `/jobs <number>`, `/jobs clear` |
+| Work elsewhere | One line above the prompt says what goes on where you aren't, and how it ended: planning, working, recording, building parts 1 and 2 of 4, finished, answered, recorded, a plan to review, a plan that waits, a problem. What ended comes first, with how many more there are. It goes away once you have been there. What you stopped yourself isn't reported, and neither is what the chat shows already | click it, or `/jobs`, `/jobs <number>`, `/jobs clear` |
 | Chaining | Runs commands in order and stops at the first that fails. A line is split only when every piece starts with `/` | `/cd /Banner; /tick; /publish` |
 | Answering | Questions can be answered by typing, also in a chain | `/yes`, `/no` |
 | The agent's commands | Pass through when a task is open. If both have a name, the agent's wins and `/spaice:<name>` reaches spaice's | `/compact` and others |
@@ -218,7 +222,7 @@ What is kept where:
 | History | Earlier lines, and a search through them | ↑ ↓, Ctrl+R |
 | Problem bar | What went wrong, sometimes with something to do about it | `/problem [fix or dismiss]` |
 
-All commands: `/help` `/cd` `/ls` `/project` `/feature` `/period` `/assign` `/task` `/new` `/plan` `/handover` `/done` `/reopen` `/stop` `/discard` `/log` `/files` `/diff` `/version` `/compare` `/diffview` `/why` `/tick` `/untick` `/share` `/push` `/publish` `/release` `/yes` `/no` `/problem` `/peek` `/close` `/fold` `/unfold` `/chat` `/theme` `/jobs` `/folder` `/check` `/more` `/clear`
+All commands: `/help` `/cd` `/ls` `/project` `/feature` `/period` `/assign` `/task` `/new` `/plan` `/handover` `/done` `/reject` `/reopen` `/stop` `/discard` `/log` `/files` `/diff` `/version` `/compare` `/diffview` `/why` `/tick` `/untick` `/share` `/push` `/publish` `/release` `/yes` `/no` `/problem` `/peek` `/close` `/fold` `/unfold` `/chat` `/theme` `/jobs` `/folder` `/check` `/more` `/clear`
 
 ### 3.10 The window
 
@@ -230,7 +234,7 @@ All commands: `/help` `/cd` `/ls` `/project` `/feature` `/period` `/assign` `/ta
 | Chat sizes | A strip, its own width, or the whole window | `/chat strip`, `partial`, `full` |
 | Chat under the tasks | The picked task's conversation, with its own prompt. It folds down to its heading | `/fold task-chat` |
 | Light and dark | The window follows the system's colours until light or dark is picked, which is then remembered. Both are soft: no pure white or black anywhere, the diff, the Markdown, menus and dialogs included, and all text stays easy to read | the sun or moon at the top right, `/theme light`, `dark`, `system` |
-| Text look | Inside the blades, controls are text: `[Rename]`, `[x]`, `(•) List  ( ) Tree`. The frames stay drawn | automatic |
+| Text look | Inside the blades, controls are text: `[Rename]`, `[x]`, `(•) List  ( ) Tree`. A task is `[✔]` when done and `[×]` when rejected, as in `/ls`; `[x]` is for what you pick. The frames stay drawn | automatic |
 | Keyboard | Alt with the arrow keys moves a feature, F2 renames, Delete deletes after asking, Space marks a task as done, Esc stops | in the trees and the prompt |
 | Picks up where you left off | What was picked, folded and typed before is kept | automatic |
 
@@ -298,9 +302,15 @@ All commands: `/help` `/cd` `/ls` `/project` `/feature` `/period` `/assign` `/ta
 | 28k | Edits in files that mainly belong to another feature are asked about before they are recorded | Agreed | An agent can forget to ask. The label can be wrong too, so it is the user's choice |
 | 29 | Done only records. Pushing, publishing and releasing are separate steps | Owner | Done used to push, and to publish the feature once all its tasks were done |
 | 30 | Work recorded outside spaice appears as done tasks | Agent | Changes nobody could see were stopping a feature from being deleted |
+| 30a | A task can be rejected: it is closed and records nothing, but stays in the list | Owner | Deleting was the only way to be rid of a task, and its history went with it |
+| 30b | A rejected task keeps the files it changed, and not its whole folder | Agent | They are enough to look at and to go on with, and a copy of the solution for each would fill the disk |
+| 30c | Nothing waits for a rejected task, and rejecting one starts no agent. A plan goes on without it when the user says so | Agent | Rejecting says what isn't wanted, not what is to be done next |
 | 31 | A new task is planned across the features before anything is made | Owner | A "hero" task had built its own button although a CallToAction feature existed |
 | 32 | The plan shows only when the work spreads | Agreed | A task that fits its feature shouldn't be held up |
-| 33 | Work in other features becomes linked tasks, built in order and recorded automatically | Agreed | Each part ends up in the feature it belongs in |
+| 33 | Work in other features becomes linked tasks, recorded automatically | Agreed | Each part ends up in the feature it belongs in |
+| 33a | Parts of a plan that don't need each other are built at the same time | Owner | Each works in a folder of its own, and waiting for work it doesn't use only takes longer |
+| 33b | What a feature uses already counts for the order too, but makes no new link | Agent | An agent may not mention it, and would otherwise build beside the code it uses |
+| 33c | A part that is left off holds up only those that need it, and can be finished while others are built | Agent | The other parts have nothing to do with it |
 | 34 | Reuse beats a new feature: stricter instructions, a same-name check, and "Put it in" | Owner | "This reduces reusability if new features are continuously being created" |
 | 35 | While a plan builds, its tasks can't be ticked or unticked | Agent | A part had been reopened in the middle of a build |
 
@@ -496,8 +506,7 @@ All commands: `/help` `/cd` `/ls` `/project` `/feature` `/period` `/assign` `/ta
 **To decide**
 - **Moving a made feature to another parent.** Agreed as the next step after rearranging the proposal and the order. A feature with work needs its work moved along.
 - **Every agent's brief, kept current.** Tell Codex and Antigravity about work recorded since a long task began. Suggested, not started.
-- **Next step for working side by side.** The parts of a plan at once. Agreed as the next step, not started.
-- **A real task that hands work over**, with each of the agents.
+- **A real task that hands work over, and a real plan with parts at the same time**, with each of the agents.
 - **Fetching others' commits and undoing a deletion inside spaice**, so that nobody needs `cg`. The library can do both.
 - **A real task with Codex and with Antigravity**, after which the caution on the website can go.
 - **`/peek`** is named after the removed prompt view; `/show` would say better what it does.
