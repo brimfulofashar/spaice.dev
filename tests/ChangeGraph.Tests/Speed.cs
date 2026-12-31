@@ -1,6 +1,6 @@
-using ChangeGraph.Engine;
-using ChangeGraph.Resolve;
-using ChangeGraph.Syntax;
+using VersionControl.Engine;
+using VersionControl.Resolve;
+using VersionControl.Syntax;
 
 namespace ChangeGraph.Tests;
 
@@ -73,8 +73,8 @@ public static partial class Tests
         /// <summary>How the map was come by, after making sure that it is right.</summary>
         public string Ask(string what)
         {
-            var files = new ChangeGraph.Git.GitFiles();
-            foreach (var (p, t) in Files) { var b = System.Text.Encoding.UTF8.GetBytes(t); files.Set(p, new(ChangeGraph.Git.GitHash.Of(t), ChangeGraph.Git.GitFiles.Plain, () => b)); }
+            var files = new VersionControl.Git.GitFiles();
+            foreach (var (p, t) in Files) { var b = System.Text.Encoding.UTF8.GetBytes(t); files.Set(p, new(VersionControl.Git.GitHash.Of(t), VersionControl.Git.GitFiles.Plain, () => b)); }
             var graph = new CodeGraph(_folder.Path);
             var map = graph.Map("map", files, files.IdOf, LanguageRegistry.Default, null);
             (Reached, Tries) = (graph.Reached, graph.Tries);
@@ -180,7 +180,7 @@ public static partial class Tests
         {
             var seed = Random.Shared.Next();
             using var folder = new TempFolder("cggraph-");
-            var tally = GraphCheck.Run(ChangeGraph.Git.Folder.Read(dir).ToDictionary(f => f.Key, f => f.Value), 8, new Random(seed), folder.Path, simple: seed % 3 == 0);
+            var tally = GraphCheck.Run(VersionControl.Git.Folder.Read(dir).ToDictionary(f => f.Key, f => f.Value), 8, new Random(seed), folder.Path, simple: seed % 3 == 0);
             Check.Equal(null, tally.Wrong, $"{Path.GetFileName(dir)}, seed {seed}");
         }
     }

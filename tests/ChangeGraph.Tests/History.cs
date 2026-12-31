@@ -1,5 +1,5 @@
-using ChangeGraph.Engine;
-using ChangeGraph.Storage;
+using VersionControl.Engine;
+using VersionControl.Storage;
 
 namespace ChangeGraph.Tests;
 

@@ -1,10 +1,10 @@
 using System.Text.Json;
-using ChangeGraph.Engine;
-using ChangeGraph.Git;
-using ChangeGraph.Git.Transfer;
-using ChangeGraph.Model;
-using ChangeGraph.Share;
-using ChangeGraph.Storage;
+using VersionControl.Engine;
+using VersionControl.Git;
+using VersionControl.Git.Transfer;
+using VersionControl.Model;
+using VersionControl.Share;
+using VersionControl.Storage;
 
 namespace spaice.dev.App.Base;
 

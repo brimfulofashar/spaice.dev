@@ -1,8 +1,8 @@
-using ChangeGraph.Engine;
-using ChangeGraph.Git;
-using ChangeGraph.Git.Transfer;
-using ChangeGraph.Share;
-using ChangeGraph.Storage;
+using VersionControl.Engine;
+using VersionControl.Git;
+using VersionControl.Git.Transfer;
+using VersionControl.Share;
+using VersionControl.Storage;
 
 namespace ChangeGraph.Cli;
 

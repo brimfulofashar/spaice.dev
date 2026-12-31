@@ -1,9 +1,9 @@
 using System.Text;
-using ChangeGraph.Git;
-using ChangeGraph.Resolve;
-using ChangeGraph.Storage;
-using ChangeGraph.Syntax;
-using ChangeGraph.Text;
+using VersionControl.Git;
+using VersionControl.Resolve;
+using VersionControl.Storage;
+using VersionControl.Syntax;
+using VersionControl.Text;
 
 namespace ChangeGraph.Tests;
 

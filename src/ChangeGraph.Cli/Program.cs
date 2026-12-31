@@ -1,9 +1,9 @@
-using ChangeGraph.Engine;
-using ChangeGraph.Git;
-using ChangeGraph.Model;
-using ChangeGraph.Resolve;
-using ChangeGraph.Storage;
-using ChangeGraph.Syntax;
+using VersionControl.Engine;
+using VersionControl.Git;
+using VersionControl.Model;
+using VersionControl.Resolve;
+using VersionControl.Storage;
+using VersionControl.Syntax;
 
 namespace ChangeGraph.Cli;
 
@@ -197,16 +197,16 @@ public static partial class Program
                 var path = a.Required(1, "file");
                 var lang = LanguageRegistry.Default.ForPath(path);
                 try { if (lang is { HasGrammar: true }) _ = lang.Grammar; }
-                catch (ChangeGraph.Syntax.Grammar.EbnfException e) { throw new CgException("grammar error: " + e.Message); }
+                catch (VersionControl.Syntax.Grammar.EbnfException e) { throw new CgException("grammar error: " + e.Message); }
                 if (a.Flag("--tokens") && lang is { HasGrammar: true })
                 {
-                    foreach (var line in lang.Template != null ? ChangeGraph.Syntax.Markup.MarkupOutline.Describe(path, File.ReadAllText(path), lang) : ChangeGraph.Syntax.Grammar.GrammarOutline.DescribeTokens(File.ReadAllText(path), lang.Grammar))
+                    foreach (var line in lang.Template != null ? VersionControl.Syntax.Markup.MarkupOutline.Describe(path, File.ReadAllText(path), lang) : VersionControl.Syntax.Grammar.GrammarOutline.DescribeTokens(File.ReadAllText(path), lang.Grammar))
                         o.WriteLine(line);
                     return 0;
                 }
                 if (a.Flag("--trace"))
                 {
-                    ChangeGraph.Syntax.Grammar.GrammarOutline.Trace = line => o.WriteLine("  | " + line);
+                    VersionControl.Syntax.Grammar.GrammarOutline.Trace = line => o.WriteLine("  | " + line);
                 }
                 var load = System.Diagnostics.Stopwatch.StartNew();
                 if (lang is { HasGrammar: true }) _ = lang.Grammar;
@@ -223,7 +223,7 @@ public static partial class Program
                     }
                 }
                 sw.Stop();
-                ChangeGraph.Syntax.Grammar.GrammarOutline.Trace = null;
+                VersionControl.Syntax.Grammar.GrammarOutline.Trace = null;
                 Walk(parsed.Root, 1);
                 if (a.Flag("--time")) o.WriteLine($"  ({parsed.Lines.Count} lines in {sw.Elapsed.TotalMilliseconds:F1} ms; grammar loaded in {load.Elapsed.TotalMilliseconds:F1} ms)");
                 return 0;
@@ -884,8 +884,8 @@ public static partial class Program
     {
         if (a.Positional(1) is "help" or "-h" or "--help") { o.Write(Help.For("map")); return 0; }
         GitFiles all;
-        ChangeGraph.Resolve.CodeCache? cache = null;
-        ChangeGraph.Resolve.CodeGraph? graph = null;
+        VersionControl.Resolve.CodeCache? cache = null;
+        VersionControl.Resolve.CodeGraph? graph = null;
         if (a.Option("--folder") is { } folder)
         {
             var dir = Path.GetFullPath(Path.Combine(cwd, folder));
@@ -901,7 +901,7 @@ public static partial class Program
         var clock = System.Diagnostics.Stopwatch.StartNew();
         CodeMap map;
         try { map = graph != null ? graph.Map(a.Flag("--all") ? "map-all" : "map", files, all.IdOf, LanguageRegistry.Default, cache) : CodeMap.Of(files, LanguageRegistry.Default, cache: cache); }
-        catch (ChangeGraph.Syntax.Grammar.EbnfException e) { throw new CgException("grammar error: " + e.Message); }
+        catch (VersionControl.Syntax.Grammar.EbnfException e) { throw new CgException("grammar error: " + e.Message); }
         clock.Stop();
         var links = map.Links.Where(l => l.Sure || !a.Flag("--sure")).ToList();
         string From(CodeLink l) => l.From.Parent == null ? l.FromFile : (l.From.Parent is { Parent: not null } p && p.Kind != "namespace" ? p.Name + "." : "") + l.From.Name;

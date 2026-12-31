@@ -1,9 +1,9 @@
 using System.Net;
-using ChangeGraph.Engine;
-using ChangeGraph.Git;
-using ChangeGraph.Git.Transfer;
-using ChangeGraph.Share;
-using ChangeGraph.Storage;
+using VersionControl.Engine;
+using VersionControl.Git;
+using VersionControl.Git.Transfer;
+using VersionControl.Share;
+using VersionControl.Storage;
 
 namespace ChangeGraph.Tests;
 
@@ -185,9 +185,9 @@ public static partial class Tests
         // The whole of b, and the same without its last commit's files.
         byte[] Pack(Func<string, bool> with)
         {
-            var lib = Lokad.Git.Repository.Open(r.Dir);
+            var lib = GitStore.Open(r.Dir);
             using var read = new ObjectReader(lib);
-            var ids = Selection.Lacking(read, new[] { Lokad.Git.ObjectId.Parse(b) }, new[] { Lokad.Git.ObjectId.Parse(main) }).Where(i => with(i.ToString())).ToHashSet();
+            var ids = Selection.Lacking(read, new[] { ObjectId.Parse(b) }, new[] { ObjectId.Parse(main) }).Where(i => with(i.ToString())).ToHashSet();
             using var file = Packing.Write(lib, read, ids);
             var bytes = new byte[file.Length];
             file.ReadExactly(bytes);
@@ -213,8 +213,8 @@ public static partial class Tests
         Check.Contains(Answer($"{zero} {b} refs/heads/one\n{zero} {b} refs/heads/latest", whole), "ok refs/heads/one", "each for itself");
 
         // A folder in git with a name that would write into .git of whoever checks it out.
-        var evil = Lokad.Git.Repository.Open(r.Dir);
-        var file_ = Lokad.Git.ObjectId.Parse(git.WriteBlob("x"u8.ToArray()));
+        var evil = GitStore.Open(r.Dir);
+        var file_ = ObjectId.Parse(git.WriteBlob("x"u8.ToArray()));
         foreach (var name in new[] { "..", ".git", ".GIT", "a/b" })
         {
             var raw = new MemoryStream();
@@ -222,10 +222,10 @@ public static partial class Tests
             raw.Write(Convert.FromHexString(file_.ToString()));
             Check.Throws<Exception>(() =>
             {
-                var tree = evil.WriteObject(Lokad.Git.GitObjectKind.Tree, raw.ToArray());
+                var tree = evil.WriteObject(GitObjectKind.Tree, raw.ToArray());
                 using var read = new ObjectReader(evil);
-                using var pack = Packing.Write(evil, read, new HashSet<Lokad.Git.ObjectId> { tree, file_ });
-                Packing.TakeIn(Lokad.Git.Repository.Open(there.Path), pack);
+                using var pack = Packing.Write(evil, read, new HashSet<ObjectId> { tree, file_ });
+                Packing.TakeIn(GitStore.Open(there.Path), pack);
             }, "");
         }
         // Asking for something that is not there.

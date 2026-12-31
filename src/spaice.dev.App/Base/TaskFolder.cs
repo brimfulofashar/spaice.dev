@@ -1,5 +1,5 @@
-using ChangeGraph.Git;
-using ChangeGraph.Storage;
+using VersionControl.Git;
+using VersionControl.Storage;
 
 namespace spaice.dev.App.Base;
 

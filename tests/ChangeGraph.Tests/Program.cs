@@ -1,11 +1,11 @@
-using ChangeGraph.Engine;
-using ChangeGraph.Git;
-using ChangeGraph.Model;
-using ChangeGraph.Resolve;
-using ChangeGraph.Storage;
-using ChangeGraph.Syntax;
-using ChangeGraph.Syntax.Grammar;
-using ChangeGraph.Text;
+using VersionControl.Engine;
+using VersionControl.Git;
+using VersionControl.Model;
+using VersionControl.Resolve;
+using VersionControl.Storage;
+using VersionControl.Syntax;
+using VersionControl.Syntax.Grammar;
+using VersionControl.Text;
 
 namespace ChangeGraph.Tests;
 
@@ -975,11 +975,11 @@ public static partial class Tests
         var files = Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories)
             .Where(f => LanguageRegistry.Default.ForPath(f) != null).OrderBy(f => f, StringComparer.Ordinal)
             .Select(f => (Path: f, Text: File.ReadAllText(f))).ToList();
-        ChangeGraph.Syntax.Grammar.GrammarOutline.Histogram = new();
+        VersionControl.Syntax.Grammar.GrammarOutline.Histogram = new();
         foreach (var f in files) UnitExtractor.Parse(Path.GetFileName(f.Path), f.Text, LanguageRegistry.Default); // warm up
-        foreach (var (k, v) in ChangeGraph.Syntax.Grammar.GrammarOutline.Histogram.OrderByDescending(x => x.Value).Take(12)) Console.WriteLine($"    {k,-30} {v,9:N0}");
-        ChangeGraph.Syntax.Grammar.GrammarOutline.Histogram = null;
-        ChangeGraph.Syntax.Grammar.GrammarOutline.LexTicks = ChangeGraph.Syntax.Grammar.GrammarOutline.ParseTicks = 0;
+        foreach (var (k, v) in VersionControl.Syntax.Grammar.GrammarOutline.Histogram.OrderByDescending(x => x.Value).Take(12)) Console.WriteLine($"    {k,-30} {v,9:N0}");
+        VersionControl.Syntax.Grammar.GrammarOutline.Histogram = null;
+        VersionControl.Syntax.Grammar.GrammarOutline.LexTicks = VersionControl.Syntax.Grammar.GrammarOutline.ParseTicks = 0;
         var byLang = new SortedDictionary<string, (long Ticks, int Lines)>();
         for (var round = 0; round < 5; round++)
             foreach (var (path, text) in files)
@@ -994,9 +994,9 @@ public static partial class Tests
         double Ms(long ticks) => ticks * 1000.0 / System.Diagnostics.Stopwatch.Frequency / 5;
         foreach (var (lang, v) in byLang)
             Console.WriteLine($"  {lang,-11} {v.Lines,7} lines {Ms(v.Ticks),8:F1} ms  {v.Lines / Math.Max(0.001, Ms(v.Ticks) / 1000):N0} lines/s");
-        var cn = ChangeGraph.Syntax.Grammar.GrammarOutline.Counters;
+        var cn = VersionControl.Syntax.Grammar.GrammarOutline.Counters;
         Console.WriteLine($"  calls {cn.Calls / 6:N0} computed {cn.Computed / 6:N0} derive {cn.Derive / 6:N0}; recognize {Ms(cn.RecognizeTicks) * 5 / 6:F1} ms, derive {Ms(cn.DeriveTicks) * 5 / 6:F1} ms");
-        Console.WriteLine($"  lexing {Ms(ChangeGraph.Syntax.Grammar.GrammarOutline.LexTicks):F1} ms, parsing {Ms(ChangeGraph.Syntax.Grammar.GrammarOutline.ParseTicks):F1} ms (grammar languages only)");
+        Console.WriteLine($"  lexing {Ms(VersionControl.Syntax.Grammar.GrammarOutline.LexTicks):F1} ms, parsing {Ms(VersionControl.Syntax.Grammar.GrammarOutline.ParseTicks):F1} ms (grammar languages only)");
     }
 
     public static void Corpus_round_trip()
@@ -3086,7 +3086,7 @@ public static partial class Tests
             {
                 var row = rows.SingleOrDefault(r => r[2].Split(' ').ToHashSet().SetEquals(l.Spec.Extensions));
                 Check.True(row != null, $"{doc} has a row for {l.Name} with {string.Join(" ", l.Spec.Extensions)}");
-                Check.Equal(new ChangeGraph.Resolve.ResolveRules(l.Name, l.Grammar).ChecksTypes, row![^2].StartsWith("types", StringComparison.Ordinal), $"{doc}, {l.Name}: checks types");
+                Check.Equal(new VersionControl.Resolve.ResolveRules(l.Name, l.Grammar).ChecksTypes, row![^2].StartsWith("types", StringComparison.Ordinal), $"{doc}, {l.Name}: checks types");
             }
         }
     }

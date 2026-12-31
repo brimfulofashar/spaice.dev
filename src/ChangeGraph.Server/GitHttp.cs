@@ -1,5 +1,6 @@
 using System.IO.Compression;
-using ChangeGraph.Git.Transfer;
+using VersionControl.Engine;
+using VersionControl.Git.Transfer;
 
 namespace ChangeGraph.Server;
 
@@ -10,7 +11,7 @@ public sealed class GitHttp(string repository)
     public string Name { get; } = Path.GetFileName(repository);
 
     // Only releases move this branch.
-    private readonly GitService _git = new(repository, new HashSet<string> { "refs/heads/" + Engine.Repository.LatestBranch });
+    private readonly GitService _git = new(repository, new HashSet<string> { "refs/heads/" + Repository.LatestBranch });
 
     public static bool IsGit(string path) => path.EndsWith("/info/refs", StringComparison.Ordinal) || path.EndsWith("/" + GitService.Upload, StringComparison.Ordinal) || path.EndsWith("/" + GitService.Receive, StringComparison.Ordinal);
 

@@ -1,10 +1,10 @@
 using System.Text;
-using ChangeGraph.Engine;
-using ChangeGraph.Git;
-using ChangeGraph.Git.Transfer;
-using ChangeGraph.Model;
-using ChangeGraph.Share;
-using ChangeGraph.Storage;
+using VersionControl.Engine;
+using VersionControl.Git;
+using VersionControl.Git.Transfer;
+using VersionControl.Model;
+using VersionControl.Share;
+using VersionControl.Storage;
 
 namespace ChangeGraph.Tests;
 
@@ -13,7 +13,7 @@ public static partial class Tests
 {
     private static HiddenData Kept(TempRepo r, bool toPush = true, bool anew = false) => HiddenData.Of(r.Repo.Git, "origin", toPush, anew)!;
 
-    private static string? There(string place) => Lokad.Git.Repository.Open(place).FindReference(GitRepo.HiddenRef)?.Id?.ToString();
+    private static string? There(string place) => GitStore.Open(place).FindReference(GitRepo.HiddenRef)?.Id?.ToString();
 
     /// <summary>What 'cg push' does, with all features.</summary>
     private static HiddenData.Sent PushAll(TempRepo r, bool force = false)
@@ -57,7 +57,7 @@ public static partial class Tests
         Check.True(sent is { No: null, Marks: true, Commits: > 4 }, "all of it is sent");
         Check.True(PushAll(ann) is { Commits: 0, Marks: false, No: null }, "once");
         Check.Equal("", string.Join(" ", GitRepo.Open(place.Path).Branches().Keys.Where(b => b.Contains("cg")).Concat(ann.Repo.Git.RemoteBranches().Keys.Where(b => b.Contains("data")))), "it is no branch");
-        Check.Equal(null, Lokad.Git.Repository.Open(ann.Dir).FindReference(GitRepo.HiddenRef)?.Id?.ToString(), "and nothing here");
+        Check.Equal(null, GitStore.Open(ann.Dir).FindReference(GitRepo.HiddenRef)?.Id?.ToString(), "and nothing here");
 
         using var folder = new TempFolder("cgclone-");
         using var bob = ClonedFrom(place.Path, folder.Path);
@@ -170,9 +170,9 @@ public static partial class Tests
         Check.Contains(PushAll(ann).No ?? "", "starts at another commit", "it is not written over");
 
         // It is no reason for a fetch to fail, whatever it is.
-        var repo = Lokad.Git.Repository.Open(place.Path);
-        var blob = repo.WriteObject(Lokad.Git.GitObjectKind.Blob, "no commit"u8.ToArray());
-        repo.UpdateReferences([new Lokad.Git.GitReferenceUpdate(GitRepo.HiddenRef, repo.FindReference(GitRepo.HiddenRef)!.Value, new Lokad.Git.GitReferenceValue(blob))], new Lokad.Git.GitIdentity("x", "x", DateTimeOffset.Now), "x");
+        var repo = GitStore.Open(place.Path);
+        var blob = repo.WriteObject(GitObjectKind.Blob, "no commit"u8.ToArray());
+        repo.UpdateReferences([new GitReferenceUpdate(GitRepo.HiddenRef, repo.FindReference(GitRepo.HiddenRef)!.Value, new GitReferenceValue(blob))], new GitIdentity("x", "x", DateTimeOffset.Now), "x");
         Check.True(Fetched(ann).Trouble != null, "it says so");
         Check.True(ann.Repo.Git.RemoteBranches().ContainsKey("origin/b"), "and the branches are there");
 

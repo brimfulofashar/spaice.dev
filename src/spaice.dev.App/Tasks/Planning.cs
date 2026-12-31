@@ -4,7 +4,7 @@ using spaice.dev.App.Base;
 using spaice.dev.App.Changes;
 using spaice.dev.App.Frame;
 using spaice.dev.App.Model;
-using ChangeGraph.Storage;
+using VersionControl.Storage;
 using static spaice.dev.App.Base.Trouble;
 using static spaice.dev.App.Base.Words;
 
@@ -92,7 +92,7 @@ public sealed class Planning(AppData data, Activity activity, Notices notices, S
                         "features side by side don't see each other's files unless one uses the other:");
         foreach (var f in s.WorkFeatures().OrderBy(f => f.Name, StringComparer.Ordinal))
         {
-            var own = Safely(() => f.Changes.Select(s.ChangeById).OfType<ChangeGraph.Model.Change>()
+            var own = Safely(() => f.Changes.Select(s.ChangeById).OfType<VersionControl.Model.Change>()
                 .SelectMany(s.PathsOf).Distinct().Take(8).ToList(), []);
             var purpose = p.Purposes.GetValueOrDefault(f.Name) is { Length: > 0 } why ? OneLine(why, 200) : "no purpose given";
             var code = p.Files.GetValueOrDefault(f.Name, []);

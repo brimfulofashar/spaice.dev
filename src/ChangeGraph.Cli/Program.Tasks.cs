@@ -1,7 +1,7 @@
 using System.Text;
-using ChangeGraph.Engine;
-using ChangeGraph.Model;
-using ChangeGraph.Storage;
+using VersionControl.Engine;
+using VersionControl.Model;
+using VersionControl.Storage;
 
 namespace ChangeGraph.Cli;
 

@@ -1,6 +1,6 @@
-using ChangeGraph.Engine;
-using ChangeGraph.Git;
-using ChangeGraph.Storage;
+using VersionControl.Engine;
+using VersionControl.Git;
+using VersionControl.Storage;
 
 namespace ChangeGraph.Tests;
 

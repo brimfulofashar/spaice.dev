@@ -1,12 +1,12 @@
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
-using ChangeGraph.Engine;
-using ChangeGraph.Git;
-using ChangeGraph.Model;
+using VersionControl.Engine;
+using VersionControl.Git;
+using VersionControl.Model;
 using ChangeGraph.Server;
-using ChangeGraph.Share;
-using ChangeGraph.Storage;
+using VersionControl.Share;
+using VersionControl.Storage;
 
 // cg-server <folder.git> [--port 5080] [--listen <address>]
 // The password, needed to listen to anyone but this computer, comes from the environment: CG_SERVER_PASSWORD.
