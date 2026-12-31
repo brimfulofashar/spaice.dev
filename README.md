@@ -113,13 +113,17 @@ dotnet test external/BlazorTextDiff/tests/BlazorTextDiff.Blazonia.Tests
 | `src/AIWorkspace.App/Pages` | The Razor components: one per blade, plus the frame, inline name box, timeline and badge. `TreeItems.cs` holds the trees' items |
 | `src/AIWorkspace.App/Controls` | `RangeSlider`, `BladeGrip` (a blade's resize handle) and `BladeRow` (blades side by side, one of them filling the width), Avalonia controls; their Blazonia components are generated into `src/AIWorkspace.App/generated` |
 | `src/AIWorkspace.App/Styles/Workspace.axaml` | The style classes the pages use; the colours (light and dark), those of the diff, the Markdown and Fluent's own controls included, are in `App.axaml` |
-| `external/ChangeGraph` | ChangeGraph's source, with six changes (see below); the app uses `ChangeGraph.Core` as a library |
+| `src/ChangeGraph.Core` | ChangeGraph: features as git branches, what each change means, and what uses what. Its language grammars are in `grammars` |
+| `src/Lokad.Git` | The implementation of git that ChangeGraph uses, from [Lokad/Git](https://github.com/Lokad/Git) (MIT) |
+| `src/ChangeGraph.Cli`, `src/ChangeGraph.Server` | ChangeGraph's own command-line program, `cg`, and its server. The app needs neither |
+| `docs/changegraph` | How ChangeGraph works, and a guide for agents that use `cg` |
+| `tests/AIWorkspace.App.Tests`, `tests/ChangeGraph.Tests` | The tests of the app and of ChangeGraph |
 | `external/Blazonia` | Copy of Blazonia, upgraded to Avalonia 12.2.2, with hierarchical data for `TreeView` |
 | `external/MarkView.Avalonia` | Copy of MarkView.Avalonia, upgraded to Avalonia 12.2.2, with a new `MarkView.Avalonia.Blazonia` package |
 | `external/BlazorTextDiff` | Copy of BlazorTextDiff, with a new `BlazorTextDiff.Blazonia` package |
 | `external/global.json`, `external/Directory.Packages.props` | Keep the workspace's own settings out of the copies: BlazorTextDiff has neither file, so without these it would pick up the workspace's |
 
-The app references ChangeGraph, Blazonia, MarkView and BlazorTextDiff as projects, because none of them (or of these changes) is on NuGet. ChangeGraph has its own implementation of git, so no git program is needed for recording, branching or releasing. Pushing and cloning use the user's own git credentials.
+ChangeGraph is part of spaice: it is changed, built and tested here like the rest. Blazonia, MarkView and BlazorTextDiff are copies of other people's libraries, referenced as projects because these versions are not on NuGet. ChangeGraph has its own implementation of git, so no git program is needed for recording, branching or releasing. Pushing and cloning use the user's own git credentials.
 
 ## What changed in the libraries
 
@@ -143,12 +147,3 @@ The app references ChangeGraph, Blazonia, MarkView and BlazorTextDiff as project
 - The comparison, the folding of unchanged lines and the word and character highlighting moved out of `TextDiff.razor` and `TextDiffLine.razor` into `DiffComputation.cs` and `LineHighlighter.cs`, unchanged, so another renderer can share them. All 111 existing tests pass.
 - New `src/BlazorTextDiff.Blazonia`: `TextDiff`, `TextDiffRow` and `TextDiffLine` drawn with Avalonia controls, compiling BlazorTextDiff's own diff files. `TextDiff` has the same parameters as the web one (`OldText`, `NewText`, `IgnoreCase`, `IgnoreWhiteSpace`, `HideUnchangedLines`, `ContextLines`, `WrapLines`, `Virtualize`, `CollapseContent`, `MaxHeight`, `DeferDiff`, `Header`), with `Classes` for `Class`, plus `View="DiffView.Inline"` for an inline view the web component doesn't have: one column, each change's removed lines (−) before its added ones (+), both line numbers, the same highlights. Without wrapping, each side scrolls sideways in its own pane and the other follows; with `Virtualize`, rows are items of a `ListBox` and the two sides scroll together. `Themes/TextDiffTheme.axaml` has BlazorDiff.css's colours, light and dark.
 - New `tests/BlazorTextDiff.Blazonia.Tests` (7 headless tests). Neither new project is in `BlazorTextDiff.sln`: its CI builds the solution with .NET 9 and has no Blazonia, which the new projects need.
-
-**ChangeGraph** (`external/ChangeGraph`, from `main` at 44d0fac, without the server's `launchSettings.json` and its `KB.md`):
-
-- When two features change the same page or method, only the lines a feature has itself count as its uses (`Engine/Repository.Depend.cs`, test `WhatOthersWroteInTheSameUnitIsNotUsed`). Before, a line that the other feature had added linked the two. The same fix is made in ChangeGraph's own repository.
-- The programs it starts to sign in (git's credential helpers) and to connect (`ssh`) get no console window of their own when the app that starts them has none (`Git/Transfer/Command.cs`, used in `Connections.cs` and `Share/Logins.cs`). `ssh` can't ask anything then, so it is told not to wait for an answer, unless `SSH_ASKPASS` names a program that asks. `cg` in a terminal works as before.
-- `Repository.SetPurpose` takes the feature a file is in (`Engine/Repository.Notes.cs`): the agent may finish describing files after the folder has gone on to another feature.
-- New `Repository.RecordElsewhere` (`Engine/Repository.Elsewhere.cs`) records work done in another folder in a feature, whatever the repository's own folder holds. When the feature has gone on meanwhile, the work is put on top of it; when they clash, nothing is recorded and the result says where, with a commit that has both versions. `Join` and `Record` share parts of their code with it, and it has tests of its own (`tests/ChangeGraph.Tests/Elsewhere.cs`).
-- Several folders of one repository can be filled and read at the same moment: git's lock on the repository's settings is waited for instead of failing (`Git/GitRepo.cs`), and `Show` can leave a folder on no branch.
-- Recording is quicker in a folder with many files. The folder is checked once instead of three times, and only the edited files are read again and staged, in one write of the index (`Engine/Repository.cs`, `Engine/Repository.Git.cs`, `Git/GitRepo.cs`, and `Stage` for a list of files in `Lokad.Git/Repository.Stage.cs`). A folder's tree that git has already isn't written again (`Lokad.Git/Repository.Commit.cs`). What is recorded is the same, which the test `StagesWhatGitWould` compares with git.

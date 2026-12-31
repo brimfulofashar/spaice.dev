@@ -8,10 +8,6 @@
   <Folder Name="/external/BlazorTextDiff/src/">
     <Project Path="external/BlazorTextDiff/src/BlazorTextDiff.Blazonia/BlazorTextDiff.Blazonia.csproj" />
   </Folder>
-  <Folder Name="/external/ChangeGraph/" />
-  <Folder Name="/external/ChangeGraph/src/">
-    <Project Path="external/ChangeGraph/src/ChangeGraph.Core/ChangeGraph.Core.csproj" />
-  </Folder>
   <Folder Name="/external/MarkView.Avalonia/" />
   <Folder Name="/external/MarkView.Avalonia/src/">
     <Project Path="external/MarkView.Avalonia/src/MarkView.Avalonia.Blazonia/MarkView.Avalonia.Blazonia.csproj" />
@@ -19,8 +15,13 @@
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/AIWorkspace.App/AIWorkspace.App.csproj" />
+    <Project Path="src/ChangeGraph.Cli/ChangeGraph.Cli.csproj" />
+    <Project Path="src/ChangeGraph.Core/ChangeGraph.Core.csproj" />
+    <Project Path="src/ChangeGraph.Server/ChangeGraph.Server.csproj" />
+    <Project Path="src/Lokad.Git/Lokad.Git.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/AIWorkspace.App.Tests/AIWorkspace.App.Tests.csproj" />
+    <Project Path="tests/ChangeGraph.Tests/ChangeGraph.Tests.csproj" />
   </Folder>
 </Solution>

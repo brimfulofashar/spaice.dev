@@ -4,7 +4,7 @@ This file tells a coding agent (Claude Code, Codex, Antigravity or another) how 
 
 `CLAUDE.md`, `GEMINI.md` and `.github/copilot-instructions.md` lead to this file, for the agents that look for those names. Codex, Cursor and others read this one by themselves. Rules go here, not there. When one of the rules that Copilot's file repeats changes, change it there too.
 
-spaice is a desktop app for building software feature by feature with a coding agent. It is C# on .NET 10, with an Avalonia window written in Razor through Blazonia. ChangeGraph, used as a library, records each feature as a git branch. In the code the app is called `AIWorkspace`; its users know it as spaice.
+spaice is a desktop app for building software feature by feature with a coding agent. It is C# on .NET 10, with an Avalonia window written in Razor through Blazonia. ChangeGraph, which is part of this repository, records each feature as a git branch. In the code the app is called `AIWorkspace`; its users know it as spaice.
 
 ## Before every commit
 
@@ -38,7 +38,7 @@ dotnet publish src/AIWorkspace.App -c Release -o <a new folder>
 - **Run some of the tests** with the built test program: `tests/AIWorkspace.App.Tests/bin/Debug/net10.0/AIWorkspace.App.Tests.exe -class AIWorkspace.App.Tests.NotesTests` (or `-method "*part_of_a_name*"`). Several can run at the same time, which is much faster than the whole suite in one go. Before a commit, run them all.
 - **One test is skipped unless `CLAUDE_LIVE=1` is set.** It runs the real Claude Code on the user's account, so ask first.
 - **See the window without opening it:** set `SCREENSHOT_DIR` to a folder, and the tests save a PNG of each state there.
-- **ChangeGraph has its own tests.** After changing anything in it, run `dotnet run --project tests/ChangeGraph.Tests` from `external/ChangeGraph`.
+- **ChangeGraph has its own tests.** After changing anything in `src/ChangeGraph.*` or `src/Lokad.Git`, run `dotnet run --project tests/ChangeGraph.Tests`. A name (or part of one) after `--` runs only those tests.
 
 ## Where things are
 
@@ -53,7 +53,9 @@ dotnet publish src/AIWorkspace.App -c Release -o <a new folder>
 | `src/AIWorkspace.App/Controls` | Avalonia controls. Their components in `generated` are generated: don't edit those |
 | `src/AIWorkspace.App/Assets/signs.js` | Makes the font with the app's own tick, `✔`. Use that one in the app, not `✓`; a sign the monospace font lacks belongs there too. The website has a copy of the font in `index.html` |
 | `tests/AIWorkspace.App.Tests` | Headless tests that drive the real window. `AppHarness.cs` sets one up, with a stand-in for the agent |
-| `external` | The libraries the app is built with, as source |
+| `src/ChangeGraph.Core` | ChangeGraph, which records the features. `src/ChangeGraph.Cli` is its command line and `src/ChangeGraph.Server` its server; the app needs neither. `docs/changegraph` explains how it works |
+| `src/Lokad.Git` | The implementation of git that ChangeGraph uses: other people's source, so change it only when there is no other way |
+| `external` | Other people's libraries the app is built with, as source |
 | `KB.md` | Every feature and every decision with its reason, and what was turned down |
 | `wiki` | The user guide, starting at `wiki/README.md`. It uses the website's screenshots too |
 | `index.html`, `images` | The website |

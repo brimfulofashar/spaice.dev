@@ -8,7 +8,7 @@
        into this library, so cg is one file; a grammars folder next to cg, or CG_GRAMMAR_DIR,
        overrides them. No native code, no packages. -->
   <ItemGroup>
-    <EmbeddedResource Include="$(RepoRoot)grammars/**/*">
+    <EmbeddedResource Include="grammars/**/*">
       <LogicalName>grammars/%(RecursiveDir)%(Filename)%(Extension)</LogicalName>
     </EmbeddedResource>
   </ItemGroup>

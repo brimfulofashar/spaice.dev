@@ -34,7 +34,7 @@ A desktop app for building software feature by feature with a coding agent (Clau
 | **`main`** | Holds releases and nothing else. It is the root of the feature tree. It takes no work, only questions about the project |
 | **Blade** | A panel of the window. Each one is in the context of the blade to its left |
 | **Brief** | What spaice tells the agent about the feature and the work already done in it |
-| **ChangeGraph** | The library that records changes by feature on top of git. `cg` is its own command-line program, which spaice doesn't need |
+| **ChangeGraph** | The part of spaice that records changes by feature on top of git. `cg` is its own command-line program, which spaice doesn't need |
 
 In the code the app is called `AIWorkspace`; users know it as spaice.
 
@@ -257,7 +257,7 @@ All commands: `/help` `/cd` `/ls` `/project` `/feature` `/period` `/assign` `/ta
 | # | Decision | Who | Why, and what it replaced |
 |---|---|---|---|
 | 1 | Features are long-lived branches in a tree. No short-lived branches | Owner | The agent had suggested a separate feature registry with short-lived task branches |
-| 2 | ChangeGraph records the features, as a library inside the app. spaice never runs `git` or `cg` | Owner | Git has no idea of a feature or a task. Nothing extra has to be installed |
+| 2 | ChangeGraph records the features, inside the app. spaice never runs `git` or `cg` | Owner | Git has no idea of a feature or a task. Nothing extra has to be installed |
 | 3 | The solution folder holds one feature at a time, and is the user's: agents work in folders of their own | Owner | Tasks have to run side by side. A finished task's feature is put there when nothing else is going on |
 | 4 | Feature names follow ChangeGraph's rule, checked while typing | Owner | Names become branch names |
 | 5 | The tree's root is `main` | Owner | The root was briefly named after the project |
@@ -272,7 +272,7 @@ All commands: `/help` `/cd` `/ls` `/project` `/feature` `/period` `/assign` `/ta
 | 14 | A feature may use one that is under it | Owner | This used to be refused, because pulled work then leaked into every feature. Now features are linked and nothing is copied |
 | 15 | Links ChangeGraph can't see are accepted, without extra warnings | Owner | Reflection, configuration and the like can't be followed. Link the features by hand if it matters |
 | 16 | `refs/cg/data` is always pushed | Owner | "Do not turn this off": a clone needs it |
-| 17 | spaice's copy of ChangeGraph carries five changes of its own | Agreed | No console windows while signing in, describing a file while the folder is on another feature, quicker recording in large projects, recording work done in another folder, and folders that wait for each other's git lock |
+| 17 | ChangeGraph is part of spaice, not a library brought in from outside | Owner | Its source and tests are beside the app's, and a change to it is made here once. While it was a copy, every change had to be made again when the copy was replaced |
 | 18 | Which files belong to a feature is only a label. Existing code isn't moved into feature branches | Agreed | It follows from decision 7. The label tells the agent where to look and shows how features relate |
 | 19 | Mapping is one run that only reads, given the files and types up front, and makes everything after one review | Agreed | Each part of the plan had been a run of its own, most of which answered "Already exists" |
 | 20 | Sub-features before new top-level ones; two levels, a third only where parts are really separate; at most eight at the top | Agreed | Proposals came out flat |
@@ -530,9 +530,9 @@ All commands: `/help` `/cd` `/ls` `/project` `/feature` `/period` `/assign` `/ta
 | Every feature's branch held every file | A task in `main` had pulled in its sub-features' work, and every feature inherits from `main` | It was forbidden at first; now nothing is copied between features |
 | A feature that had shipped stayed in every later release | Releases were built on the release before | Decision 50 |
 | Released pages had no images | ChangeGraph skipped binary files | Decision 53 |
-| Black windows flashed during a push | Git, and later the sign-in helper, opened a console each time | Both start without a window. The fix is part of spaice's copy of ChangeGraph and has to be applied again when that is replaced |
+| Black windows flashed during a push | Git, and later the sign-in helper, opened a console each time | Both start without a window. |
 | In a project of 1,600 files, each prompt froze the window for 16 seconds, and a new task's first one hadn't started after four minutes | The brief searched all recorded changes again for every file. While something was being saved, nothing read was remembered either, and every prompt starts a save | The changes of all files are gathered in one pass, what is read during a save is kept until it ends, and the brief is put together away from the window |
-| Marking a task as done froze a project of 1,600 files for 5 seconds | It was done on the window's thread. The folder was checked three times, every file was read again, and the tree of every folder was written again and waited for on the disk | It runs in the background. The folder is checked once, and only what was edited is read and written. The fix is part of spaice's copy of ChangeGraph and has to be applied again when that is replaced |
+| Marking a task as done froze a project of 1,600 files for 5 seconds | It was done on the window's thread. The folder was checked three times, every file was read again, and the tree of every folder was written again and waited for on the disk | It runs in the background. The folder is checked once, and only what was edited is read and written. |
 | With 200 tasks in a feature, the window hardly answered while the agent worked | Each step of the agent drew every task again and saved the whole data file | A step is drawn and saved a few times a second at most, and only the tasks that changed are drawn again |
 | Nine tests failed after switching branches | Git had changed the line endings | Decision 107 |
 | A plan seemed to be waiting although its part was finished | It waited for notes to be saved | Decision 60 |

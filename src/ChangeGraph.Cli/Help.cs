@@ -259,7 +259,7 @@ internal static class Help
         throw new CgException($"No help for '{command}'. Run 'cg help' for all commands.");
     }
 
-    /// <summary>The guide for AI agents (docs/ai/AGENTS.md, built into cg).</summary>
+    /// <summary>The guide for AI agents (docs/changegraph/AGENTS.md, built into cg).</summary>
     public static string AiGuide()
     {
         using var stream = typeof(Help).Assembly.GetManifestResourceStream("ai-guide.md")

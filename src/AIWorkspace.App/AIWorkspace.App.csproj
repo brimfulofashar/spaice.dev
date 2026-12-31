@@ -51,7 +51,7 @@
     <ProjectReference Include="..\..\external\MarkView.Avalonia\src\MarkView.Avalonia\MarkView.Avalonia.csproj" />
     <ProjectReference Include="..\..\external\MarkView.Avalonia\src\MarkView.Avalonia.Blazonia\MarkView.Avalonia.Blazonia.csproj" />
     <ProjectReference Include="..\..\external\BlazorTextDiff\src\BlazorTextDiff.Blazonia\BlazorTextDiff.Blazonia.csproj" />
-    <!-- The change-based version control the workspace keeps its solutions in, used as a library (copied from D:\Projects\ChangeGraph). -->
-    <ProjectReference Include="..\..\external\ChangeGraph\src\ChangeGraph.Core\ChangeGraph.Core.csproj" />
+    <!-- What records each feature: git branches, and what the changes in them mean. -->
+    <ProjectReference Include="..\ChangeGraph.Core\ChangeGraph.Core.csproj" />
   </ItemGroup>
 </Project>

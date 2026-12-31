@@ -26,7 +26,7 @@
 
   <!-- The guide for AI agents, printed by 'cg help ai'. -->
   <ItemGroup>
-    <EmbeddedResource Include="$(RepoRoot)docs/ai/AGENTS.md" LogicalName="ai-guide.md" />
+    <EmbeddedResource Include="../../docs/changegraph/AGENTS.md" LogicalName="ai-guide.md" />
   </ItemGroup>
 
 </Project>

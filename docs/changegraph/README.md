@@ -1,6 +1,9 @@
 # ChangeGraph
 
-A prototype in C# that lets long-lived **git branches be released in any combination, without merging them to `main`**.
+ChangeGraph is the part of spaice that records features. It is also a command-line program (`cg`) and a small server, which
+this document describes. Paths and commands below are from the root of the spaice repository.
+
+It is a prototype in C# that lets long-lived **git branches be released in any combination, without merging them to `main`**.
 It works in an ordinary git repository, and sees each branch as a set of **changes** to classes and methods instead of
 snapshots of files:
 
@@ -95,12 +98,12 @@ git client and shows which features fit together.
 
 ## Build and run
 
-Needs only the .NET 10 SDK, on any OS. There are no NuGet packages and no native libraries, and git need not be installed.
+Needs only the .NET 10 SDK, on any OS. ChangeGraph uses no NuGet packages and no native libraries, and git need not be installed.
 
 ```sh
-dotnet build
+dotnet build src/ChangeGraph.Cli
 dotnet run --project tests/ChangeGraph.Tests        # 163 tests, incl. randomized ones (25 of them compare with git, and are skipped without it)
-scripts/demo.sh                                       # walkthrough with the CLI
+src/ChangeGraph.Cli/demo.sh                           # walkthrough with the CLI
 ```
 
 **The whole way, on your computer.** Two people clone, change, merge, release and push through one repository elsewhere, with the real
@@ -136,7 +139,7 @@ restoring its top-level units with no drift.
 ### Parsing: one engine, one EBNF grammar per language
 
 Every language goes through the same engine (`Syntax/Grammar`). Everything
-language-specific lives in `grammars/<language>/outline.ebnf`, a formal grammar in the W3C
+language-specific lives in `src/ChangeGraph.Core/grammars/<language>/outline.ebnf`, a formal grammar in the W3C
 EBNF notation used by the [Railroad Diagram Generator](https://www.bottlecaps.de/rr/ui)
 (rr, source at [github.com/GuntherRademacher/rr](https://github.com/GuntherRademacher/rr)):
 paste a grammar there to see it as railroad diagrams. Each grammar follows its language's
@@ -1046,7 +1049,7 @@ task txi5syu3a9k3sjkwi  "Fee is a hundred times too high"
 
 ## Using cg from AI agents
 
-`docs/ai/AGENTS.md` is a guide written for AI agents that drive `cg` from a shell and know
+[`docs/changegraph/AGENTS.md`](AGENTS.md) is a guide written for AI agents that drive `cg` from a shell and know
 nothing about it: the rules that matter (never run bare `cg`, never touch `.git/cg`, record with
 an intent, check exit codes), the mental model, every command with its options, a decision
 guide, recipes (new repository, task in a feature, release, sync, conflicts,
@@ -1057,7 +1060,7 @@ agents in a project pick it up automatically, copy it there as `AGENTS.md` (or `
 
 ## Adding a language
 
-Add an entry to `grammars/languages.json` (name and extensions) and write
+Add an entry to `src/ChangeGraph.Core/grammars/languages.json` (name and extensions) and write
 `grammars/<name>/outline.ebnf`, with no code changes: in the source tree (they are built into
 cg), or in a folder from `cg grammar export` (used instead of the built-in ones). A minimal grammar:
 

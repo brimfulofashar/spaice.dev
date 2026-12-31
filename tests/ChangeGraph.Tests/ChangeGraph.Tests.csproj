@@ -19,7 +19,7 @@
 
   <!-- The documentation has to name every language. -->
   <ItemGroup>
-    <None Include="$(RepoRoot)README.md;$(RepoRoot)docs/ai/AGENTS.md" CopyToOutputDirectory="PreserveNewest" Link="Docs/%(Filename)%(Extension)" />
+    <None Include="../../docs/changegraph/README.md;../../docs/changegraph/AGENTS.md" CopyToOutputDirectory="PreserveNewest" Link="Docs/%(Filename)%(Extension)" />
   </ItemGroup>
 
 </Project>
