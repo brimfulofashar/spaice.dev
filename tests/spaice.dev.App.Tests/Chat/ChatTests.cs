@@ -139,6 +139,7 @@ public class ChatTests
     public void An_answer_that_comes_late_goes_where_the_command_was_given()
     {
         using var app = new AppHarness();
+        app.Project.Commands = ["dotnet build"];
         var there = app.Store.Places.Place;
         var work = app.Store.PromptLine.Submit("!dotnet build --version")!;
         Assert.NotNull(app.Store.AllowedCommands.CommandRunning);

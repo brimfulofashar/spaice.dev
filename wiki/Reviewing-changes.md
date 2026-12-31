@@ -8,7 +8,7 @@ The **Changes** blade shows what the picked task did. It works the same for a ta
 
 ## See which files changed
 
-The files are on the left, with the lines added and removed. **A** is a new file, **M** a changed one and **D** a deleted one.
+The files are on the left, with the lines added and removed. **A** is a new file, **M** a changed one and **D** a deleted one. They appear while the agent is still working.
 
 - **List** shows only the changed files. **Tree** shows the whole project with the changed files marked.
 - In the chat, `/log` lists them with numbers, and `/diff 2` opens the second one.

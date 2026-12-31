@@ -29,7 +29,7 @@ public sealed class Project
     [JsonPropertyName("copies")] public List<string> Copies { get; set; } = [];
     /// <summary>Commands run in each task's new folder before the agent starts, such as "npm install".</summary>
     [JsonPropertyName("prepare")] public List<string> Prepare { get; set; } = [];
-    /// <summary>Commands that have to pass with everything recorded in a feature, such as "dotnet test": run after each task that is recorded.</summary>
+    /// <summary>Commands that build and test the project, such as "dotnet test": see Tasks/BuildsWith.cs.</summary>
     [JsonPropertyName("checks")] public List<string> Checks { get; set; } = [];
     /// <summary>How each feature's last check went (feature path → result).</summary>
     [JsonPropertyName("checked")] public Dictionary<string, FeatureCheck> Checked { get; set; } = [];
@@ -106,13 +106,11 @@ public sealed class TogetherCheck : FeatureCheck
     [JsonPropertyName("fix")] public List<PlanPart> Fix { get; set; } = [];
 }
 
-/// <summary>For a task that is to make features pass that failed when they were built together: what is built again once it is done.</summary>
+/// <summary>For a task that is to make features pass that failed when they were built together.</summary>
 public sealed class Mending
 {
     /// <summary>The build that failed: tasks with the same one are parts of one fix.</summary>
     [JsonPropertyName("check")] public string Check { get; set; } = "";
-    [JsonPropertyName("ticked")] public List<string> Ticked { get; set; } = [];
-    [JsonPropertyName("on")] public string? On { get; set; }
     /// <summary>The folder that has them together, for its agent to read.</summary>
     [JsonPropertyName("folder")] public string Folder { get; set; } = "";
 }

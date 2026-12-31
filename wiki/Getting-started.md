@@ -38,7 +38,7 @@ Windows may warn you the first time, because the program isn't signed. Choose **
 1. In the **Projects** blade, press **New**. To use code you already have, press **Open** instead.
 2. For a new project, give it a name and choose where its folder goes. For existing code, choose the folder.
 3. Pick your **Coding agent**.
-4. Under **Popular commands**, tick what the agent may run, such as `dotnet build` or `npm test`. You can change this at any time.
+4. Under **Popular commands**, tick the commands to use, such as `dotnet build` or `npm test`. spaice uses those to build and test when you ask it to, and the agent may run the others. You can change this at any time.
 5. Press **Next** (or **Open**).
 6. Describe the project in a few sentences, then press **Suggest features**. The agent reads the folder, changes nothing, and proposes features.
 

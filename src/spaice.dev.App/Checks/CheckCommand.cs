@@ -1,5 +1,6 @@
 using spaice.dev.App.Base;
 using spaice.dev.App.Frame;
+using spaice.dev.App.Tasks;
 
 namespace spaice.dev.App.Checks;
 
@@ -9,7 +10,7 @@ public sealed class CheckCommand(AppData data, Solutions solutions, Places place
 {
     public IEnumerable<SpaiceCommand> Commands =>
     [
-        new(280, "check", "[show | fix | stop]", "Run the project's check commands on this feature with everything recorded in it, as after each task; show says how it went last, fix has the agent make it pass", CmdCheck, _ => ["show", "fix", "stop"]),
+        new(280, "check", "[show | fix | stop]", "Build and test this feature with everything recorded in it, with the project's commands for that; show says how it went last, fix has the agent make it pass", CmdCheck, _ => ["show", "fix", "stop"]),
     ];
 
     // ---------- the command ----------
@@ -19,7 +20,7 @@ public sealed class CheckCommand(AppData data, Solutions solutions, Places place
     {
         if (solutions.Proj(data.U.Project) is not { } p || places.Here is not { } n) { log.Err("Pick a feature first: /cd <feature>"); return; }
         if (n.IsTrunk) { log.Err($"/{n.Feature} holds the releases. Pick a feature to check: /cd <feature>"); return; }
-        if (p.Checks.Count == 0) { log.Err("There is nothing to check with yet: /project check <command>, e.g. /project check dotnet test"); return; }
+        if (BuildsWith.Problem(p) is { } nothing) { log.Err(nothing); return; }
         switch (args.Trim().ToLowerInvariant())
         {
             case "":
@@ -51,7 +52,7 @@ public sealed class CheckCommand(AppData data, Solutions solutions, Places place
             if (state == CheckState.None) return $"/{n.Feature} wasn't checked as it is now. /check checks it.";
             var text = checks.CheckText(p, n.Feature)!;
             return state != CheckState.Failed ? text
-                : text + (FeatureChecks.SaidLast(p.Checked[n.Feature], FeatureChecks.CheckTold) is { Length: > 0 } said ? $"\n\n{said}\n" : "") + (p.Checked[n.Feature].Code is null ? "\n/project check not <command> takes it out." : "\n/check fix has the agent make it pass.");
+                : text + (FeatureChecks.SaidLast(p.Checked[n.Feature], FeatureChecks.CheckTold) is { Length: > 0 } said ? $"\n\n{said}\n" : "") + (p.Checked[n.Feature].Code is null ? "\n/project check not <command> takes it out." : checks.CanFix(p, n.Feature) ? "\n/check fix has the agent make it pass." : "");
         }
     }
 }

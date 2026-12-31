@@ -48,7 +48,7 @@ public sealed class SubTasks(AppData data, Activity activity, Notices notices, S
     public void AskDeleteTask()
     {
         if (book.Task(data.U.Task) is not { } t) return;
-        if (activity.IsRunning(t.Id)) { notices.Fail(workers.AgentOf(t).Name + " is working on this task. Stop it first."); return; }
+        if (activity.IsRunning(t.Id)) { notices.Fail(workers.OnIt(t) + ". Stop it first."); return; }
         var ids = book.TaskSubtree(t.Id);
         if (workers.AtWork(t.Project, x => ids.Contains(x.Id)) is { } busy) { notices.Fail(busy); return; }
         var ns = ids.Count - 1;

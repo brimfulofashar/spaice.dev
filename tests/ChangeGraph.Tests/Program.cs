@@ -16,6 +16,9 @@ public static class Program
     {
         if (args is ["end-to-end", .. var rest]) return EndToEnd.Run(rest);
         if (args is ["graph", .. var over]) return GraphCheck.Command(over);
+        // "part 2 6" is the second of six parts, for several programs to share the work (see tests/all.cs).
+        var (part, parts) = (0, 1);
+        if (args is ["part", var which, var most, .. var names] && int.TryParse(which, out part) && int.TryParse(most, out parts)) (part, args) = (part - 1, names);
         // Tests never see the settings that somebody has for git: they could name a helper that knows real logins, or asks for
         // them. CG_TEST_GIT_CONFIG names a file to try other settings with.
         if (Environment.GetEnvironmentVariable("CG_TEST_GIT_CONFIG") is { Length: > 0 } other)
@@ -34,7 +37,7 @@ public static class Program
         var tests = typeof(Tests).GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)
             .Where(m => m.ReturnType == typeof(void) && m.GetParameters().Length == 0)
             .Where(m => args.Length == 0 || args.Any(a => m.Name.Contains(a, StringComparison.OrdinalIgnoreCase)))
-            .OrderBy(m => m.MetadataToken).ToList();
+            .OrderBy(m => m.MetadataToken).Where((_, i) => i % parts == part).ToList();
         var failed = 0;
         foreach (var t in tests)
         {

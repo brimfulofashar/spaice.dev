@@ -48,8 +48,9 @@ public sealed class StopCommand(AppData data, Activity activity, TaskBook book, 
         }
         // A plan whose parts are stopped begins no others.
         foreach (var plan in keys.Select(k => book.Task(k)?.PartOf).OfType<string>().Where(x => all && activity.IsBuilding(x))) plans.Halt(plan);
+        var what = keys.Count == 1 && activity.IsTesting(keys[0]) ? "the tests" : "the agent";
         foreach (var k in keys) activity.Stop(k);
-        log.Out($"Stopping {(keys.Count == 1 ? "the agent" : Plural(keys.Count, "agent"))}. What {(keys.Count == 1 ? "it" : "they")} already changed stays in the task's folder.");
+        log.Out($"Stopping {(keys.Count == 1 ? what : Plural(keys.Count, "agent"))}. What {(keys.Count == 1 ? "it" : "they")} already changed stays in the task's folder.");
         return Done;
     }
 }

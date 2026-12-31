@@ -142,7 +142,7 @@ public sealed class PromptLine(AppData data, Activity activity, Notices notices,
         if (t is { Queued: not null }) return Rules.QueuedText(t);
         if (t is not null && book.WaitsFor(t) is { } waited) return Rules.HandingText(waited);
         if (t is not null && workers.MakerOf(t) is not null) return workers.AtWork(n.Project, x => x == t);
-        if (t is not null && activity.IsRunning(t.Id)) return "The agent is working on this task. Wait for it, or /stop it; /new starts another task beside it.";
+        if (t is not null && activity.IsRunning(t.Id)) return workers.OnIt(t) + ". Wait for it, or /stop it; /new starts another task beside it.";
         if (t is not null && activity.IsRecording(t.Id)) return workers.AtWork(n.Project, x => x == t);
         return t is not null && book.InPlace(t) ? workers.InUse(n.Project) : activity.Shaping(n.Project);
     }

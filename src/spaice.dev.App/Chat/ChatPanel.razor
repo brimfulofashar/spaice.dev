@@ -160,7 +160,7 @@
             : t is { Queued: not null } ? (t.AskedBy is null ? "This task waits for its turn in the plan." : "This change hasn't been begun yet.")
             : t is not null && TaskBook.IsHanding(t) ? "Waits for a change in another feature: see above."
             : t is not null && Activity.IsRecording(t.Id) ? $"This {TaskBook.KindOf(t)} is being recorded…"
-            : t is not null && Activity.IsRunning(t.Id) ? "The agent is working on this task…"
+            : t is not null && Activity.IsRunning(t.Id) ? (Activity.IsTesting(t.Id) ? "This task is being tested…" : "The agent is working on this task…")
             : t is not null && TaskBook.IsQuestion(t) ? "Ask something else about the project… (Enter sends)"
             : t is not null ? $"Add to this {TaskBook.KindOf(t)}… (Enter sends, Shift+Enter for a new line)"
             : n is { IsTrunk: false } ? "Describe a new task…"

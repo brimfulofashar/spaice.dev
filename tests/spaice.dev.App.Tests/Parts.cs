@@ -48,6 +48,7 @@ public sealed class Parts(string file, IAgent? agent = null)
     public Prompts Prompts => App.Get<Prompts>();
     public SubTasks SubTasks => App.Get<SubTasks>();
     public FeatureChecks FeatureChecks => App.Get<FeatureChecks>();
+    public CommandFinder CommandFinder => App.Get<CommandFinder>();
     public Picks Picks => App.Get<Picks>();
     public Publishing Publishing => App.Get<Publishing>();
     public Releases Releases => App.Get<Releases>();

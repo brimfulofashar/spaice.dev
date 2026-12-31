@@ -8,25 +8,27 @@ using Xunit;
 namespace spaice.dev.App.Tests;
 
 /// <summary>
-/// The project's build or test commands, run on a feature after each task recorded in it. The command here is a small
+/// The project's build and test commands, run on a feature with everything recorded in it when the user asks. The command here is a small
 /// script of the solution's own, check.cmd (or check.sh), that reads the files as a build would.
 /// </summary>
 public class CheckTests
 {
-    private static readonly string Command = OperatingSystem.IsWindows() ? "./check" : "sh check.sh";
+    internal static readonly string Command = OperatingSystem.IsWindows() ? "./check" : "sh check.sh";
 
     /// <summary>Passes unless css/banner.css is there without the word "gold" in it, and counts how often it ran in the folder.</summary>
-    private static void AddScript(AppHarness app)
+    internal static void AddScript(AppHarness app)
     {
         app.Store.Navigation.SelectNode(app.BannerNode);
         app.Store.Navigation.ClearTask();
-        app.Prompt("Add the check", () =>
-        {
-            app.Write("check.cmd", "@echo off\r\necho ran %CI%>>ran.txt\r\necho looking at %CD%\\css\\banner.css\r\nfindstr gold css\\banner.css >nul || (echo the banner has to be gold& exit /b 3)\r\nexit /b 0\r\n");
-            app.Write("check.sh", "echo ran $CI>>ran.txt\necho looking at $PWD/css/banner.css\ngrep -q gold css/banner.css || { echo 'the banner has to be gold'; exit 3; }\n");
-            app.Write(".gitignore", "ran.txt\n");
-        });
+        app.Prompt("Add the check", () => WriteScript(app));
         app.Done(app.Store.Data.U.Task!);
+    }
+
+    internal static void WriteScript(AppHarness app)
+    {
+        app.Write("check.cmd", "@echo off\r\necho ran %CI%>>ran.txt\r\necho looking at %CD%\\css\\banner.css\r\nfindstr gold css\\banner.css >nul || (echo the banner has to be gold& exit /b 3)\r\nexit /b 0\r\n");
+        app.Write("check.sh", "echo ran $CI>>ran.txt\necho looking at $PWD/css/banner.css\ngrep -q gold css/banner.css || { echo 'the banner has to be gold'; exit 3; }\n");
+        app.Write(".gitignore", "ran.txt\n");
     }
 
     private static void Settle(AppHarness app)
@@ -34,6 +36,13 @@ public class CheckTests
         app.Wait(app.Store.FeatureChecks.Checking);
         app.Wait(app.Store.Tidier.Tidying);
         app.Pump();
+    }
+
+    private static string Check(AppHarness app)
+    {
+        app.Wait(app.Store.PromptLine.Submit("/check"));
+        Settle(app);
+        return app.Store.CommandLog.Shell[^1].Text;
     }
 
     private static WorkTask Record(AppHarness app, string title, string css)
@@ -45,7 +54,7 @@ public class CheckTests
         return t;
     }
 
-    private static string Folder(AppHarness app, string feature = "Banner") => app.Store.FeatureChecks.CheckFolder(app.Project.Id, feature);
+    internal static string Folder(AppHarness app, string feature = "Banner") => app.Store.FeatureChecks.CheckFolder(app.Project.Id, feature);
 
     private static bool Shows(AppHarness app, string text) => app.All<TextBlock>().Any(t => t.IsEffectivelyVisible && t.Text?.Contains(text, StringComparison.Ordinal) == true);
 
@@ -53,7 +62,7 @@ public class CheckTests
     private static bool Marked(AppHarness app, string mark) => app.All<TextBlock>().Any(t => t.IsEffectivelyVisible && t.Classes.Contains("head") && t.Text == mark);
 
     [AvaloniaFact]
-    public void A_feature_is_checked_after_each_recorded_task_in_a_folder_of_its_own()
+    public void A_feature_is_checked_when_asked_in_a_folder_of_its_own()
     {
         using var app = new AppHarness();
         AddScript(app);
@@ -65,7 +74,9 @@ public class CheckTests
 
         var one = Record(app, "Pad the banner", ".banner {\n  background: gold;\n  padding: 9px;\n}\n");
         Settle(app);
-        Assert.Contains(one.Messages, m => m.Who == "note" && m.Text.StartsWith("Checked /Banner with this recorded: " + Command + " passes (", StringComparison.Ordinal));
+        Assert.False(Directory.Exists(Folder(app)));   // not by itself
+        Assert.Equal([one.Id], app.Project.Checked["Banner"].Tasks);
+        Assert.StartsWith($"/Banner passes its check ({Command}; ", Check(app));
         Assert.Equal(CheckState.Passed, app.Store.FeatureChecks.CheckOf(app.Project, "Banner"));
         Assert.Empty(app.Project.Checked["Banner"].Tasks);
         Assert.Null(app.Store.Notices.Problem);
@@ -77,7 +88,8 @@ public class CheckTests
         File.WriteAllText(Path.Combine(Folder(app), "index.html"), "changed by a build");
         File.WriteAllText(Path.Combine(Folder(app), "left.txt"), "left by a build");
         Record(app, "Pad it more", ".banner {\n  background: gold;\n  padding: 10px;\n}\n");
-        Settle(app);
+        Assert.Equal(CheckState.None, app.Store.FeatureChecks.CheckOf(app.Project, "Banner"));
+        Check(app);
         Assert.Equal(["ran true", "ran true"], File.ReadAllLines(Path.Combine(Folder(app), "ran.txt")).Select(l => l.Trim()));
         Assert.Equal(File.ReadAllText(Path.Combine(app.Folder, "index.html")), File.ReadAllText(Path.Combine(Folder(app), "index.html")));
         Assert.False(File.Exists(Path.Combine(Folder(app), "left.txt")));
@@ -102,30 +114,30 @@ public class CheckTests
         AddScript(app);
         app.Wait(app.Store.PromptLine.Submit("/project check " + Command));
         var red = Record(app, "Make the banner red", ".banner {\n  background: red;\n}\n");
-        Settle(app);
+        var told = Check(app);
         Assert.True(red.Done);   // it stays recorded
-        var told = red.Messages.Last(m => m.Who == "error").Text;
-        Assert.StartsWith($"Checked /Banner with this recorded: “{Command}” doesn't pass (code 3, ", told);
-        Assert.EndsWith("looking at css/banner.css\nthe banner has to be gold", told.Replace('\\', '/'));   // not where it was checked
-        Assert.Equal($"“{Command}” doesn't pass in /Banner with “Make the banner red” recorded.", app.Store.Notices.Problem!.Text);
-        Assert.Equal("Ask Claude Code to fix it", app.Store.Notices.Problem.ActionLabel);
+        Assert.StartsWith($"“{Command}” doesn't pass in /Banner (", told);
+        Assert.Contains("looking at css/banner.css\nthe banner has to be gold", told.Replace('\\', '/'));   // not where it was checked
         Assert.Equal(CheckState.Failed, app.Store.FeatureChecks.CheckOf(app.Project, "Banner"));
-        Assert.True(Marked(app, "fails") && Shows(app, "Check again"));
+        Assert.True(Marked(app, "fails") && Shows(app, "Check again") && Shows(app, "Ask Claude Code to fix it"));
         app.Screenshot("85-check-fails");
 
         // The next task didn't break it; both are named to whoever fixes it.
         var blue = Record(app, "Make the banner blue", ".banner {\n  background: blue;\n}\n");
-        Settle(app);
-        Assert.Contains("It didn't pass before this was recorded, either.", blue.Messages.Last(m => m.Who == "error").Text);
+        app.Pump();
+        // What failed is of the feature as it was: it has to be checked again first.
+        Assert.True(Marked(app, "fails") && Shows(app, "Something was recorded since, so check it again.") && !Shows(app, "Ask Claude Code to fix it"));
+        app.Wait(app.Store.PromptLine.Submit("/check fix"));
+        Assert.EndsWith("Something was recorded since, so check it again.", app.Store.Notices.Problem!.Text);
+        Check(app);
         Assert.Equal([red.Id, blue.Id], app.Project.Checked["Banner"].Tasks);
 
         // Saved: another run of the app knows it.
         using (var saved = System.Text.Json.JsonDocument.Parse(File.ReadAllText(app.DataFile)))
             Assert.Contains("the banner has to be gold", saved.RootElement.GetProperty("projects")[0].GetProperty("checked").GetProperty("Banner").GetProperty("said").GetString());
 
-        app.Store.Navigation.SelectNode(app.RootNode);
         app.Agent.Work = _ => { app.Write("css/banner.css", ".banner {\n  background: gold;\n}\n"); return "It is gold again."; };
-        app.Store.Notices.SolveProblem();
+        app.Click(app.ButtonWithText("Ask Claude Code to fix it"));
         app.WaitForAgent();
         app.Wait(app.Store.RepositoryNotes.Keeping);
         Assert.Equal(blue.Id, app.Store.Data.U.Task);
@@ -139,8 +151,7 @@ public class CheckTests
         Assert.DoesNotContain(blue.Messages, m => m.Who == "you" && m.Text.Contains(Command));
 
         app.Done(blue.Id);
-        Settle(app);
-        Assert.Contains(Command + " passes again (", blue.Messages.Last(m => m.Text.StartsWith("Checked", StringComparison.Ordinal)).Text);
+        Assert.StartsWith($"/Banner passes its check ({Command}; ", Check(app));
         Assert.Equal(CheckState.Passed, app.Store.FeatureChecks.CheckOf(app.Project, "Banner"));
         Assert.Empty(app.Project.Checked["Banner"].Tasks);
     }
@@ -159,7 +170,7 @@ public class CheckTests
         app.Prompt("Add a menu", () => app.Write("menu.html", "<nav></nav>\n"));
         var t = app.Store.TaskBook.Task(app.Store.Data.U.Task)!;
         app.Done(t.Id);
-        Settle(app);
+        Check(app);
         Assert.Equal(CheckState.Passed, app.Store.FeatureChecks.CheckOf(app.Project, "Menu"));
         Assert.True(File.Exists(Path.Combine(Folder(app, "Menu"), "menu.html")) && File.Exists(Path.Combine(Folder(app, "Menu"), "css", "banner.css")));
 
@@ -221,7 +232,7 @@ public class CheckTests
         AddScript(app);
         app.Wait(app.Store.PromptLine.Submit("/project check " + Command));
         Record(app, "Make the banner red", ".banner {\n  background: red;\n}\n");
-        Settle(app);
+        Check(app);
         app.Store.Navigation.SelectNode(app.BannerNode);
         app.Wait(app.Store.PromptLine.Submit("/feature rename Sign"));
         Settle(app);
@@ -236,7 +247,7 @@ public class CheckTests
         app.Wait(app.Store.RepositoryNotes.Keeping);
         Assert.Equal($"Make “{Command}” pass again", app.Store.TaskBook.Task(app.Store.Data.U.Task)!.Title);
         app.Done(app.Store.Data.U.Task!);
-        Settle(app);
+        Check(app);
         Assert.Equal(CheckState.Passed, app.Store.FeatureChecks.CheckOf(app.Project, "Sign"));
 
         app.Store.FeatureEdits.AskDeleteNode();
@@ -247,12 +258,44 @@ public class CheckTests
     }
 
     [AvaloniaFact]
+    public void Without_commands_of_its_own_the_allowed_ones_that_build_are_used()
+    {
+        using var app = new AppHarness();
+        AddScript(app);
+        app.Project.Commands = ["dotnet run", Command];
+        Record(app, "Pad the banner", ".banner {\n  background: gold;\n  padding: 9px;\n}\n");
+        Assert.StartsWith($"/Banner passes its check ({Command}; ", Check(app));
+        app.Pump();
+        Assert.True(Marked(app, "passes"));
+    }
+
+    [AvaloniaFact]
+    public void The_folders_for_checks_go_when_they_werent_used_for_two_weeks()
+    {
+        using var app = new AppHarness();
+        app.Project.Commands = [Command];
+        var checks = app.Store.FeatureChecks;
+        var together = checks.TogetherFolder(app.Project.Id);
+        Directory.CreateDirectory(together);
+        Directory.CreateDirectory(Folder(app));
+        app.Project.Together = new TogetherCheck { Id = "b-1", Time = Words.Now };
+        checks.Starts();
+        Settle(app);
+        Assert.True(Directory.Exists(together) && Directory.Exists(Folder(app)));
+        app.Project.Together.Time = Words.Now - 15 * Words.Day;
+        Directory.SetLastWriteTimeUtc(Folder(app), DateTime.UtcNow.AddDays(-15));
+        checks.Starts();
+        Settle(app);
+        Assert.False(Directory.Exists(together) || Directory.Exists(Folder(app)));
+    }
+
+    [AvaloniaFact]
     public void A_command_that_cannot_run_is_told_as_that()
     {
         using var app = new AppHarness();
         app.Store.Navigation.SelectNode(app.BannerNode);
         app.Wait(app.Store.PromptLine.Submit("/check"));
-        Assert.Contains("nothing to check with", app.Store.CommandLog.Shell[^1].Text);
+        Assert.Contains("There is nothing to build with yet", app.Store.CommandLog.Shell[^1].Text);
         app.Wait(app.Store.PromptLine.Submit("/project check npm test && del x"));
         Assert.Empty(app.Project.Checks);   // one plain command only
 
@@ -265,9 +308,8 @@ public class CheckTests
         app.Store.ProjectForms.SaveProjectForm();
         Assert.Equal(2, app.Project.Checks.Count);
         Record(app, "Pad the banner", ".banner {\n  background: gold;\n}\n");
-        Settle(app);
-        Assert.StartsWith("“no-such-program-here” can't be run in /Banner", app.Store.Notices.Problem!.Text);
-        Assert.Null(app.Store.Notices.Problem.Action);
+        Assert.StartsWith("“no-such-program-here” can't be run in /Banner", Check(app));
+        Assert.False(Shows(app, "Ask Claude Code to fix it"));
         app.Wait(app.Store.PromptLine.Submit("/check fix"));
         Assert.Contains("That isn't for an agent to fix", app.Store.Notices.Problem!.Text);
         Assert.DoesNotContain(app.Agent.Prompts, r => r.Prompt.Contains("no-such-program-here"));

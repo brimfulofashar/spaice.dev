@@ -79,7 +79,9 @@ This says that the code fits together, not that it works. For that, build the fe
 
 Two features can each work alone and still break each other. **Build together**, under the tree and in the release box, finds that before you release. In the chat it's `/build`, or `/build on v1.0` to build on an earlier release.
 
-spaice puts the ticked features and what they need into a separate folder, just as the release would have them, and runs your project's [check commands](Projects.md#have-every-feature-checked) there, such as `dotnet test` or `npm run build`. If there are none yet, it tells you where to set them. Nothing is released, and your project's folder isn't touched.
+spaice puts the ticked features and what they need into a separate folder, just as the release would have them, and runs the commands your project is [built and tested with](Projects.md#choose-how-to-build-and-test) there, such as `dotnet test` or `npm run build`. Nothing is released, and your project's folder isn't touched.
+
+If you haven't set any, spaice uses those of the [commands the agent may run](Projects.md#decide-what-the-agent-may-run) that build or test, such as `dotnet build` or `npm test`. If you allow `npm install` or `dotnet restore`, that runs first. Others, such as `dotnet run`, are left out, since they might never end. If none is left, spaice tells you where to set them.
 
 - **If it passes,** the box says so. Press **Open** to look at the folder and try what was built.
 - **If it fails,** press **Show** to see the end of what the command said, and have it fixed as described below. You can still release: it's a warning.
@@ -93,7 +95,7 @@ When features fail together, it isn't always clear which one should change. Pres
 1. The agent reads the features together, with the error, and changes nothing. Then the box says why they fail and what it would change, in which feature.
 2. Pick another feature under **Fix it in** if you'd rather have it fixed there. Then press **Go ahead**, or **Drop it** to change nothing.
 3. The fix becomes a normal task in that feature, or one in each if several have to change. Look at the result and mark it as done, like any other task.
-4. Once they're all done, spaice builds the same features together again. The task's chat says whether they pass now.
+4. Once they're all done, press **Build together** again to see whether they pass now.
 
 If the box says that one feature **would use** another from then on, the two will always be released together. If you don't want that, drop it and say in a task of your own how you'd like it fixed.
 

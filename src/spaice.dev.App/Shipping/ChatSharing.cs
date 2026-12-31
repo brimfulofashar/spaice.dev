@@ -22,7 +22,7 @@ public sealed class ChatSharing(AppData data, Activity activity, Notices notices
     public void AskShareChat(string id)
     {
         if (book.Task(id) is not { } t || solutions.Proj(t.Project) is not { } p || solutions.Sol(p.Id) is not { } s) return;
-        if (activity.IsRunning(id)) { notices.Fail(workers.AgentOf(t).Name + " is working on this task. Share the chat when it has finished."); return; }
+        if (activity.IsRunning(id)) { notices.Fail(workers.OnIt(t) + ". Share the chat when it has finished."); return; }
         if (p.Remote is null) { notices.Fail("Set the project's GitHub repository in its settings first."); return; }
         if (Shareable(t) is not { } talk) { notices.Fail("There is nothing new in this chat to share."); return; }
         notices.Ask("Share chat", $"The chat of “{t.Title}” will go to {p.Remote} with the next push: your prompts and everything {workers.AgentOf(t).Name} said. "

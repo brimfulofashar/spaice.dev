@@ -1,5 +1,5 @@
 using spaice.dev.App.Base;
-using spaice.dev.App.Checks;
+using spaice.dev.App.Chat;
 using spaice.dev.App.Frame;
 using Avalonia.Controls;
 using Avalonia.Styling;
@@ -27,6 +27,7 @@ public sealed class MainWindow : Window
 
     private readonly AppData _data = App.Open.Get<AppData>();
     private readonly Blades _blades = App.Open.Get<Blades>();
+    private readonly Leaving _leaving = App.Open.Get<Leaving>();
 
     /// <summary>The colours the user chose, else the system's. Set before anything is drawn, so the window doesn't flash.</summary>
     private void ShowTheme()
@@ -44,18 +45,17 @@ public sealed class MainWindow : Window
     }
 
     /// <summary>
-    /// Stops a check, which would go on by itself, and waits for a recording under way: closed in the middle of it, the
-    /// task wouldn't know of its recording.
+    /// Stops agents and checks, which would go on by themselves, and waits for those and for a recording under way. When
+    /// the computer is shut down, only the recording is waited for.
     /// </summary>
     protected override async void OnClosing(WindowClosingEventArgs e)
     {
         base.OnClosing(e);
         if (e.Cancel) return;
-        App.Open.Get<FeatureChecks>().StopChecks();
-        var activity = App.Open.Get<Activity>();
-        if (activity.Saving is { IsCompleted: true }) return;
+        _leaving.Stop();
+        if (!_leaving.HasToWait || e.CloseReason == WindowCloseReason.OSShutdown && _leaving.IsSaved) return;
         e.Cancel = true;
-        await activity.Saving;
+        await _leaving.Wait();
         Close();
     }
 }

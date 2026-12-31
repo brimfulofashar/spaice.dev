@@ -184,7 +184,7 @@ public sealed partial class LocalAgent(Lemonade server) : IAgent
         if (request.Mode == AgentMode.Edit)
         {
             sb.Append("\n- Change what the task needs and nothing else, in the way the code around it is written. Keep what works working.")
-                .Append(request.Commands.Count > 0 ? $"\n- When you have made your changes, check them with the commands that {LocalTools.RunName} allows, and repair what fails." : "\n- You can't run commands here: read your changes once more instead.")
+                .Append(request.Commands.Count > 0 ? $"\n- {LocalTools.RunName} runs the commands that are allowed here. When you have made your changes, read them once more." : "\n- You can't run commands here. When you have made your changes, read them once more.")
                 .Append("\n- Don't use git, and don't look for its data: the work is recorded for you.");
         }
         sb.Append(request.Mode == AgentMode.Edit ? "\n- When the task is done, end with a few sentences on what you did. Don't use a tool any more then." : "\n- When you know enough, answer.");

@@ -22,6 +22,15 @@ While the task is picked, everything you type goes to it, and the agent remember
 
 **To stop the agent,** press `Esc` in the chat, press **Stop**, or type `/stop`. What it had already changed stays in the task's folder. If several agents are at work and none of their tasks is open, stop one from [the list of all work](Window-and-keyboard.md#see-all-work-at-once), or all of them with `/stop all`.
 
+## Test a task
+
+When the agent has finished, press **Test** above the tasks, or type `/test`. spaice builds and tests what the task changed, with [your project's commands](Projects.md#choose-how-to-build-and-test). The chat shows which command is running and for how long, and you can look at the changes meanwhile. To stop it, press `Esc` or type `/stop`.
+
+- **It passes:** the chat says so.
+- **It fails:** the chat shows the end of what the command said. Press **Ask … to fix it**, or type `/test fix`, and the agent gets to read it. When it has finished, press **Test** again.
+
+Testing is up to you. You can finish a task without it, or with tests that fail.
+
 ## Finish a task
 
 Click the box in front of it, press `Space`, or type `/done`. This:
@@ -41,10 +50,12 @@ Each task has its own copy of the files, away from your project's folder. You se
 
 ![Tasks in one feature: three being worked on, one waiting for its turn, and one whose agent has put two versions together](../images/agents-together.png)
 
+- **To see what an agent has changed so far,** click its task. The Changes blade lists the files while it works.
 - **To try a task's edits before you finish it,** press **Open folder** in the Changes blade, or type `/folder open`.
 - **To throw them away,** press **Discard edits** or type `/discard`. This can't be undone. To close the task but keep them to look at, [reject it](#turn-a-task-down).
 - **To see what every agent is doing,** and what waits for what, click the count at the top right of the window. [More on the list](Window-and-keyboard.md#see-all-work-at-once).
 - **Three agents work at once.** Further prompts wait for their turn. `/jobs most 5` changes the number. Every agent uses your account, so more of them use it up faster.
+- **Closing spaice stops the agents.** What they changed stays with their tasks. Send a prompt to go on.
 - **If the agent needs files that git ignores,** such as `.env` or `node_modules`, [tell the project so](Projects.md#get-each-tasks-folder-ready).
 
 If you changed files in your project's folder yourself, the next task you start in that feature takes your changes along and records them with its own.
@@ -82,17 +93,17 @@ Say one task made the banner blue and another made it red. The first one you fin
 
 You don't have to wait for that to find out. While the agents are still working, spaice compares their changes. When two tasks change the same lines, both chats say so, and the top of the window says **same places**. You can let both carry on, or stop one and discard its edits. If the tasks are in different features, settle it before you put both in a release.
 
-Changes in different places of the same file are put together without asking. That doesn't prove they work together, so have your build or tests [run after each task](Projects.md#have-every-feature-checked), or try the feature yourself.
+Changes in different places of the same file are put together without asking. That doesn't prove they work together, so [check the feature](#check-a-feature) once both are done, or try the feature yourself.
 
-### When the check fails
+### Check a feature
 
-If your project has check commands, they run on the feature each time you mark a task as done. You can carry on meanwhile. The feature is marked **checking**, then **passes** or **fails**.
+Two tasks can each be fine and still not work together. One renames something, say, while the other starts using it under its old name. To find out, pick the feature and press the **Check** button above the features, or type `/check`. It builds and tests everything recorded there. You can carry on meanwhile. The feature is marked **checking**, then **passes** or **fails**.
 
-When it fails, your task stays recorded. Its chat shows the end of what the command said, and you choose:
+When it fails, the feature's chat gives you a choice:
 
-- **Ask the agent to fix it,** with the button or `/check fix`. The last task you finished opens again, and its agent gets what the command said. Look at what it did, then mark the task as done again: that checks the feature once more.
+- **Ask the agent to fix it,** with the button or `/check fix`. The last task you finished opens again, and its agent gets what the command said. Look at what it did, mark the task as done again, and check the feature once more.
 - **Check again,** or type `/check`, if the cause was outside the code, such as a server that wasn't running.
-- **Leave it for now.** Nothing is held up. The mark stays until the feature passes.
+- **Leave it for now.** Nothing is held up. The mark stays until you check the feature again.
 
 A long check can be stopped with `/check stop`.
 

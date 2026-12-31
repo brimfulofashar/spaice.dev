@@ -12,7 +12,7 @@ public sealed class BuildCommand(AppData data, Solutions solutions, CommandLog l
 {
     public IEnumerable<SpaiceCommand> Commands =>
     [
-        new(445, "build", "[on <release> | show | stop | open | fix | go | move <number> <feature> | cancel]", "Build the ticked features (or this one) together, as a release would have them, with the project's check commands; nothing is released. on builds them on an earlier release, show says how it went last, stop stops it, open opens the folder it was built in; when it doesn't pass, fix has the agent find out which feature should change, and go, move or cancel answers it",
+        new(445, "build", "[on <release> | show | stop | open | fix | go | move <number> <feature> | cancel]", "Build the ticked features (or this one) together, as a release would have them, with the project's check commands or, without any, those of its allowed commands that build or test; nothing is released. on builds them on an earlier release, show says how it went last, stop stops it, open opens the folder it was built in; when it doesn't pass, fix has the agent find out which feature should change, and go, move or cancel answers it",
             CmdBuild, _ => ["show", "stop", "open", "fix", "go", "move", "cancel", .. (solutions.Sol(data.U.Project)?.Releases() ?? []).Select(r => "on " + r.Name)]),
     ];
 

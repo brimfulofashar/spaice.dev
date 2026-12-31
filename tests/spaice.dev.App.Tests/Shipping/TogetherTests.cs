@@ -1,6 +1,7 @@
 using spaice.dev.App.Base;
 using spaice.dev.App.Checks;
 using spaice.dev.App.Shipping;
+using spaice.dev.App.Tasks;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
@@ -138,8 +139,11 @@ public class TogetherTests
     {
         using var app = Shop();
         Says(app, "/project check not " + Command);
+        app.Project.Commands = [];
         app.Store.Picks.ToggleCheck(app.BannerNode);
-        Assert.Contains("There is nothing to build with yet", Says(app, "/build"));
+        Assert.Contains("There is nothing to build with yet: name the commands", Says(app, "/build"));
+        Says(app, "/project allow dotnet run");
+        Assert.Contains("none of the project's allowed commands (dotnet run) is known to build or test it", Says(app, "/build"));
         Says(app, "/project check " + Command);
         Assert.Contains("There is no release “v9” to build on.", Says(app, "/build on v9"));
         Assert.Contains("Nothing was built together yet", Says(app, "/build open"));
@@ -161,6 +165,39 @@ public class TogetherTests
         var said = Says(app, "/build");
         Assert.StartsWith("/Hours and /Title can't be built together: two features changed the same thing. js/app.js", said);
         Assert.Equal(CheckState.None, State(app));
+    }
+
+    [AvaloniaFact]
+    public void Without_check_commands_the_allowed_ones_that_build_are_used()
+    {
+        using var app = Shop();
+        app.Wait(app.Store.FeatureChecks.Checking);
+        Says(app, "/project check not " + Command);
+        app.Project.Commands = ["dotnet run", Command, "git log"];
+        app.Store.Picks.ToggleCheck(app.BannerNode);
+        Assert.StartsWith($"Built together: {Command} passes (", Says(app, "/build"));
+        Assert.True(File.Exists(Built(app, "dist/files.txt")));
+
+        app.Store.Picks.ToggleCheck(Hours(app));
+        Assert.StartsWith($"“{Command}” doesn't pass with these features together", Says(app, "/build"));
+        PaintBlue(app);
+        Assert.StartsWith("Built together: ", Says(app, "/build"));
+        Says(app, "/project allow npm test");   // it wasn't built with that
+        Assert.Equal(CheckState.None, State(app));
+
+        // Check commands go before them.
+        Says(app, "/project check " + Command);
+        Assert.Equal([Command], BuildsWith.All(app.Project));
+    }
+
+    [Fact]
+    public void Only_allowed_commands_that_build_or_test_are_used_after_those_that_install()
+    {
+        static List<string> Used(params string[] allowed) => BuildsWith.All(new() { Commands = [.. allowed], Prepare = ["npm ci"] });
+        Assert.Equal(["npm ci", "npm install", "npm run build", "npm test"], Used("npm run build", "npm run dev", "npm test", "npm install", "npm ci", "npx", "npm run test:watch"));
+        Assert.Equal(["npm ci", "dotnet build src/New.App", "dotnet test"], Used("dotnet build src/New.App", "dotnet run --project tests/Shop", "dotnet format", "dotnet add package", "dotnet test", "dotnet watch test"));
+        Assert.Equal(["npm ci", "pytest", "make"], Used("python", "pip install", "pytest", "git status", "make", "npm test && del x"));
+        Assert.Empty(Used("npm install", "dotnet run"));   // nothing that builds
     }
 
     [AvaloniaFact]

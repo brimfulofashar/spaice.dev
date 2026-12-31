@@ -31,7 +31,7 @@ public sealed class TaskStates(Activity activity, TaskBook book, Workers workers
     public IEnumerable<TaskState> StatesOf(WorkTask t)
     {
         if (agents.IsWaiting(t.Id)) yield return new(10, "waits for its turn", WorkKind.Waiting, "waiting for its turn", agents.TurnText(t));
-        else if (activity.IsRunning(t.Id)) yield return Running(t);
+        else if (activity.IsRunning(t.Id) && !activity.IsTesting(t.Id)) yield return Running(t);
         else if (workers.MakerOf(t) is { } maker)
             yield return new(30, workers.AgentOf(t).Name + " is making it", WorkKind.Working, "working", $"made by “{maker.Title}” in /{maker.Feature}, which needs it");
         // Nobody has begun it: what it waits for is in the list.

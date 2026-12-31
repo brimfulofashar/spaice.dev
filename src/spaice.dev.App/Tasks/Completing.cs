@@ -31,7 +31,7 @@ public sealed class Completing(AppData data, Activity activity, Notices notices,
         if (book.TaskChain(above).Find(x => workers.IsBusy(x) || book.HasEdits(x)) is not { } owner) return false;
         if (activity.IsRunning(owner.Id))
         {
-            notices.Fail($"{workers.AgentOf(owner).Name} is working on “{owner.Title}”. Wait for it to finish, then mark the task as done before {doing}.");
+            notices.Fail((activity.IsTesting(owner.Id) ? $"“{owner.Title}” is being tested" : $"{workers.AgentOf(owner).Name} is working on “{owner.Title}”") + $". Wait for it to finish, then mark the task as done before {doing}.");
             return true;
         }
         if (activity.IsRecording(owner.Id)) { notices.Fail($"“{owner.Title}” is being recorded. Wait a moment for it to finish before {doing}."); return true; }
@@ -51,7 +51,7 @@ public sealed class Completing(AppData data, Activity activity, Notices notices,
     public bool IsHeld(WorkTask t, bool byPlan = false)
     {
         if (workers.MakerOf(t) is not null) { notices.Fail(workers.AtWork(t.Project, x => x == t)!); return true; }
-        if (activity.IsRunning(t.Id)) { notices.Fail(workers.AgentOf(t).Name + " is working on this task. Wait for it to finish, or stop it."); return true; }
+        if (activity.IsRunning(t.Id)) { notices.Fail(workers.OnIt(t) + ". Wait for it to finish, or stop it."); return true; }
         if (activity.IsRecording(t.Id) || activity.IsClosing(t.Id)) return true;   // already on its way
         if (byPlan || !workers.IsBuilding(t)) return false;
         notices.Fail("Its plan is building now: each part is marked as done when the agent finishes it. Wait for the plan to finish (or stop it) before marking its tasks as done or not done.");

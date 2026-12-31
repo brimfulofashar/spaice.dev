@@ -131,7 +131,8 @@ public class PromptTests
     {
         using var app = new AppHarness();
         app.Wait(app.Store.PromptLine.Submit("!")!);
-        Assert.Equal("Allowed here: dotnet build, npm test", LastOut(app));
+        Assert.Equal("Allowed here: dotnet run, npm start", LastOut(app));
+        app.Project.Commands = ["dotnet build", "npm test"];
 
         app.Wait(app.Store.PromptLine.Submit("!del index.html")!);
         Assert.Contains("isn't one of the project's allowed commands", LastOut(app));
