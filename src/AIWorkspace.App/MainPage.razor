@@ -4,10 +4,10 @@
 @inject AllWork AllWork
 @inject AllowedCommands AllowedCommands
 @inject Blades Blades
+@inject CommandList CommandList
 @inject CommandLog CommandLog
 @inject Notices Notices
 @inject ProjectForms ProjectForms
-@inject PromptLine PromptLine
 @inject RoleDialogs RoleDialogs
 @inject Solutions Solutions
 @inject StopCommand StopCommand
@@ -35,7 +35,7 @@
                 {
                     var how = AllWork.WorkOpen ? "close" : "open";
                     <Button DockPanel.Dock="@AC.Dock.Right" Classes="crumb worktext" VerticalAlignment="VerticalAlignment.Center" AutomationProperties.Name="Work"
-                            ToolTip.Tip="@((clash ? "Two tasks change the same places in a file. " : "") + (AllWork.WorkOpen ? "Close the list of all work" : "List all work: what agents are on, what waits and for whom") + $" (/jobs {how})")" OnClick='() => PromptLine.Click("/jobs " + how)'>
+                            ToolTip.Tip="@((clash ? "Two tasks change the same places in a file. " : "") + (AllWork.WorkOpen ? "Close the list of all work" : "List all work: what agents are on, what waits and for whom") + $" (/jobs {how})")" OnClick='() => CommandList.Click("/jobs " + how)'>
                         <StackPanel Orientation="Orientation.Horizontal" Spacing="5">
                             @foreach (var (kind, text) in AllWork.WorkCounts(work))
                             {
@@ -98,7 +98,9 @@
                     <BladeRow FillIndex="@FillIndex" FillMinWidth="@FillMinWidth" Margin="@(new A.Thickness(0, 6, 0, 6))">
                         <ProjectsBlade Data="Data" @ref="_projects" />
                         <FeaturesBlade Data="Data" @ref="_features" />
-                        <TasksBlade Data="Data" @ref="_tasks" />
+                        <TasksBlade Data="Data" @ref="_tasks">
+                            <Chat><ChatPanel Data="Data" Name="Tasks" TaskOnly="true" /></Chat>
+                        </TasksBlade>
                         <ChangesBlade Data="Data" @ref="_changes" />
                     </BladeRow>
                 </ScrollViewer>
@@ -194,7 +196,7 @@
             else if (AllWork.WorkOpen && RoleDialogs.FeatureRoleForm is null)
             {
                 e.Handled = true;
-                PromptLine.Click("/jobs close");
+                CommandList.Click("/jobs close");
             }
         }
     }

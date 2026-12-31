@@ -10,7 +10,7 @@ namespace AIWorkspace.App.Tasks;
 
 /// <summary>Edits of a task in files that mainly belong to other features: the user says where they go.</summary>
 [Part]
-public sealed class StrayEdits(AppData data, Activity activity, Notices notices, Workers workers, FeatureMap map, TaskFolders folders) : IFollowsTasks
+public sealed class StrayEdits(AppData data, Activity activity, Notices notices, Workers workers, FeatureMap map, TaskFolders folders) : IFollowsTasks, IKnowsTasks
 {
     public void Begins(WorkTask t) => ForgetStrays(t.Id);
 
@@ -85,5 +85,11 @@ public sealed class StrayEdits(AppData data, Activity activity, Notices notices,
             notices.Fail(ex.Message);
             return null;
         }
+    }
+
+    public IEnumerable<TaskState> StatesOf(WorkTask t)
+    {
+        if (StraysOf(t) is { Count: > 0 } strays)
+            yield return new(90, "changed other features' files", WorkKind.You, "changed other features' files", string.Join(", ", strays.Take(3).Select(x => $"{x.Path} (/{x.Feature})")));
     }
 }

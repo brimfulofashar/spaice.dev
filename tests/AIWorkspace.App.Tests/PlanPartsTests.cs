@@ -111,7 +111,7 @@ public sealed class PlanPartsTests
         Assert.Contains(t.Messages, m => m.Text.Contains("Those that don't need each other are built at the same time. Then this task"));
         Assert.Equal("Building 2 of 4 parts at the same time:\n- part 1, “Build an icon” in /Icon: being built\n- part 3, “Build a photo” in /Photo: being built", Status(app, t));
         Assert.Equal((WorkKind.Waiting, "building parts 1 and 3 of 4", "waits for “Build an icon” in /Icon and “Build a photo” in /Photo"), (ItemOf(app, t)!.Kind, ItemOf(app, t)!.State, ItemOf(app, t)!.Why));
-        Assert.Contains("waits for its turn in the plan", app.Store.Conversation.StateOf(Part(app, "Button")));
+        Assert.Contains("waits for its turn in the plan", app.Store.TaskStates.StateOf(Part(app, "Button")));
         Assert.Contains("may be built at the same time by others", app.Agent.Prompts[^1].System);
         app.Screenshot("62-parts-at-once");
 

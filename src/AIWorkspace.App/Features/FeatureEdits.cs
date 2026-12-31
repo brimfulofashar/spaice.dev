@@ -13,8 +13,28 @@ namespace AIWorkspace.App.Features;
 /// <summary>Makes, renames and deletes features.</summary>
 [Part]
 public sealed class FeatureEdits(AppData data, Notices notices, Solutions solutions, Tree tree, TaskBook book, CommandLog log, Workers workers, FeatureMap map,
-    ReadingCopies copies, Navigation go, Removing removing)
+    ReadingCopies copies, Navigation go, Removing removing) : INames
 {
+    // ---------- names typed in the tree ----------
+
+    char INames.Kind => 'n';
+
+    bool INames.Begins(InlineEdit edit)
+    {
+        if (edit is { IsNew: true, Parent: { } parent }) data.U.Folded.Remove(parent);
+        return true;
+    }
+
+    /// <summary>Feature names follow ChangeGraph's rule.</summary>
+    string? INames.Problem(string? name) => Tree.FeatureNameProblem(name);
+
+    void INames.Name(InlineEdit edit, string name)
+    {
+        log.Add("cmd", (edit.IsNew ? "/feature new " : "/feature rename ") + name);
+        if (edit.IsNew) NewFeature(edit.Parent, name);
+        else RenameFeature(edit.Id, name);
+    }
+
     /// <summary>Creates a feature: under main it branches off the project's original code (r0), else off its parent.</summary>
     public void NewFeature(string? parentNode, string name)
     {

@@ -2,15 +2,14 @@
 @inject Activity Activity
 @inject AllWork AllWork
 @inject CommandLog CommandLog
-@inject Conversation Conversation
 @inject InlineNames InlineNames
 @inject Navigation Navigation
 @inject Period Period
-@inject Publishing Publishing
 @inject Reopening Reopening
 @inject Solutions Solutions
 @inject SubTasks SubTasks
 @inject TaskBook TaskBook
+@inject TaskStates TaskStates
 @inject Tree Tree
 @inject Workers Workers
 @* The picked feature's tasks and those of the features below it, as a tree of tasks and sub-tasks. The agent's every step
@@ -114,9 +113,9 @@ else
         var meta = string.Join(" · ", new[]
         {
             t.Parent is null && t.Node != Node.Id ? Tree.Node(t.Node)?.Name : null,
-            Conversation.StateOf(t),
+            TaskStates.StateOf(t),
             recs > 1 ? $"{recs} recordings" : null,
-            Publishing.NotPushed(t) ? "not pushed" : null,
+            TaskBook.NotPushed(t) ? "not pushed" : null,
             counted.Count > 0 ? $"{counted.Count(k => k.Done)}/{counted.Count} sub-tasks done" : null,
             When(t.Time),
         }.Where(x => !string.IsNullOrEmpty(x)));

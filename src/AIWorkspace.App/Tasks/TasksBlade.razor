@@ -1,12 +1,9 @@
 @inject Blades Blades
-@inject ChatSharing ChatSharing
 @inject CommandLog CommandLog
 @inject InlineNames InlineNames
 @inject Navigation Navigation
 @inject Period Period
-@inject Publishing Publishing
 @inject Rejecting Rejecting
-@inject Solutions Solutions
 @inject SubTasks SubTasks
 @inject TaskBook TaskBook
 @inject Tree Tree
@@ -29,8 +26,7 @@
                 var tid = T.Id;
                 var work = !TaskBook.IsQuestion(T);
                 <Button Classes="ghost" ToolTip.Tip="Add a sub-task to the picked task" IsEnabled="@work" OnClick="() => InlineNames.BeginEdit(new InlineEdit('t', true, Parent: tid))"><Icon Of="Icons.Add" Text="Sub-task" /></Button>
-                <Button Classes="ghost" ToolTip.Tip="@(!work ? "A question records nothing to push" : Solutions.Proj(T.Project)?.Remote is null ? "Set the project's GitHub repository in its settings to push" : T.Recordings.Count == 0 ? "Nothing recorded yet: mark the task as done first" : "Push to GitHub: sends this task's feature as its branch, and those it builds on (/push)")"
-                        IsEnabled="@Publishing.CanPush(T)" OnClick='() => { CommandLog.Echo("/push"); return Publishing.PushTask(tid); }'><Icon Of="Icons.Send" Text="Push" /></Button>
+                <Slot Name="@ShowsInAttribute.TaskButtons" Data="Data" />
                 <Button Classes="ghost" ToolTip.Tip="Rename the picked task (F2)" OnClick="() => InlineNames.BeginEdit(new InlineEdit('t', false, tid))"><Icon Of="Icons.Rename" Text="Rename" /></Button>
                 <Button Classes="ghost" ToolTip.Tip="@(!work ? "A question records nothing: mark it as done instead" : T.Rejected ? "This task was rejected: click its box to take it up again" : T.Done ? "This task is done: what it did is in its feature" : "Reject the picked task: it stays in the list with its chat and its edits, and nothing of it is recorded (/reject, with why if you like)")"
                         IsEnabled="@(work && !T.Done)" OnClick='() => { CommandLog.Echo("/reject"); return Rejecting.Reject(tid); }'><Icon Of="Icons.Remove" Text="Reject" /></Button>
@@ -62,18 +58,13 @@
                             <Button DockPanel.Dock="@AC.Dock.Right" Classes="x" ToolTip.Tip="Fold the chat down, to give the tasks the height" AutomationProperties.Name="Collapse the tasks' chat"
                                     OnClick='() => { CommandLog.Echo("/fold task-chat"); Blades.SetCollapsed(Blades.TaskChat, true); }'><Icon Of="Icons.Collapse" Drawn="true" Turn="-90" /></Button>
                         }
-                        @if (T is not null && ChatSharing.CanShareChat(T))
-                        {
-                            var shared = T.Id;
-                            <Button DockPanel.Dock="@AC.Dock.Right" Classes="x" ToolTip.Tip="Share this chat: lets it go to GitHub with the next push, after asking. Chats stay on this computer otherwise (/share)" AutomationProperties.Name="Share this chat"
-                                    OnClick='() => { CommandLog.Echo("/share"); ChatSharing.AskShareChat(shared); }'><Icon Of="Icons.Send" /></Button>
-                        }
+                        <StackPanel DockPanel.Dock="@AC.Dock.Right" Orientation="Orientation.Horizontal"><Slot Name="@ShowsInAttribute.TaskChatButtons" Data="Data" /></StackPanel>
                         <TextBlock Classes="h3" Text="Chat" VerticalAlignment="VerticalAlignment.Center" />
                     </DockPanel>
                 </Border>
                 @if (!chatShut)
                 {
-                    <ChatPanel Data="Data" Name="Tasks" TaskOnly="true" />
+                    @Chat
                 }
             </DockPanel>
         </Grid>
@@ -84,6 +75,9 @@
     BladeFrame? _frame;
 
     [Parameter] public AppData Data { get; set; } = default!;
+
+    /// <summary>The picked task's chat, under the tasks.</summary>
+    [Parameter] public RenderFragment? Chat { get; set; }
 
     public AC.Control? Control => _frame?.Control;
 

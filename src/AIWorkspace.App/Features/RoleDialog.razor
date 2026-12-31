@@ -24,19 +24,19 @@
             <Grid ColumnDefinitions="@("*,*,*")" ColumnSpacing="10" Margin="@(new A.Thickness(0, 10, 0, 0))">
                 <StackPanel Grid.Column="0" Spacing="2">
                     <TextBlock Classes="label" Margin="@(new A.Thickness(0))" Text="Coding agent" />
-                    <ComboBox T="ProjectDialog.AgentOption" ItemsSource="@agents" SelectedIndex="@Math.Max(0, agents.FindIndex(o => o.Id == f.Agent))" HorizontalAlignment="HorizontalAlignment.Stretch"
+                    <ComboBox T="AgentOption" ItemsSource="@agents" SelectedIndex="@Math.Max(0, agents.FindIndex(o => o.Id == f.Agent))" HorizontalAlignment="HorizontalAlignment.Stretch"
                               AutomationProperties.Name="Coding agent" OnSelectionChanged="PickAgent"
                               ToolTip.Tip="Who works on new tasks in this feature (/feature agent). A task already started keeps the agent it began with." />
                 </StackPanel>
                 <StackPanel Grid.Column="1" Spacing="2" @key="@("model " + agent.Id)">
                     <TextBlock Classes="label" Margin="@(new A.Thickness(0))" Text="Model" />
-                    <ComboBox T="ProjectDialog.AgentOption" ItemsSource="@models" SelectedIndex="@(_otherModel ? models.Count - 1 : Math.Max(0, models.FindIndex(o => o.Id == (setup.Model ?? ""))))" HorizontalAlignment="HorizontalAlignment.Stretch"
+                    <ComboBox T="AgentOption" ItemsSource="@models" SelectedIndex="@(_otherModel ? models.Count - 1 : Math.Max(0, models.FindIndex(o => o.Id == (setup.Model ?? ""))))" HorizontalAlignment="HorizontalAlignment.Stretch"
                               AutomationProperties.Name="Model" OnSelectionChanged="PickModel"
                               ToolTip.Tip="@($"The model {agent.Name} uses in this feature (/feature model). Other… takes any name.")" />
                 </StackPanel>
                 <StackPanel Grid.Column="2" Spacing="2" @key="@("effort " + agent.Id)">
                     <TextBlock Classes="label" Margin="@(new A.Thickness(0))" Text="Effort" />
-                    <ComboBox T="ProjectDialog.AgentOption" ItemsSource="@efforts" SelectedIndex="@Math.Max(0, efforts.FindIndex(o => o.Id == (setup.Effort ?? "")))" HorizontalAlignment="HorizontalAlignment.Stretch"
+                    <ComboBox T="AgentOption" ItemsSource="@efforts" SelectedIndex="@Math.Max(0, efforts.FindIndex(o => o.Id == (setup.Effort ?? "")))" HorizontalAlignment="HorizontalAlignment.Stretch"
                               AutomationProperties.Name="Effort" OnSelectionChanged="PickEffort"
                               ToolTip.Tip="How hard it thinks in this feature (/feature effort): higher is slower and uses more of your allowance." />
                 </StackPanel>
@@ -79,27 +79,27 @@
     (string Agent, string? Missing)? _looked;
 
     // The lists are kept while their entries are the same: a new list makes a ComboBox pick again (see FilePanel).
-    ImmutableList<ProjectDialog.AgentOption> _agents = [], _models = [], _efforts = [];
+    ImmutableList<AgentOption> _agents = [], _models = [], _efforts = [];
 
-    static ImmutableList<ProjectDialog.AgentOption> Kept(ref ImmutableList<ProjectDialog.AgentOption> had, IEnumerable<ProjectDialog.AgentOption> now)
+    static ImmutableList<AgentOption> Kept(ref ImmutableList<AgentOption> had, IEnumerable<AgentOption> now)
         => had.SequenceEqual(now) ? had : had = [.. now];
 
-    static ProjectDialog.AgentOption Usual(string? value) => new("", value is null ? "Its default" : $"As usual ({value})");
+    static AgentOption Usual(string? value) => new("", value is null ? "Its default" : $"As usual ({value})");
 
-    ImmutableList<ProjectDialog.AgentOption> AgentOptions(AgentInfo above)
-        => Kept(ref _agents, AgentCatalog.All.Select(a => new ProjectDialog.AgentOption(a.Id, a.Name)).Prepend(Usual(above.Name)).ToList());
+    ImmutableList<AgentOption> AgentOptions(AgentInfo above)
+        => Kept(ref _agents, AgentCatalog.All.Select(a => new AgentOption(a.Id, a.Name)).Prepend(Usual(above.Name)).ToList());
 
-    ImmutableList<ProjectDialog.AgentOption> ModelOptions(AgentInfo agent, string? chosen, string? usual)
+    ImmutableList<AgentOption> ModelOptions(AgentInfo agent, string? chosen, string? usual)
     {
         var names = agent.Models.ToList();
         if (chosen is not null && !_otherModel && !names.Contains(chosen)) names.Add(chosen);
-        return Kept(ref _models, [Usual(usual), .. names.Select(m => new ProjectDialog.AgentOption(m, m)), new(Other, "Other…")]);
+        return Kept(ref _models, [Usual(usual), .. names.Select(m => new AgentOption(m, m)), new(Other, "Other…")]);
     }
 
-    ImmutableList<ProjectDialog.AgentOption> EffortOptions(AgentInfo agent, string? usual)
-        => Kept(ref _efforts, [Usual(usual), .. agent.Efforts.Select(x => new ProjectDialog.AgentOption(x, x))]);
+    ImmutableList<AgentOption> EffortOptions(AgentInfo agent, string? usual)
+        => Kept(ref _efforts, [Usual(usual), .. agent.Efforts.Select(x => new AgentOption(x, x))]);
 
-    static ProjectDialog.AgentOption? Picked(AC.SelectionChangedEventArgs e) => e.AddedItems.Count > 0 ? e.AddedItems[0] as ProjectDialog.AgentOption : null;
+    static AgentOption? Picked(AC.SelectionChangedEventArgs e) => e.AddedItems.Count > 0 ? e.AddedItems[0] as AgentOption : null;
 
     AgentInfo? Now => RoleDialogs.FeatureRoleForm is { } f && Solutions.Proj(f.Project) is { } p ? f.Agent.Length > 0 ? AgentCatalog.Of(f.Agent) : Roles.AgentAbove(p, f.Feature) : null;
 

@@ -30,9 +30,26 @@ public interface ICommands : IHook
 
 /// <summary>spaice's own slash commands, from all its parts.</summary>
 [Part]
-public sealed class CommandList(Hooks hooks)
+public sealed class CommandList(AppData data, CommandLog log, Hooks hooks)
 {
     public IReadOnlyList<SpaiceCommand> All => field ??= hooks.Of<ICommands>().SelectMany(x => x.Commands).OrderBy(c => c.At).ToList();
 
     public SpaiceCommand? Find(string name) => All.FirstOrDefault(c => c.Name == name);
+
+    /// <summary>Runs a command; what goes wrong is told in the chat.</summary>
+    public async Task Run(SpaiceCommand command, string args)
+    {
+        try { await command.Run(args); }
+        catch (Exception e) { log.Err(e.Message); }
+        data.Commit();
+    }
+
+    /// <summary>Runs the command a click stands for, as if it had been typed: it shows in the chat.</summary>
+    public Task Click(string line)
+        => log.FromHere(() =>
+        {
+            log.Add("cmd", line);
+            var (name, args) = SpaiceCommand.Split(line);
+            return Run(Find(name)!, args);
+        })!;
 }

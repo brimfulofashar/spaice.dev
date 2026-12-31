@@ -1,0 +1,5 @@
+@* A component that is several elements beside each other, without one of its own around them. They come from a loop, so there isn't even a line break between them. *@
+@foreach (var text in new[] { "one", "two", "three" })
+{
+    <TextBlock Text="@text" />
+}

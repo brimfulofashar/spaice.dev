@@ -8,7 +8,7 @@ namespace AIWorkspace.App.Tasks;
 /// <summary>Builds the parts of a plan that was approved, those that don't need each other at the same time.</summary>
 [Part]
 public sealed class Plans(AppData data, Activity activity, Solutions solutions, TaskBook book, Workers workers, AgentTurns agents, JobList jobs, Runs runs,
-    Completing completing, Hooks hooks) : IFollowsTasks
+    Completing completing, Hooks hooks) : IFollowsTasks, IKnowsTasks
 {
     int IHook.Order => 2;   // after what was handed over
 
@@ -152,4 +152,28 @@ public sealed class Plans(AppData data, Activity activity, Solutions solutions, 
 
     /// <summary>Whether a task's plan is building parts that can be stopped.</summary>
     public bool CanStopPlan(WorkTask t) => PartsAtWork(t).Count > 0;
+
+    // ---------- how its tasks are doing ----------
+
+    /// <summary>Which parts of its plan are being built: "building parts 1 and 2 of 4".</summary>
+    public string BuildingText(WorkTask t)
+    {
+        var parts = book.PartsOf(t);
+        var going = parts.Where(x => activity.IsInHand(x.Id)).ToList();
+        if (going.Count == 0) return "building its plan";
+        return $"{(going.TrueForAll(x => agents.IsWaiting(x.Id)) ? "waiting for its turn to build" : "building")} {(going.Count == 1 ? "part" : "parts")} {Listed(going.Select(x => (parts.IndexOf(x) + 1).ToString()).ToList())} of {parts.Count}";
+    }
+
+    public IEnumerable<TaskState> StatesOf(WorkTask t)
+    {
+        if (activity.IsBuilding(t.Id))
+            yield return new(40, null, WorkKind.Waiting, BuildingText(t),
+                book.PartsOf(t).Where(x => activity.IsInHand(x.Id)).ToList() is { Count: > 0 } going ? "waits for " + Listed(going.Select(x => $"“{x.Title}” in /{x.Feature}").ToList()) : null);
+        if (t.Plan is not null) yield return new(60, "plan to review", WorkKind.You, "plan to review");
+        if (!t.Done && PlanStatus(t) is var (status, waiting)) yield return new(80, null, WorkKind.You, waiting is null ? "its plan can go on" : "its plan waits", OneLine(status, 200));
+        // While the plan goes on with other parts, the plan itself doesn't say that this one needs a look.
+        if (t.PartOf is { } plan && activity.IsBuilding(plan) && workers.LeftOff(t))
+            yield return new(110, null, WorkKind.You, "its plan waits for it",
+                activity.IsTroubled(t.Id) && t.Messages.FindLast(m => m.Who == "error") is { } trouble && trouble.Text != Rules.StoppedText ? OneLine(trouble.Text, 160) : "check it, and mark it as done");
+    }
 }

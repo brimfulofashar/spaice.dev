@@ -165,7 +165,7 @@ public sealed class HandOverTests
         var r = AskedOf(app, t);
         Assert.NotNull(r.Queued);
         Assert.DoesNotContain(t.Id, app.Store.Activity.Running);
-        Assert.Equal("waits for a change in /Footer", app.Store.Conversation.StateOf(t));
+        Assert.Equal("waits for a change in /Footer", app.Store.TaskStates.StateOf(t));
         Assert.Contains("In line: it starts when the work on “Make the footer grey” there ends.", app.Store.HandOvers.HandOverOf(t)!.Text);
         Assert.Equal("This task waits for a change in /Footer. /handover says how far it is; /handover drop goes on without it.", app.Store.PromptLine.PromptBlocked());
         app.Screenshot("90-handover-in-line");

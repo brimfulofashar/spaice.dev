@@ -88,9 +88,6 @@ public sealed class Publishing(AppData data, Notices notices, Solutions solution
     /// <summary>Whether a task has recordings, and a GitHub repository to push them to.</summary>
     public bool CanPush(WorkTask t) => t.Recordings.Count > 0 && solutions.Proj(t.Project)?.Remote is not null && notices.Busy is null;
 
-    /// <summary>Whether a task has recordings that are not on GitHub yet.</summary>
-    public bool NotPushed(WorkTask t) => solutions.Proj(t.Project)?.Remote is not null && t.Recordings.Any(r => !r.Pushed);
-
     /// <summary>
     /// Pushes the task's recordings to the project's GitHub repository: its feature's branch, and those of the features it
     /// builds on, so what is there makes sense by itself.

@@ -1,0 +1,11 @@
+@inject AllowedCommands AllowedCommands
+@attribute [ShowsIn(ShowsInAttribute.Chat, 70)]
+@* The "!" command that is running. *@
+@if (AllowedCommands.CommandRunning is { } command)
+{
+    <TextBlock Classes="meta" Text="@($"Running {command}… (Esc or /stop stops it)")" />
+}
+
+@code {
+    [Parameter] public AppData Data { get; set; } = default!;
+}

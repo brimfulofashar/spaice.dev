@@ -1,0 +1,37 @@
+@inject CommandList CommandList
+@inject CommandLog CommandLog
+@inject Navigation Navigation
+@inject Plans Plans
+@inject TaskBook TaskBook
+@attribute [ShowsIn(ShowsInAttribute.Chat, 30)]
+@* Where the picked task's plan is, with what the user can do about it. *@
+@if (TaskBook.Task(Data.U.Task) is { } t && t is not { Plan: not null, Rejected: false } && Plans.PlanStatus(t) is var (status, waiting))
+{
+    var id = t.Id;
+    <Border Classes="planstatus">
+        <StackPanel Spacing="6">
+            <TextBlock TextWrapping="TextWrapping.Wrap" Text="@status" />
+            @if (waiting is not null)
+            {
+                var wid = waiting.Id;
+                var wnode = waiting.Node;
+                <Button Classes="ghost" HorizontalAlignment="HorizontalAlignment.Left" OnClick='() => { CommandLog.Echo("/plan open"); Navigation.SelectNode(wnode); Navigation.SelectTask(wid); }'
+                        ToolTip.Tip="Go to that part's task, in its feature"><Icon Of="Icons.Open" Text="Open that task" /></Button>
+            }
+            @if (Plans.CanStopPlan(t))
+            {
+                <Button Classes="ghost" HorizontalAlignment="HorizontalAlignment.Left" OnClick='() => CommandList.Click("/stop")'
+                        ToolTip.Tip="Stop the parts being built; the rest of the plan waits (/stop)"><Icon Of="Icons.Dismiss" Text="Stop the plan" /></Button>
+            }
+            else if (Plans.CanContinuePlan(t))
+            {
+                <Button Classes="primary" HorizontalAlignment="HorizontalAlignment.Left" OnClick='() => { CommandLog.Echo("/plan next"); return Plans.ContinuePlan(id); }'
+                        ToolTip.Tip="Build the plan's next parts (/plan next)"><Icon Of="Icons.Send" Text="Continue the plan" /></Button>
+            }
+        </StackPanel>
+    </Border>
+}
+
+@code {
+    [Parameter] public AppData Data { get; set; } = default!;
+}

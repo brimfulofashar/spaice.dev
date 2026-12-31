@@ -2,6 +2,7 @@
 @inject AllWork AllWork
 @inject Blades Blades
 @inject FeatureMap FeatureMap
+@inject CommandList CommandList
 @inject CommandLog CommandLog
 @inject FeatureChecks FeatureChecks
 @inject FeatureEdits FeatureEdits
@@ -11,8 +12,6 @@
 @inject Overlaps Overlaps
 @inject Period Period
 @inject Picks Picks
-@inject ProjectForms ProjectForms
-@inject PromptLine PromptLine
 @inject Publishing Publishing
 @inject Releases Releases
 @inject RoleDialogs RoleDialogs
@@ -32,7 +31,7 @@
             var nid = N.Id;
             @if (N.IsTrunk)
             {
-                <Button Classes="ghost" ToolTip.Tip="Describe the project and have the agent propose its features, with the files that belong to each, for you to review (/project plan)" IsEnabled="@(Solutions.Sol(N.Project) is not null)" OnClick='() => { CommandLog.Echo("/project plan"); ProjectForms.BeginProjectForm("plan"); }'><Icon Of="Icons.Send" Text="Plan features…" /></Button>
+                <Button Classes="ghost" ToolTip.Tip="Describe the project and have the agent propose its features, with the files that belong to each, for you to review (/project plan)" IsEnabled="@(Solutions.Sol(N.Project) is not null)" OnClick='() => CommandList.Click("/project plan")'><Icon Of="Icons.Send" Text="Plan features…" /></Button>
             }
             <Button Classes="ghost" ToolTip.Tip="Add a sub-feature to the picked feature, built on it" IsEnabled="@(Solutions.Sol(N.Project) is not null)" OnClick="() => InlineNames.BeginEdit(new InlineEdit('n', true, Parent: nid))"><Icon Of="Icons.Add" Text="Sub-feature" /></Button>
             @if (Solutions.Sol(N.Project) is { } shown && shown.Head != N.Feature)
@@ -43,7 +42,7 @@
             @if (N.Parent is not null && P is { Checks.Count: > 0 })
             {
                 <Button Classes="ghost" ToolTip.Tip="@($"Check /{N.Feature} with everything recorded in it: {string.Join(", ", P.Checks)} (/check)")" AutomationProperties.Name="Check" IsEnabled="@(FeatureChecks.CheckOf(P, N.Feature) is not (CheckState.Running or CheckState.Waiting))"
-                        OnClick='() => PromptLine.Click("/check")'><Icon Of="Icons.Check" Drawn="true" /></Button>
+                        OnClick='() => CommandList.Click("/check")'><Icon Of="Icons.Check" Drawn="true" /></Button>
             }
             @if (N.Parent is not null)
             {

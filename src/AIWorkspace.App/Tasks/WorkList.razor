@@ -1,13 +1,13 @@
+@inject CommandList CommandList
 @inject AllWork AllWork
 @inject Overlaps Overlaps
-@inject PromptLine PromptLine
 @inject Workers Workers
 @* All work in a drawer over the blades, wherever the user is: what agents are on, what waits and for whom, and what waits for the user.
    It moves and dims nothing, and what it leaves free can be used while it is open.
    The rows have no @key: they change places, and Blazonia can't move what has one. *@
 <DockPanel>
     <DockPanel DockPanel.Dock="@AC.Dock.Top" Margin="@(new A.Thickness(12, 8, 8, 4))">
-        <Button DockPanel.Dock="@AC.Dock.Right" Classes="x" ToolTip.Tip="Close the drawer (Esc, /jobs close)" AutomationProperties.Name="Close the list" OnClick='() => PromptLine.Click("/jobs close")'><Icon Of="Icons.Dismiss" Drawn="true" /></Button>
+        <Button DockPanel.Dock="@AC.Dock.Right" Classes="x" ToolTip.Tip="Close the drawer (Esc, /jobs close)" AutomationProperties.Name="Close the list" OnClick='() => CommandList.Click("/jobs close")'><Icon Of="Icons.Dismiss" Drawn="true" /></Button>
         <TextBlock Classes="title" Text="Work" VerticalAlignment="VerticalAlignment.Center" />
     </DockPanel>
     <ScrollViewer HorizontalScrollBarVisibility="AC.Primitives.ScrollBarVisibility.Disabled">
@@ -26,7 +26,7 @@
                 {
                     var (t, n) = (w.Task, w.Number);
                     <StackPanel Classes="work">
-                        <Button Classes="goto" ToolTip.Tip="@($"Go to “{t.Title}” (/jobs {n})")" OnClick='() => PromptLine.Click($"/jobs {n}")'><TextBlock Text="@($"[{n}] {t.Title}")" /></Button>
+                        <Button Classes="goto" ToolTip.Tip="@($"Go to “{t.Title}” (/jobs {n})")" OnClick='() => CommandList.Click($"/jobs {n}")'><TextBlock Text="@($"[{n}] {t.Title}")" /></Button>
                         <TextBlock Classes="meta more" Text="@(string.Join(" · ", new[] { w.State, AllWork.WhereIs(t), Workers.AgentOf(t).Name }.OfType<string>()))" />
                         @if (w.Why is not null)
                         {
@@ -45,11 +45,11 @@
                             <StackPanel Classes="does" Orientation="Orientation.Horizontal">
                                 @if (w.HasFolder)
                                 {
-                                    <Button Classes="ghost" ToolTip.Tip="@($"Open the folder this task works in (/folder open {n})")" AutomationProperties.Name="@($"Open the folder of job {n}")" OnClick='() => PromptLine.Click($"/folder open {n}")'><TextBlock Text="Open folder" /></Button>
+                                    <Button Classes="ghost" ToolTip.Tip="@($"Open the folder this task works in (/folder open {n})")" AutomationProperties.Name="@($"Open the folder of job {n}")" OnClick='() => CommandList.Click($"/folder open {n}")'><TextBlock Text="Open folder" /></Button>
                                 }
                                 @if (w.CanStop)
                                 {
-                                    <Button Classes="ghost" ToolTip.Tip="@($"Stop it (/stop {n}). What is changed already stays in the task's folder")" AutomationProperties.Name="@($"Stop job {n}")" OnClick='() => PromptLine.Click($"/stop {n}")'><Icon Of="Icons.Dismiss" Text="Stop" /></Button>
+                                    <Button Classes="ghost" ToolTip.Tip="@($"Stop it (/stop {n}). What is changed already stays in the task's folder")" AutomationProperties.Name="@($"Stop job {n}")" OnClick='() => CommandList.Click($"/stop {n}")'><Icon Of="Icons.Dismiss" Text="Stop" /></Button>
                                 }
                             </StackPanel>
                         }

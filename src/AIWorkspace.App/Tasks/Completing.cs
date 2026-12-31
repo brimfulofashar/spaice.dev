@@ -78,8 +78,7 @@ public sealed class Completing(AppData data, Activity activity, Notices notices,
             notices.Fail($"{Plural(open.Count, "sub-task is", "sub-tasks are")} not done yet: {string.Join(", ", open.Select(x => "“" + x.Title + "”"))}.");
             return;
         }
-        if (book.WaitsFor(t) is { } waited) { notices.Fail(Rules.HandingText(waited)); return; }
-        if (t is { AskedBy: not null, Queued: not null }) { notices.Fail(Rules.QueuedText(t)); return; }
+        if (hooks.Of<IFollowsTasks>().Select(x => x.Refuses(t)).OfType<string>().FirstOrDefault() is { } why) { notices.Fail(why); return; }
         if (p is null || s is null) { notices.Fail(solutions.ProjectProblem(t.Project) ?? "The project can't be opened."); return; }
 
         var folder = folders.FolderOf(t);

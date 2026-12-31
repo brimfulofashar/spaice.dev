@@ -1,0 +1,16 @@
+@inject CommandLog CommandLog
+@inject Publishing Publishing
+@inject Solutions Solutions
+@inject TaskBook TaskBook
+@attribute [ShowsIn(ShowsInAttribute.TaskButtons, 10)]
+@* Sends the picked task's feature to GitHub. *@
+@if (TaskBook.Task(Data.U.Task) is { } t)
+{
+    var id = t.Id;
+    <Button Classes="ghost" ToolTip.Tip="@(TaskBook.IsQuestion(t) ? "A question records nothing to push" : Solutions.Proj(t.Project)?.Remote is null ? "Set the project's GitHub repository in its settings to push" : t.Recordings.Count == 0 ? "Nothing recorded yet: mark the task as done first" : "Push to GitHub: sends this task's feature as its branch, and those it builds on (/push)")"
+            IsEnabled="@Publishing.CanPush(t)" OnClick='() => { CommandLog.Echo("/push"); return Publishing.PushTask(id); }'><Icon Of="Icons.Send" Text="Push" /></Button>
+}
+
+@code {
+    [Parameter] public AppData Data { get; set; } = default!;
+}

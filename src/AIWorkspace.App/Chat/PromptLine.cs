@@ -100,19 +100,9 @@ public sealed class PromptLine(AppData data, Activity activity, Notices notices,
                 data.Commit();
                 return Task.CompletedTask;
             }
-            return Finish(command, args);
+            return commands.Run(command, args);
         }
         return Prompt(text);
-    }
-
-    /// <summary>Runs a command that a click stands for, as if it had been typed.</summary>
-    public Task Click(string command) => SubmitOne(command) ?? Done;
-
-    private async Task Finish(SpaiceCommand command, string args)
-    {
-        try { await command.Run(args); }
-        catch (Exception e) { log.Err(e.Message); }
-        data.Commit();
     }
 
     /// <summary>A prompt for the agent: the picked task's next one, or the first of a new task.</summary>

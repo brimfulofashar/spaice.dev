@@ -54,6 +54,22 @@ public interface IBriefs : IHook
 /// <param name="GoesOn">Whether it goes on in the paragraph before it.</param>
 public sealed record BriefSection(int At, Func<int, string?> Text, bool GoesOn = false);
 
+/// <summary>What a task in the list of work needs: nothing (an agent is on it, or it waits), the user, or to be read once.</summary>
+public enum WorkKind { Working, Waiting, You, Ended }
+
+/// <summary>Something to say of how a task is doing.</summary>
+/// <param name="At">What counts most first: the list of work shows only the first that has something for it.</param>
+/// <param name="Short">In a few words, beside the others, for the chat and the tree of tasks; null to say nothing there.</param>
+/// <param name="Listed">For the list of all work, with what the task needs; null when it isn't to be listed for this.</param>
+/// <param name="Why">What it waits for, or what more there is to say, in the list.</param>
+public sealed record TaskState(int At, string? Short, WorkKind Kind = WorkKind.Working, string? Listed = null, string? Why = null);
+
+/// <summary>Knows something of how a task is doing.</summary>
+public interface IKnowsTasks : IHook
+{
+    IEnumerable<TaskState> StatesOf(WorkTask t);
+}
+
 /// <summary>Follows what happens to tasks.</summary>
 public interface IFollowsTasks : IHook
 {
@@ -73,6 +89,9 @@ public interface IFollowsTasks : IHook
     /// <summary>The task's agent has finished, and the chat shows what it said. Returns what follows from it, if anything does.</summary>
     /// <param name="ok">It wasn't stopped, and had no problem.</param>
     AfterRun? RunEnds(WorkTask t, bool ok, string? reply) => null;
+
+    /// <summary>Why it can't be marked as done now, or null when nothing here is against it.</summary>
+    string? Refuses(WorkTask t) => null;
 
     /// <summary>It was to be recorded and couldn't be: it doesn't go on by itself.</summary>
     void Stuck(WorkTask t) { }

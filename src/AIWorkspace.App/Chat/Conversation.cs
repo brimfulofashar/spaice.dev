@@ -14,37 +14,17 @@ namespace AIWorkspace.App.Chat;
 /// the order things happened, so that new lines come at the end as in a terminal.
 /// </summary>
 [Part]
-public sealed class Conversation(AppData data, Activity activity, Solutions solutions, Tree tree, TaskBook book, Places places, CommandLog log, Workers workers,
-    AgentTurns agents, Overlaps overlaps, TaskChanges changes, StrayEdits strayEdits, HandOvers handOvers, FeatureChecks checks)
+public sealed class Conversation(AppData data, Solutions solutions, Tree tree, TaskBook book, Places places, CommandLog log, TaskChanges changes, TaskStates states, FeatureChecks checks)
 {
     /// <summary>How many blocks a feature's or a project's chat shows, and how many more /more adds.</summary>
     private const int BlocksShown = 30;
 
     private (Place At, int Blocks) _more;
 
-    /// <summary>What a task is waiting for or doing, in a few words; null when nothing is going on.</summary>
-    public string? StateOf(WorkTask t)
-    {
-        var running = activity.IsRunning(t.Id);
-        if (activity.IsClosing(t.Id)) return Workers.ClosingText(t);
-        if (t.Rejected) return "rejected";
-        var states = new[]
-        {
-            agents.IsWaiting(t.Id) ? "waits for its turn" : activity.IsPreparing(t.Id) ? "its folder is being made" : activity.IsPlanning(t.Id) ? "planning" : running ? workers.AgentOf(t).Name + " is working" : workers.MakerOf(t) is not null ? workers.AgentOf(t).Name + " is making it" : null,
-            handOvers.HandOverOf(t) is { } asked ? (asked.Asks ? "needs an answer about /" : "waits for a change in /") + asked.Task.Feature : null,
-            t.Plan is not null ? "plan to review" : null,
-            t is { Queued: not null, Done: false } && t.Plan is null && !running ? t.AskedBy is null ? "waits for its turn in the plan" : "not begun yet" : null,
-            strayEdits.StraysOf(t).Count > 0 ? "changed other features' files" : null,
-            overlaps.OverlapsOf(t) is [{ Clash: true } same, ..] ? $"changes the same places as “{book.Task(same.Other)!.Title}”" : null,
-            activity.IsRecording(t.Id) ? "being recorded" : book.HasEdits(t) ? "edits not recorded yet" : null,
-        }.OfType<string>().ToList();
-        return states.Count == 0 ? null : string.Join(" · ", states);
-    }
-
     /// <summary>The chat's place in a few words, under its title: how many tasks there are, or how the task is doing.</summary>
     public string PlaceStatus()
     {
-        if (book.Task(data.U.Task) is { } t) return (book.IsQuestion(t) ? "Question" : t.Parent is null ? "Task" : "Sub-task") + " · " + (StateOf(t) ?? (t.Done ? "done" : "open"));
+        if (book.Task(data.U.Task) is { } t) return (book.IsQuestion(t) ? "Question" : t.Parent is null ? "Task" : "Sub-task") + " · " + (states.StateOf(t) ?? (t.Done ? "done" : "open"));
         if (tree.Node(data.U.Node) is not { } n) return "Commands work anywhere: /help lists them";
         var under = tree.Subtree(n.Id).ToHashSet(StringComparer.Ordinal);
         var tasks = data.D.Tasks.Where(x => under.Contains(x.Node)).ToList();

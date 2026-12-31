@@ -31,7 +31,7 @@ public sealed record HandOverStatus(string Text, WorkTask Task, bool Begun, bool
 /// </summary>
 [Part]
 public sealed partial class HandOvers(AppData data, Activity activity, Notices notices, Solutions solutions, TaskBook book, Workers workers, TaskFolders folders,
-    ReadingCopies copies, JobList jobs, Runs runs, Removing removing, Completing completing) : IFollowsProjects, IFollowsTasks, IBriefs
+    ReadingCopies copies, JobList jobs, Runs runs, Removing removing, Completing completing) : IFollowsProjects, IFollowsTasks, IBriefs, IKnowsTasks
 {
     int IHook.Order => 1;   // after the checks, and before a plan goes on
 
@@ -378,5 +378,23 @@ public sealed partial class HandOvers(AppData data, Activity activity, Notices n
         t.Say("note", r.Queued is not null ? $"The change in /{r.Feature} isn't made. Say how to go on." : $"Doesn't wait for “{r.Title}” in /{r.Feature} any more. Say how to go on.");
         jobs.JobEnds(t, null);
         data.Commit();
+    }
+
+    // ---------- how the task that waits is doing ----------
+
+    public string? Refuses(WorkTask t) => book.WaitsFor(t) is { } waited ? Rules.HandingText(waited) : t is { AskedBy: not null, Queued: not null } ? Rules.QueuedText(t) : null;
+
+    public IEnumerable<TaskState> StatesOf(WorkTask t)
+    {
+        if (HandOverOf(t) is not { } asked) yield break;
+        var there = asked.Task.Feature;
+        if (asked.Asks)
+        {
+            yield return new(50, $"needs an answer about /{there}", WorkKind.You, $"needs an answer about /{there}", asked.Begun ? $"“{asked.Task.Title}” there isn't marked as done" : OneLine(asked.Task.Queued ?? asked.Task.Title, 160));
+            yield break;
+        }
+        var (_, by) = asked.Begun ? default : HeldBy(t, asked.Task);
+        yield return new(50, $"waits for a change in /{there}", WorkKind.Waiting, $"waiting for a change in /{there}",
+            $"waits for “{asked.Task.Title}” there" + (by is null ? "" : $", which starts when “{by.Title}” is out of the way"));
     }
 }

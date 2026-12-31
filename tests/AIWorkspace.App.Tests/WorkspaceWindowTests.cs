@@ -338,7 +338,7 @@ public class WorkspaceWindowTests
         Assert.Contains("class=\"banner\"", AppHarness.Git(app.Remote!, "show", "Banner:index.html"));
         Assert.Equal("", AppHarness.Git(app.Remote!, "ls-tree", "-r", "--name-only", "Checkout", "css/banner.css"));
         Assert.StartsWith("Make checkout blue", AppHarness.Git(app.Remote!, "log", "-1", "--format=%s", "Checkout"));
-        Assert.All(app.Store.Data.D.Tasks, t => Assert.False(app.Store.Publishing.NotPushed(t)));
+        Assert.All(app.Store.Data.D.Tasks, t => Assert.False(app.Store.TaskBook.NotPushed(t)));
     }
 
     [AvaloniaFact]
@@ -891,7 +891,7 @@ public class WorkspaceWindowTests
 
         // Both seeded tasks are done: recorded, but nothing pushed or published.
         Assert.Equal("", AppHarness.Git(remote, "branch", "--list").Trim());
-        Assert.True(app.Store.Publishing.NotPushed(app.Banner));
+        Assert.True(app.Store.TaskBook.NotPushed(app.Banner));
         Assert.Contains(app.Banner.Messages, m => m.Text.EndsWith("Push the task to send it to GitHub."));
         app.Pump();
         Assert.Equal(2, NotPushedMarks(app));
@@ -903,8 +903,8 @@ public class WorkspaceWindowTests
         Assert.Contains("Banner", branches);
         Assert.Contains("refs/cg/data", AppHarness.Git(remote, "for-each-ref"));
         Assert.Equal("r0", AppHarness.Git(remote, "tag", "--list").Trim());   // nothing released
-        Assert.False(app.Store.Publishing.NotPushed(app.Banner));
-        Assert.False(app.Store.Publishing.NotPushed(app.Close));   // pushed with it: they are in the same feature
+        Assert.False(app.Store.TaskBook.NotPushed(app.Banner));
+        Assert.False(app.Store.TaskBook.NotPushed(app.Close));   // pushed with it: they are in the same feature
         Assert.Contains(app.Banner.Messages, m => m.Text.StartsWith("Pushed to " + remote));
         Assert.Equal(0, NotPushedMarks(app));
     }

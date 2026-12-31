@@ -1,28 +1,15 @@
 @using System.Collections.Immutable
 @inject Activity Activity
-@inject AgentTurns AgentTurns
-@inject AllWork AllWork
 @inject AllowedCommands AllowedCommands
 @inject CommandLog CommandLog
 @inject Completion Completion
 @inject Conversation Conversation
 @inject Drafts Drafts
-@inject FeatureChecks FeatureChecks
-@inject HandOvers HandOvers
-@inject JobList JobList
 @inject Navigation Navigation
-@inject Period Period
 @inject Places Places
-@inject Planning Planning
-@inject Plans Plans
-@inject ProjectForms ProjectForms
 @inject PromptLine PromptLine
-@inject Reopening Reopening
-@inject Solutions Solutions
 @inject StopCommand StopCommand
-@inject StrayEdits StrayEdits
 @inject TaskBook TaskBook
-@inject TaskCommands TaskCommands
 @inject Tree Tree
 @inject Workers Workers
 @* The chat and the prompt, in the Chat blade pinned at the left and under the tasks, each with its own prompt. Plain text goes to the agent, /commands to spaice (or the agent's own), !commands run allowed commands.
@@ -38,34 +25,12 @@
     var command = draft.TrimStart().StartsWith('/') || draft.TrimStart().StartsWith('!');
     var suggestions = Shown(draft);
     var running = T is not null && Activity.IsRunning(T.Id);
-    var jobs = JobList.JobsElsewhere();
-    var failing = FeatureChecks.FailingHere();
-    var checking = failing is null ? FeatureChecks.CheckingHere() : null;
-    var handing = T is null ? null : HandOvers.HandOverOf(T);
-    var strays = T is null ? [] : StrayEdits.StraysOf(T);
-    _foot = (jobs.Count > 0, failing?.Check.Time, checking, handing?.Text, strays.Count);
 }
 <Border Classes="chat">
     <DockPanel>
         <Border DockPanel.Dock="@AC.Dock.Bottom" Classes="cin">
             <DockPanel>
-                @if (jobs.Count > 0)
-                {
-                    @* What goes on elsewhere, as a shell reports its background jobs. *@
-                    var job = jobs[0];
-                    <DockPanel DockPanel.Dock="@AC.Dock.Top" Classes="job">
-                        @if (job.End is not null)
-                        {
-                            <Button DockPanel.Dock="@AC.Dock.Right" Classes="ghost" ToolTip.Tip="Drop the reports of what ended (/jobs clear)" AutomationProperties.Name="Drop the reports" OnClick='() => Jobs("clear")'><Icon Of="Icons.Dismiss" /></Button>
-                        }
-                        @if (jobs.Count > 1)
-                        {
-                            <Button DockPanel.Dock="@AC.Dock.Right" Classes="ghost" ToolTip.Tip="List them all (/jobs)" OnClick='() => Jobs("")'><TextBlock Text="@($"{jobs.Count - 1} more")" /></Button>
-                        }
-                        <Button Classes="@("goto" + (job.End is null ? " going" : job.End is JobEnd.Problem ? " bad" : ""))" VerticalAlignment="VerticalAlignment.Center" ToolTip.Tip="@($"{AllWork.JobText(job)}. Click to go there (/jobs {job.Number})")"
-                                OnClick="() => Jobs(job.Number.ToString())"><TextBlock Text="@($"[{job.Number}] {AllWork.JobText(job)}")" /></Button>
-                    </DockPanel>
-                }
+                <JobLine Data="Data" />
                 @if (suggestions.Count > 0)
                 {
                     <Border DockPanel.Dock="@AC.Dock.Top" Classes="suggest">
@@ -127,148 +92,12 @@
                 }
                 if (block.Depth > 0)
                 {
-                    @Short(block)
+                    <ShortBlock Data="Data" Block="block" />
                     continue;
                 }
-                foreach (var (m, line, _) in block.Entries)
-                {
-                    if (m is not null)
-                    {
-                        var inside = Period.InPeriod(m.Time);
-                        <Border Classes="@("msg " + m.Who + (inside ? "" : " out"))">
-                            <StackPanel Spacing="1">
-                                <TextBlock Classes="meta" Text="@($"{Who(m.Who, Workers.CurrentAgent.Name)} · {When(m.Time)}")" />
-                                <TextBlock Classes="body" Text="@m.Text" />
-                            </StackPanel>
-                        </Border>
-                    }
-                    else if (line is { Who: "cmd" })
-                    {
-                        <TextBlock Classes="sh cmd" TextWrapping="TextWrapping.Wrap" Text="@("› " + line.Text)" />
-                    }
-                    else if (line is { Who: "diff" })
-                    {
-                        <Border Classes="sh diff">
-                            <StackPanel>
-                                @foreach (var l in line.Text.Split('\n').Select(x => x.TrimEnd('\r')))
-                                {
-                                    <TextBlock Classes="@(l.StartsWith("+ ") ? "plus" : l.StartsWith("- ") ? "minus" : "mono ctx")" TextWrapping="TextWrapping.Wrap" Text="@l" />
-                                }
-                            </StackPanel>
-                        </Border>
-                    }
-                    else if (line is not null && line.Text.Length > 0)
-                    {
-                        @* "res", not "out": that class greys out what falls outside the period. *@
-                        <SelectableTextBlock Classes="@(line.Who == "err" ? "sh err" : "sh res")" TextWrapping="TextWrapping.Wrap" Text="@line.Text" />
-                    }
+                    <Entries Data="Data" Block="block" />
                 }
-                }
-                @if (T is not null)
-                {
-                    if (TaskBook.IsQuestion(T) && !running && T.Reply is not null)
-                    {
-                        <Button Classes="ghost" HorizontalAlignment="HorizontalAlignment.Left" OnClick='() => { CommandLog.Echo("/project plan"); ProjectForms.BeginProjectForm("plan"); }'
-                                ToolTip.Tip="@($"Have {Workers.AgentOf(T).Name} propose features, going on from this conversation, for you to review (/project plan)")"><Icon Of="Icons.Send" Text="Plan features…" /></Button>
-                    }
-                    if (AgentTurns.IsWaiting(T.Id))
-                    {
-                        <TextBlock Classes="meta" TextWrapping="TextWrapping.Wrap" Text="@($"Waits for another agent to finish: {Plural(Data.U.AtOnce, "agent")} may work at once (/jobs most <n>). Esc or /stop takes it back.")" />
-                    }
-                    else if (Activity.IsPreparing(T.Id))
-                    {
-                        <TextBlock Classes="meta" Text="Making this task's folder ready…" />
-                    }
-                    else if (Activity.IsPlanning(T.Id))
-                    {
-                        <TextBlock Classes="meta" Text="@(Workers.CurrentAgent.Name + " is planning where this work goes among the features…")" />
-                    }
-                    else if (running)
-                    {
-                        <TextBlock Classes="meta" Text="@(Workers.CurrentAgent.Name + " is working… (Esc or /stop stops it)")" />
-                    }
-                    else if (Activity.IsRecording(T.Id))
-                    {
-                        <TextBlock Classes="meta" Text="Recording its edits…" />
-                    }
-                    if (T is { Plan: { } plan, Rejected: false })
-                    {
-                        @PlanCard(T, plan)
-                    }
-                    else if (Plans.PlanStatus(T) is var (status, waiting))
-                    {
-                        var tid = T.Id;
-                        <Border Classes="planstatus">
-                            <StackPanel Spacing="6">
-                                <TextBlock TextWrapping="TextWrapping.Wrap" Text="@status" />
-                                @if (waiting is not null)
-                                {
-                                    var wid = waiting.Id;
-                                    var wnode = waiting.Node;
-                                    <Button Classes="ghost" HorizontalAlignment="HorizontalAlignment.Left" OnClick='() => { CommandLog.Echo("/plan open"); Navigation.SelectNode(wnode); Navigation.SelectTask(wid); }'
-                                            ToolTip.Tip="Go to that part's task, in its feature"><Icon Of="Icons.Open" Text="Open that task" /></Button>
-                                }
-                                @if (Plans.CanStopPlan(T))
-                                {
-                                    <Button Classes="ghost" HorizontalAlignment="HorizontalAlignment.Left" OnClick="Stop"
-                                            ToolTip.Tip="Stop the parts being built; the rest of the plan waits (/stop)"><Icon Of="Icons.Dismiss" Text="Stop the plan" /></Button>
-                                }
-                                else if (Plans.CanContinuePlan(T))
-                                {
-                                    <Button Classes="primary" HorizontalAlignment="HorizontalAlignment.Left" OnClick='() => { CommandLog.Echo("/plan next"); return Plans.ContinuePlan(tid); }'
-                                            ToolTip.Tip="Build the plan's next parts (/plan next)"><Icon Of="Icons.Send" Text="Continue the plan" /></Button>
-                                }
-                            </StackPanel>
-                        </Border>
-                    }
-                }
-                @if (T is not null && handing is not null)
-                {
-                    @HandOver(T, handing)
-                }
-                @if (T is not null && strays.Count > 0)
-                {
-                    var tid = T.Id;
-                    var places = strays.Select(x => "/" + x.Feature).Distinct().ToList();
-                    <Border Classes="planstatus">
-                        <StackPanel Spacing="6">
-                            <TextBlock TextWrapping="TextWrapping.Wrap" Text="@StrayEdits.StrayText(T, strays)" />
-                            <WrapPanel>
-                                <Button Classes="primary" OnClick='() => { CommandLog.Echo("/done move"); return Reopening.ToggleDone(tid, "move"); }'
-                                        ToolTip.Tip="@($"Record these edits in {string.Join(" and ", places)}, and the rest of the task here (/done move)")"><Icon Of="Icons.Check" Text="@(places.Count == 1 ? "Move to " + places[0] : "Move them there")" /></Button>
-                                <Button Classes="ghost" OnClick='() => { CommandLog.Echo("/done here"); return Reopening.ToggleDone(tid, "here"); }'
-                                        ToolTip.Tip="@($"Record all of it in /{T.Feature} (/done here)")"><TextBlock Text="Record them here" /></Button>
-                            </WrapPanel>
-                        </StackPanel>
-                    </Border>
-                }
-                @if (failing is var (its, feature, check))
-                {
-                    var project = its.Id;
-                    var by = (FeatureChecks.FixerOf(its, feature) is { } fixer ? Workers.AgentOf(fixer) : Roles.AgentOf(its, feature)).Name;
-                    <Border Classes="planstatus">
-                        <StackPanel Spacing="6">
-                            <TextBlock Classes="warn" TextWrapping="TextWrapping.Wrap" Text="@FeatureChecks.CheckText(its, feature)" />
-                            <WrapPanel>
-                                @if (check.Code is not null)
-                                {
-                                    <Button Classes="primary" OnClick='() => { CommandLog.Echo("/check fix"); return FeatureChecks.FixCheck(project, feature); }'
-                                            ToolTip.Tip="@($"Give {by} what the command said, to make it pass (/check fix)")"><Icon Of="Icons.Send" Text="@($"Ask {by} to fix it")" /></Button>
-                                }
-                                <Button Classes="ghost" OnClick='() => PromptLine.Click("/check")' ToolTip.Tip="Run the check again (/check)"><Icon Of="Icons.Reset" Text="Check again" /></Button>
-                                <Button Classes="ghost" OnClick='() => PromptLine.Click("/check show")' ToolTip.Tip="Show the end of what the command said (/check show)"><TextBlock Text="Show" /></Button>
-                            </WrapPanel>
-                        </StackPanel>
-                    </Border>
-                }
-                else if (checking is not null)
-                {
-                    <TextBlock Classes="meta" TextWrapping="TextWrapping.Wrap" Text="@($"{checking} (/check stop stops it)")" />
-                }
-                @if (AllowedCommands.CommandRunning is { } cmd)
-                {
-                    <TextBlock Classes="meta" Text="@($"Running {cmd}… (Esc or /stop stops it)")" />
-                }
+                <Slot Name="@ShowsInAttribute.Chat" Data="Data" />
             </StackPanel>
         </ScrollViewer>
     </DockPanel>
@@ -281,8 +110,6 @@
     Place _place;
     (int, long, int) _stamp;
     (Place, (int, long, int))? _shown;
-    /// <summary>What shows around the messages, now and when the page was last drawn: the line about work elsewhere, how the feature's check goes, and what the task needs an answer about.</summary>
-    (bool Jobs, long? Failed, string? Checking, string? Handing, int Strays) _foot, _footShown;
     // Going through the history: the entry shown (-1: none), what was typed before, the Ctrl+R term, the text last put in the box.
     int _hist = -1;
     string? _stash, _search, _set;
@@ -326,214 +153,18 @@
         _search = _stash = _hidden = null;
     }
 
-    /// <summary>
-    /// What happened below this place, in short: a task's title, then a level down its prompts and answers, and deeper
-    /// only how much there is. Picking the title goes to the task, where all of it is.
-    /// </summary>
-    RenderFragment Short(ChatBlock b) => __builder =>
-    {
-        var outside = Period.InPeriod(b.Time) ? "" : " out";
-        if (b.Task is { } t)
-        {
-            var id = t.Id;
-            var files = b.Depth > 1 && b.Newest ? Conversation.FileCount(t) : 0;
-            var about = string.Join(" · ", new[]
-            {
-                b.IsPart ? (t.PartOf is null ? "asked for in /" : "part in /") + t.Feature : null,
-                b.Newest ? Conversation.StateOf(t) : null,
-                b.Depth > 1 && b.Prompts > 0 ? Plural(b.Prompts, "prompt") : null,
-                files > 0 ? Plural(files, "file") : null,
-                b.Depth == 1 && b.Steps > 0 ? Plural(b.Steps, "step") : null,
-                When(b.Time),
-            }.OfType<string>());
-            <Button Classes="@("goto task" + outside)" ToolTip.Tip="@($"Go to this {Kind(t)}, to see all of it ({AllWork.GoToCommand(t)})")" OnClick="() => AllWork.Visit(id)">
-                <StackPanel>
-                    <TextBlock Classes="t" TextWrapping="TextWrapping.Wrap" Text="@($"[{(t.Rejected ? "×" : t.Done ? "✔" : " ")}] {(t.Parent is null && !b.IsPart ? "" : "↳ ")}{t.Title}")" />
-                    <TextBlock Classes="meta" Text="@about" />
-                </StackPanel>
-            </Button>
-        }
-        if (b.Depth > 1 || b.Entries.Count == 0) return;
-        <StackPanel Classes="@("short" + outside)" Spacing="3">
-            @foreach (var (m, line, answer) in b.Entries)
-            {
-                if (m is not null)
-                {
-                    <Grid ColumnDefinitions="@("52,*")">
-                        <TextBlock Classes="@("who " + m.Who)" Text="@(m.Who switch { "you" => "you", "claude" => "agent", "error" => "problem", _ => "" })" />
-                        <TextBlock Grid.Column="1" Classes="@("said " + m.Who)" TextWrapping="TextWrapping.Wrap" TextTrimming="TextTrimming.CharacterEllipsis" MaxLines="@ShortLines" Text="@m.Text.Trim()" />
-                    </Grid>
-                }
-                else if (line is not null)
-                {
-                    <TextBlock Classes="@(answer?.Who == "err" ? "ran err" : "ran")" TextTrimming="TextTrimming.CharacterEllipsis" Text="@($"› {line.Text}   {FirstLine(answer?.Text)}")" />
-                }
-            }
-        </StackPanel>
-    };
-
-    void Jobs(string args) => _ = PromptLine.Click(("/jobs " + args).TrimEnd());
-
-    /// <summary>How many lines of a prompt or an answer show from a level above: the rest is in its task.</summary>
-    const int ShortLines = 6;
-
-    static string FirstLine(string? text)
-    {
-        var lines = (text ?? "").Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
-        return lines.Length == 0 ? "" : lines[0] + (lines.Length > 1 ? " …" : "");
-    }
-
-    public sealed record PlaceOption(string Feature, string Text)
-    {
-        public override string ToString() => Text;
-    }
-
-    readonly Dictionary<string, ImmutableList<PlaceOption>> _places = [];
-
-    /// <summary>
-    /// Where a part of a plan can go: where it is now (first), then every feature that's there. The same list is kept
-    /// while its entries are the same, so the drop-down doesn't select again by itself.
-    /// </summary>
-    ImmutableList<PlaceOption> PlaceOptions(string taskId, PlanPart part)
-    {
-        var all = Solutions.Sol(TaskBook.Task(taskId) is { } t ? t.Project : null)?.WorkFeatures().Select(f => f.Name).Order(StringComparer.Ordinal).ToList() ?? [];
-        var list = new List<PlaceOption> { new(part.Feature, "/" + part.Feature + (part.New ? "  (new)" : "")) };
-        list.AddRange(all.Where(f => f != part.Feature).Select(f => new PlaceOption(f, "/" + f)));
-        var key = taskId + "|" + part.Feature;
-        if (!_places.TryGetValue(key, out var kept) || !kept.SequenceEqual(list)) _places[key] = kept = [.. list];
-        return kept;
-    }
-
-    void Place(string taskId, string from, AC.SelectionChangedEventArgs e)
-    {
-        if (e.AddedItems.Count == 0 || e.AddedItems[0] is not PlaceOption o || o.Feature == from) return;
-        var n = TaskBook.Task(taskId)?.Plan?.FindIndex(x => x.Feature == from) ?? -1;
-        CommandLog.Echo($"/plan move {n + 1} /{o.Feature}");
-        Planning.MovePart(taskId, from, o.Feature);
-    }
-
-    /// <summary>The change in another feature that the task waits for, with what the user can say about it.</summary>
-    RenderFragment HandOver(WorkTask t, HandOverStatus status) => __builder =>
-    {
-        var id = t.Id;
-        var other = status.Task;
-        var there = "/" + other.Feature;
-        var by = Workers.AgentOf(t).Name;
-        <Border Classes="planstatus">
-            <StackPanel Spacing="6">
-                <TextBlock TextWrapping="TextWrapping.Wrap" Text="@status.Text" />
-                <WrapPanel>
-                    @if (!status.Begun)
-                    {
-                        <Button Classes="@(status.Asks ? "primary" : "ghost")" OnClick='() => { CommandLog.Echo("/handover go"); return HandOvers.HandOverGo(id); }'
-                                ToolTip.Tip="@($"{by} makes the change now, in a folder with the files of {there}; it is recorded there (/handover go)")"><Icon Of="Icons.Send" Text="Go ahead" /></Button>
-                        @if (status.CanWait)
-                        {
-                            <Button Classes="ghost" OnClick='() => { CommandLog.Echo("/handover wait"); HandOvers.HandOverWait(id); }'
-                                    ToolTip.Tip="@($"Hold it until the edits in {there} are recorded; then it goes on by itself (/handover wait)")"><TextBlock Text="Wait" /></Button>
-                        }
-                        <Button Classes="ghost" OnClick='() => { CommandLog.Echo("/handover here"); return HandOvers.HandOverHere(id); }'
-                                ToolTip.Tip="@($"{by} makes the change in this task, recorded in /{t.Feature} (/handover here)")"><TextBlock Text="Do it here" /></Button>
-                    }
-                    else
-                    {
-                        <Button Classes="ghost" OnClick='() => { CommandLog.Echo("/handover open"); Navigation.GoTo(other); }' ToolTip.Tip="@($"Go to that task, in {there} (/handover open)")"><Icon Of="Icons.Open" Text="Open that task" /></Button>
-                    }
-                    <Button Classes="ghost" OnClick='() => { CommandLog.Echo("/handover drop"); HandOvers.HandOverDrop(id); }'
-                            ToolTip.Tip="@((status.Begun ? "Don't wait for it: it stays a task of its own" : "Leave the change out") + ", and say yourself how this task goes on (/handover drop)")"><Icon Of="Icons.Dismiss" Text="@(status.Begun ? "Don't wait" : "Leave it")" /></Button>
-                </WrapPanel>
-            </StackPanel>
-        </Border>
-    };
-
-    /// <summary>Where the agent suggests a new task's work goes, in build order, with Go ahead, All here and Cancel.</summary>
-    RenderFragment PlanCard(WorkTask t, List<PlanPart> plan) => __builder =>
-    {
-        var id = t.Id;
-        var own = t.Feature;
-        <Border Classes="plan">
-            <StackPanel Spacing="6">
-                <TextBlock Classes="h3" Text="Where this work goes" />
-                <TextBlock Classes="meta" TextWrapping="TextWrapping.Wrap"
-                           Text="Each part in another feature becomes its own task there, recorded when the agent finishes it. Parts that don't need each other are built at the same time; this task comes last and builds on them." />
-                @foreach (var (x, n, begins) in TaskPlans.Steps(plan, own))
-                {
-                    <Border Classes="part">
-                        <StackPanel Spacing="2">
-                            <DockPanel>
-                                @if (x.New)
-                                {
-                                    <Border DockPanel.Dock="@AC.Dock.Right" Classes="tag new"><TextBlock Text="new feature" /></Border>
-                                }
-                                else if (x.Feature == own)
-                                {
-                                    <Border DockPanel.Dock="@AC.Dock.Right" Classes="tag"><TextBlock Text="this task" /></Border>
-                                }
-                                <TextBlock Classes="mono" TextWrapping="TextWrapping.Wrap" VerticalAlignment="VerticalAlignment.Center"
-                                           Text="@((n > 0 ? $"{n}. " : "") + "/" + x.Feature)" />
-                            </DockPanel>
-                            @if (x.New && x.Purpose.Length > 0)
-                            {
-                                <TextBlock Classes="meta" TextWrapping="TextWrapping.Wrap" Text="@x.Purpose" />
-                            }
-                            <TextBlock TextWrapping="TextWrapping.Wrap"
-                                       Text="@(x.Work.Length > 0 ? x.Work : x.Feature == own ? "The rest of the task." : "Holds the new features below.")" />
-                            @if (x.Feature != own && x.Work.Length > 0)
-                            {
-                                var from = x.Feature;
-                                var options = PlaceOptions(t.Id, x);
-                                <DockPanel>
-                                    <TextBlock DockPanel.Dock="@AC.Dock.Left" Classes="meta" VerticalAlignment="VerticalAlignment.Center" Text="Put it in" Margin="@(new A.Thickness(0, 0, 6, 0))" />
-                                    <ComboBox T="PlaceOption" ItemsSource="@options" SelectedIndex="0" HorizontalAlignment="HorizontalAlignment.Stretch"
-                                              AutomationProperties.Name="@("Put it in, for /" + from)"
-                                              ToolTip.Tip="The feature this part goes in: the one the agent suggests, or any feature that's there"
-                                              OnSelectionChanged="e => Place(id, from, e)" />
-                                </DockPanel>
-                            }
-                            @if (x.Uses.Count > 0)
-                            {
-                                <TextBlock Classes="meta" TextWrapping="TextWrapping.Wrap" Text="@("Uses " + string.Join(", ", x.Uses.Select(f => "/" + f)))" />
-                            }
-                            @if (begins is not null)
-                            {
-                                <TextBlock Classes="meta" TextWrapping="TextWrapping.Wrap" Text="@begins" />
-                            }
-                        </StackPanel>
-                    </Border>
-                }
-                <StackPanel Orientation="Orientation.Horizontal" Spacing="6" HorizontalAlignment="HorizontalAlignment.Right">
-                    <Button Classes="ghost" OnClick='() => { CommandLog.Echo("/plan cancel"); Planning.CancelTaskPlan(id); }' ToolTip.Tip="Drop this task: nothing has been made (/plan cancel)"><Icon Of="Icons.Dismiss" Text="Cancel" /></Button>
-                    <Button Classes="ghost" OnClick='() => { CommandLog.Echo("/plan here"); return Planning.AllHere(id); }' ToolTip.Tip="@($"Ignore the plan: {Workers.CurrentAgent.Name} does all of it in /{own} (/plan here)")"><TextBlock Text="@("All in " + (Tree.Node(t.Node)?.Name ?? own))" /></Button>
-                    <Button Classes="primary" OnClick='() => { CommandLog.Echo("/plan go"); return Planning.ApproveTaskPlan(id); }' ToolTip.Tip="Make the new features and the parts' tasks, and build them (/plan go)"><Icon Of="Icons.Check" Text="Go ahead" /></Button>
-                </StackPanel>
-            </StackPanel>
-        </Border>
-    };
-
     string Placeholder(FeatureNode? n, WorkTask? t)
-        => t is { Rejected: true } ? $"This {Kind(t)} was rejected. Mark it as not done to go on with it."
-            : t is { Done: true } ? $"This {Kind(t)} is done. Mark it as not done to add to it."
+        => t is { Rejected: true } ? $"This {TaskBook.KindOf(t)} was rejected. Mark it as not done to go on with it."
+            : t is { Done: true } ? $"This {TaskBook.KindOf(t)} is done. Mark it as not done to add to it."
             : t is { Plan: not null } ? "Review the plan above first."
             : t is { Queued: not null } ? (t.AskedBy is null ? "This task waits for its turn in the plan." : "This change hasn't been begun yet.")
             : t is not null && TaskBook.IsHanding(t) ? "Waits for a change in another feature: see above."
-            : t is not null && Activity.IsRecording(t.Id) ? $"This {Kind(t)} is being recorded…"
+            : t is not null && Activity.IsRecording(t.Id) ? $"This {TaskBook.KindOf(t)} is being recorded…"
             : t is not null && Activity.IsRunning(t.Id) ? "The agent is working on this task…"
             : t is not null && TaskBook.IsQuestion(t) ? "Ask something else about the project… (Enter sends)"
-            : t is not null ? $"Add to this {Kind(t)}… (Enter sends, Shift+Enter for a new line)"
+            : t is not null ? $"Add to this {TaskBook.KindOf(t)}… (Enter sends, Shift+Enter for a new line)"
             : n is { IsTrunk: false } ? "Describe a new task…"
             : n is not null ? "Ask about the project…" : "/help lists the commands; /cd goes to a feature";
-
-    static string Who(string who, string agent) => who switch
-    {
-        "you" => "You",
-        "claude" => agent,
-        "tool" => agent + " used a tool",
-        "step" => agent + ", working",
-        "error" => "Problem",
-        _ => "Workspace",
-    };
-
-    string Kind(WorkTask t) => TaskBook.IsQuestion(t) ? "question" : t.Parent is not null ? "sub-task" : "task";
 
     void Typed(string? value)
     {
@@ -645,10 +276,9 @@
         // Show the newest line in another place, and when something was added at the end.
         var shown = (_place, _stamp);
         var sv = _messages?.NativeControl;
-        // That line takes its room from the messages, and the check adds to their end: at the end, stay there.
-        var pushed = _foot != _footShown && sv is not null && sv.Offset.Y + sv.Viewport.Height >= sv.Extent.Height - 8;
-        _footShown = _foot;
-        if (shown != _shown || pushed)
+        // Cards add to the end, and the line about work elsewhere takes its room from the messages: at the end, stay there.
+        var atEnd = sv is not null && sv.Offset.Y + sv.Viewport.Height >= sv.Extent.Height - 8;
+        if (shown != _shown || atEnd)
         {
             _shown = shown;
             Avalonia.Threading.Dispatcher.UIThread.Post(() => sv?.ScrollToEnd(), Avalonia.Threading.DispatcherPriority.Background);

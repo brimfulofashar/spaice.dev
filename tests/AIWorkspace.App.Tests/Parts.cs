@@ -44,6 +44,7 @@ public sealed class Parts(string file, IAgent? agent = null)
     public Planning Planning => App.Get<Planning>();
     public Rejecting Rejecting => App.Get<Rejecting>();
     public Reopening Reopening => App.Get<Reopening>();
+    public TaskStates TaskStates => App.Get<TaskStates>();
     public Prompts Prompts => App.Get<Prompts>();
     public SubTasks SubTasks => App.Get<SubTasks>();
     public FeatureChecks FeatureChecks => App.Get<FeatureChecks>();

@@ -11,8 +11,28 @@ namespace AIWorkspace.App.Tasks;
 /// <summary>Adds a sub-task, and deletes a task with those under it.</summary>
 [Part]
 public sealed class SubTasks(AppData data, Activity activity, Notices notices, Solutions solutions, TaskBook book, Workers workers, Period period, TaskFolders folders,
-    Navigation go, Removing removing, Completing completing)
+    Navigation go, Removing removing, Completing completing, CommandLog log, RepositoryNotes notes) : INames
 {
+    // ---------- names typed in the tree ----------
+
+    char INames.Kind => 't';
+
+    bool INames.Begins(InlineEdit edit)
+    {
+        if (!edit.IsNew || edit.Parent is not { } parent) return true;
+        if (book.Task(parent) is { } above && completing.SubTaskRefused(above, "adding a sub-task")) return false;
+        data.U.TaskFolded.Remove(parent);
+        return true;
+    }
+
+    void INames.Name(InlineEdit edit, string name)
+    {
+        log.Add("cmd", (edit.IsNew ? "/task sub " : "/task rename ") + name);
+        if (edit.IsNew) { if (AddSubTask(edit.Parent, name) is not null) return; }
+        else if (book.Task(edit.Id) is { } t) notes.RenameTask(t, name);
+        data.Commit();
+    }
+
     /// <summary>Adds a sub-task under a task, in its feature, and picks it. Null when there's no such task, or it can't have one now.</summary>
     public string? AddSubTask(string? parentId, string title)
     {

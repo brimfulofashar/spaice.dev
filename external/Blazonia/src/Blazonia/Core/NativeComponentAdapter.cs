@@ -231,8 +231,8 @@ internal sealed class NativeComponentAdapter : IDisposable
         else if (childToRemove != null)
         {
             // This adapter is just a container for other adapters
-            for (int i = 0; i < childToRemove.Children.Count; i++)
-                childToRemove.ApplyRemoveFrame(i, adaptersWithPendingEdits);
+            while (childToRemove.Children.Count > 0)
+                childToRemove.ApplyRemoveFrame(0, adaptersWithPendingEdits);
         }
     }
 

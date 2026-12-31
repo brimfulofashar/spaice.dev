@@ -13,7 +13,7 @@ public sealed record Overlap(string One, string Other, string Path, bool Clash);
 
 /// <summary>The files more than one open task changes, and whether the changes are in the same places.</summary>
 [Part]
-public sealed class Overlaps(AppData data, Activity activity, TaskBook book, Workers workers, TaskFolders folders) : IFollowsTasks
+public sealed class Overlaps(AppData data, Activity activity, TaskBook book, Workers workers, TaskFolders folders) : IFollowsTasks, IKnowsTasks
 {
     /// <summary>The least time between two comparisons while agents are at work, in milliseconds. In a large project it is ten times what one takes.</summary>
     private const int CompareApart = 2_000;
@@ -128,5 +128,10 @@ public sealed class Overlaps(AppData data, Activity activity, TaskBook book, Wor
     {
         if (book.Task(o.One) is not { } t || book.Task(o.Other) is not { } other) return "";
         return $"“{OneLine(other.Title, 60)}”{(other.Node == t.Node ? "" : " in /" + other.Feature)} changes {(o.Clash ? "the same places in " + o.Path : o.Path + " too")}";
+    }
+
+    public IEnumerable<TaskState> StatesOf(WorkTask t)
+    {
+        if (OverlapsOf(t) is [{ Clash: true } same, ..]) yield return new(100, $"changes the same places as “{book.Task(same.Other)!.Title}”");
     }
 }
