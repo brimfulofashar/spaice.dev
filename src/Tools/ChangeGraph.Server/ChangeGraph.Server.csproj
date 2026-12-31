@@ -6,14 +6,14 @@
     <StaticWebAssetsEnabled>false</StaticWebAssetsEnabled>
   </PropertyGroup>
 
-  <!-- dotnet publish src/ChangeGraph.Server -c Release -r win-x64 -o publish   makes one file. -->
+  <!-- dotnet publish src/Tools/ChangeGraph.Server -c Release -r win-x64 -o publish   makes one file. -->
   <PropertyGroup Condition="'$(RuntimeIdentifier)' != ''">
     <PublishSingleFile>true</PublishSingleFile>
     <SelfContained Condition="'$(SelfContained)' == ''">true</SelfContained>
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="../VersionControl/VersionControl.csproj" />
+    <ProjectReference Include="../../spaice.dev.App/VersionControl/VersionControl.csproj" />
     <EmbeddedResource Include="page.html" LogicalName="page.html" />
   </ItemGroup>
 

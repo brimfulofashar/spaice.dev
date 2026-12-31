@@ -39,8 +39,8 @@ internal sealed class EndToEnd
     private static string? Built(string name)
     {
         for (var at = new DirectoryInfo(AppContext.BaseDirectory); at != null; at = at.Parent)
-            if (Directory.Exists(Path.Combine(at.FullName, "src", "ChangeGraph.Cli", "bin")))
-                return Directory.EnumerateFiles(Path.Combine(at.FullName, "src", "ChangeGraph.Cli", "bin"), name, SearchOption.AllDirectories).OrderByDescending(File.GetLastWriteTimeUtc).FirstOrDefault();
+            if (Directory.Exists(Path.Combine(at.FullName, "src", "Tools", "ChangeGraph.Cli", "bin")))
+                return Directory.EnumerateFiles(Path.Combine(at.FullName, "src", "Tools", "ChangeGraph.Cli", "bin"), name, SearchOption.AllDirectories).OrderByDescending(File.GetLastWriteTimeUtc).FirstOrDefault();
         return null;
     }
 

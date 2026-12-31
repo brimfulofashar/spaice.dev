@@ -181,7 +181,9 @@ public class JobTests
         };
         app.Agent.Hold = new TaskCompletionSource();
         var plan = app.Store.PromptLine.Submit("/plan go")!;
-        while (app.Store.Activity.Running.Count == 0) app.Pump(1);
+        // Its agent is at work, and has said what the part is called.
+        var until = DateTime.UtcNow.AddSeconds(60);
+        while (!app.Store.Activity.Running.Select(app.Store.TaskBook.Task).Any(x => x is { Unnamed: false }) && DateTime.UtcNow < until) app.Pump(1);
         app.Pump();
 
         // Under the task: the part being built, which its agent has named by now, then the one that waits, each with its feature and no heading for it.
