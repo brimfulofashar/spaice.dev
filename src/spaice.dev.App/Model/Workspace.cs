@@ -33,6 +33,12 @@ public sealed class Project
     [JsonPropertyName("checks")] public List<string> Checks { get; set; } = [];
     /// <summary>How each feature's last check went (feature path → result).</summary>
     [JsonPropertyName("checked")] public Dictionary<string, FeatureCheck> Checked { get; set; } = [];
+    /// <summary>How it went when ticked features were built together last; null while that is going on, too.</summary>
+    [JsonPropertyName("together")] public TogetherCheck? Together { get; set; }
+    /// <summary>A folder on this computer, or one it sees, that each release is put into as well; null for none.</summary>
+    [JsonPropertyName("releaseTo")] public string? ReleaseTo { get; set; }
+    /// <summary>What goes there of what the build made, such as "dist"; when there is none, the release's own files.</summary>
+    [JsonPropertyName("outputs")] public List<string> Outputs { get; set; } = [];
     /// <summary>The coding agent new tasks work with, by its id (see <see cref="Services.Agents"/>); null for Claude Code.</summary>
     [JsonPropertyName("agent")] public string? Agent { get; set; }
     /// <summary>The model and effort chosen for each agent, by its id: kept when another is picked, for the tasks that carry on with it.</summary>
@@ -64,7 +70,7 @@ public sealed class Project
 }
 
 /// <summary>How the check of a feature went last, and what was recorded in it since it passed.</summary>
-public sealed class FeatureCheck
+public class FeatureCheck
 {
     /// <summary>The newest commit of the feature then; null while it hasn't been checked.</summary>
     [JsonPropertyName("commit")] public string? Commit { get; set; }
@@ -79,6 +85,36 @@ public sealed class FeatureCheck
     [JsonPropertyName("said")] public string? Said { get; set; }
     /// <summary>The tasks recorded since it last passed, oldest first.</summary>
     [JsonPropertyName("tasks")] public List<string> Tasks { get; set; } = [];
+}
+
+/// <summary>How it went when ticked features were built together, before a release.</summary>
+public sealed class TogetherCheck : FeatureCheck
+{
+    /// <summary>What was put together: each feature with its newest commit then, and what they were built on.</summary>
+    [JsonPropertyName("of")] public string Of { get; set; } = "";
+    /// <summary>What the tasks that are to make it pass know it by.</summary>
+    [JsonPropertyName("id")] public string Id { get; set; } = "";
+    /// <summary>The features that were ticked for it.</summary>
+    [JsonPropertyName("ticked")] public List<string> Ticked { get; set; } = [];
+    /// <summary>All that were put together: those, and the ones they bring along.</summary>
+    [JsonPropertyName("features")] public List<string> Features { get; set; } = [];
+    /// <summary>The release they were built on; null for the original code.</summary>
+    [JsonPropertyName("on")] public string? On { get; set; }
+    /// <summary>Why they don't pass, as the agent that was asked found out, until the user has answered.</summary>
+    [JsonPropertyName("cause")] public string? Cause { get; set; }
+    /// <summary>What it would change, and in which of them; none when the cause isn't in the code.</summary>
+    [JsonPropertyName("fix")] public List<PlanPart> Fix { get; set; } = [];
+}
+
+/// <summary>For a task that is to make features pass that failed when they were built together: what is built again once it is done.</summary>
+public sealed class Mending
+{
+    /// <summary>The build that failed: tasks with the same one are parts of one fix.</summary>
+    [JsonPropertyName("check")] public string Check { get; set; } = "";
+    [JsonPropertyName("ticked")] public List<string> Ticked { get; set; } = [];
+    [JsonPropertyName("on")] public string? On { get; set; }
+    /// <summary>The folder that has them together, for its agent to read.</summary>
+    [JsonPropertyName("folder")] public string Folder { get; set; } = "";
 }
 
 /// <summary>
@@ -194,6 +230,8 @@ public sealed class WorkTask
     [JsonPropertyName("queued")] public string? Queued { get; set; }
     /// <summary>Features (not its own parents) whose recorded work the task takes into its feature before it starts, to build on.</summary>
     [JsonPropertyName("uses")] public List<string> Uses { get; set; } = [];
+    /// <summary>For a task that is to make features pass together; null for any other.</summary>
+    [JsonPropertyName("mends")] public Mending? Mends { get; set; }
     /// <summary>The task's id in ChangeGraph, which keeps it with the repository; null until it does.</summary>
     [JsonPropertyName("cg")] public string? Cg { get; set; }
     /// <summary>The title ChangeGraph had last: when the task's is another, it was renamed here.</summary>

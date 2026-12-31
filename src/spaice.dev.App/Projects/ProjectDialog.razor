@@ -516,12 +516,7 @@
 
     async Task Browse(Avalonia.Interactivity.RoutedEventArgs e)
     {
-        if (e.Source is not AC.Control c || AC.TopLevel.GetTopLevel(c) is not { } top) return;
-        var picked = await top.StorageProvider.OpenFolderPickerAsync(new Avalonia.Platform.Storage.FolderPickerOpenOptions
-        {
-            Title = ProjectForms.PForm?.Mode switch { "clone" => "Clone into", "new" => "Create the project in", _ => "Solution folder" },
-            AllowMultiple = false,
-        });
-        if (picked is [var folder, ..] && Avalonia.Platform.Storage.StorageProviderExtensions.TryGetLocalPath(folder) is { } path) ProjectForms.PickedFolder(path);
+        var title = ProjectForms.PForm?.Mode switch { "clone" => "Clone into", "new" => "Create the project in", _ => "Solution folder" };
+        if (await FolderPicker.Ask(e, title) is { } path) ProjectForms.PickedFolder(path);
     }
 }

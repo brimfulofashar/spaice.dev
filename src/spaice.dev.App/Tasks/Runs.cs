@@ -72,7 +72,8 @@ public sealed class Runs(AppData data, Activity activity, Notices notices, TaskB
             }
             var copy = cancel.IsCancellationRequested ? null : await copies.CopyWithUses(task, p, s);
             var brief = await Task.Run(briefs.PrepareBrief(task, copy));
-            var request = new AgentRequest(folders.WorkFolder(task), Rules.WithRejection(task, text), task.Session, p.Commands, AgentMode.Edit, System: brief, Read: copy, Also: also is null ? null : folders.FolderPath(also));
+            var request = new AgentRequest(folders.WorkFolder(task), Rules.WithRejection(task, text), task.Session, p.Commands, AgentMode.Edit, System: brief, Read: copy, Also: also is null ? null : folders.FolderPath(also),
+                Beside: task.Mends is { Folder: var together } && Directory.Exists(together) ? together : null);
             result = cancel.IsCancellationRequested ? new AgentResult(task.Session, null, "Stopped.") : await agents.Ask(agent, p, request, shows, cancel.Token, task.Feature);
         }
         catch (Exception ex)

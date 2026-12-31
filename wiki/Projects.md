@@ -107,6 +107,8 @@ In the project's settings, write the commands under **Check a feature after each
 - **They run on your computer as if you had typed them,** on code an agent wrote. A test that deletes files really deletes them.
 - **If they need more than what is recorded,** [say so](#get-each-tasks-folder-ready): what you set there is done before each check too.
 
+The same commands run when you [build several features together](Publishing-and-releasing.md#build-the-features-together-first) before a release.
+
 ## Remove a project
 
 Press **Remove** or type `/project remove`. This only takes it off spaice's list: the folder and everything in it stay. Open the folder again and its recorded tasks come back.

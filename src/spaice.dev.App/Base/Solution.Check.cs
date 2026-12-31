@@ -28,17 +28,41 @@ public sealed partial class Solution
             (commit, var clashes) = Change(r => WithUses(r, feature, tip, parts));
             if (clashes.Count > 0) return (tip, clashes);
         }
+        Put(folder, commit, []);
+        return (tip, []);
+    }
+
+    /// <summary>
+    /// Puts just what a release of these features would have into such a folder, without making it. Returns the commit it is
+    /// at, and what two of them both changed, which can't be put together: the folder isn't touched then.
+    /// </summary>
+    /// <param name="on">The release it would build on; null for the original code.</param>
+    /// <param name="made">What builds make there, by path: what an earlier one left of it goes.</param>
+    public (string Commit, List<string> Clashes) PutTogether(string folder, IReadOnlyList<string> features, string? on, IReadOnlyList<string> made)
+    {
+        var (commit, clashes) = Change(r =>
+        {
+            var report = r.TrialRelease(features.Select(f => "/" + f).ToList(), on ?? Start(r).Name);
+            return report.Release.Conflicts.Count > 0 ? ("", ClashesOf(r, report)) : (r.TrialCommit(report), []);
+        });
+        if (clashes.Count == 0) Put(folder, commit, made);
+        return (commit, clashes);
+    }
+
+    /// <summary>Has a folder hold the files of a commit. What builds left there that git ignores stays, but for <paramref name="made"/>.</summary>
+    private void Put(string folder, string commit, IReadOnlyList<string> made)
+    {
         if (TaskFolder.Reopen(folder, GitDir) is { } had)
             try
             {
                 // In this order what a build changed, or left where the feature has a file now, goes back to the feature's.
                 had.MoveTo(commit);
+                TaskFolder.Clear(folder, made);
                 had.Discard();
-                return (tip, []);
+                return;
             }
             catch (Exception e) when (e is CgException or IOException or UnauthorizedAccessException) { /* made anew */ }
         TaskFolder.Make(folder, GitDir, commit);
-        return (tip, []);
     }
 
     /// <summary>

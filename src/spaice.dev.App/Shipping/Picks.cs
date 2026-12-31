@@ -1,4 +1,5 @@
 using spaice.dev.App.Base;
+using spaice.dev.App.Frame;
 using spaice.dev.App.Model;
 using static spaice.dev.App.Base.Trouble;
 
@@ -9,7 +10,7 @@ public enum Tick { None, Part, Full }
 
 /// <summary>The features that are ticked, to publish or release them, and those they bring along.</summary>
 [Part]
-public sealed class Picks(AppData data, Solutions solutions, Tree tree)
+public sealed class Picks(AppData data, Solutions solutions, Tree tree, Places places, CommandLog log)
 {
     /// <summary>
     /// Ticks a feature and every feature under it, or, when they are all ticked already, unticks them.
@@ -21,6 +22,16 @@ public sealed class Picks(AppData data, Solutions solutions, Tree tree)
         if (sub.All(data.U.Checked.Contains)) data.U.Checked.RemoveAll(sub.Contains);
         else data.U.Checked.AddRange(sub.Where(id => !data.U.Checked.Contains(id)));
         data.Commit();
+    }
+
+    /// <summary>Ticks the feature the chat is in when nothing is ticked, so that a command for the ticked ones acts on it. Says why when there is none.</summary>
+    public bool TickIfNone()
+    {
+        if (data.U.Project is not { } pid) { log.Err("Pick a project first."); return false; }
+        if (Selection(pid).Checked.Count > 0) return true;
+        if (places.Here is not { Feature.Length: > 0 } n) { log.Err("Tick features in the Features blade, or /cd to one."); return false; }
+        ToggleCheck(n.Id);
+        return true;
     }
 
     /// <summary>

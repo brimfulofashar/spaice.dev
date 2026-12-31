@@ -183,6 +183,21 @@ public sealed class LocalAgentTests : IDisposable
         Assert.DoesNotContain(said, m => m.Contains(_top));
     }
 
+    [Fact]
+    public async Task The_folder_with_features_built_together_is_there_to_be_read()
+    {
+        var together = Path.Combine(_top, "both");
+        Put("hours.html", "Open 8 till 6", together);
+        _lemonade.Uses("file_access_read", new { fileName = "together/hours.html" }).Uses("file_access_write", new { fileName = "together/hours.html", content = "x", overwrite = true }).Says("Well.");
+        await Run(Edit("Move the banner.") with { Beside = together, System = $"Read the features as they were put together, in {together}." });
+
+        Assert.Equal("Open 8 till 6", File.ReadAllText(Path.Combine(together, "hours.html")));
+        var said = FakeLemonade.Messages(_lemonade.Asked[^1]);
+        Assert.Contains("Read the features as they were put together, in together.", said[0]);
+        Assert.Contains("tool: Open 8 till 6", said);
+        Assert.Contains("tool: It didn't work: together/ is only there to be read.", said);
+    }
+
     // ---------- commands ----------
 
     [Fact]

@@ -361,16 +361,30 @@ public sealed class TaskFolder : IWorkFolder
         return problems;
     }
 
+    /// <summary>A file's or folder's path from <paramref name="folder"/>, or null when it isn't in there, or is git's.</summary>
+    public static string? Inside(string folder, string name)
+    {
+        var inside = Path.GetRelativePath(folder, Path.GetFullPath(Path.Combine(folder, name)));
+        return Path.IsPathRooted(inside) || inside is "." or ".." || inside.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal)
+            || inside.Split(Path.DirectorySeparatorChar)[0].Equals(".git", StringComparison.OrdinalIgnoreCase) ? null : inside;
+    }
+
+    /// <summary>Deletes files and folders in one of the app's own folders, such as what an earlier build made there.</summary>
+    public static void Clear(string folder, IEnumerable<string> what)
+    {
+        foreach (var path in what.Select(name => Inside(folder, name)).OfType<string>().Select(inside => Path.Combine(folder, inside)))
+            if (Directory.Exists(path)) Delete(path);
+            else if (File.Exists(path)) { File.SetAttributes(path, FileAttributes.Normal); File.Delete(path); }
+    }
+
     /// <summary>Copies files and folders that git ignores from the solution folder into another; returns those that couldn't be, with why.</summary>
     public static List<string> Copy(string from, string into, IEnumerable<string> what)
     {
         var problems = new List<string>();
         foreach (var name in what)
         {
-            var path = Path.GetFullPath(Path.Combine(from, name));
-            var inside = Path.GetRelativePath(from, path);
-            if (Path.IsPathRooted(inside) || inside is "." or ".." || inside.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal)
-                || inside.Split(Path.DirectorySeparatorChar)[0].Equals(".git", StringComparison.OrdinalIgnoreCase)) { problems.Add($"{name} (not in the solution folder)"); continue; }
+            if (Inside(from, name) is not { } inside) { problems.Add($"{name} (not in the solution folder)"); continue; }
+            var path = Path.Combine(from, inside);
             try
             {
                 if (File.Exists(path)) CopyFile(path, Path.Combine(into, inside));

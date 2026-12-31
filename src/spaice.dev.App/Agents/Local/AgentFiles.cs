@@ -12,8 +12,8 @@ namespace spaice.dev.App.Agents;
 /// </summary>
 public sealed partial class AgentFiles : AgentFileStore
 {
-    /// <summary>The names the other folders go by: the one to read, and the one to make a change asked for elsewhere in.</summary>
-    public const string Reading = "reference", Changing = "asked-change";
+    /// <summary>The names the other folders go by: the one to read, the one that has features as they were built together, and the one to make a change asked for elsewhere in.</summary>
+    public const string Reading = "reference", Together = "together", Changing = "asked-change";
 
     /// <summary>Bigger than this, a file is no source code.</summary>
     private const int TooBig = 4 << 20;
@@ -37,6 +37,7 @@ public sealed partial class AgentFiles : AgentFileStore
         var edits = request.Mode == AgentMode.Edit;
         _places = [new("", Root(request.Folder), edits)];
         if (request.Read is { Length: > 0 } read) _places.Add(new(Free(Reading), Root(read), false));
+        if (request.Beside is { Length: > 0 } beside) _places.Add(new(Free(Together), Root(beside), false));
         if (edits && request.Also is { Length: > 0 } also) _places.Add(new(Free(Changing), Root(also), true));
     }
 

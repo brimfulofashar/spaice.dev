@@ -367,9 +367,15 @@ public sealed partial class Solution
             var report = r.TrialRelease(features.Select(f => "/" + f).ToList(), on ?? Start(r).Name);
             var adds = report.Added.Select(a => a.Feature).ToHashSet(StringComparer.Ordinal);
             var had = on is null ? [] : features.Where(f => !adds.Contains(f)).Select(f => $"/{f} adds nothing: {on} has all of it");
-            return new ReleaseTrial(report.Release.Conflicts.Select(c => $"{c.Path}: {c.Name}, changed by {Maker(r, c.ChangeA)} and by {Maker(r, c.ChangeB)}").Distinct().ToList(),
-                [.. had, .. report.Warnings ?? []], report.Snapshot.Files.Count);
+            return new ReleaseTrial(ClashesOf(r, report), [.. had, .. report.Warnings ?? []], report.Snapshot.Files.Count);
         });
+
+    /// <summary>What two features of a release both changed, with their names.</summary>
+    private static List<string> ClashesOf(Repository r, ReleaseReport report)
+        => report.Release.Conflicts.Select(c => $"{c.Path}: {c.Name}, changed by {Maker(r, c.ChangeA)} and by {Maker(r, c.ChangeB)}").Distinct().ToList();
+
+    /// <summary>Writes the files of a release into a folder outside the project.</summary>
+    public void WriteRelease(string name, string folder) => Change(r => r.Export(name, folder));
 
     private static string Maker(Repository r, string change) => r.Store.HasChange(change) ? "/" + r.Store.GetChange(change).Origin : change;
 

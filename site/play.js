@@ -329,24 +329,28 @@ window.plays = {};
       return u && b ? '⇅' : u ? '↗' : b ? '↙' : '';
     };
     const what = () => all.filter(f => s.ticked.has(f) || along().includes(f));
-    const held = () => s.base ? all.filter(f => what().includes(f) || s.releases.find(r => r.name === s.base).has.includes(f)) : what();
+    const held = (base = s.base) => base ? all.filter(f => what().includes(f) || s.releases.find(r => r.name === base).has.includes(f)) : what();
     const problem = name => !name ? '' : /[^\w.-]/.test(name) ? 'Use letters, digits, - _ or .' : s.releases.some(r => r.name === name) ? `There is a release ${name} already.` : '';
+    /** What a build was of. With anything else ticked or built on, it has to be built again. */
+    const mix = base => held(base).join() + ' on ' + base;
+    const build = () => `<div class="build">${s.built === mix(s.base) ? '<p class="meta">Built together: npm run build passes.</p>' : ''}<div class="bs">${btn(s.built === mix(s.base) ? 'Build again' : 'Build together', '/build' + (s.base ? ' on ' + s.base : ''))}</div></div>`;
     const ship = () => {
       if (!s.ticked.size) return '<div class="ship"><p class="meta">Tick a feature to publish or release it.</p></div>';
       const more = along(), files = 2 + held().flatMap(f => site.find(x => x.path === f).files).length;
       const top = `<p class="meta">${s.ticked.size} ticked${more.length ? ` · ${more.length} more they build on (half ticked): ${list(more)}` : ''}</p>`;
       if (s.asking) return `<div class="ship"><b>Publish features</b><p class="meta">${many(what().length, 'feature')} to GitHub, each as its own branch with the work recorded in it so far: ${list(what())}.</p><div class="bs">${btn('Publish', '/yes', { main: true })}${btn('Cancel', '/no')}</div></div>`;
-      if (!s.naming) return `<div class="ship">${top}<div class="bs">${btn('Publish', '/publish')}${btn('Release…', '/release')}${btn('× Clear', '/untick all')}</div></div>`;
+      if (!s.naming) return `<div class="ship">${top}<div class="bs">${btn('Publish', '/publish')}${btn('Release…', '/release')}${btn('× Clear', '/untick all')}</div>${build()}</div>`;
       const bad = problem(s.name);
       return `<div class="ship">${top}<form><input type="text" data-input="name" aria-label="Release name" placeholder="Release name, for example v2" maxlength="24" autocomplete="off" spellcheck="false" value="${esc(s.name)}">
         <label class="put">Build on <select data-input="base" aria-label="Build on"><option value="">r0, the original code</option>${s.releases.map(r => `<option value="${esc(r.name)}"${r.name === s.base ? ' selected' : ''}>${esc(r.name)}</option>`).join('')}</select></label>
         ${s.base ? `<p class="meta">Keeps everything in ${esc(s.base)}, ticked or not: ${list(s.releases.find(r => r.name === s.base).has)}.</p>` : ''}
-        <p class="meta${bad ? ' warn' : ''}">${bad || `${many(files, 'file')}, and it all fits together.`}</p>
-        <div class="bs">${btn('Release', `/release ${s.name}${s.base ? ' on ' + s.base : ''}`, { main: true, off: !s.name || !!bad })}${btn('Cancel', '/no')}</div></form></div>`;
+        <p class="meta${bad ? ' warn' : ''}">${bad || `${many(files, 'file')}, and it all fits together.`}</p>${build()}
+        <input type="text" data-input="to" aria-label="Folder for releases" placeholder="Also into a folder (optional)" maxlength="60" autocomplete="off" spellcheck="false" value="${esc(s.to)}">
+        <div class="bs">${btn('Release', `/release ${s.name}${s.base ? ' on ' + s.base : ''}${s.to ? ' to ' + s.to : ''}`, { main: true, off: !s.name || !!bad })}${btn('Cancel', '/no')}</div></form></div>`;
     };
     return {
       hint: 'Tick another feature, and see what comes along with it.',
-      start() { shut = new Set(); s = { on: 'Components/Hero', ticked: new Set(['Components/Hero']), naming: false, asking: false, name: 'v2', base: '', releases: [{ name: 'v1', has: ['Banner'] }] }; },
+      start() { shut = new Set(); s = { on: 'Components/Hero', ticked: new Set(['Components/Hero']), naming: false, asking: false, name: 'v2', base: '', to: '', built: '', releases: [{ name: 'v1', has: ['Banner'] }] }; },
       view: () => `<div class="blades">${blade('features', 'Features', 'In site', tree(all, shut, s.on, f => { const m = markOf(f); return { before: tick(m, (m === 'x' ? '/untick /' : '/tick /') + f, 'Tick ' + last(f)), right: dep(f) }; })
         + `<p class="legend">Links of ${last(s.on)}: ↗ depends on · ↙ depended on by · ⇅ both</p>${ship()}`)}</div>`,
       folded: path => folding(shut)(path),
@@ -358,16 +362,24 @@ window.plays = {};
         '/publish': ['Sends the ticked features to GitHub, after asking', () => { if (!s.ticked.size) throw 'Tick a feature first.'; s.asking = true; s.naming = false; return 'Nothing is sent until you say yes.'; }],
         '/yes': ['Answers yes', () => { if (!s.asking) throw 'Nothing was asked.'; s.asking = false; return `Published ${list(what())}, each on a branch of its own.`; }],
         '/no': ['Answers no', () => { s.asking = s.naming = false; return ''; }],
+        '/build': ['Builds the ticked features together. Nothing is released', to => {
+          if (!s.ticked.size) throw 'Tick a feature first.';
+          const [on, base = ''] = to ? to.split(/\s+/) : [];
+          if (on && (on !== 'on' || !s.releases.some(r => r.name === base))) throw 'Say what to build on, for example /build on v1.';
+          s.built = mix(base);
+          return `Built ${list(what())} together${base ? ' on ' + esc(base) : ''}: npm run build passes. Nothing is released.`;
+        }],
         '/release': ['Releases the ticked features: /release v2', to => {
           if (!s.ticked.size) throw 'Tick a feature first.';
           s.asking = false;
           if (!to) { s.naming = true; return ''; }
-          const [name, on, base] = to.split(/\s+/), bad = problem(name);
+          const [, first, folder] = to.match(/^(.*?)(?:\s+to\s+(.+))?$/), [name, on, base] = first.split(/\s+/), bad = problem(name);
           if (bad) throw bad;
           if (on && (on !== 'on' || !s.releases.some(r => r.name === base))) throw 'Say what it builds on, for example /release v2 on v1.';
           s.base = base ?? '';
+          if (folder) s.to = folder === 'none' ? '' : folder;
           const has = held(); s.releases.push({ name, has }); s.naming = false; s.base = ''; s.name = 'v' + (s.releases.length + 1);
-          return `Released ${esc(name)}: ${list(what())} on ${base ? `${esc(base)}, with everything ${esc(base)} has.` : 'the original code. Nothing else from earlier releases is in it.'}`;
+          return `Released ${esc(name)}: ${list(what())} on ${base ? `${esc(base)}, with everything ${esc(base)} has.` : 'the original code. Nothing else from earlier releases is in it.'}${s.to ? ` Its files are in the folder ${esc(name)} in ${esc(s.to)}.` : ''}`;
         }, () => ['v' + (s.releases.length + 1)]],
       },
     };
