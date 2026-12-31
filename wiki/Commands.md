@@ -60,7 +60,8 @@ In the lists below, `< >` is something you fill in, `[ ]` is optional, and `|` m
 | `/project allow <command>`, `/project deny <command>` | Adds or removes a command the agent may run |
 | `/project copy [not] <file or folder>` | Adds or removes something that git ignores and each task's folder gets a copy of |
 | `/project prepare [not] <command>` | Adds or removes a command that is run in each task's new folder |
-| `/project check [not] <command>` | Adds or removes a command that has to pass after each recorded task |
+| `/project check [not] <command>` | Adds or removes a command that builds or tests the project |
+| `/project check found` | Adds the build and test commands your project's files suggest |
 | `/project remove` | Takes the project off the list. The folder stays |
 
 ## Features
@@ -91,8 +92,9 @@ In the lists below, `< >` is something you fill in, `[ ]` is optional, and `|` m
 | `/reject [<why>]` | [Turns the task down](Tasks.md#turn-a-task-down): nothing is recorded, and it stays in the list with its chat and its changes. `/reopen` brings it back |
 | `/done <move \| here>` | When a task [changed another feature's files](Tasks.md#when-a-task-changed-another-features-files): `move` records those there, `here` with this task |
 | `/handover [go \| wait \| here \| open \| drop]` | Shows the [change in another feature](Tasks.md#when-an-agent-needs-another-feature) a task waits for, or answers it. `go` makes it now, `wait` waits for the edits there, `here` makes it in this feature, `open` goes to it, `drop` goes on without it |
-| `/stop [<number> \| all]` | Stops this task's agent, or a `!` command or check. With a number, the work `/jobs` lists under it. `all` stops every agent in the project, and its checks |
-| `/check [show \| fix \| stop]` | Runs the project's check commands on this feature now. `show` says how it went last, `fix` asks the agent to make it pass, `stop` stops it |
+| `/stop [<number> \| all]` | Stops this task's agent or tests, or a `!` command or check. With a number, the work `/jobs` lists under it. `all` stops every agent in the project, and its checks |
+| `/test [fix \| stop]` | [Builds and tests](Tasks.md#test-a-task) what this task changed. `fix` asks the agent to make it pass, `stop` stops it |
+| `/check [show \| fix \| stop]` | Builds and tests this feature with everything recorded in it. `show` says how it went last, `fix` asks the agent to make it pass, `stop` stops it |
 | `/discard` | Throws away the task's edits not recorded yet, after asking. In a feature, those you made in the project's folder |
 | `/folder [open [<number>] \| show]` | Says where the task's files and the project's folder are. `open` opens the task's folder, or with a number that of the task `/jobs` lists under it; `show` puts this feature in the project's folder |
 | `/share` | Lets the task's chat go to GitHub, after asking |
@@ -130,7 +132,7 @@ In the lists below, `< >` is something you fill in, `[ ]` is optional, and `|` m
 | `/get` | Gets what others have sent to GitHub |
 | `/tick [feature]`, `/untick [feature \| all]` | Ticks or unticks a feature, with those under it |
 | `/publish` | Sends the ticked features, after asking |
-| `/build [on <release>]` | Builds the ticked features together with the project's check commands. Nothing is released |
+| `/build [on <release>]` | Builds and tests the ticked features together. Nothing is released |
 | `/build [show \| stop \| open]` | Says how it went last, stops it, or opens the folder it was built in |
 | `/build fix` | When they don't pass, has the agent find out why and which feature should change. It changes nothing yet |
 | `/build [go \| cancel]` | Starts that fix, or drops it |

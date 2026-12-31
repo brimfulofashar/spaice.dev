@@ -64,6 +64,7 @@ What each release brought is in the [notes of the releases](https://github.com/b
 |---|---|---|
 | New project | Makes a new folder from a name and a place, then goes on to describing the project. Back or Cancel removes the folder while it is still empty | `/project new <name> [in <folder>]` |
 | Open a folder | Adds a folder on this computer. An existing git repository starts from its `main` (or `master`) as it is | `/project open <folder>` |
+| Suggest how to build and test | Finds .NET solutions and projects, `package.json` and `Cargo.toml` in the project, and suggests the commands for each, with its subfolder. Shown when opening a folder and in the settings of a project without any; set and told in the chat for a clone. Nothing runs by it | `/project check found` |
 | Clone | Clones a shared project from GitHub. Its tasks come along | `/project clone <url> <folder>` |
 | Describe it, get features | Shown for every project without features. The agent gets the list of files and types, changes nothing, and proposes in one run a tree of features with purposes, files and links. You untick, rearrange, go back or ask again before anything is made | `/project describe <text>`, `suggest`, `keep`, `drop`, `move`, `create`, `back`, `cancel` |
 | Rearrange the proposal | Drag a feature into another one or between two; Alt with the arrow keys does the same | `/project move <feature> under, before or after <feature>` |
@@ -71,7 +72,7 @@ What each release brought is in the [notes of the releases](https://github.com/b
 | Ask about the project | A prompt on `main` is a question: the agent only reads. Its answer can lead on to **Plan features…** | type it on `main` |
 | Start from a newer `main` | When `main` has moved on and no feature has work, all of them can start from there. Otherwise spaice only says so | `/project start [main]` |
 | Create without features | Starts with only `main` | `/project create bare` |
-| Settings | Name, GitHub repository, agent with model and effort, the allowed commands, and what each task's folder needs beyond what is recorded: ignored files to copy in, commands to run in a new one; and the commands a feature is checked with | `/project settings`, `rename`, `remote <url or none>`, `copy [not] <file>`, `prepare [not] <command>`, `check [not] <command>` |
+| Settings | Name, GitHub repository, agent with model and effort, the allowed commands, and what each task's folder needs beyond what is recorded: ignored files to copy in, commands to run in a new one; and the commands that build and test the project | `/project settings`, `rename`, `remote <url or none>`, `copy [not] <file>`, `prepare [not] <command>`, `check [not] <command>` |
 | Remove | Takes the project off the list and leaves the folder alone. Opening it again brings its recorded tasks back | `/project remove` |
 
 Folder names are checked against Windows' rules by spaice itself, because .NET's own list lets `:` through.
@@ -113,13 +114,14 @@ Folder names are checked against Windows' rules by spaice itself, because .NET's
 | Reopen | A done task takes no prompts until it is marked as not done. Finishing it again adds a second recording | `/reopen` |
 | Reject | Closes a task that isn't wanted, without recording what it changed. It stays in the list with its chat and its edits, to look at, and takes its open sub-tasks along. Nothing waits for it any more. Marking it as not done brings its edits back. A done task can't be rejected. Its name goes along with the next push, as a log of what was turned down | `/reject [<why>]`, **Reject** |
 | Discard edits | Throws away the task's edits not recorded yet, or, in a feature, those made by hand in the solution folder | `/discard`, asks first |
-| Stop | Ends the agent's run, or a running `!command` | `/stop [<number>, all]`, Esc |
+| Stop | Ends the agent's run, or a running `!command`. Closing spaice stops them all; what they changed stays with their tasks | `/stop [<number>, all]`, Esc |
 | A folder per task | Each task works in its own copy of its feature's files, beside the app's data. It survives a restart and is removed when the task is done, rejected or deleted. The edits reach the feature, and the solution folder if it shows that feature, when the task is done | `/folder [open [<number>]]`, **Open folder** |
 | Several at once | Tasks run side by side, in one feature or several. Three agents work at once unless you change it; further prompts wait their turn. A task and its sub-tasks take turns | `/jobs most <n>` |
 | A list of all work | The top bar counts what is at work, waits, needs you or has ended, in every project. A click lists it: each task with how it is doing, what it waits for and why, with buttons to go there, open its folder or stop it. It is a drawer over the blades, which stay where they are. It closes with Esc, or when you go to a task | click the count, or `/jobs open`, `/jobs close` |
 | Work beside a feature | Icons after a feature's name say that an agent is at work there, that something waits, that something needs you, or that two tasks change the same places, with a number when there are several. Pointing at one names the tasks. A folded feature shows those of the features under it | automatic |
 | Two tasks in the same file | Said while the agents are still at work. When two open tasks change the same places, in one feature or two, both chats say so once, and it shows in the Tasks blade, the list and the top bar. Other places in the same file only show in the list. Nobody is stopped: you can stop one, or let both go on | automatic |
-| Check after recording | The project's build or test commands run on the feature after each recorded task. The tree says checking, passes or fails; a failure shows the end of what the command said, with a button to have the last task's agent fix it | `/check`, `/check show`, `fix`, `stop` |
+| Build and test a task | spaice runs the project's build and test commands on a task's work when you ask: those set for it or, without any, the allowed ones that build or test. The agent only edits. The chat shows the command and the time so far. When one fails, a button gives the agent the end of what it said | **Test**, `/test`, `/test fix`, `stop` |
+| Check a feature | The same commands on everything recorded in a feature, with the features it uses, when you ask. The tree says checking, passes or fails; a failure has a button to have the last task's agent fix it | the Check button, `/check`, `/check show`, `fix`, `stop` |
 | Handing work over | An agent that needs a change in another feature asks for it. It becomes a small task there: made by the same agent when nobody works there, after the run that is going on otherwise. With unrecorded edits there and nobody at work, you choose. The first agent then goes on by itself | `/handover [go, wait, here, open, drop]` |
 | Edits that belong elsewhere | A task that changed files that mainly belong to another feature isn't recorded until you say whether they move there or stay | `/done move`, `/done here` |
 | Sorting out clashes | Work in different places is put together. When two tasks changed the same place, the second isn't recorded: its agent gets both versions, puts them together, and the task stays open for you to look at | mark it as done again |
@@ -190,8 +192,8 @@ Files, History, the diff, "Why it changed" and "About this file" are all in this
 | Release | Makes one tagged commit from `r0`, the ticked features and what they build on, and moves `main` to it. With a GitHub repository, it is published too | `/release <name>` |
 | Build on | Starts from an earlier release instead: everything in that one stays, ticked or not | `/release <name> on <release>` |
 | Check before releasing | Shows whether the features fit together. Two that changed the same thing are named, and Release stays off until that is settled | in the release box |
-| Build together | Puts the ticked features together as a release would have them, in a separate folder, and runs the project's check commands there. Nothing is released. A failure is shown and doesn't stop a release | `/build`, `/build on <release>`, `show`, `stop`, `open` |
-| Fix features that fail together | An agent reads the features together, with the error, and says why they fail and which of them should change. You can pick another feature, go ahead or drop it. Each part becomes a task in its feature. Once those are done, the same features are built together again | **Ask … to fix it**, `/build fix`, `go`, `move <number> <feature>`, `cancel` |
+| Build together | Puts the ticked features together as a release would have them, in a separate folder, and runs the project's build and test commands there. Nothing is released. A failure is shown and doesn't stop a release | `/build`, `/build on <release>`, `show`, `stop`, `open` |
+| Fix features that fail together | An agent reads the features together, with the error, and says why they fail and which of them should change. You can pick another feature, go ahead or drop it. Each part becomes a task in its feature. Once those are done, you build the features together again | **Ask … to fix it**, `/build fix`, `go`, `move <number> <feature>`, `cancel` |
 | Release into a folder | Each release also goes into a new folder of its own at a place you choose, with or without GitHub: its files or, once the features have passed together, only what the build makes | `/release <name> to <folder> [with <path>, …]`, `to none` |
 | Get what others sent | Brings teammates' new features, their work in features you have too, their releases and their tasks. spaice also looks by itself when it opens and as you go, at most every ten minutes, and only once the project has been to GitHub | `/get` |
 | Both changed the same feature | Work in different places is put together, also when a push needs it. Where both changed the same place, both versions are kept, and a button puts them into the feature for a task to make one of them | automatic, `/problem fix` |
@@ -233,7 +235,7 @@ What is kept where:
 | History | Earlier lines, and a search through them | ↑ ↓, Ctrl+R |
 | Problem bar | What went wrong, sometimes with something to do about it | `/problem [fix or dismiss]` |
 
-All commands: `/help` `/cd` `/ls` `/project` `/feature` `/period` `/assign` `/task` `/new` `/plan` `/handover` `/done` `/reject` `/reopen` `/stop` `/discard` `/log` `/files` `/diff` `/version` `/compare` `/diffview` `/why` `/tick` `/untick` `/share` `/push` `/get` `/publish` `/build` `/release` `/yes` `/no` `/problem` `/peek` `/close` `/fold` `/unfold` `/chat` `/theme` `/jobs` `/folder` `/check` `/more` `/clear`
+All commands: `/help` `/cd` `/ls` `/project` `/feature` `/period` `/assign` `/task` `/new` `/plan` `/handover` `/done` `/reject` `/reopen` `/stop` `/discard` `/log` `/files` `/diff` `/version` `/compare` `/diffview` `/why` `/tick` `/untick` `/share` `/push` `/get` `/publish` `/build` `/release` `/yes` `/no` `/problem` `/peek` `/close` `/fold` `/unfold` `/chat` `/theme` `/jobs` `/folder` `/test` `/check` `/more` `/clear`
 
 ### 3.10 The window
 
@@ -305,9 +307,9 @@ The sections have no screenshots but pieces of the app that work, all with the s
 | 27 | A task can't be done while a sub-task is open | Agreed | |
 | 28 | One task per folder, and a folder per task. Between a task and its sub-tasks, still only one may have unrecorded edits, so a sub-task can't be added or reopened while a task above it has them | Owner | Several agents can work at once. A sub-task builds on what the task above did, so it would work without those edits, and would keep the task above from being finished |
 | 28a | When two tasks clash, the second one's own agent puts them together, and the user looks at the result before it is recorded | Owner | It knows what its work was for. Nothing is recorded that nobody has seen |
-| 28b | The project's build or test commands run on a feature after each task recorded in it. The recording stands when they fail | Agreed | Work put together without a clash can still break. Recording first keeps the others from waiting for a build |
+| 28b | The project's build and test commands can run on a feature with everything recorded in it. A recording stands when they fail | Agreed | Work put together without a clash can still break |
 | 28c | A check runs in a folder kept for the feature, with what is recorded there and in the features it uses | Agreed | A feature's own branch doesn't have the code it uses. Kept, the folder makes the next build short |
-| 28d | An agent is asked to fix a failed check only when the user says so: the one of the last task recorded | Agreed | It uses the account and opens a finished task again |
+| 28d | An agent is asked to fix what fails only when the user says so. For a feature's check that is the one of the last task recorded | Agreed | It uses the account, and opens a finished task again |
 | 28e | A feature has a role (agent, model, effort, purpose, notes), not one agent that keeps running | Agreed | Several tasks can work in one feature, each with a short conversation of its own. What is worth keeping goes into the notes |
 | 28f | A change that a task needs in another feature is recorded there, as a small linked task | Agreed | Otherwise the other feature's code ends up in the wrong branch, and a release of that feature misses it |
 | 28g | With an agent at work in the other feature, the request waits for it. With nobody there, the agent that asked makes the change itself | Owner | It knows what it needs, and nobody is in its way. An agent at work isn't interrupted, and the first one uses nothing while it waits |
@@ -329,6 +331,8 @@ The sections have no screenshots but pieces of the app that work, all with the s
 | 33c | A part that is left off holds up only those that need it, and can be finished while others are built | Agent | The other parts have nothing to do with it |
 | 34 | Reuse beats a new feature: stricter instructions, a same-name check, and "Put it in" | Owner | "This reduces reusability if new features are continuously being created" |
 | 35 | While a plan builds, its tasks can't be ticked or unticked | Agent | A part had been reopened in the middle of a build |
+| 145 | The files a task changes show while its agent is still at work | Owner | They only showed once it had ended, so a long run looked as if nothing had been done |
+| 146 | Closing spaice stops its agents. Each task says so, and keeps what was changed | Agent | An agent went on unseen after the window was closed, using the account, with nobody to show or keep what it said |
 
 ### 4.3 The agent
 
@@ -355,6 +359,11 @@ The sections have no screenshots but pieces of the app that work, all with the s
 | 132 | The server's address has a field in the settings, kept once for the computer and not with a project | Owner | Without it nothing on screen said where spaice looks, or whether anything answers there |
 | 133 | Its key stays in Lemonade's own variable | Agreed | The app's file is plain text |
 | 134 | The field is called "Local model's address", not Lemonade's | Owner | Microsoft's harness isn't tied to one server, so others can follow under the same name. For now only Lemonade works |
+| 147 | An agent only edits. spaice builds and tests, with the programs on the user's computer | Owner | An agent needed three minutes for a change and then nineteen for running every test twice. A mistake only a build finds comes out later, so some tasks need a second round |
+| 149 | Nothing is built or tested by itself. The user presses Test on a task, Check on a feature or Build together | Owner | Building was started by hand already, and tests can take minutes. Two tasks that break each other are only found when one of these is pressed |
+| 150 | A task's work is tested in the folder kept for its feature's checks, and not in its own | Agent | A task's folder is new, so every first build would take long, and what a build leaves there could be recorded with the task. The feature may also have gone on since the task began, or use others |
+| 151 | Without commands of its own for this, a project's allowed commands that build or test are used | Agent | They were allowed for just that |
+| 152 | spaice suggests a project's build and test commands from its files, for .NET, Node and Rust, and the user can change them | Owner | A project may be made with any of these or several, and naming the commands by hand is easily forgotten. They are only filled in: they run the project's own code, so running them stays the user's step |
 
 ### 4.4 Releasing and GitHub
 
@@ -369,11 +378,13 @@ The sections have no screenshots but pieces of the app that work, all with the s
 | 54 | Publishing never holds up the window, and shows how far it is | Owner | The window used to hang |
 | 55 | An optional "Build on" an earlier release, with `r0` as the default | Owner | For adding to a release or fixing an old one, without giving up decision 50. Decision 116 is the exception |
 | 56 | Two features that change the same thing stop the release until it is settled | Owner | Accepted as it is; the release box shows it beforehand |
-| 135 | The ticked features can be built and tested together before a release, with the project's check commands, in a folder of their own | Owner | Each was only checked alone. This had been suggested before and not taken up |
-| 136 | A build together that fails is a warning, not a stop | Agent | Like the check after recording. Two features that change the same thing do stop a release |
+| 135 | The ticked features can be built and tested together before a release, with the project's build and test commands, in a folder of their own | Owner | Each was only checked alone. This had been suggested before and not taken up |
+| 136 | A build together that fails is a warning, not a stop | Agent | Like a feature's check. Two features that change the same thing do stop a release |
 | 140 | When features fail together, an agent can find out where to fix it. It only reads, and the user agrees to the features it names before anything is made | Owner | It knows which features were built, what was done in them and what the command said. A fix in the wrong feature would be recorded and released there |
 | 141 | The fix is made as ordinary tasks in the features themselves, and never in the folder they were put together in | Agent | A release is made from the features, so a fix made anywhere else would be lost |
 | 142 | A fix that keeps the features apart is preferred, and one that would tie two together says so first | Agent | Features that use each other are always released together |
+| 143 | Without commands set for it, features are built together with the project's allowed commands | Owner | With commands allowed in the settings, it still said that there was nothing to build with |
+| 144 | Of the allowed commands, only those that build or test are used, after those that install packages | Agent | Others may start the app and never end, or need more after them |
 | 137 | A release can go into a folder as well, with or without GitHub | Owner | It could only go to a git repository |
 | 138 | Each release gets a new folder there, and nothing is ever replaced | Agent | What somebody else keeps there is safe |
 | 139 | What the build makes goes there only from a build of exactly these features that passed. It takes the place of the source files | Agent | Otherwise an old or broken build could go out under the release's name |
@@ -466,6 +477,7 @@ The sections have no screenshots but pieces of the app that work, all with the s
 | 113 | `bin`, `obj` and `dist` are ignored | Owner | |
 | 114 | The app is made of modules, each a folder with its logic, commands, pages and tests. A module uses only those below it, and a test checks that | Owner | One class held everything the user can do, split over many files, so features built side by side kept changing the same ones |
 | 115 | A module takes part through hooks and is found when the app starts: no file lists the modules | Agreed | A list would be changed by every new feature, which is the conflict this avoids. No plug-in files, event bus or more projects: nothing needs them |
+| 148 | All tests run with one command, in several programs at once | Agent | One after the other they need over eight minutes |
 
 ---
 
@@ -515,16 +527,20 @@ The sections have no screenshots but pieces of the app that work, all with the s
 - An agent decides for itself when to ask. One that edits another feature's files instead is noticed when its task is marked as done, and only for files that have a feature as their label.
 - A task made in the solution folder, from before each had a folder of its own, can't hand work over.
 - A task's folder has only what is recorded. What git ignores has to be named in the project's settings.
-- Two tasks that change different places can still break each other, for example by both adding a method of one name. Only the project's check commands find that, and only as far as they test it.
+- Two tasks that change different places can still break each other, for example by both adding a method of one name. Only the project's build and tests find that, when you run them and as far as they test it.
+- Build and test commands are suggested for .NET, Node and Rust only, and from files at most three folders deep. For anything else you name them.
 - In a project with more than 6,000 files, the original code isn't mapped: the agent gets the list of files without their types, and only recorded work links features.
-- A check runs on the feature that a task was recorded in. Features that use that one aren't checked again until something is recorded in them, or `/check` is typed there.
-- A check that waited or ran when spaice was closed isn't taken up again.
+- Nothing reminds you to test. A task can be recorded, and a feature released, without a test ever having run.
+- A check is of one feature. Those that use it have to be checked on their own.
+- A test or check that waited or ran when spaice was closed isn't taken up again, and after a restart a failed task has to be tested again before its agent can be asked to fix it.
+- An agent can't try anything while it works. That its work doesn't build shows only when you test it.
+- An agent isn't kept from building all the same where its own settings allow it. It is only told not to.
 
 **Features and releases**
 - ChangeGraph can miss a link it can't see in the code: reflection, configuration, ids shared between files.
 - When a newer ChangeGraph reads a file better than the one that recorded it, the first edit of that file lists more changes than were made. Nothing is lost, but two features that both do this to one file get a conflict.
 - Two features that work alone can still break each other. **Build together** finds that before a release, but only when you press it, and only as far as the project's commands test it.
-- Fixing features that fail together has only been tested with a stand-in for the agent. The agent can't run the build on them itself. Whether its fix helped shows when they are built together again, once its task is done.
+- Fixing features that fail together has only been tested with a stand-in for the agent. The agent can't run the build on them itself. Whether its fix helped shows when you build them together again.
 - A release that has been made can't be put into a folder later.
 - A feature that a teammate deleted on GitHub stays in your project until you delete it there too.
 - Bringing back a deleted feature needs `cg op undo`.
@@ -586,6 +602,7 @@ The sections have no screenshots but pieces of the app that work, all with the s
 | Nine tests failed after switching branches | Git had changed the line endings | Decision 107 |
 | A plan seemed to be waiting although its part was finished | It waited for notes to be saved | Decision 60 |
 | Three libraries were missing from the repository for a while | `external` was on the ignore list, so git skipped them without a word | Decision 108 |
+| A task had been at work for a quarter of an hour, with no files to see. Closing spaice didn't end it | The folder was only looked at when a run ended; the agent ran all tests twice; and an agent is a program of its own, which closing the window left alone | The folder is looked at during the run, the agent doesn't test any more (you do, with a button), and closing stops every agent |
 
 ---
 

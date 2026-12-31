@@ -27,8 +27,8 @@
         else
         {
             <Button Classes="ghost" OnClick='() => CommandList.Click("/build" + on)'
-                    ToolTip.Tip="@(Project.Checks.Count == 0 ? "Build the ticked features together before you release them. First name the commands to do it with, in the project's settings under “Check a feature”"
-                        : $"Put the ticked features together as a release would have them, in a folder of their own, and run {string.Join(", ", Project.Checks)} there. Nothing is released (/build)")"><Icon Of="Icons.Working" Text="@(state == CheckState.None ? "Build together" : "Build again")" /></Button>
+                    ToolTip.Tip="@(BuildsWith.Problem(Project) is { } nothing ? "Build the ticked features together before you release them. " + nothing
+                        : $"Put the ticked features together as a release would have them, in a folder of their own, and run {string.Join(", ", BuildsWith.Commands(Project))} there. Nothing is released (/build)")"><Icon Of="Icons.Working" Text="@(state == CheckState.None ? "Build together" : "Build again")" /></Button>
         }
         @if (state == CheckState.Failed)
         {

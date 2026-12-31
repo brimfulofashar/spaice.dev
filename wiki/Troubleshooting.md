@@ -58,9 +58,9 @@ The agent didn't finish putting two versions together. Press the button in the m
 
 The task's folder has only what is recorded. [Say what else it needs](Projects.md#get-each-tasks-folder-ready) in the project's settings, or run a command there with `!`, for example `!npm install`, while the task is open.
 
-### "… doesn't pass in /…" after a task is done
+### "… doesn't pass in /…"
 
-The project's check failed with that task recorded. Your work is safe. [Here's what you can do](Tasks.md#when-the-check-fails).
+The feature's build or tests failed with everything that is recorded in it. Your work is safe. [Here's what you can do](Tasks.md#check-a-feature).
 
 ### "… doesn't pass with … together"
 
@@ -68,11 +68,11 @@ The features each work alone, but not with each other. Nothing is lost, and noth
 
 ### "… can't be run in /…"
 
-spaice couldn't start one of the project's check commands. Look for a typing mistake in the project's settings, and try the command in a terminal. If you installed the program just now, restart spaice.
+spaice couldn't start one of the commands the project is built and tested with. Look for a typing mistake in the project's settings, and try the command in a terminal. If you installed the program just now, restart spaice.
 
-### A check never ends
+### A test or check never ends
 
-It may be waiting for something, such as a program that keeps running until you close it. Type `/check stop`, and use a command that ends by itself.
+It may be waiting for something, such as a program that keeps running until you close it. Type `/test stop` for a task or `/check stop` for a feature, and use a command that ends by itself.
 
 ### "Build these features together first"
 
@@ -85,6 +85,20 @@ spaice doesn't replace what is in a release's folder. Give the release another n
 ### "The agent is working on this task"
 
 Wait until it's finished, or type `/stop`. To start something else meanwhile, type `/new`.
+
+### The agent takes very long
+
+Click the task: the Changes blade lists what it has changed so far, and the last lines of its chat say what is going on. If the files are done, you can type `/stop` and mark the task as done: its changes are kept.
+
+If the agent runs tests itself, which spaice tells it not to, look at your project's own instructions for agents, such as `AGENTS.md`: they may ask for that.
+
+### The tests take very long
+
+Set a quicker command under **Build and test with** in the [project's settings](Projects.md#choose-how-to-build-and-test).
+
+### "This isn't tested: … can't be run"
+
+spaice couldn't start one of the commands the project is built and tested with. Look for a typing mistake in the project's settings, and try the command in a terminal. Nothing waits for this: you can finish the task.
 
 ### The agent answers but changes nothing
 

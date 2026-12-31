@@ -37,7 +37,10 @@ public sealed class Workers(AppData data, Activity activity, Solutions solutions
         => data.D.Tasks.Find(t => t.Project == projectId && !book.IsQuestion(t) && IsBusy(t) && among?.Invoke(t) != false) is not { } t ? null
             : activity.IsRecording(t.Id) ? $"“{t.Title}” is being recorded. Wait a moment for it to finish."
             : activity.IsClosing(t.Id) ? $"“{t.Title}” {ClosingText(t)}. Wait a moment for it to finish."
-            : $"{AgentOf(t).Name} is working on “{(MakerOf(t) ?? t).Title}”. Wait for it to finish, or stop it.";
+            : (activity.IsTesting(t.Id) ? $"“{t.Title}” is being tested" : $"{AgentOf(t).Name} is working on “{(MakerOf(t) ?? t).Title}”") + ". Wait for it to finish, or stop it.";
+
+    /// <summary>What goes on for a task whose files have to be left alone, for a message: “Claude Code is working on this task”.</summary>
+    public string OnIt(WorkTask t) => activity.IsTesting(t.Id) ? "This task is being tested" : AgentOf(t).Name + " is working on this task";
 
     /// <summary>
     /// Whether the solution folder is in use, by an agent or by a recording: nothing else may change its files then. Tasks

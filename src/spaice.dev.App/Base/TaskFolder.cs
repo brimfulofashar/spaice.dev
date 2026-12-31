@@ -183,6 +183,24 @@ public sealed class TaskFolder : IWorkFolder
         return new(files, edited, git.FilesOf(Commit));
     }
 
+    /// <summary>
+    /// Reads the edits anew while an agent goes on making them, and nobody waits for it: what was read before is there until
+    /// then. Returns whether they are different now. An agent that commits there hides its edits until its run ends (see
+    /// <see cref="HoldHead"/>), so what was read before it did stays.
+    /// </summary>
+    public bool Glance()
+    {
+        var git = GitRepo.Open(Folder);
+        if (git.HeadCommit != Commit) return false;
+        var look = (Files: git.FilesOnDisk(out var edited), Edited: edited, Base: git.FilesOf(Commit));
+        lock (_gate)
+        {
+            var same = _look is { } had && had.Edited.ToHashSet(StringComparer.Ordinal).SetEquals(edited) && edited.TrueForAll(p => had.Files.IdOf(p) == look.Files.IdOf(p));
+            _look = look;
+            return !same;
+        }
+    }
+
     public void LookAgain()
     {
         lock (_gate)
@@ -195,6 +213,9 @@ public sealed class TaskFolder : IWorkFolder
     public List<string> DirtyFiles() => Look().Edited;
 
     public bool IsDirty => DirtyFiles().Count > 0;
+
+    /// <summary>What tells these edits from any others: the same ones on the same commit have the same.</summary>
+    public string EditsId => Look() is var (files, edited, _) ? string.Join('\n', edited.Order(StringComparer.Ordinal).Select(p => $"{p} {files.IdOf(p)}").Prepend(Commit)) : "";
 
     public string? DiskText(string path) => Look().Files is var files && files.ContainsKey(path) ? files[path] : null;
 

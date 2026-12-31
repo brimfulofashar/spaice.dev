@@ -26,6 +26,12 @@ public sealed class ProjectForm
     public string Prepare { get; set; } = "";
     /// <summary>Commands that have to pass with everything recorded in a feature, one per line.</summary>
     public string Checks { get; set; } = "";
+    /// <summary>Those that were filled in from the project's files; see <see cref="CommandFinder"/>.</summary>
+    public string Found { get; set; } = "";
+    /// <summary>Whether they still are as they were filled in, or empty as they began.</summary>
+    public bool ChecksAsFound => CommandCatalog.Lines(Checks).SequenceEqual(CommandCatalog.Lines(Found));
+    /// <summary>How often the files were looked at: only what the last look finds counts.</summary>
+    public int Looks { get; set; }
 
     /// <summary>The coding agent's id.</summary>
     public string Agent { get; set; } = AgentCatalog.Claude.Id;

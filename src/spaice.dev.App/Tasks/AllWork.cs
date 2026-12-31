@@ -40,6 +40,7 @@ public sealed class AllWork(AppData data, Activity activity, Solutions solutions
             _ when agents.IsWaiting(t.Id) => "waiting for its turn",
             _ when activity.IsPlanning(t.Id) => "planning",
             _ when activity.IsRecording(t.Id) => "recording",
+            _ when activity.IsTesting(t.Id) => "testing",
             _ => book.IsQuestion(t) ? "answering" : "working",
         };
         return $"{state}: {OneLine(t.Title, 60)}" + (where is null ? "" : " in " + where);
@@ -99,8 +100,9 @@ public sealed class AllWork(AppData data, Activity activity, Solutions solutions
     {
         if (activity.IsRunning(t.Id))
         {
+            var what = activity.IsTesting(t.Id) ? "tests" : "agent";
             activity.Stop(t.Id);
-            return "Stopping the agent. What it already changed stays in the task's folder.";
+            return $"Stopping the {what}. What was already changed stays in the task's folder.";
         }
         if (plans.PartsAtWork(t) is { Count: > 0 } parts)
         {

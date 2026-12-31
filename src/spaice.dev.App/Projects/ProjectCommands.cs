@@ -4,6 +4,7 @@ using spaice.dev.App.Checks;
 using spaice.dev.App.Features;
 using spaice.dev.App.Frame;
 using spaice.dev.App.Model;
+using spaice.dev.App.Tasks;
 using VersionControl.Storage;
 using static spaice.dev.App.Base.Trouble;
 using static spaice.dev.App.Base.Words;
@@ -13,11 +14,11 @@ namespace spaice.dev.App.Projects;
 /// <summary>The /project command: shows and changes the picked project. Adding one, and planning its features, is in <see cref="ProjectDialogCommands"/>.</summary>
 [Part]
 public sealed class ProjectCommands(AppData data, Solutions solutions, CommandLog log, FeatureChecks checks, FeatureEdits features, ProjectForms forms,
-    ProjectDialogCommands dialog, LocalServer server) : ICommands
+    ProjectDialogCommands dialog, LocalServer server, CommandFinder finder) : ICommands
 {
     public IEnumerable<SpaiceCommand> Commands =>
     [
-        new(120, "project", "[<what> …]", "Show the project. new <name> [in <folder>], open <folder>, clone <url> <folder>, settings, rename <name>, remote <url | none>, agent <claude | codex | antigravity | local>, model <name | default>, effort <level | default>, server <address | usual> (where Lemonade runs local models, for all projects), allow|deny <command>, copy [not] <file> (into each task's folder, for one git ignores), prepare [not] <command> (run in each new one), check [not] <command> (has to pass after each recorded task), plan [<text>] (plan features for it), start [main] (where features start), remove; while adding or planning: describe <text>, suggest, keep|drop <feature>, move <feature> under|before|after <feature>, create [bare], back, cancel", CmdProject, Options),
+        new(120, "project", "[<what> …]", "Show the project. new <name> [in <folder>], open <folder>, clone <url> <folder>, settings, rename <name>, remote <url | none>, agent <claude | codex | antigravity | local>, model <name | default>, effort <level | default>, server <address | usual> (where Lemonade runs local models, for all projects), allow|deny <command>, copy [not] <file> (into each task's folder, for one git ignores), prepare [not] <command> (run in each new one), check [not] <command> (what /test, /check and /build run; found takes those the project's files suggest), plan [<text>] (plan features for it), start [main] (where features start), remove; while adding or planning: describe <text>, suggest, keep|drop <feature>, move <feature> under|before|after <feature>, create [bare], back, cancel", CmdProject, Options),
     ];
 
     /// <summary>What can follow /project.</summary>
@@ -25,7 +26,7 @@ public sealed class ProjectCommands(AppData data, Solutions solutions, CommandLo
     {
         var agent = Roles.AgentOf(solutions.Proj(data.U.Project));
         return ["new ", "open ", "clone ", "settings", "rename ", "remote ", .. AgentCatalog.All.Select(a => "agent " + a.Id), "model default", .. agent.Models.Select(m => "model " + m), "server ", "server usual",
-            "effort default", .. agent.Efforts.Select(x => "effort " + x), "allow ", "deny ", "copy ", "copy not ", "prepare ", "prepare not ", "check ", "check not ", "remove", "plan", "start", "start main",
+            "effort default", .. agent.Efforts.Select(x => "effort " + x), "allow ", "deny ", "copy ", "copy not ", "prepare ", "prepare not ", "check ", "check found", "check not ", "remove", "plan", "start", "start main",
             "describe ", "suggest", .. dialog.Planned(typed), "create", "create bare", "back", "cancel"];
     }
 
@@ -45,6 +46,7 @@ public sealed class ProjectCommands(AppData data, Solutions solutions, CommandLo
         else if (verb is not ("settings" or "rename" or "remote" or "agent" or "model" or "effort" or "allow" or "deny" or "copy" or "prepare" or "check" or "remove"))
             log.Err("/project [new | open | clone | settings | rename | remote | agent | model | effort | server | allow | deny | remove | plan | start | describe | suggest | keep | drop | move | create | back | cancel]");
         else if (p is null) log.Err("Pick a project first.");
+        else if (verb == "check" && rest.Equals("found", StringComparison.OrdinalIgnoreCase)) return CheckFound(p);
         else Change(p, verb, rest);
         return Done;
     }
@@ -82,7 +84,7 @@ public sealed class ProjectCommands(AppData data, Solutions solutions, CommandLo
         if (p is null) { log.Out(data.D.Projects.Count == 0 ? "No projects yet: /project new <name>, /project open <folder> or /project clone <url> <folder>." : "No project is picked: /cd <project>:"); return; }
         log.Out($"{p.Name}:  {p.Folder}\nGitHub: {p.Remote ?? "none (/project remote <url>)"}\nAgent: {Roles.AgentLine(p)}{(Roles.AgentOf(p).Server is null ? "" : $"\nLocal model's address: {Lemonade.Here.Shown}")}\nAllowed commands: " + (p.Commands.Count > 0 ? string.Join(", ", p.Commands) : "none (/project allow <command>)")
             + (p.Copies.Count > 0 ? "\nCopied to each task's folder: " + string.Join(", ", p.Copies) : "") + (p.Prepare.Count > 0 ? "\nRun in each task's new folder: " + string.Join(", ", p.Prepare) : "")
-            + (p.Checks.Count > 0 ? "\nChecked after each recorded task with: " + string.Join(", ", p.Checks) : ""));
+            + (p.Checks.Count > 0 ? "\nBuilt and tested with: " + string.Join(", ", p.Checks) : ""));
     }
 
     private void Remote(Project p, string rest)
@@ -161,11 +163,26 @@ public sealed class ProjectCommands(AppData data, Solutions solutions, CommandLo
         if (verb == "check")
         {
             checks.SetChecks(p, list);
-            log.Out(list.Count > 0 ? $"Checked after each recorded task with: {string.Join(", ", list)}. /check checks this feature now." : "Features aren't checked: /project check <command>, e.g. /project check dotnet test");
+            log.Out(CheckedWith(p));
             return;
         }
         log.Out((verb == "copy" ? "Copied to each task's folder: " : "Run in each task's new folder: ")
             + (list.Count > 0 ? string.Join(", ", list) : verb == "copy" ? "nothing (/project copy <file or folder>, for one git ignores)" : "nothing (/project prepare <command>)"));
+    }
+
+    private static string CheckedWith(Project p)
+        => p.Checks.Count > 0 ? $"Built and tested with: {string.Join(", ", p.Checks)}. /test runs them on the picked task, /check on this feature."
+            : BuildsWith.Commands(p) is { Count: > 0 } allowed ? $"Built and tested with the allowed commands for that: {string.Join(", ", allowed)}."
+            : "There is nothing to build and test with: /project check <command>, e.g. /project check dotnet test, or /project check found for those the project's files suggest";
+
+    /// <summary>/project check found: builds and tests with what the project's files say, besides what is there.</summary>
+    private async Task CheckFound(Project p)
+    {
+        var found = await finder.Of(p);
+        if (found.Count == 0) { log.Err("The project's files don't say how it is built or tested: spaice knows .NET, Node and Rust. Name the commands: /project check <command>"); return; }
+        checks.SetChecks(p, p.Checks.Union(found).ToList());
+        log.Out(CheckedWith(p));
+        data.Commit();
     }
 
     /// <summary>/project start: says where features start; with main (or, while adding a project, r0) it says where they should.</summary>

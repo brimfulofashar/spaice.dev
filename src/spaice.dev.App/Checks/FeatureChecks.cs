@@ -5,7 +5,6 @@ using spaice.dev.App.Base;
 using spaice.dev.App.Frame;
 using spaice.dev.App.Model;
 using spaice.dev.App.Tasks;
-using Activity = spaice.dev.App.Base.Activity;
 using static spaice.dev.App.Base.Trouble;
 using static spaice.dev.App.Base.Words;
 
@@ -23,23 +22,24 @@ public enum CheckState
     Failed,
 }
 
-/// <summary>Two tasks' work can be put together without a clash and still not work together. So the project's build or test commands run on a feature after each task that is recorded in it, in a folder of their own: the feature's recorded files, with those of the features it uses.</summary>
+/// <summary>Two tasks' work can be put together without a clash and still not work together. So the user can have the project's build and test commands run on a feature, in a folder of their own: the feature's recorded files, with those of the features it uses.</summary>
 [Part]
-public sealed partial class FeatureChecks(AppData data, Activity activity, Tidier tidier, Notices notices, Solutions solutions, Tree tree, TaskBook book, Places places,
+public sealed partial class FeatureChecks(AppData data, Tidier tidier, Notices notices, Solutions solutions, Tree tree, TaskBook book, Places places,
     Workers workers, Navigation go, Reopening reopening, Prompts prompts) : IFollowsProjects, IFollowsTasks
 {
     /// <summary>A check that is going on, or that waits for its turn: of a feature, or of several together before a release.</summary>
     public sealed class CheckRun
     {
         public required string Project { get; init; }
-        /// <summary>Null when it is of several features together.</summary>
+        /// <summary>The feature whose recorded work is checked; null when it is of a task that isn't recorded yet, or of several features together.</summary>
         public string? Feature { get; init; }
+        /// <summary>The task whose work is tested before it is recorded (see TaskChecks).</summary>
+        public string? Task { get; init; }
+        public bool IsTogether => Feature is null && Task is null;
         /// <summary>What is checked, for the user.</summary>
         public required string Name { get; init; }
         /// <summary>Does it. Returns why it couldn't be done, if so.</summary>
         public required Func<CheckRun, Project, Solution, Task<string?>> Work { get; init; }
-        /// <summary>The tasks it is told in: those recorded since it was asked for.</summary>
-        public List<string> Tell { get; } = [];
         /// <summary>The command that is running.</summary>
         public string? Command { get; set; }
         public CancellationTokenSource Cancel { get; } = new();
@@ -85,8 +85,9 @@ public sealed partial class FeatureChecks(AppData data, Activity activity, Tidie
     {
         var root = Path.Combine(data.DataFolder, "checks");
         if (!Directory.Exists(root)) return;
-        var kept = data.D.Projects.Where(p => p.Checks.Count > 0)
-            .SelectMany(p => p.Checked.Where(c => c.Value.Time > Now - CheckFolderDays * Day).Select(c => CheckFolder(p.Id, c.Key))
+        var since = DateTime.UtcNow.AddDays(-CheckFolderDays);
+        var kept = data.D.Projects.Where(p => BuildsWith.Commands(p).Count > 0)
+            .SelectMany(p => (solutions.Sol(p.Id)?.WorkFeatures() ?? []).Select(f => CheckFolder(p.Id, f.Name)).Where(f => Directory.GetLastWriteTimeUtc(f) > since)
                 .Concat(p.Together?.Time > Now - CheckFolderDays * Day ? [TogetherFolder(p.Id)] : [])).ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var folder in Directory.EnumerateDirectories(root).SelectMany(Directory.EnumerateDirectories).Where(f => !kept.Contains(f) && !kept.Any(k => PartsFolder(k).Equals(f, StringComparison.OrdinalIgnoreCase))).ToList())
             RemoveCheckFolder(folder, []);
@@ -94,17 +95,20 @@ public sealed partial class FeatureChecks(AppData data, Activity activity, Tidie
 
     // ---------- how a feature stands ----------
 
-    /// <summary>All that runs in a check: what gets a new folder ready comes first, since a task may have changed what that installs.</summary>
-    public static List<string> CheckCommands(Project p) => p.Checks.Count == 0 ? [] : [.. p.Prepare, .. p.Checks];
-
     public CheckState CheckOf(Project p, string feature)
     {
         var i = _checks.FindIndex(c => c.Project == p.Id && c.Feature == feature);
         if (i >= 0) return i == 0 ? CheckState.Running : CheckState.Waiting;
-        if (!p.Checked.TryGetValue(feature, out var last) || last.Commit is null || last.With != string.Join('\n', CheckCommands(p))) return CheckState.None;
+        if (!p.Checked.TryGetValue(feature, out var last) || last.Commit is null || last.With != string.Join('\n', BuildsWith.All(p))) return CheckState.None;
         // One that failed stays so until it is checked again, whatever was recorded since.
-        return last.Failed is not null ? CheckState.Failed : solutions.Sol(p.Id)?.Feature(feature)?.Tip == last.Commit ? CheckState.Passed : CheckState.None;
+        return last.Failed is not null ? CheckState.Failed : IsAsChecked(p, feature) ? CheckState.Passed : CheckState.None;
     }
+
+    /// <summary>Whether nothing was recorded in a feature since it was checked.</summary>
+    private bool IsAsChecked(Project p, string feature) => solutions.Sol(p.Id)?.Feature(feature)?.Tip == p.Checked.GetValueOrDefault(feature)?.Commit;
+
+    /// <summary>Whether a feature fails its check as it is now, for a reason that can be in its code.</summary>
+    public bool CanFix(Project p, string feature) => CheckOf(p, feature) == CheckState.Failed && p.Checked[feature].Code is not null && IsAsChecked(p, feature);
 
     /// <summary>How a feature stands with its check, in a line; null when there is nothing to say.</summary>
     public string? CheckText(Project p, string feature)
@@ -112,8 +116,8 @@ public sealed partial class FeatureChecks(AppData data, Activity activity, Tidie
         {
             CheckState.Running => $"Checking /{feature}" + (_checks[0].Command is { } now ? $": {now}…" : "…"),
             CheckState.Waiting => $"/{feature} is checked after {_checks[0].Name}.",
-            CheckState.Passed => $"/{feature} passes its check ({string.Join(", ", p.Checks)}; {When(p.Checked[feature].Time)}).",
-            CheckState.Failed => $"{HowItFailed(p.Checked[feature])} in /{feature} ({When(p.Checked[feature].Time)}).",
+            CheckState.Passed => $"/{feature} passes its check ({string.Join(", ", BuildsWith.Commands(p))}; {When(p.Checked[feature].Time)}).",
+            CheckState.Failed => $"{HowItFailed(p.Checked[feature])} in /{feature} ({When(p.Checked[feature].Time)}).{(IsAsChecked(p, feature) ? "" : " Something was recorded since, so check it again.")}",
             _ => null,
         };
 
@@ -134,15 +138,13 @@ public sealed partial class FeatureChecks(AppData data, Activity activity, Tidie
 
     // ---------- checking ----------
 
-    /// <summary>After a recording: has the feature checked with it, when the project has commands for that.</summary>
+    /// <summary>Notes what was recorded since a feature last passed: whoever is to fix it gets to know.</summary>
     public Task Completed(WorkTask t, Recording? made)
     {
-        if (made is null || solutions.Proj(t.Project) is not { Checks.Count: > 0 } p) return Task.CompletedTask;
-        var feature = t.Feature;
-        if (!p.Checked.TryGetValue(feature, out var last)) p.Checked[feature] = last = new FeatureCheck();
+        if (made is null || solutions.Proj(t.Project) is not { } p || BuildsWith.Commands(p).Count == 0) return Task.CompletedTask;
+        if (!p.Checked.TryGetValue(t.Feature, out var last)) p.Checked[t.Feature] = last = new FeatureCheck();
         last.Tasks.Remove(t.Id);
         last.Tasks.Add(t.Id);
-        CheckSoon(p, feature).Tell.Add(t.Id);
         data.Commit();
         return Task.CompletedTask;
     }
@@ -164,7 +166,10 @@ public sealed partial class FeatureChecks(AppData data, Activity activity, Tidie
 
     /// <summary>The check of several features together that is going on in a project, or waits, with the one it waits for; null when there is none.</summary>
     public (CheckRun Run, CheckRun? After)? TogetherIn(string projectId)
-        => _checks.Find(c => c.Project == projectId && c.Feature is null) is { } run ? (run, run == _checks[0] ? null : _checks[0]) : null;
+        => _checks.Find(c => c.Project == projectId && c.IsTogether) is { } run ? (run, run == _checks[0] ? null : _checks[0]) : null;
+
+    /// <summary>What a check waits for; null when it is going on.</summary>
+    public CheckRun? Before(CheckRun run) => _checks.FirstOrDefault() is { } first && first != run ? first : null;
 
     private async Task RunChecks()
     {
@@ -174,12 +179,10 @@ public sealed partial class FeatureChecks(AppData data, Activity activity, Tidie
             string? why = null;
             try
             {
-                if (!run.Cancel.IsCancellationRequested && solutions.Proj(run.Project) is { Checks.Count: > 0 } p && solutions.Sol(p.Id) is { } s) why = await run.Work(run, p, s);
+                if (!run.Cancel.IsCancellationRequested && solutions.Proj(run.Project) is { } p && BuildsWith.Commands(p).Count > 0 && solutions.Sol(p.Id) is { } s) why = await run.Work(run, p, s);
             }
             catch (Exception e) when (IsTrouble(e)) { why = e.Message; }
             _checks.Remove(run);
-            if (why is not null && !run.Cancel.IsCancellationRequested)
-                foreach (var t in run.Tell.Select(book.Task).OfType<WorkTask>()) t.Say("note", $"{run.Name} isn't checked: {why}");
             run.Ended.TrySetResult(why);
             data.Commit();
         }
@@ -190,28 +193,42 @@ public sealed partial class FeatureChecks(AppData data, Activity activity, Tidie
     {
         var (feature, cancel) = (run.Feature!, run.Cancel.Token);
         if (!p.Checked.TryGetValue(feature, out var last)) p.Checked[feature] = last = new FeatureCheck();
-        // Those recorded from here on may not be in it, and are checked after this.
+        // Those recorded from here on may not be in it.
         var tasks = last.Tasks.ToList();
-        var commands = CheckCommands(p);
-        var folder = CheckFolder(p.Id, feature);
-        var time = Stopwatch.StartNew();
         await tidier.Tidying;
         if (cancel.IsCancellationRequested) return null;
-        var (tip, clashes) = await Task.Run(() =>
-        {
-            var made = s.PutRecorded(folder, feature, FeatureMap.AllUses(s, feature).Count > 0 ? PartsFolder(folder) : null);
-            if (made.Clashes.Count == 0) TaskFolder.Copy(p.Folder, folder, p.Copies);
-            return made;
-        });
+        var (tip, clashes) = await Task.Run(() => Put(p, s, feature));
         if (clashes.Count > 0) return $"it and a feature it uses both changed {string.Join("; ", clashes.Take(5))}.";
-
-        var failedBefore = last.Failed is not null;
-        if (!await Try(run, folder, commands, last)) return null;
+        if (!await Try(run, CheckFolder(p.Id, feature), BuildsWith.All(p), last)) return null;
         last.Commit = tip;
         if (last.Failed is null) last.Tasks.RemoveAll(tasks.Contains);
-        Tell(run, p, last, failedBefore, tasks, $"{Math.Max(1, Math.Round(time.Elapsed.TotalSeconds))} s");
         return null;
     }
+
+    /// <summary>Puts what is recorded in a feature in its folder, with a task's work that isn't yet, if one is given.</summary>
+    private (string Tip, List<string> Clashes) Put(Project p, Solution s, string feature, TaskFolder? work = null)
+    {
+        var folder = CheckFolder(p.Id, feature);
+        var made = s.PutRecorded(folder, feature, FeatureMap.AllUses(s, feature).Count > 0 ? PartsFolder(folder) : null, work);
+        if (made.Clashes.Count > 0) return made;
+        TaskFolder.Copy(p.Folder, folder, p.Copies);
+        Directory.SetLastWriteTimeUtc(folder, DateTime.UtcNow);   // it is in use: see Starts
+        return made;
+    }
+
+    /// <summary>Tests a task's work before it is recorded, on what its feature has by now. Returns why it couldn't be, if so.</summary>
+    public async Task<string?> TryWork(CheckRun run, Project p, Solution s, string feature, TaskFolder work, FeatureCheck result)
+    {
+        await tidier.Tidying;
+        if (run.Cancel.IsCancellationRequested) return null;
+        var (_, clashes) = await Task.Run(() => Put(p, s, feature, work));
+        if (clashes.Count > 0) return $"others changed the same places in {string.Join(", ", clashes.Take(5))} meanwhile.";
+        await Try(run, CheckFolder(p.Id, feature), BuildsWith.All(p), result);
+        return null;
+    }
+
+    /// <summary>How long something took: “42 s”, “3 min”.</summary>
+    public static string Lasted(TimeSpan time) => time.TotalSeconds < 100 ? $"{Math.Max(1, Math.Round(time.TotalSeconds))} s" : $"{Math.Round(time.TotalMinutes)} min";
 
     /// <summary>Runs commands in a folder, up to the first that doesn't pass, and notes how it went. Returns false, with nothing noted, when it was stopped.</summary>
     public async Task<bool> Try(CheckRun run, string folder, List<string> commands, FeatureCheck result)
@@ -249,29 +266,6 @@ public sealed partial class FeatureChecks(AppData data, Activity activity, Tidie
         return text.Length > 6000 ? "…" + text[^6000..] : text;
     }
 
-    /// <summary>Says how a check went: in the tasks it was for, and above the blades when it didn't pass.</summary>
-    private void Tell(CheckRun run, Project p, FeatureCheck last, bool failedBefore, List<string> tasks, string took)
-    {
-        var told = run.Tell.Select(book.Task).OfType<WorkTask>().ToList();
-        if (told.Count == 0) return;
-        if (last.Failed is null)
-        {
-            foreach (var t in told) t.Say("note", $"Checked /{run.Feature} with this recorded: {string.Join(", ", p.Checks)} {(p.Checks.Count == 1 ? "passes" : "pass")}{(failedBefore ? " again" : "")} ({took}).");
-            return;
-        }
-        var since = tasks.Select(book.Task).OfType<WorkTask>().Select(t => $"“{t.Title}”").ToList();
-        var more = last.Code is null ? " The project's settings have the commands."
-            : failedBefore ? " It didn't pass before this was recorded, either."
-            : since.Count > 1 ? $" Recorded since it last passed: {string.Join(", ", since)}." : "";
-        foreach (var t in told)
-            t.Say("error", $"Checked /{run.Feature} with this recorded: {HowItFailed(last)} ({(last.Code is { } code ? $"code {code}, " : "")}{took}).{more}" + (SaidLast(last) is { Length: > 0 } said ? "\n\n" + said : ""));
-        // Not over a dialog, which would take it for its own.
-        if (activity.InDialog) return;
-        var id = p.Id;
-        var text = $"{HowItFailed(last)} in /{run.Feature} with “{told[^1].Title}” recorded.";
-        notices.Problem = last.Code is null ? new Problem(text) : new Problem(text, $"Ask {workers.AgentOf(FixerOf(p, run.Feature!) ?? told[^1]).Name} to fix it", () => _ = FixCheck(id, run.Feature!));
-    }
-
     // ---------- having it fixed ----------
 
     /// <summary>The task whose agent is asked to make a feature pass: the last one recorded since it did, which knows what it changed.</summary>
@@ -285,9 +279,9 @@ public sealed partial class FeatureChecks(AppData data, Activity activity, Tidie
     public async Task FixCheck(string projectId, string feature)
     {
         if (solutions.Proj(projectId) is not { } p || tree.Node(Tree.NodeId(projectId, feature)) is not { } n) return;
-        if (CheckOf(p, feature) != CheckState.Failed || p.Checked[feature] is not { Code: { } code, Failed: { } command } last)
+        if (!CanFix(p, feature) || p.Checked[feature] is not { Code: { } code, Failed: { } command } last)
         {
-            notices.Fail(CheckOf(p, feature) == CheckState.Failed ? CheckText(p, feature) + " That isn't for an agent to fix: look at the command in the project's settings."
+            notices.Fail(CheckOf(p, feature) == CheckState.Failed ? CheckText(p, feature) + (p.Checked[feature].Code is not null ? "" : " That isn't for an agent to fix: look at the command in the project's settings.")
                 : CheckText(p, feature) is { } now ? now + " There is nothing to fix now." : $"/{feature} has no check that failed.");
             return;
         }
@@ -302,7 +296,7 @@ public sealed partial class FeatureChecks(AppData data, Activity activity, Tidie
 
             {last.Said}
 
-            Find out why and fix it, so that it passes and all this work still does what it was made for. Change nothing else. If the cause isn't in the code, a missing program or setting for example, change nothing and say what the user should do.
+            Find out why and fix it, so that it passes and all this work still does what it was made for. Change nothing else. Don't run it yourself: the user has spaice run it again when you have finished. If the cause isn't in the code, a missing program or setting for example, change nothing and say what the user should do.
             """;
         if (t is { Done: true })
         {
@@ -315,7 +309,7 @@ public sealed partial class FeatureChecks(AppData data, Activity activity, Tidie
             if (data.U.Node != n.Id) go.SelectNode(n.Id);
             go.ClearTask();
         }
-        if (prompts.Start(text, note: t is null ? null : $"{workers.AgentOf(t).Name} is asked to make “{command}” pass. Look at the result, then mark the task as done again.") is { } work) await work;
+        if (prompts.Start(text, note: t is null ? null : $"{workers.AgentOf(t).Name} is asked to make “{command}” pass. Look at the result, test it if you like, and mark the task as done again.") is { } work) await work;
     }
 
     // ---------- stopping and forgetting ----------
@@ -341,7 +335,7 @@ public sealed partial class FeatureChecks(AppData data, Activity activity, Tidie
     {
         if (checks.SequenceEqual(p.Checks)) return;
         p.Checks = checks;
-        if (checks.Count == 0) DropChecks(p);
+        if (BuildsWith.Commands(p).Count == 0) DropChecks(p);
     }
 
     /// <summary>Forgets how a project's features were checked, and removes the folders for it.</summary>
@@ -360,7 +354,5 @@ public sealed partial class FeatureChecks(AppData data, Activity activity, Tidie
         var stopped = StopChecks(c => c.Project == p.Id && c.Feature is { } f && map(f) != f);
         foreach (var feature in p.Checked.Keys.Where(f => map(f) != f)) RemoveCheckFolder(CheckFolder(p.Id, feature), stopped);
         p.Checked = p.Checked.Where(x => map(x.Key) is not null).ToDictionary(x => map(x.Key)!, x => x.Value);
-        foreach (var c in stopped)
-            if (map(c.Feature!) is { } now) CheckSoon(p, now).Tell.AddRange(c.Tell);
     }
 }

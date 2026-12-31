@@ -3,6 +3,7 @@ using System.Text;
 using VersionControl.Engine;
 using VersionControl.Git;
 using VersionControl.Storage;
+using VersionControl.Text;
 
 namespace spaice.dev.App.Base;
 
@@ -15,21 +16,48 @@ public sealed partial class Solution
     /// <summary>
     /// Puts what is recorded in a feature into a folder like those of tasks (see <see cref="TaskFolder"/>), made when it isn't
     /// there. Only files that differ are written, and what builds left there that git ignores stays, so the next build
-    /// has little to do. Returns the feature's newest commit, and what it and the features it uses both changed, which
-    /// can't be put together: the folder isn't touched then.
+    /// has little to do. Returns the feature's newest commit, and what couldn't be put together, since two changed it:
+    /// the folder isn't touched then.
     /// </summary>
     /// <param name="parts">Where to put the feature together with those it uses, on the way; null when it uses none.</param>
-    public (string Tip, List<string> Clashes) PutRecorded(string folder, string feature, string? parts)
+    /// <param name="work">A task's folder in the feature, whose edits aren't recorded yet and are to be in it too.</param>
+    public (string Tip, List<string> Clashes) PutRecorded(string folder, string feature, string? parts, TaskFolder? work = null)
     {
         var tip = TipOf(feature);
-        var commit = tip;
-        if (parts is not null)
+        var (commit, clashes) = parts is null ? (tip, []) : Change(r => WithUses(r, feature, tip, parts));
+        if (clashes.Count == 0 && work is not null)
         {
-            (commit, var clashes) = Change(r => WithUses(r, feature, tip, parts));
-            if (clashes.Count > 0) return (tip, clashes);
+            var tree = work.Stage();
+            (commit, clashes) = Change(r => WithWork(r, commit, work.Commit, tree));
         }
+        if (clashes.Count > 0) return (tip, clashes);
         Put(folder, commit, []);
         return (tip, []);
+    }
+
+    /// <summary>A commit, on no branch, with the files of another and a task's work: line by line where both changed a file since the work was begun.</summary>
+    /// <param name="from">The commit the work was begun on.</param>
+    /// <param name="tree">All files with the work in them.</param>
+    private static (string Commit, List<string> Clashes) WithWork(Repository r, string on, string from, string tree)
+    {
+        const string about = "A task's work, to be tested before it is recorded";
+        var made = r.Git.WriteCommit(tree, [from], about, r.Git.Commit(from));
+        if (on == from) return (made, []);
+        var (was, now, files) = (r.Git.FilesOf(from), r.Git.FilesOf(made), r.Git.FilesOf(on));
+        var clashes = new List<string>();
+        foreach (var path in was.Entries.Concat(now.Entries).Select(f => f.Key).Distinct().Where(p => was.IdOf(p) != now.IdOf(p) && files.IdOf(p) != now.IdOf(p)).ToList())
+        {
+            if (files.IdOf(path) != was.IdOf(path))
+            {
+                var both = !files.ContainsKey(path) || !now.ContainsKey(path) || IsBinary(files[path]) || IsBinary(now[path]) ? null
+                    : Diff.Merge3(was.ContainsKey(path) ? was[path] : "", files[path], now[path], "", "");
+                if (both is null or { Conflict: true }) clashes.Add(path);
+                else files.Set(path, new GitFile(r.Git.WriteBlob(Encoding.UTF8.GetBytes(both.Text)), files.Get(path)!.Mode, null));
+            }
+            else if (now.Get(path) is { } mine) files.Set(path, mine);
+            else files.Remove(path);
+        }
+        return clashes.Count > 0 ? (on, clashes) : (r.Git.WriteCommit(r.Git.WriteTree(files), [on], about, r.Git.Commit(on)), []);
     }
 
     /// <summary>

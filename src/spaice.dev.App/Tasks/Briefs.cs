@@ -43,8 +43,12 @@ public sealed class Briefs(TaskBook book, Hooks hooks) : IBriefs
     {
         var (about, name) = (About(t), t.Unnamed ? TaskNames.Ask : null);
         return [new(0, _ => about), new(1, _ => name), new(10, _ => Rules.LayoutRule), new(20, _ => "Keep replies short: a sentence or two on what you changed, or one short question if you need an answer. " +
-                                                                                    "Don't narrate what you are about to do or what you read, and don't repeat the request.")];
+                                                                                    "Don't narrate what you are about to do or what you read, and don't repeat the request."), new(21, _ => Testing)];
     }
+
+    /// <summary>Who builds and tests: spaice, when the user asks for it (see Checks/TaskChecks.cs).</summary>
+    private const string Testing = "Only edit: don't build, run or test anything yourself, even where the project's own instructions say so. The user has spaice do that when you have finished, and gives you what fails. "
+                                   + "Write or change tests where the change needs them.";
 
     /// <summary>What the task is, and which part of what plan.</summary>
     private string About(WorkTask t)

@@ -36,7 +36,7 @@ public sealed class AllowedCommands(AppData data, Activity activity, Solutions s
         if (PlainCommand.Problem(line) is { } not) return No(Cap(not));
         if (!allowed.Any(c => line == c || line.StartsWith(c + " ", StringComparison.Ordinal)))
             return No($"“{line}” isn't one of the project's allowed commands ({list}).");
-        if (book.Task(data.U.Task) is { } its && activity.IsRunning(its.Id)) return No("The agent is working on this task. Wait for it, or /stop it.");
+        if (book.Task(data.U.Task) is { } its && activity.IsRunning(its.Id)) return No((activity.IsTesting(its.Id) ? "This task is being tested" : "The agent is working on this task") + ". Wait for it, or /stop it.");
         if (book.Task(data.U.Task) is { Own: true, Base: not null } own && folders.FolderOf(own) is not null)
         {
             if (activity.IsRecording(own.Id)) return No("This task is being recorded. Wait a moment for it to finish.");

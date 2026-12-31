@@ -14,12 +14,12 @@ namespace spaice.dev.App.Shipping;
 /// <summary>
 /// Features that fail when they are built together belong to no one feature, so nobody can say up front where to fix that.
 /// An agent finds out: it reads them as they were put together, changes nothing, and says which of them should change. Once
-/// the user agrees, each gets a task for its part, recorded there like any other. When those are done, the same features
-/// are built together again.
+/// the user agrees, each gets a task for its part, recorded there like any other. When those are done, the user
+/// builds the features together again.
 /// </summary>
 [Part]
-public sealed class TogetherFix(AppData data, Activity activity, Notices notices, Solutions solutions, Together together, Releases releases, AgentTurns agents, Runs runs,
-    Period period, Navigation go) : IFollowsTasks, IFollowsProjects, IBriefs
+public sealed class TogetherFix(AppData data, Activity activity, Notices notices, Solutions solutions, Together together, AgentTurns agents, Runs runs,
+    Period period, Navigation go) : IFollowsProjects, IBriefs
 {
     public const string Schema = """
         {"type":"object","properties":{"cause":{"type":"string"},"parts":{"type":"array","items":{"type":"object","properties":{
@@ -54,7 +54,7 @@ public sealed class TogetherFix(AppData data, Activity activity, Notices notices
     /// <summary>What goes on about it, in a line; null when nothing does.</summary>
     public string? NowText(Project p)
         => IsFinding(p) ? $"{AgentOf(p).Name} is looking for why they don't pass together…"
-            : OpenFixes(p) is { Count: > 0 } open ? $"{Listed(open.Select(t => $"“{t.Title}” in /{t.Feature}").ToList())} {(open.Count == 1 ? "is" : "are")} to fix it. Mark {(open.Count == 1 ? "it" : "them")} as done, and they are built together again."
+            : OpenFixes(p) is { Count: > 0 } open ? $"{Listed(open.Select(t => $"“{t.Title}” in /{t.Feature}").ToList())} {(open.Count == 1 ? "is" : "are")} to fix it. Mark {(open.Count == 1 ? "it" : "them")} as done, then build the features together again."
             : null;
 
     /// <summary>Why no agent can be asked about it now, or null.</summary>
@@ -210,7 +210,7 @@ public sealed class TogetherFix(AppData data, Activity activity, Notices notices
         if (parts.Find(x => !s.HasFeature(x.Feature)) is { } gone) return $"/{gone.Feature} isn't there any more. Build them together again (/build).";
         s.Touch();
         period.StretchPeriodToNow();
-        var mends = new Mending { Check = last.Id, Ticked = last.Ticked, On = last.On, Folder = together.FolderOf(p) };
+        var mends = new Mending { Check = last.Id, Folder = together.FolderOf(p) };
         var tasks = parts.Select(x => new WorkTask
         {
             Id = NewId("t-"), Node = Tree.NodeId(p.Id, x.Feature), Title = x.Name.Length > 0 ? x.Name : TitleOf(x.Work), Unnamed = x.Name.Length == 0, Time = Now,
@@ -241,7 +241,7 @@ public sealed class TogetherFix(AppData data, Activity activity, Notices notices
 
             This is to make “{last.Failed}” pass with {Listed(last.Features.Select(f => "/" + f).ToList())} together, as a release would have them. Why it doesn't: {cause}
             {(others.Count > 0 ? $"\nOther agents do the rest in the features it belongs to, so leave that:{string.Concat(others)}\n" : "")}
-            Your folder has only this feature and those it uses, so the command can't show here that they fit. They are built together again once this task is done.
+            Your folder has only this feature and those it uses, so the command can't show here that they fit. The user has spaice build them together again once this task is done.
 
             The end of what the command said:
 
@@ -261,62 +261,9 @@ public sealed class TogetherFix(AppData data, Activity activity, Notices notices
         yield return new(1, _ => $"To see what this feature's work meets, read the features as they were put together, in {folder}. Change nothing there: only what you change in your own folder is recorded.");
     }
 
-    // ---------- building them again ----------
-
-    /// <summary>What to build again once no task for it is open: something was recorded for it.</summary>
-    private readonly Dictionary<string, (string Project, Mending Mends)> _again = new(StringComparer.Ordinal);
-
-    public Task Completed(WorkTask t, Recording? made)
-    {
-        if (t.Mends is { } mends && made is not null) _again[mends.Check] = (t.Project, mends);
-        BuildAgain();
-        return Task.CompletedTask;
-    }
-
-    /// <summary>The last one open may have been rejected.</summary>
-    public void Freed(string project, WorkTask? but = null) => BuildAgain();
-
-    private void BuildAgain()
-    {
-        foreach (var (check, (project, mends)) in _again.ToList())
-        {
-            var tasks = data.D.Tasks.Where(t => t.Mends?.Check == check).ToList();
-            if (tasks.Exists(t => !t.Done)) continue;
-            _again.Remove(check);
-            if (solutions.Proj(project) is { Checks.Count: > 0 } p) activity.GoesOn(BuildAgain(p, mends, tasks.Where(t => !t.Rejected).ToList()));
-        }
-    }
-
-    private async Task BuildAgain(Project p, Mending mends, List<WorkTask> tasks)
-    {
-        if (solutions.Sol(p.Id) is not { } s || mends.Ticked.Where(s.HasFeature).ToList() is not { Count: > 0 } ticked) return;
-        var run = together.Build(p, ticked, FeatureMap.Brings(s, ticked), mends.On);
-        var why = await run.Ended.Task;
-        if (run.Cancel.IsCancellationRequested || why is null && p.Together is null) return;
-        void Say(string who, string text) { foreach (var t in tasks) t.Say(who, text); }
-        if (why is null && p.Together is { Failed: null })
-            Say("note", $"Built {run.Name} together again: {string.Join(", ", p.Checks)} {(p.Checks.Count == 1 ? "passes" : "pass")}.");
-        else
-        {
-            var text = why is not null ? $"{run.Name} can't be built together again: {why}" : $"{FeatureChecks.HowItFailed(p.Together!)} with {run.Name} together.";
-            Say("error", text + (why is null && FeatureChecks.SaidLast(p.Together!) is { Length: > 0 } said ? "\n\n" + said : ""));
-            // Not over a dialog, which would take it for its own.
-            var on = releases.Below(p);
-            if (!activity.InDialog) notices.Problem = why is null && Problem(p, on) is null ? new Problem(text, $"Ask {AgentOf(p).InText} to fix it", () => _ = FindOrSay(p, on)) : new Problem(text);
-        }
-        data.Commit();
-    }
-
-    private async Task FindOrSay(Project p, string? on)
-    {
-        if (await Find(p, on) is { } why) notices.Fail(why);
-    }
-
-    /// <summary>Features were renamed or deleted: what is to be built again follows. How they did together was said of the old ones.</summary>
+    /// <summary>Features were renamed or deleted: how they did together was said of the old ones.</summary>
     public void Moved(Project p, Func<string, string?> path)
     {
         if (p.Together is { } last && last.Features.Exists(f => path(f) != f)) p.Together = null;
-        foreach (var mends in data.D.Tasks.Where(t => t.Project == p.Id).Select(t => t.Mends).OfType<Mending>().Distinct())
-            mends.Ticked = mends.Ticked.Select(path).OfType<string>().ToList();
     }
 }

@@ -1,0 +1,31 @@
+@inject CommandList CommandList
+@inject TaskBook TaskBook
+@inject TaskChecks TaskChecks
+@inject Workers Workers
+@attribute [ShowsIn(ShowsInAttribute.Chat, 21)]
+@* How far the tests of the picked task are, and what to do when they fail. *@
+@if (TaskBook.Task(Data.U.Task) is { } t)
+{
+    @if (TaskChecks.TextOf(t) is { } text)
+    {
+        <TextBlock Classes="meta" TextWrapping="TextWrapping.Wrap" Text="@($"{text} (Esc or /stop stops it)")" />
+    }
+    else if (TaskChecks.FailedIn(t) is { } failed)
+    {
+        var agent = Workers.AgentOf(t);
+        <Border Classes="planstatus">
+            <StackPanel Spacing="6">
+                <TextBlock Classes="warn" TextWrapping="TextWrapping.Wrap" Text="@($"{FeatureChecks.HowItFailed(failed)} with this task's work.")" />
+                <WrapPanel>
+                    <Button Classes="primary" OnClick='() => CommandList.Click("/test fix")'
+                            ToolTip.Tip="@($"Give {agent.InText} what the command said, to make it pass (/test fix)")"><Icon Of="Icons.Send" Text="@($"Ask {agent.InText} to fix it")" /></Button>
+                    <Button Classes="ghost" OnClick='() => CommandList.Click("/test")' ToolTip.Tip="Run the tests again (/test)"><Icon Of="Icons.Reset" Text="Test again" /></Button>
+                </WrapPanel>
+            </StackPanel>
+        </Border>
+    }
+}
+
+@code {
+    [Parameter] public AppData Data { get; set; } = default!;
+}

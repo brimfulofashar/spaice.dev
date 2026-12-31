@@ -69,11 +69,11 @@ Pick the project, then press **Settings** or type `/project settings`.
 | Commands the agent may run | One per line. See below | `/project allow npm test` |
 | Copy into each task's folder | Files that git ignores and the agent needs, such as `.env`. See below | `/project copy .env` |
 | Run in each new folder | Commands that get a new folder ready, such as `npm install` | `/project prepare npm install` |
-| Check a feature after each task recorded in it | The build or test commands that have to pass. See below | `/project check npm test` |
+| Build and test with | The commands spaice builds and tests with. It suggests them from your project's files. See below | `/project check npm test` |
 
 ## Decide what the agent may run
 
-The agent may always change files in the project's folder. For anything it wants to *run*, such as a build or the tests, you decide.
+The agent may always change files in the project's folder. For anything it wants to *run*, you decide. Building and testing isn't its job: [spaice does that when you ask](#choose-how-to-build-and-test) with the commands on this list that build or test, so tick those too.
 
 1. Open the project's settings.
 2. Press **Popular commands** and tick the ones you want. Point at one to see what allowing it means.
@@ -96,18 +96,32 @@ Each task works in [its own copy of your files](Tasks.md#several-tasks-at-once).
 
 If one of them doesn't work, the task's chat says why, and the agent carries on.
 
-## Have every feature checked
+## Choose how to build and test
 
-Two tasks can each be fine and still not work together. One renames something, say, while the other starts using it under its old name. A build or a test run finds that, so let spaice run yours.
+Your agent writes the code, and spaice builds and tests it with the tools on your computer. It does that when you ask, never by itself:
 
-In the project's settings, write the commands under **Check a feature after each task recorded in it**, one per line, such as `dotnet build` or `npm test`. From then on they run each time you mark a task as done. [What happens when one fails](Tasks.md#when-the-check-fails) is up to you.
+- **Test** on a task runs your build and tests on [what the task changed](Tasks.md#test-a-task).
+- **Check** on a feature (the tick button above the features) runs them on [everything recorded in it](Tasks.md#check-a-feature).
+- **Build together** runs them on [the features you've ticked](Publishing-and-releasing.md#build-the-features-together-first), before a release.
 
-- **They run in order, and all have to pass.** The first one that fails ends the check.
-- **They run in a separate copy** with everything recorded in the feature and in the features it uses. Edits that aren't recorded yet aren't in it.
+Which commands that takes depends on what your project is made with. When you open a folder, spaice looks at its files and suggests them under **Build and test with**, one per line. Change them there if they aren't right, or later in the project's settings.
+
+| In the project | Suggested |
+|---|---|
+| A .NET solution or project | `dotnet build`, `dotnet test` |
+| `package.json` | `npm install`, then `npm run build` and `npm test` if it has those scripts. With yarn, pnpm or bun if the project uses that |
+| `Cargo.toml` (Rust) | `cargo build`, `cargo test` |
+
+- **A project made with several of these** gets the commands of each, for the folder it is in: `npm test --prefix web`, for example.
+- **When you clone a project** that has features, spaice sets the commands it finds and tells you in the chat.
+- **A new project** has no files to go by yet. Once it does, open its settings to see the suggestions, or type `/project check found`.
+- **For anything else,** write the commands yourself. If you leave the box empty, spaice uses those of the [commands the agent may run](#decide-what-the-agent-may-run) that build or test.
+
+- **They run in order, and all have to pass.** The first one that fails ends it.
+- **They run in a separate copy** with everything recorded in the feature and in the features it uses. When you test a task, its changes are added to that, but not those of other open tasks.
 - **They run on your computer as if you had typed them,** on code an agent wrote. A test that deletes files really deletes them.
-- **If they need more than what is recorded,** [say so](#get-each-tasks-folder-ready): what you set there is done before each check too.
-
-The same commands run when you [build several features together](Publishing-and-releasing.md#build-the-features-together-first) before a release.
+- **If they need more than what is recorded,** [say so](#get-each-tasks-folder-ready): what you set there is done before each time too.
+- **One runs at a time,** since a build keeps your computer busy. If all your tests take long, set a command that runs only the important ones.
 
 ## Remove a project
 

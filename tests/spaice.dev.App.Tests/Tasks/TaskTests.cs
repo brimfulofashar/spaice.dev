@@ -32,7 +32,7 @@ public class TaskTests
         Assert.Contains("a copy for this task alone", request.System);
         Assert.Equal("Make the banner blue", request.Prompt);
         Assert.Null(request.Session);
-        Assert.Equal(["dotnet build", "npm test"], request.Commands);
+        Assert.Equal(["dotnet run", "npm start"], request.Commands);
         Assert.Equal(AgentMode.Edit, request.Mode);
         // The brief: the work already recorded in the feature, what its files are for, and to keep replies short.
         Assert.Contains("“Add a banner to the home page”", request.System);

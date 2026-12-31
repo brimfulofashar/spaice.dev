@@ -45,9 +45,9 @@
                 var node = N;
                 <Button Classes="ghost" ToolTip.Tip="@($"Put /{N.Feature}'s files in the solution folder, which has those of /{shown.Head} now (/folder show)")" AutomationProperties.Name="Show in folder" IsEnabled="@(Notices.Busy is null)" OnClick='() => { CommandLog.Echo("/folder show"); return SolutionFolder.ShowInFolder(node); }'><Icon Of="Icons.Folder" Drawn="true" /></Button>
             }
-            @if (N.Parent is not null && P is { Checks.Count: > 0 })
+            @if (N.Parent is not null && P is not null && BuildsWith.Commands(P) is { Count: > 0 } builds)
             {
-                <Button Classes="ghost" ToolTip.Tip="@($"Check /{N.Feature} with everything recorded in it: {string.Join(", ", P.Checks)} (/check)")" AutomationProperties.Name="Check" IsEnabled="@(FeatureChecks.CheckOf(P, N.Feature) is not (CheckState.Running or CheckState.Waiting))"
+                <Button Classes="ghost" ToolTip.Tip="@($"Build and test /{N.Feature} with everything recorded in it: {string.Join(", ", builds)} (/check)")" AutomationProperties.Name="Check" IsEnabled="@(FeatureChecks.CheckOf(P, N.Feature) is not (CheckState.Running or CheckState.Waiting))"
                         OnClick='() => CommandList.Click("/check")'><Icon Of="Icons.Check" Drawn="true" /></Button>
             }
             @if (N.Parent is not null)
@@ -372,7 +372,7 @@
                 {
                     <TextBlock DockPanel.Dock="@AC.Dock.Right" Classes="head" Text="in folder" ToolTip.Tip="The solution folder holds this feature's files" />
                 }
-                @if (Solutions.Proj(n.Project) is { Checks.Count: > 0 } its && FeatureChecks.CheckText(its, n.Feature) is { } check)
+                @if (Solutions.Proj(n.Project) is { } its && FeatureChecks.CheckText(its, n.Feature) is { } check)
                 {
                     var state = FeatureChecks.CheckOf(its, n.Feature);
                     <TextBlock DockPanel.Dock="@AC.Dock.Right" Classes="@(state == CheckState.Failed ? "head warn" : "head")" ToolTip.Tip="@check"

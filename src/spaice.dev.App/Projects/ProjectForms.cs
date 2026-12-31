@@ -14,7 +14,7 @@ namespace spaice.dev.App.Projects;
 /// <summary>The project dialog: a new folder, one that is there, one to clone, or a project's settings; then its first features.</summary>
 [Part]
 public sealed class ProjectForms(AppData data, Activity activity, Notices notices, Solutions solutions, Tree tree, TaskBook book, Workers workers, FeatureMap map,
-    ReadingCopies copies, Navigation go, Removing removing, FeatureChecks featureChecks, LocalServer server)
+    ReadingCopies copies, Navigation go, Removing removing, FeatureChecks featureChecks, LocalServer server, CommandFinder finder)
 {
     public ProjectForm? PForm { get; set { field = value; (activity.InDialog, activity.Shaped) = (value is not null, value?.ProjectId); } }
 
@@ -68,6 +68,7 @@ public sealed class ProjectForms(AppData data, Activity activity, Notices notice
             Description = s is null ? "" : p!.Purposes.GetValueOrDefault(s.Trunk, ""),
             Asked = s is not null && book.Task(data.U.Task) is { } asked && s.IsTrunk(asked.Feature) ? asked.Id : null,
         };
+        if (mode == "settings" && p is not null && BuildsWith.Commands(p).Count == 0) finder.Suggest(PForm, p);
         data.Refresh();
     }
 
@@ -136,7 +137,16 @@ public sealed class ProjectForms(AppData data, Activity activity, Notices notice
         }
         PForm.Folder = folder;
         if (PForm.Name.Length == 0) PForm.Name = Path.GetFileName(folder.TrimEnd('\\', '/'));
+        if (PForm.Mode == "open") finder.Suggest(PForm, folder);
         data.Refresh();
+    }
+
+    /// <summary>The folder's box says something else.</summary>
+    public void TypedFolder(ProjectForm f, string folder)
+    {
+        if (f.Folder == folder) return;
+        f.Folder = folder;
+        if (f.Mode == "open") finder.Suggest(f, folder.Trim().Trim('"'), typed: true);
     }
 
     /// <summary>The dialog's first page is filled in: on to describing the project, or it is saved.</summary>
@@ -148,6 +158,7 @@ public sealed class ProjectForms(AppData data, Activity activity, Notices notice
             notices.Fail($"“{model}” can't be a model's name: use letters, digits and . _ - : / @ [ ], starting with a letter or digit.");
             return;
         }
+        if (ChecksOf(f).Find(c => PlainCommand.Problem(c) is not null) is { } not) { notices.Fail($"“{not}” can't build or test the project: {PlainCommand.Problem(not)}"); return; }
         if (f.Agent == AgentCatalog.Local.Id && !server.Use(f.Server)) { notices.Fail(LocalServer.Problem(f.Server)); return; }
         switch (f.Mode)
         {
@@ -160,15 +171,16 @@ public sealed class ProjectForms(AppData data, Activity activity, Notices notice
     /// <summary>The commands agents may run, one on a line.</summary>
     private static List<string> CommandsOf(ProjectForm f) => f.Commands.Split('\n').Select(c => c.Trim()).Where(c => c.Length > 0).Distinct().ToList();
 
+    /// <summary>The commands the project is built and tested with, one on a line.</summary>
+    private static List<string> ChecksOf(ProjectForm f) => CommandCatalog.Lines(f.Checks).Distinct().ToList();
+
     private void SaveSettings(ProjectForm f)
     {
         if (solutions.Proj(f.ProjectId) is not { } p) return;
         var prepare = CommandCatalog.Lines(f.Prepare).Distinct().ToList();
         if (prepare.Find(c => PlainCommand.Problem(c) is not null) is { } bad) { notices.Fail($"“{bad}” can't be run in new task folders: {PlainCommand.Problem(bad)}"); return; }
-        var checks = CommandCatalog.Lines(f.Checks).Distinct().ToList();
-        if (checks.Find(c => PlainCommand.Problem(c) is not null) is { } not) { notices.Fail($"“{not}” can't be a check: {PlainCommand.Problem(not)}"); return; }
         p.Commands = CommandsOf(f);
-        featureChecks.SetChecks(p, checks);
+        featureChecks.SetChecks(p, ChecksOf(f));
         p.Copies = CommandCatalog.Lines(f.Copies).Distinct().ToList();
         p.Prepare = prepare;
         UseAgent(p, f);
@@ -301,7 +313,7 @@ public sealed class ProjectForms(AppData data, Activity activity, Notices notice
 
     public Project AddProject(string name, string folder, string remote, List<string> commands, Solution s, ProjectForm f)
     {
-        var p = new Project { Id = NewId("p-"), Name = name, Folder = folder, Commands = commands };
+        var p = new Project { Id = NewId("p-"), Name = name, Folder = folder, Commands = commands, Checks = ChecksOf(f) };
         UseAgent(p, f);
         if (remote.Length > 0)
         {
@@ -320,6 +332,8 @@ public sealed class ProjectForms(AppData data, Activity activity, Notices notice
         PForm = null;
         notices.Busy = null;
         go.SelectProject(p.Id);
+        // What was filled in and then taken out isn't wanted.
+        if (f.Found.Length == 0) finder.GiveTo(p);
         return p;
     }
 

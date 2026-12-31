@@ -9,7 +9,7 @@ public sealed class Activity
 {
     private readonly Dictionary<string, CancellationTokenSource> _running = new(StringComparer.Ordinal);
     private readonly HashSet<string> _recording = new(StringComparer.Ordinal), _closing = new(StringComparer.Ordinal), _preparing = new(StringComparer.Ordinal),
-        _planning = new(StringComparer.Ordinal), _building = new(StringComparer.Ordinal), _inHand = new(StringComparer.Ordinal), _troubled = new(StringComparer.Ordinal);
+        _planning = new(StringComparer.Ordinal), _building = new(StringComparer.Ordinal), _inHand = new(StringComparer.Ordinal), _testing = new(StringComparer.Ordinal), _troubled = new(StringComparer.Ordinal);
 
     // ---------- agents at work ----------
 
@@ -48,6 +48,9 @@ public sealed class Activity
 
     public bool IsPreparing(string task) => _preparing.Contains(task);
 
+    /// <summary>Whether what a task's agent did is being built and tested. It counts as running then, too: it can be stopped, and its files are left alone.</summary>
+    public bool IsTesting(string task) => _testing.Contains(task);
+
     /// <summary>Whether the agent is planning a new task: it reads, and nothing is made.</summary>
     public bool IsPlanning(string task) => _planning.Contains(task);
 
@@ -59,6 +62,8 @@ public sealed class Activity
     public Doing Closes(params string[] tasks) => Saves(_closing, tasks);
 
     public Doing Prepares(string task) => new(_preparing, [task]);
+
+    public Doing Tests(string task) => new(_testing, [task]);
 
     public Doing Plans(string task) => new(_planning, [task]);
 

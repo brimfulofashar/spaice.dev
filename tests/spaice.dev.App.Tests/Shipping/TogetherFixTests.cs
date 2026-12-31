@@ -9,7 +9,7 @@ using static spaice.dev.App.Tests.TogetherTests;
 
 namespace spaice.dev.App.Tests;
 
-/// <summary>An agent finds out which of the features should change that don't pass together, and once the user agrees, they are fixed there and built again.</summary>
+/// <summary>An agent finds out which of the features should change that don't pass together, and once the user agrees, they are fixed there. The user builds them again.</summary>
 public class TogetherFixTests
 {
     private const string Blue = """
@@ -34,7 +34,7 @@ public class TogetherFixTests
 
     private static List<AgentRequest> Asked(AppHarness app) => app.Agent.Requests.Where(r => r.Schema == TogetherFix.Schema).ToList();
 
-    /// <summary>Waits for the tasks begun, and for what is built again.</summary>
+    /// <summary>Waits for the tasks begun.</summary>
     private static void Settle(AppHarness app)
     {
         app.Wait(app.Store.Activity.GoingOn);
@@ -50,7 +50,7 @@ public class TogetherFixTests
     private static IEnumerable<string?> Labels(Button b) => Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(b).OfType<TextBlock>().Select(t => t.Text);
 
     [AvaloniaFact]
-    public void An_agent_finds_where_to_fix_it_and_they_are_built_again_once_that_is_done()
+    public void An_agent_finds_where_to_fix_it_and_the_user_builds_them_again_once_that_is_done()
     {
         using var app = Failing();
         app.Agent.Fix = Blue;
@@ -89,12 +89,13 @@ public class TogetherFixTests
         Assert.Contains(Together(app).FolderOf(app.Project), sent.Others);
         Assert.Contains(Together(app).FolderOf(app.Project), sent.System);
         Assert.DoesNotContain(fix.Messages, m => m.Text.Contains(Together(app).FolderOf(app.Project)));
-        Assert.True(Shows(app, "“Make the banner blue” in /Banner is to fix it. Mark it as done, and they are built together again."));
+        Assert.True(Shows(app, "“Make the banner blue” in /Banner is to fix it. Mark it as done, then build the features together again."));
 
         app.Done(fix.Id);
         Settle(app);
-        Assert.Equal(CheckState.Passed, State(app));
-        Assert.Contains(fix.Messages, m => m.Who == "note" && m.Text == $"Built /Banner and /Hours together again: {Command} passes.");
+        Assert.Equal(CheckState.None, State(app));   // nothing is built by itself
+        Assert.Null(Fix(app).NowText(app.Project));
+        Assert.StartsWith($"Built together: {Command} passes (", Says(app, "/build"));
         Assert.Equal(["Banner", "Hours"], app.Project.Together!.Ticked);
         Assert.Equal("The ticked features didn't fail together as they are now, so there is nothing to fix. /build builds them.", Says(app, "/build fix"));
     }
@@ -141,7 +142,7 @@ public class TogetherFixTests
     }
 
     [AvaloniaFact]
-    public void A_fix_in_two_features_is_built_when_both_are_done_and_says_what_would_be_tied_together()
+    public void A_fix_in_two_features_makes_a_task_in_each_and_says_what_would_be_tied_together()
     {
         using var app = Failing();
         app.Agent.Fix = """
@@ -159,43 +160,20 @@ public class TogetherFixTests
         Assert.Contains("Banner", app.Store.Solutions.Sol(app.Project.Id)!.UsesOf()["Hours"]);
         Assert.Contains("- /Banner: Give the banner a height.", app.Agent.Prompts.Single(r => r.Prompt.StartsWith("Put the hours")).Prompt);
 
-        var (first, second) = (Fixes(app)[0], Fixes(app)[1]);
-        var before = app.Project.Together!.Id;
-        app.Done(first.Id);
+        // One that is rejected isn't waited for.
+        Assert.True(Shows(app, "Mark them as done, then build the features together again."));
+        app.Done(Fixes(app)[0].Id);
         Settle(app);
-        Assert.Equal(before, app.Project.Together!.Id);   // the other is still open
-        app.Done(second.Id);
+        Assert.StartsWith("“Make the banner lower” in /Banner is to fix it.", Fix(app).NowText(app.Project));
+        app.Wait(app.Store.Rejecting.Reject(Fixes(app)[1].Id));
         Settle(app);
-        Assert.NotEqual(before, app.Project.Together!.Id);
-        Assert.Equal(CheckState.Failed, State(app));
-        Assert.Contains(first.Messages, m => m.Who == "error" && m.Text.EndsWith("the banner hides the hours"));
+        Assert.Null(Fix(app).NowText(app.Project));
 
-        // It is told, and can be looked into again.
-        Assert.Equal($"“{Command}” doesn't pass with /Banner and /Hours together.", app.Store.Notices.Problem!.Text);
-        Assert.Equal("Ask Claude Code to fix it", app.Store.Notices.Problem.ActionLabel);
-        app.Store.Notices.SolveProblem();
-        app.WaitForAgent();
-        Assert.Equal(2, Asked(app).Count);
-    }
-
-    [AvaloniaFact]
-    public void One_part_rejected_leaves_the_other_to_be_built()
-    {
-        using var app = Failing();
-        app.Agent.Fix = Blue.Replace("}]}", "},{\"feature\":\"Hours\",\"name\":\"Move the hours\",\"work\":\"Move them.\"}]}");
-        app.Agent.Work = r => { if (r.Prompt.StartsWith("Set")) app.Write("css/banner.css", ".banner {\n  background: blue;\n}\n"); return "Done."; };
+        // It can be looked into again.
+        Assert.Contains("doesn't pass with these features together", Says(app, "/build"));
+        app.Agent.Fix = Blue;
         Says(app, "/build fix");
-        Says(app, "/build go");
-        Settle(app);
-        var (banner, hours) = (Fixes(app)[0], Fixes(app)[1]);
-        app.Done(banner.Id);
-        Settle(app);
-        Assert.NotEqual(CheckState.Passed, State(app));
-        app.Wait(app.Store.Rejecting.Reject(hours.Id));
-        Settle(app);
-        Assert.Equal(CheckState.Passed, State(app));
-        Assert.Contains(banner.Messages, m => m.Text.StartsWith("Built /Banner and /Hours together again"));
-        Assert.DoesNotContain(hours.Messages, m => m.Text.StartsWith("Built "));
+        Assert.Equal(2, Asked(app).Count);
     }
 
     [AvaloniaFact]

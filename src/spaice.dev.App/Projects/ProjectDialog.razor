@@ -73,7 +73,7 @@
             <TextBlock Classes="label" Text="@(f.Mode == "clone" ? "Clone into (a new or empty folder)" : "Folder")" />
             <DockPanel>
                 <Button DockPanel.Dock="@AC.Dock.Right" Classes="ghost" ToolTip.Tip="Choose the folder" OnClick="Browse" Margin="@(new A.Thickness(4, 0, 0, 0))"><TextBlock Text="…" /></Button>
-                <TextBox Classes="inline" Text="@f.Folder" TextChanged='v => f.Folder = v ?? ""' PlaceholderText="D:\Projects\MySite" />
+                <TextBox Classes="inline" Text="@f.Folder" TextChanged='v => ProjectForms.TypedFolder(f, v ?? "")' PlaceholderText="D:\Projects\MySite" />
             </DockPanel>
         }
         @if (f.Mode != "new")
@@ -167,11 +167,18 @@
                              ToolTip.Tip="Commands run in a task's folder when it is made, before the agent starts, with your permissions (/project prepare)." />
                 </StackPanel>
             </Grid>
+        }
+        @if (f.Mode is "settings" or "open")
+        {
             <StackPanel Spacing="2" Margin="@(new A.Thickness(0, 6, 0, 0))">
-                <TextBlock Classes="label" Margin="@(new A.Thickness(0))" Text="Check a feature after each task recorded in it" />
-                <TextBox Classes="inline" Text="@f.Checks" TextChanged='v => f.Checks = v ?? ""' AcceptsReturn="true" MinHeight="48" MaxHeight="90" AutomationProperties.Name="Check a feature after each task recorded in it"
+                <TextBlock Classes="label" Margin="@(new A.Thickness(0))" Text="Build and test with" />
+                <TextBox Classes="inline" Text="@f.Checks" TextChanged='v => f.Checks = v ?? ""' AcceptsReturn="true" MinHeight="48" MaxHeight="110" AutomationProperties.Name="Build and test with"
                          PlaceholderText="One per line, e.g. dotnet test. All have to pass"
-                         ToolTip.Tip="Commands run in a folder with everything recorded in the feature, with your permissions, in this order up to the first that doesn't pass (/project check). Work that was put together without a clash can still not work together: this finds out." />
+                         ToolTip.Tip="What Test on a task, Check on a feature and Build together run (/project check). They run on this computer with your permissions, in this order up to the first that doesn't pass. Empty: the commands above that build or test." />
+                @if (f.Found.Length > 0 && f.ChecksAsFound)
+                {
+                    <TextBlock Classes="meta" TextWrapping="TextWrapping.Wrap" Margin="@(new A.Thickness(0, 3, 0, 0))" Text="@($"Suggested from the project's files. Nothing runs until you ask.{(f.Mode == "settings" ? " Save keeps them." : "")}")" />
+                }
             </StackPanel>
         }
         <StackPanel Orientation="Orientation.Horizontal" Spacing="6" HorizontalAlignment="HorizontalAlignment.Right" Margin="@(new A.Thickness(0, 14, 0, 0))">

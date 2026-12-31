@@ -11,7 +11,7 @@ namespace spaice.dev.App.Tasks;
 /// <summary>An agent's run for a task, from the prompt to what follows from it.</summary>
 [Part]
 public sealed class Runs(AppData data, Activity activity, Notices notices, TaskBook book, Workers workers, AgentTurns agents, Period period, TaskFolders folders,
-    ReadingCopies copies, Overlaps overlaps, TaskChanges changes, JobList jobs, Navigation go, SolutionFolder solution, RepositoryNotes notes,
+    LiveEdits live, ReadingCopies copies, Overlaps overlaps, TaskChanges changes, JobList jobs, Navigation go, SolutionFolder solution, RepositoryNotes notes,
     Briefs briefs, Hooks hooks)
 {
     /// <summary>Has the task's agent work on a prompt.</summary>
@@ -54,9 +54,11 @@ public sealed class Runs(AppData data, Activity activity, Notices notices, TaskB
         // The change it asked for in another feature is made in the folder of that change's own task.
         var also = workers.MakesFor(task);
         var did = false;
+        LiveEdits.Watch? watch = null;
         var shows = agents.Shows(task, agent, also is null ? null : e => CliAgent.Within(folders.FolderPath(also), e, $"/{also.Feature}: "), e =>
         {
             did |= e.Kind is "text" or "tool";
+            if (e.Kind == "tool") watch?.Stir();
             if (e.Kind == "tool" && activity.IsRunning(task.Id)) overlaps.CompareSoon(p.Id, live: true);
         }, said: text => TaskNames.Take(task, text));
 
@@ -69,10 +71,11 @@ public sealed class Runs(AppData data, Activity activity, Notices notices, TaskB
             {
                 await folders.Prepare(task, p, s, cancel.Token);
                 if (also is not null) await folders.Prepare(also, p, s, cancel.Token);
+                if (task.Own) watch = live.Follow(also is null ? [task] : [task, also]);
             }
             var copy = cancel.IsCancellationRequested ? null : await copies.CopyWithUses(task, p, s);
             var brief = await Task.Run(briefs.PrepareBrief(task, copy));
-            var request = new AgentRequest(folders.WorkFolder(task), Rules.WithRejection(task, text), task.Session, p.Commands, AgentMode.Edit, System: brief, Read: copy, Also: also is null ? null : folders.FolderPath(also),
+            var request = new AgentRequest(folders.WorkFolder(task), Rules.WithRejection(task, text), task.Session, task.Own ? BuildsWith.ForAgent(p) : p.Commands, AgentMode.Edit, System: brief, Read: copy, Also: also is null ? null : folders.FolderPath(also),
                 Beside: task.Mends is { Folder: var together } && Directory.Exists(together) ? together : null);
             result = cancel.IsCancellationRequested ? new AgentResult(task.Session, null, "Stopped.") : await agents.Ask(agent, p, request, shows, cancel.Token, task.Feature);
         }
@@ -81,6 +84,7 @@ public sealed class Runs(AppData data, Activity activity, Notices notices, TaskB
             result = new AgentResult(task.Session, null, ex.Message);
         }
 
+        if (watch is not null) await watch.DisposeAsync();
         if (result.Reply is { } reply) result = result with { Reply = TaskNames.Take(task, reply) };
         var stopped = cancel.IsCancellationRequested;
         // What the agent changed is looked up before the window shows it, and not on its thread.
@@ -123,7 +127,7 @@ public sealed class Runs(AppData data, Activity activity, Notices notices, TaskB
         var which = $"“{other.Title}”, {(book.TaskChain(t).Contains(other) ? "which this is a sub-task of" : "a sub-task of this one")},";
         if (activity.IsRecording(other.Id)) notices.Fail($"{which} is being recorded. Wait a moment for it to finish.");
         else if (activity.IsClosing(other.Id)) notices.Fail($"{which} {Workers.ClosingText(other)}. Wait a moment for it to finish.");
-        else if (activity.IsRunning(other.Id)) notices.Fail($"{workers.AgentOf(other).Name} is working on {which.TrimEnd(',')}. Wait for it to finish, then mark that task as done.", "Open that task", () => go.GoTo(other));
+        else if (activity.IsRunning(other.Id)) notices.Fail((activity.IsTesting(other.Id) ? $"{which} is being tested." : $"{workers.AgentOf(other).Name} is working on {which.TrimEnd(',')}.") + " Wait for it to finish, then mark that task as done.", "Open that task", () => go.GoTo(other));
         else notices.Fail($"{which} has edits not recorded yet. Mark it as done to record them, or discard them, first.", "Open that task", () => go.GoTo(other));
         return true;
     }

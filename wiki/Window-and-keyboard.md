@@ -122,7 +122,7 @@ spaice starts in the colours your system uses, light or dark.
 | `[ ]` `[x]` | On a feature: not ticked, ticked |
 | `[~]` | Only part of what's under the feature is ticked, or it goes along with one that is |
 | **in folder** | The feature whose files are in your project's folder now |
-| **checking**, **to check**, **passes**, **fails** | How the feature's [check](Projects.md#have-every-feature-checked) goes. Without a mark, it wasn't checked as it is now |
+| **checking**, **to check**, **passes**, **fails** | How the feature's [check](Tasks.md#check-a-feature) goes. Without a mark, it wasn't checked as it is now |
 | **A** **M** **D** | A new, changed or deleted file |
 | ↗ ↙ ⇅ | [How features depend on each other](Features.md#see-what-uses-what) |
 | A green or red bar at the top | Something worked, or didn't. Press **×** to hide it |

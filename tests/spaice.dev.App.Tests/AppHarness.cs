@@ -197,7 +197,7 @@ public sealed class AppHarness : IDisposable
         Store.ProjectForms.BeginProjectForm("open");
         Store.ProjectForms.PForm!.Folder = Folder;
         if (Remote is not null) Store.ProjectForms.PForm.Remote = Remote;
-        Store.ProjectForms.PForm.Commands = "dotnet build\nnpm test";
+        Store.ProjectForms.PForm.Commands = "dotnet run\nnpm start";
         Store.ProjectForms.SaveProjectForm();
         Wait(Store.ProjectForms.CreateProject(withPlan: false));
     }
@@ -451,6 +451,8 @@ public sealed class AppHarness : IDisposable
     {
         Window.Close();
         Pump();
+        // It stops an agent that is still at work first. What it draws until then needs the files.
+        for (var until = DateTime.UtcNow.AddSeconds(20); Window.IsVisible && DateTime.UtcNow < until; Thread.Sleep(5)) Pump(1);
         try { DeleteTree(_dir); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
