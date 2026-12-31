@@ -38,6 +38,14 @@ public sealed class ProjectForm
         set => Setups[Agent] = value;
     }
 
+    /// <summary>The agent by the name it goes by, with the model that is picked.</summary>
+    public AgentInfo Worker => Roles.Called(AgentCatalog.Of(Agent), Setup.Model);
+
+    /// <summary>Where the server for local models is, as typed.</summary>
+    public string Server { get; set; } = Lemonade.Here.Shown;
+    /// <summary>The server that was last looked at there, whose models are offered.</summary>
+    public Lemonade LookedAt { get; set; } = Lemonade.Here;
+
     /// <summary>
     /// "details" (folder, name, repository, agent, commands); for a project with no features yet, or to plan more,
     /// "describe" (what the project is, to plan its features) and then "review" (the agent's proposed features).

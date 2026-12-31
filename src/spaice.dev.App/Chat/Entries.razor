@@ -8,7 +8,7 @@
         var inside = Period.InPeriod(m.Time);
         <Border Classes="@("msg " + m.Who + (inside ? "" : " out"))">
             <StackPanel Spacing="1">
-                <TextBlock Classes="meta" Text="@($"{Who(m.Who, Workers.CurrentAgent.Name)} · {When(m.Time)}")" />
+                <TextBlock Classes="meta" Text="@($"{Who(m.Who, m.By is { } model ? Roles.NameOf(model) : Workers.CurrentAgent.Name)} · {When(m.Time)}")" />
                 <TextBlock Classes="body" Text="@m.Text" />
             </StackPanel>
         </Border>

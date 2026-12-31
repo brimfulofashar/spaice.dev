@@ -20,7 +20,7 @@ spaice is a desktop app for building software with an AI coding agent, one featu
 | [Reviewing changes](Reviewing-changes.md) | See what changed in a file, compare versions, and find out why |
 | [Publishing and releasing](Publishing-and-releasing.md) | Send features to GitHub and put a release together |
 | [Working with others](Working-with-others.md) | Share a project, and what your teammates get to see |
-| [Choosing an agent](Choosing-an-agent.md) | Claude Code, Codex and Antigravity, their models and what they may run |
+| [Choosing an agent](Choosing-an-agent.md) | Claude Code, Codex, Antigravity and models on your own computer, and what they may run |
 
 ## Look something up
 

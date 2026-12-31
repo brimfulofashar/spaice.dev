@@ -117,7 +117,7 @@ public sealed class RepositoryNotes(AppData data, Activity activity, Solutions s
         // One the user turned down is kept as a log, also when it was never begun; not those that only went with another.
         if (!start && t.Session is null && own.Count == 0 && t.Cg is null && t is not { Rejected: true, RejectedWith: null }) return null;
         var agent = workers.AgentOf(t);
-        var by = agent.Name + (Roles.SetupOf(p, t.Feature, agent).Model is { Length: > 0 } model ? $" ({model})" : "");
+        var by = AgentCatalog.Of(agent.Id).Name + ((Roles.SetupOf(p, t.Feature, agent).Model ?? t.Model) is { Length: > 0 } model ? $" ({model})" : "");
         var title = Solution.TitleOf(t.PublicName);
         return new TaskNotes(t.Id, t.Cg, title, t.Cg is not null && title != t.CgTitle, t.Untold, t.LeftNothing, t.Feature, agent.Name, by,
             own.Select(r => new WorkNotes(r.Group, r.Time, r.Reply, new Dictionary<string, string>(r.About))).ToList(), t.CgChat,

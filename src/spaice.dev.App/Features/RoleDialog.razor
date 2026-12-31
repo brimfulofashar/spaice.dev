@@ -32,7 +32,7 @@
                     <TextBlock Classes="label" Margin="@(new A.Thickness(0))" Text="Model" />
                     <ComboBox T="AgentOption" ItemsSource="@models" SelectedIndex="@(_otherModel ? models.Count - 1 : Math.Max(0, models.FindIndex(o => o.Id == (setup.Model ?? ""))))" HorizontalAlignment="HorizontalAlignment.Stretch"
                               AutomationProperties.Name="Model" OnSelectionChanged="PickModel"
-                              ToolTip.Tip="@($"The model {agent.Name} uses in this feature (/feature model). Other… takes any name.")" />
+                              ToolTip.Tip="@($"The model {(agent.Server is null ? $"{agent.Name} uses" : "that works")} in this feature (/feature model). Other… takes any name.")" />
                 </StackPanel>
                 <StackPanel Grid.Column="2" Spacing="2" @key="@("effort " + agent.Id)">
                     <TextBlock Classes="label" Margin="@(new A.Thickness(0))" Text="Effort" />
@@ -44,7 +44,7 @@
             @if (_otherModel)
             {
                 <TextBox Classes="inline" Text="@(setup.Model ?? "")" TextChanged='v => Set(agent, x => x with { Model = string.IsNullOrWhiteSpace(v) ? null : v.Trim() })'
-                         AutomationProperties.Name="Model name" PlaceholderText="@($"The model's name, as {agent.Name} calls it")" Margin="@(new A.Thickness(0, 4, 0, 0))" />
+                         AutomationProperties.Name="Model name" PlaceholderText="@($"The model's name, as {(agent.Server is null ? agent.Name : "Lemonade")} calls it")" Margin="@(new A.Thickness(0, 4, 0, 0))" />
             }
             @if (Missing(agent) is { } missing)
             {
@@ -127,10 +127,19 @@
         if (Now is { } agent && Picked(e) is { } o) Set(agent, x => x with { Effort = o.Id.Length > 0 ? o.Id : null });
     }
 
-    /// <summary>What to do when the agent's program isn't on this computer; looked up once for each agent picked.</summary>
+    /// <summary>What to do when the agent's program isn't on this computer, or what was found on its server; looked up once for each agent picked.</summary>
     string? Missing(AgentInfo agent)
     {
-        if (_looked?.Agent != agent.Id) _looked = (agent.Id, agent.Locate() is null ? $"{agent.Name} wasn't found on this computer. {agent.Setup}" : null);
+        if (_looked?.Agent == agent.Id) return _looked?.Missing;
+        _looked = (agent.Id, agent.Server is null ? agent.Missing : null);
+        if (agent.Server is { } server) _ = ShowModels(agent, server());
         return _looked?.Missing;
+    }
+
+    async Task ShowModels(AgentInfo agent, Lemonade server)
+    {
+        await server.LookUp();
+        if (_looked?.Agent == agent.Id) _looked = (agent.Id, $"{server.Found} The project's settings have its address, {server.Shown}.");
+        await InvokeAsync(StateHasChanged);
     }
 }

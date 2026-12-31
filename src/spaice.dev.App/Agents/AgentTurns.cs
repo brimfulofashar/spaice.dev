@@ -16,7 +16,7 @@ public sealed class AgentTurns(AppData data, TaskBook book)
     public Task<AgentResult> Ask(AgentInfo agent, Project p, AgentRequest request, Action<AgentEvent> onEvent, CancellationToken cancel, string? feature = null)
     {
         var setup = Roles.SetupOf(p, feature, agent);
-        return Runner(agent).RunAsync(request with { Model = setup.Model, Effort = setup.Effort }, onEvent, cancel);
+        return Runner(agent).RunAsync(request with { Model = setup.Model, Effort = setup.Effort, Home = data.DataFolder }, onEvent, cancel);
     }
 
     /// <summary>What an agent says and does while it works on a task: shown in its chat as it comes.</summary>
@@ -34,6 +34,8 @@ public sealed class AgentTurns(AppData data, TaskBook book)
                 case "text": if ((said?.Invoke(e.Text) ?? e.Text) is { Length: > 0 } text) task.Say("step", text); break;
                 case "tool": task.Say("tool", step?.Invoke(e.Text) ?? e.Text); break;
                 case "commands": SetAgentCommands(e.Text); break;
+                case "model": task.Model = e.Text; break;
+                case "note": task.Say("note", e.Text); break;
             }
             after?.Invoke(e);
             data.CommitSoon();

@@ -12,10 +12,22 @@ public sealed class Workers(AppData data, Activity activity, Solutions solutions
     /// prompt has run, its feature's. While the task that asked for its change makes it, that one's.
     /// </summary>
     public AgentInfo AgentOf(WorkTask t)
-        => MakerOf(t) is { } maker ? AgentOf(maker) : t.Session is null ? Roles.AgentOf(solutions.Proj(t.Project), t.Feature) : AgentCatalog.Of(t.Agent);
+        => MakerOf(t) is { } maker ? AgentOf(maker) : Called(solutions.Proj(t.Project), t.Feature, t.Session is null ? Roles.AgentOf(solutions.Proj(t.Project), t.Feature) : AgentCatalog.Of(t.Agent), t.Model);
+
+    /// <param name="last">The local model that worked last, which goes on when none is chosen.</param>
+    private static AgentInfo Called(Project? p, string? feature, AgentInfo agent, string? last = null)
+        => Roles.Called(agent, (p is null ? null : Roles.SetupOf(p, feature, agent).Model) ?? last);
 
     /// <summary>The picked task's agent, else the picked feature's, else the project's.</summary>
-    public AgentInfo CurrentAgent => book.Task(data.U.Task) is { } t ? AgentOf(t) : Roles.AgentOf(solutions.Proj(data.U.Project), tree.Node(data.U.Node)?.Feature);
+    public AgentInfo CurrentAgent
+    {
+        get
+        {
+            if (book.Task(data.U.Task) is { } t) return AgentOf(t);
+            var (p, feature) = (solutions.Proj(data.U.Project), tree.Node(data.U.Node)?.Feature);
+            return Called(p, feature, Roles.AgentOf(p, feature));
+        }
+    }
 
     /// <summary>Whether an agent is working in the solution folder itself: for a task begun before tasks had folders of their own.</summary>
     public bool IsRunningIn(string projectId) => activity.Running.Any(k => book.Task(k) is { Own: false } t && t.Project == projectId && !book.IsQuestion(t));

@@ -14,7 +14,7 @@ namespace spaice.dev.App.Projects;
 /// <summary>The project dialog: a new folder, one that is there, one to clone, or a project's settings; then its first features.</summary>
 [Part]
 public sealed class ProjectForms(AppData data, Activity activity, Notices notices, Solutions solutions, Tree tree, TaskBook book, Workers workers, FeatureMap map,
-    ReadingCopies copies, Navigation go, Removing removing, FeatureChecks featureChecks)
+    ReadingCopies copies, Navigation go, Removing removing, FeatureChecks featureChecks, LocalServer server)
 {
     public ProjectForm? PForm { get; set { field = value; (activity.InDialog, activity.Shaped) = (value is not null, value?.ProjectId); } }
 
@@ -148,6 +148,7 @@ public sealed class ProjectForms(AppData data, Activity activity, Notices notice
             notices.Fail($"“{model}” can't be a model's name: use letters, digits and . _ - : / @ [ ], starting with a letter or digit.");
             return;
         }
+        if (f.Agent == AgentCatalog.Local.Id && !server.Use(f.Server)) { notices.Fail(LocalServer.Problem(f.Server)); return; }
         switch (f.Mode)
         {
             case "settings": SaveSettings(f); break;

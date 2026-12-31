@@ -9,18 +9,29 @@ public static class Roles
     /// <summary>The models, or efforts, an agent is known to take.</summary>
     public static IReadOnlyList<string> Known(AgentInfo agent, string verb) => verb == "model" ? agent.Models : agent.Efforts;
 
+    /// <summary>What can be typed for an agent's model, or effort: "opus | sonnet | default".</summary>
+    public static string Choices(AgentInfo agent, string verb)
+        => string.Join(" | ", [.. Known(agent, verb) is { Count: > 0 } known ? known : verb == "model" ? ["name"] : [], "default"]);
+
     /// <summary>An agent's setup with another model, or effort; "default" leaves it to the agent. Null, with the reason, when it can't take that.</summary>
     public static AgentSetup? With(AgentSetup setup, AgentInfo agent, string verb, string typed, out string? problem)
     {
         var known = Known(agent, verb);
         var value = typed.Equals("default", StringComparison.OrdinalIgnoreCase) ? null : known.FirstOrDefault(k => k.Equals(typed, StringComparison.OrdinalIgnoreCase)) ?? typed;
         problem = value is null ? null
-            : verb == "effort" && !known.Contains(value) ? $"{agent.Name} takes these efforts: {string.Join(", ", known)}, default."
+            : verb == "effort" && !known.Contains(value) ? known.Count == 0 ? $"{agent.Name} takes no effort: only default." : $"{agent.Name} takes these efforts: {string.Join(", ", known)}, default."
             : verb == "model" && !AgentCatalog.IsModelName(value) ? $"“{value}” can't be a model's name." : null;
         return problem is not null ? null : verb == "model" ? setup with { Model = value } : setup with { Effort = value };
     }
 
     // ---------- which agent ----------
+
+    /// <summary>An agent by the name people know it by at work: for local models that is the model's, since it does the work, and not the server it runs on.</summary>
+    public static AgentInfo Called(AgentInfo agent, string? model)
+        => agent.Server is null || model is null ? agent : agent with { Name = NameOf(model), InText = NameOf(model) };
+
+    /// <summary>A local model's name without what only says how its file is made.</summary>
+    public static string NameOf(string model) => model.EndsWith("-GGUF", StringComparison.OrdinalIgnoreCase) ? model[..^5] : model;
 
     /// <summary>The agent a project's new tasks work with.</summary>
     public static AgentInfo AgentOf(Project? p) => AgentCatalog.Of(p?.Agent);
