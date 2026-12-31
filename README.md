@@ -123,9 +123,9 @@ dotnet test external/BlazorTextDiff/tests/BlazorTextDiff.Blazonia.Tests
 | `src/spaice.dev.App/Spaice.cs`, `src/spaice.dev.App/MainPage.razor` | Put the modules together. Nothing lists them: a new one is found when the app starts. `AGENTS.md` has the rules |
 | `src/spaice.dev.App/Controls` | `RangeSlider`, `BladeGrip` (a blade's resize handle) and `BladeRow` (blades side by side, one of them filling the width), Avalonia controls; their Blazonia components are generated into `src/spaice.dev.App/generated` |
 | `src/spaice.dev.App/Styles/Workspace.axaml` | The style classes the pages use; the colours (light and dark), those of the diff, the Markdown and Fluent's own controls included, are in `App.axaml` |
-| `src/VersionControl` | ChangeGraph: features as git branches, what each change means, and what uses what. Its language grammars are in `grammars` |
-| `src/VersionControl/Git` | ChangeGraph's own implementation of git. Much of it comes from [Lokad/Git](https://github.com/Lokad/Git) (MIT, see `LICENSE.txt` there). It has been merged with the rest and cut down to what ChangeGraph uses, so newer versions of Lokad/Git can't be copied over it |
-| `src/ChangeGraph.Cli`, `src/ChangeGraph.Server` | ChangeGraph's own command-line program, `cg`, and its server. The app needs neither |
+| `src/spaice.dev.App/VersionControl` | ChangeGraph, a project of its own in the app's folder: features as git branches, what each change means, and what uses what. Its language grammars are in `grammars` |
+| `src/spaice.dev.App/VersionControl/Git` | ChangeGraph's own implementation of git. Much of it comes from [Lokad/Git](https://github.com/Lokad/Git) (MIT, see `LICENSE.txt` there). It has been merged with the rest and cut down to what ChangeGraph uses, so newer versions of Lokad/Git can't be copied over it |
+| `src/Tools/ChangeGraph.Cli`, `src/Tools/ChangeGraph.Server` | ChangeGraph's own command-line program, `cg`, and its server. The app needs neither |
 | `docs/changegraph` | How ChangeGraph works, and a guide for agents that use `cg` |
 | `tests/spaice.dev.App.Tests`, `tests/ChangeGraph.Tests` | The tests of the app and of ChangeGraph |
 | `external/Blazonia` | Copy of Blazonia, upgraded to Avalonia 12.2.2, with hierarchical data for `TreeView` |

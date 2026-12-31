@@ -101,9 +101,9 @@ git client and shows which features fit together.
 Needs only the .NET 10 SDK, on any OS. ChangeGraph uses no NuGet packages and no native libraries, and git need not be installed.
 
 ```sh
-dotnet build src/ChangeGraph.Cli
+dotnet build src/Tools/ChangeGraph.Cli
 dotnet run --project tests/ChangeGraph.Tests        # 168 tests, incl. randomized ones (25 of them compare with git, and are skipped without it)
-src/ChangeGraph.Cli/demo.sh                           # walkthrough with the CLI
+src/Tools/ChangeGraph.Cli/demo.sh                           # walkthrough with the CLI
 ```
 
 **The whole way, on your computer.** Two people clone, change, merge, release and push through one repository elsewhere, with the real
@@ -116,7 +116,7 @@ dotnet run --project tests/ChangeGraph.Tests -- end-to-end https://github.com/yo
 It asks for a login if none is known, prints `ok` or `FAIL` for each step, and says where its report is. Your own repositories and
 settings stay as they are; a login that you type is kept by Windows.
 
-The CLI is `src/ChangeGraph.Cli/bin/Debug/net10.0/cg` (`cg.exe` on Windows; add the
+The CLI is `src/Tools/ChangeGraph.Cli/bin/Debug/net10.0/cg` (`cg.exe` on Windows; add the
 folder to your PATH). Keep your projects in their own folders: `cg init` in the folder `cg`
 is built into would record cg's own files.
 
@@ -124,8 +124,8 @@ is built into would record cg's own files.
 runtime and all the grammars inside, so nothing else needs to be installed or copied:
 
 ```sh
-dotnet publish src/ChangeGraph.Cli -c Release -r win-x64 -o publish                         # about 35 MB
-dotnet publish src/ChangeGraph.Cli -c Release -r win-x64 -o publish -p:SelfContained=false  # about 3 MB, needs .NET 10 installed
+dotnet publish src/Tools/ChangeGraph.Cli -c Release -r win-x64 -o publish                         # about 35 MB
+dotnet publish src/Tools/ChangeGraph.Cli -c Release -r win-x64 -o publish -p:SelfContained=false  # about 3 MB, needs .NET 10 installed
 ```
 
 Use `linux-x64`, `osx-arm64` and so on for other platforms. The grammars are built into
@@ -139,7 +139,7 @@ restoring its top-level units with no drift.
 ### Parsing: one engine, one EBNF grammar per language
 
 Every language goes through the same engine (`Syntax/Grammar`). Everything
-language-specific lives in `src/VersionControl/grammars/<language>/outline.ebnf`, a formal grammar in the W3C
+language-specific lives in `src/spaice.dev.App/VersionControl/grammars/<language>/outline.ebnf`, a formal grammar in the W3C
 EBNF notation used by the [Railroad Diagram Generator](https://www.bottlecaps.de/rr/ui)
 (rr, source at [github.com/GuntherRademacher/rr](https://github.com/GuntherRademacher/rr)):
 paste a grammar there to see it as railroad diagrams. Each grammar follows its language's
@@ -970,7 +970,7 @@ It is not a branch: a plain `git clone` or `git fetch` does not get it, and it i
 new commits, checks the features against each other, and shows the result on a page, where releases are made as well.
 
 ```text
-dotnet run --project src/ChangeGraph.Server -c Release -- D:\repos\shop.git --port 5080
+dotnet run --project src/Tools/ChangeGraph.Server -c Release -- D:\repos\shop.git --port 5080
 
   page   http://127.0.0.1:5080/
   clone  cg clone http://127.0.0.1:5080/shop.git
@@ -1062,7 +1062,7 @@ agents in a project pick it up automatically, copy it there as `AGENTS.md` (or `
 
 ## Adding a language
 
-Add an entry to `src/VersionControl/grammars/languages.json` (name and extensions) and write
+Add an entry to `src/spaice.dev.App/VersionControl/grammars/languages.json` (name and extensions) and write
 `grammars/<name>/outline.ebnf`, with no code changes: in the source tree (they are built into
 cg), or in a folder from `cg grammar export` (used instead of the built-in ones). A minimal grammar:
 
@@ -1104,7 +1104,7 @@ R and Bash (line-sensitive, keyword blocks, heredocs), SQL (case-insensitive,
 ## How it works
 
 ```text
-src/VersionControl
+src/spaice.dev.App/VersionControl
   Resolve/  the code map: tokens, symbols and lookup, declared types, the walker that follows expressions; CodeGraph,
             Project.Shown and Project.Reach: the map that is kept, and which code an edit can be of concern to; Pages and
             Project.Pages/.Web: the code in pages, and links between pages, style sheets, scripts and C#
@@ -1128,8 +1128,8 @@ src/VersionControl
             which features have to do with each other; .Verify: verify and repair; .Share: what
             commits stand for, given and taken; .Marks: what no commit says; .History: the changes to a symbol; .Join: what others
             did on the same feature; .Decide: what people know better; .Depend, .FeatureEdit)
-src/ChangeGraph.Cli      the cg command
-src/ChangeGraph.Server   cg-server: git over HTTP, and the page that shows features and makes releases
+src/Tools/ChangeGraph.Cli      the cg command
+src/Tools/ChangeGraph.Server   cg-server: git over HTTP, and the page that shows features and makes releases
 tests/ChangeGraph.Tests  scenario and randomized tests (plain console runner)
 ```
 

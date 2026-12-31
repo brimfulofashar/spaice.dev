@@ -38,7 +38,7 @@ dotnet publish src/spaice.dev.App -c Release -o <a new folder>
 - **Run some of the tests** with the built test program: `tests/spaice.dev.App.Tests/bin/Debug/net10.0/spaice.dev.App.Tests.exe -class spaice.dev.App.Tests.NotesTests` (or `-method "*part_of_a_name*"`). Several can run at the same time, which is much faster than the whole suite in one go. Before a commit, run them all.
 - **One test is skipped unless `CLAUDE_LIVE=1` is set.** It runs the real Claude Code on the user's account, so ask first.
 - **See the window without opening it:** set `SCREENSHOT_DIR` to a folder, and the tests save a PNG of each state there.
-- **ChangeGraph has its own tests.** After changing anything in `src/VersionControl` or `src/ChangeGraph.*`, run `dotnet run --project tests/ChangeGraph.Tests`. A name (or part of one) after `--` runs only those tests.
+- **ChangeGraph has its own tests.** After changing anything in `src/spaice.dev.App/VersionControl` or `src/Tools`, run `dotnet run --project tests/ChangeGraph.Tests`. A name (or part of one) after `--` runs only those tests.
 
 ## Where things are
 
@@ -53,8 +53,8 @@ dotnet publish src/spaice.dev.App -c Release -o <a new folder>
 | `src/spaice.dev.App/Controls` | Avalonia controls. Their components in `generated` are generated: don't edit those |
 | `src/spaice.dev.App/Assets/signs.js` | Makes the font with the app's own tick, `✔`. Use that one in the app, not `✓`; a sign the monospace font lacks belongs there too. The website has a copy of the font in `index.html` |
 | `tests/spaice.dev.App.Tests` | Headless tests that drive the real window, in a folder for each module. `AppHarness.cs` sets one up, with a stand-in for the agent. `ModuleTests.cs` keeps the modules apart |
-| `src/VersionControl` | ChangeGraph, which records the features, with its own implementation of git in `Git`. The rest of it uses git only through `Git/GitRepo`. `Git` began as other people's source: keep `Git/LICENSE.txt` with it, but change it like any other code here. `docs/changegraph` explains how it all works |
-| `src/ChangeGraph.Cli`, `src/ChangeGraph.Server` | ChangeGraph's command line, `cg`, and its server: two programs on top of `src/VersionControl`. The app needs neither |
+| `src/spaice.dev.App/VersionControl` | ChangeGraph, which records the features. It is in the app's folder but a project of its own, without the window, since the programs in `src/Tools` use it too: it can't use anything of the app, and the app's project leaves the folder out (`DefaultItemExcludes`). It has its own implementation of git in `Git`. The rest of it uses git only through `Git/GitRepo`. `Git` began as other people's source: keep `Git/LICENSE.txt` with it, but change it like any other code here. `docs/changegraph` explains how it all works |
+| `src/Tools/ChangeGraph.Cli`, `src/Tools/ChangeGraph.Server` | ChangeGraph's command line, `cg`, and its server: two programs on top of `src/spaice.dev.App/VersionControl`. The app needs neither |
 | `external` | Other people's libraries the app is built with, as source |
 | `KB.md` | Every feature and every decision with its reason, and what was turned down |
 | `wiki` | The user guide, starting at `wiki/README.md`. It uses the website's screenshots too |
@@ -62,7 +62,7 @@ dotnet publish src/spaice.dev.App -c Release -o <a new folder>
 
 ## Modules
 
-A module is a folder of `src/spaice.dev.App` with everything of one subject. Features of spaice are built side by side, so a new one should be new files, with no line changed in a file that others change too.
+A module is a folder of `src/spaice.dev.App` with everything of one subject. (`VersionControl` there isn't one: it lies under all of them.) Features of spaice are built side by side, so a new one should be new files, with no line changed in a file that others change too.
 
 - **A module uses only those below it**, from the bottom up: `Model`, `Base`, `Frame`, `Agents`, `Changes`, `Tasks`, `Checks`, `Shipping`, `Features`, `Projects`, `Chat`. A new one comes on top and needs to be listed nowhere. `ModuleTests` fails when one uses what it shouldn't, or when a file is longer than 600 lines.
 - **A class marked `[Part]` is found when the app starts.** There is one of it, and it names the parts it uses as parameters of its constructor. Two can't need each other: let the lower one offer a hook.

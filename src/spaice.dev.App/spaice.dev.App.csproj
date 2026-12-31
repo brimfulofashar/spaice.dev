@@ -8,6 +8,8 @@
     <NoWarn>$(NoWarn);CA2252;CS8669</NoWarn>
     <!-- A tag Razor cannot resolve to a component is emitted as markup, which Blazonia cannot render: fail the build instead. -->
     <WarningsAsErrors>$(WarningsAsErrors);RZ10012</WarningsAsErrors>
+    <!-- A project of its own, referenced below: without the window, so that the programs in src/Tools can use it too. -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);VersionControl/**</DefaultItemExcludes>
   </PropertyGroup>
 
   <!--
@@ -52,6 +54,6 @@
     <ProjectReference Include="..\..\external\MarkView.Avalonia\src\MarkView.Avalonia.Blazonia\MarkView.Avalonia.Blazonia.csproj" />
     <ProjectReference Include="..\..\external\BlazorTextDiff\src\BlazorTextDiff.Blazonia\BlazorTextDiff.Blazonia.csproj" />
     <!-- What records each feature: git branches, and what the changes in them mean. -->
-    <ProjectReference Include="..\VersionControl\VersionControl.csproj" />
+    <ProjectReference Include="VersionControl\VersionControl.csproj" />
   </ItemGroup>
 </Project>

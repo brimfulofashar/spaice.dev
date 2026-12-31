@@ -1,9 +1,9 @@
 #!/usr/bin/env sh
 # Walks through the ideas behind ChangeGraph with the cg CLI.
-#   dotnet build && src/ChangeGraph.Cli/demo.sh [/tmp/cg-demo]
+#   dotnet build && src/Tools/ChangeGraph.Cli/demo.sh [/tmp/cg-demo]
 set -eu
-ROOT=$(cd "$(dirname "$0")/../.." && pwd)
-CG=${CG:-"$ROOT/src/ChangeGraph.Cli/bin/Debug/net10.0/cg"}
+ROOT=$(cd "$(dirname "$0")/../../.." && pwd)
+CG=${CG:-"$ROOT/src/Tools/ChangeGraph.Cli/bin/Debug/net10.0/cg"}
 DIR=${1:-/tmp/cg-demo}
 export CG_AUTHOR=${CG_AUTHOR:-demo}
 

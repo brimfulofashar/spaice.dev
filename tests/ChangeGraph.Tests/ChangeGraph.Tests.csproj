@@ -14,7 +14,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="../../src/VersionControl/VersionControl.csproj" />
+    <ProjectReference Include="../../src/spaice.dev.App/VersionControl/VersionControl.csproj" />
   </ItemGroup>
 
   <!-- The documentation has to name every language. -->

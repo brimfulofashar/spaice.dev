@@ -17,8 +17,8 @@ public class ModuleTests
     /// <summary>From the bottom up: a module may use those before it. One that isn't here is new: it may use all of these, and no other module may use it.</summary>
     private static readonly string[] Modules = ["Model", "Base", "Frame", "Agents", "Changes", "Tasks", "Checks", "Shipping", "Features", "Projects", "Chat"];
 
-    /// <summary>Folders that aren't modules.</summary>
-    private static readonly string[] Others = ["Assets", "Controls", "Styles", "generated", "bin", "obj"];
+    /// <summary>Folders that aren't modules. VersionControl is a project of its own, which can't use the app.</summary>
+    private static readonly string[] Others = ["Assets", "Controls", "Styles", "generated", "VersionControl", "bin", "obj"];
 
     private static readonly string App = Path.GetFullPath(Path.Combine(Here(), "../../src/spaice.dev.App"));
 

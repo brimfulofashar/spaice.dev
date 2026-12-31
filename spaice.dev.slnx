@@ -15,9 +15,11 @@
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/spaice.dev.App/spaice.dev.App.csproj" />
-    <Project Path="src/ChangeGraph.Cli/ChangeGraph.Cli.csproj" />
-    <Project Path="src/ChangeGraph.Server/ChangeGraph.Server.csproj" />
-    <Project Path="src/VersionControl/VersionControl.csproj" />
+    <Project Path="src/spaice.dev.App/VersionControl/VersionControl.csproj" />
+  </Folder>
+  <Folder Name="/src/Tools/">
+    <Project Path="src/Tools/ChangeGraph.Cli/ChangeGraph.Cli.csproj" />
+    <Project Path="src/Tools/ChangeGraph.Server/ChangeGraph.Server.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/spaice.dev.App.Tests/spaice.dev.App.Tests.csproj" />
