@@ -1,0 +1,12 @@
+@inherits SpaiceComponent
+@inject CommandList CommandList
+@inject Solutions Solutions
+@inject TaskBook TaskBook
+@inject TaskChecks TaskChecks
+@* Builds and tests what the picked task changed. *@
+@if (TaskBook.Task(Data.U.Task) is { } t)
+{
+    var problem = TaskChecks.Problem(t);
+    <Button Classes="ghost" ToolTip.Tip="@(problem ?? $"Run {string.Join(", ", BuildsWith.Commands(Solutions.Proj(t.Project)!))} on what this task changed, on this computer (/test)")"
+            IsEnabled="@(problem is null)" OnClick='() => CommandList.Click("/test")'><Icon Of="Icons.Check" Text="Test" /></Button>
+}

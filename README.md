@@ -89,10 +89,10 @@ This makes one `spaice.dev.exe` (about 117 MB) that runs without .NET installed:
 
 ### Leave a part of the window out
 
-Two blades are made of components: Features (the blade, its menu, tree and footer, and the dialog for a role) and Projects (the blade, its menu and list, and the dialog for a project). Each component is a project of its own in `src/Components`, and is loaded by name when spaice starts. When one fails, it says so in its place, and the rest of the window goes on.
+Every blade is made of components: its frame, its menu, its list or tree, its dialogs, and the cards and buttons in it. Changes, for example, has the files, a file's history, its diff and the notes on it. Each component is a project of its own in `src/Components`, and is loaded by name when spaice starts. When one fails, it says so in its place, and the rest of the window goes on.
 
 - **For good:** publish without its project's folder. Nothing else has to change; its place says that it isn't here.
-- **On one computer:** put a file `layout.json` beside the program. It has the form of `src/Components/layout.json`, and counts for the places it names. `{ "features": [] }` leaves the Features blade out, and `{ "projects": [] }` the Projects blade.
+- **On one computer:** put a file `layout.json` beside the program. It has the form of `src/Components/layout.json`, and counts for the places it names. `{ "features": [] }` leaves the Features blade out. The places are `chat`, `projects`, `features`, `tasks`, `changes`, `cards` (at the end of the chat), `drawer` (the list of all work) and `dialogs`.
 - **To add one:** a component that isn't in the program is looked for in a folder `components` beside it, for example `components\spaice.dev.Features.Footer.dll`.
 
 ## Test
@@ -128,17 +128,17 @@ dotnet test external/BlazorTextDiff/tests/BlazorTextDiff.Blazonia.Tests
 | `index.html`, `site` | The website, https://brimfulofashar.github.io/spaice.dev/: the page, and the pieces of the app that visitors can try on it |
 | `images` | The user guide's screenshots |
 | `src/spaice.dev` | The program: the start, the core and every component in one file |
-| `src/Components` | The pieces of the window that are projects of their own, so far those of the Features and Projects blades, and `layout.json`, which says what shows where. They tell each other something only with messages; `AGENTS.md` has the rules |
-| `src/spaice.dev.App` | The core, a library: the data, the engine and the window. The rows below are its folders |
+| `src/Components` | The pieces of the window that are projects of their own, a folder for each blade or module, and `layout.json`, which says what shows where. They tell each other something only with messages; `AGENTS.md` has the rules |
+| `src/spaice.dev.App` | The core, a library: the data, the engine, the commands and the window the components show in. The rows below are its folders |
 | `src/spaice.dev.App/Model` | The app's own data: projects, tasks with their prompts and recordings, file descriptions, where the user left off |
 | `src/spaice.dev.App/Base` | What every module stands on. `Solution`: one project's ChangeGraph repository, with what the blades read cached (`.Share.cs`: cloning, pushing and releasing; `.Notes.cs`: tasks, replies, descriptions and chats; `.Folders.cs`: recording from a task's folder). `AppData`: saving. `TaskFolder`: the folder a task works in. `Activity`: what is going on. `Hooks`: how the modules take part in each other's work |
 | `src/spaice.dev.App/Frame` | The window's own: what is picked, the blades and their frame, slash commands, names typed in the trees, the icons, and what the components stand on: messages, the layout, and what keeps an error in its place |
 | `src/spaice.dev.App/Agents` | The coding agents, with an adapter for each (`ClaudeCode`, `Codex`, `Antigravity`), the one for local models (`Local`: the agent, the files and tools it has, Lemonade), a feature's agent and model (`Roles`), and their turns when only so many may work at once |
-| `src/spaice.dev.App/Changes` | The Changes blade: files, diffs, versions, the period, and which open tasks change the same places |
+| `src/spaice.dev.App/Changes` | What a task changed: files, diffs, versions, the period, and which open tasks change the same places |
 | `src/spaice.dev.App/Tasks` | Tasks from the first prompt to the recording: the brief, plans and their parts, changes asked for in other features, rejecting, the list of all work |
 | `src/spaice.dev.App/Checks` | Building and testing a task, and a feature with all that is recorded in it |
 | `src/spaice.dev.App/Shipping` | Ticking features, publishing, releasing, pushing, sharing a chat |
-| `src/spaice.dev.App/Features`, `src/spaice.dev.App/Projects` | Making, renaming and deleting features, and what an agent is told of one; the projects, their settings, and proposing features. Their blades and dialogs are in `src/Components` |
+| `src/spaice.dev.App/Features`, `src/spaice.dev.App/Projects` | Making, renaming and deleting features, and what an agent is told of one; the projects, their settings, and proposing features |
 | `src/spaice.dev.App/Chat` | The chat and its prompt: what shows in each place, completion, and the commands to move around |
 | `src/spaice.dev.App/Spaice.cs`, `src/spaice.dev.App/MainPage.razor` | Put the modules together. Nothing lists them: a new one is found when the app starts. `AGENTS.md` has the rules |
 | `src/spaice.dev.App/Controls` | `RangeSlider`, `BladeGrip` (a blade's resize handle) and `BladeRow` (blades side by side, one of them filling the width), Avalonia controls; their Blazonia components are generated into `src/spaice.dev.App/generated` |

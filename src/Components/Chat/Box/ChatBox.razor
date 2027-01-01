@@ -1,0 +1,13 @@
+@inherits SpaiceComponent
+@* A chat: what was said, and under it a line about work elsewhere and the prompt. It shows in the Chat blade and under the tasks. *@
+<Border Classes="chat">
+    <DockPanel>
+        <Border DockPanel.Dock="@AC.Dock.Bottom" Classes="cin">
+            <DockPanel>
+                <Border DockPanel.Dock="@AC.Dock.Top"><ComponentPlace Of="Places" Name="jobs" Data="Data" /></Border>
+                <Border><ComponentPlace Of="Places" Name="prompt" Data="Data" /></Border>
+            </DockPanel>
+        </Border>
+        <Border><ComponentPlace Of="Places" Name="conversation" Data="Data" /></Border>
+    </DockPanel>
+</Border>

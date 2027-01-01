@@ -2,82 +2,27 @@ using System.Reflection;
 using System.Text.RegularExpressions;
 using spaice.dev.App.Features;
 using spaice.dev.App.Frame;
-using spaice.dev.App.Projects;
-using spaice.dev.Features;
-using spaice.dev.Projects;
+using spaice.dev.App.Tasks;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
+using Avalonia.VisualTree;
 using Microsoft.AspNetCore.Components.Rendering;
 using Xunit;
 
 namespace spaice.dev.App.Tests;
 
 /// <summary>
-/// The components of the window, each a project of its own: that any of them can be missing or fail without the others
-/// minding, and that they reach each other by messages only.
+/// The components of the window, each a project of its own: that any of them can fail without the others
+/// minding (that one can be missing is in <see cref="MissingComponentTests"/>), and that they reach each other by messages only.
 /// </summary>
 public class ComponentTests
 {
-    /// <summary>The components there are, with a stand-in for one of them, or without it.</summary>
-    private static Layout With(string component, Type? instead = null)
-    {
-        var usual = new Layout();
-        return new Layout(null, name => name == component ? instead : usual.Find(name));
-    }
+    private static Layout With(string component, Type? instead = null) => MissingComponentTests.With(component, instead);
 
-    private static readonly Type[] There =
-    [
-        typeof(FeaturesBlade), typeof(FeaturesMenu), typeof(FeaturesTree), typeof(FeaturesFooter), typeof(FeaturesRole),
-        typeof(ProjectsBlade), typeof(ProjectsMenu), typeof(ProjectsList), typeof(ProjectsDialog),
-    ];
-
-    /// <summary>The dialogs, and a message for each component that acts on any.</summary>
-    private static readonly string[] Dialogs = ["Features.Role", "Projects.Dialog"];
-    private static readonly Dictionary<string, string> Asked = new()
-    {
-        ["Features.Tree"] = FeatureMessages.AddSubfeature,
-        ["Features.Role"] = FeatureMessages.EditRole,
-        ["Projects.List"] = ProjectMessages.Remove,
-        ["Projects.Dialog"] = ProjectMessages.EditSettings,
-    };
-
+    /// <summary>A project that layout.json doesn't name would be built and never seen; a name without a project would never show.</summary>
     [Fact]
     public void Every_component_there_is_shows_somewhere()
-        => Assert.Equal(There.Select(t => t.FullName).Order(), new Layout().Components.Values.Select(t => t.FullName).Order());
-
-    [AvaloniaTheory]
-    [InlineData("Features.Blade")]
-    [InlineData("Features.Menu")]
-    [InlineData("Features.Tree")]
-    [InlineData("Features.Footer")]
-    [InlineData("Features.Role")]
-    [InlineData("Projects.Blade")]
-    [InlineData("Projects.Menu")]
-    [InlineData("Projects.List")]
-    [InlineData("Projects.Dialog")]
-    public void Without_a_component_the_rest_of_the_window_works(string component)
-    {
-        using var app = new AppHarness(layout: With(component));
-        app.Click(app.All<Button>().First(b => b.IsEffectivelyVisible && Avalonia.Automation.AutomationProperties.GetName(b)?.StartsWith("Switch to") == true));
-        // A dialog is only missed when it is asked for.
-        Assert.Equal(Dialogs.Contains(component) ? 0 : 1, app.Texts(component + " isn't here.").Count());
-        app.Screenshot("93-without-" + component);
-
-        // The other blades and the commands go on, also about features.
-        app.Store.Navigation.SelectNode(app.BannerNode);
-        app.Pump();
-        Assert.NotEmpty(app.Texts("Add a banner to the home page"));
-        app.NewFeature("Checkout", app.RootNode);
-        app.Prompt("Make checkout blue", () => app.Write("css/checkout.css", ".checkout { background: navy; }\n"));
-        app.Done(app.Store.Data.U.Task!);
-        app.Pump();
-        Assert.Equal("Checkout", app.Store.TaskBook.Task(app.Store.Data.U.Task)!.Feature);
-
-        // What the missing one would have done says so.
-        if (!Asked.TryGetValue(component, out var message)) return;
-        app.Store.App.Get<Messages>().Send(message);
-        Assert.Contains("isn't here", app.Store.Notices.Problem!.Text);
-    }
+        => Assert.Equal(MissingComponentTests.There, new Layout().Components.Keys.Order(StringComparer.Ordinal));
 
     /// <summary>A component that fails while it is drawn, or, when asked to, in what it does on a message.</summary>
     public sealed class Faulty : SpaiceComponent
@@ -156,6 +101,77 @@ public class ComponentTests
         Assert.Contains(app.All<Border>(), b => b.Classes.Contains("scrim"));
     }
 
+    /// <summary>A card shows at the end of both chats: what was said there stays, and so does the prompt.</summary>
+    [AvaloniaFact]
+    public void A_card_that_fails_leaves_the_chat_as_it_is()
+    {
+        Faulty.InDrawing = true;
+        using var app = new AppHarness(layout: With("Tasks.Plan", typeof(Faulty)));
+        app.Pump();
+        Assert.Equal(2, app.Texts("Tasks.Plan stopped working: nothing to draw").Count());
+        Assert.NotNull(app.Prompt());
+        Assert.NotNull(app.Prompt("Tasks"));
+        Assert.Contains(app.All<Border>(), b => b.Classes.Contains("msg"));
+    }
+
+    /// <summary>The chat shows in two places, each with its own prompt: the keyboard goes to the Chat blade's.</summary>
+    [AvaloniaFact]
+    public void The_two_chats_are_told_apart()
+    {
+        using var app = new AppHarness();
+        app.Store.Navigation.SelectNode(app.BannerNode);
+        app.Pump();
+        app.Prompt()!.Text = "for the feature";
+        app.Prompt("Tasks")!.Text = "for a task";
+        app.Pump();
+        Assert.Equal(("for the feature", "for a task"), (app.Store.App.Get<Chat.Drafts>().DraftOf("Chat"), app.Store.App.Get<Chat.Drafts>().DraftOf("Tasks")));
+        app.Store.Blades.ShowBlade(Blade.Chat);
+        app.Pump();
+        Assert.True(app.Prompt()!.IsFocused);
+        Assert.False(app.Prompt("Tasks")!.IsFocused);
+    }
+
+    /// <summary>The prompt and the messages are components of their own, and the prompt takes its room from the messages.</summary>
+    [AvaloniaFact]
+    public void The_newest_message_stays_in_view_when_the_prompt_grows()
+    {
+        using var app = new AppHarness();
+        var t = app.Banner;
+        for (var i = 0; i < 40; i++) t.Messages.Add(new() { Who = "you", Text = "Line " + i, Time = t.Time });
+        app.Store.Data.Refresh();
+        app.Pump();
+        var said = app.All<ScrollViewer>().First(v => v.GetVisualDescendants().OfType<Border>().Any(b => b.Classes.Contains("msg")) && v.GetVisualAncestors().OfType<Border>().Any(b => b.Classes.Contains("chat")));
+        bool AtEnd() => said.Extent.Height > said.Viewport.Height && said.Offset.Y + said.Viewport.Height >= said.Extent.Height - 1;
+        Assert.True(AtEnd());
+        var height = said.Viewport.Height;
+        app.Prompt()!.Text = "/";
+        app.Pump();
+        Assert.True(said.Viewport.Height < height);
+        Assert.True(AtEnd());
+
+        // Who has gone back to read stays there.
+        app.Prompt()!.Text = "";
+        said.Offset = new(0, 20);
+        app.Pump();
+        app.Prompt()!.Text = "/";
+        app.Pump();
+        Assert.Equal(20, said.Offset.Y, 0.5);
+    }
+
+    [AvaloniaTheory]
+    [InlineData("Sub-task", TaskMessages.AddSubtask)]
+    [InlineData("Rename", TaskMessages.Rename)]
+    public void The_menu_of_the_tasks_asks_and_the_tree_lets_it_be_named(string button, string message)
+    {
+        using var app = new AppHarness();
+        app.Pump();
+        var asked = new List<string>();
+        app.Store.App.Get<Messages>().On(message, _ => asked.Add(message));
+        app.Click(app.All<Button>().Last(b => b.Classes.Contains("ghost") && b.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text == button)));
+        Assert.Equal([message], asked);
+        Assert.Single(app.All<TextBox>(), b => b.Classes.Contains("inline"));
+    }
+
     /// <summary>The rows of a tree are drawn by the tree view, when it wants them, and not with the component.</summary>
     [AvaloniaFact]
     public void An_error_in_a_row_of_the_tree_stays_in_the_tree()
@@ -216,7 +232,20 @@ public class ComponentTests
         app.Screenshot("93-no-features");
     }
 
+    /// <summary>Everything can be left out but the window itself, which can then still be closed.</summary>
+    [AvaloniaFact]
+    public void A_layout_with_nothing_in_it_leaves_an_empty_window()
+    {
+        using var app = new AppHarness(layout: new Layout("""{ "chat": [], "projects": [], "features": [], "tasks": [], "changes": [], "cards": [], "drawer": [], "dialogs": [] }"""));
+        Assert.DoesNotContain(app.All<Border>(), b => b.Classes.Contains("blade"));
+        Assert.DoesNotContain(app.All<TextBlock>(), t => t.Text?.Contains("isn't here") == true || t.Text?.Contains("stopped working") == true);
+        Assert.NotEmpty(app.Texts("spaice.dev"));
+        Assert.Null(app.Store.Blades.FillingBlade);
+        Assert.False(app.Store.Blades.ChatFull);
+    }
+
     [AvaloniaTheory]
+    [InlineData("""{ "features": [{ "component": "Features.Blade", "with": { "a": null } }] }""")]
     [InlineData("{ features")]
     [InlineData("""{ "features": null }""")]
     [InlineData("""{ "features": [null] }""")]

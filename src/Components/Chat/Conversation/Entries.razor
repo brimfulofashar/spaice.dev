@@ -1,0 +1,52 @@
+@using spaice.dev.App.Chat
+@inject Period Period
+@inject Workers Workers
+@* What was said, typed and answered in the chat's own place, in full. *@
+@foreach (var (m, line, _) in Block.Entries)
+{
+    if (m is not null)
+    {
+        var inside = Period.InPeriod(m.Time);
+        <Border Classes="@("msg " + m.Who + (inside ? "" : " out"))">
+            <StackPanel Spacing="1">
+                <TextBlock Classes="meta" Text="@($"{Who(m.Who, m.By is { } model ? Roles.NameOf(model) : Workers.CurrentAgent.Name)} · {When(m.Time)}")" />
+                <TextBlock Classes="body" Text="@m.Text" />
+            </StackPanel>
+        </Border>
+    }
+    else if (line is { Who: "cmd" })
+    {
+        <TextBlock Classes="sh cmd" TextWrapping="TextWrapping.Wrap" Text="@("› " + line.Text)" />
+    }
+    else if (line is { Who: "diff" })
+    {
+        <Border Classes="sh diff">
+            <StackPanel>
+                @foreach (var l in line.Text.Split('\n').Select(x => x.TrimEnd('\r')))
+                {
+                    <TextBlock Classes="@(l.StartsWith("+ ") ? "plus" : l.StartsWith("- ") ? "minus" : "mono ctx")" TextWrapping="TextWrapping.Wrap" Text="@l" />
+                }
+            </StackPanel>
+        </Border>
+    }
+    else if (line is not null && line.Text.Length > 0)
+    {
+        @* "res", not "out": that class greys out what falls outside the period. *@
+        <SelectableTextBlock Classes="@(line.Who == "err" ? "sh err" : "sh res")" TextWrapping="TextWrapping.Wrap" Text="@line.Text" />
+    }
+}
+
+@code {
+    [Parameter] public AppData Data { get; set; } = default!;
+    [Parameter] public ChatBlock Block { get; set; } = default!;
+
+    static string Who(string who, string agent) => who switch
+    {
+        "you" => "You",
+        "claude" => agent,
+        "tool" => agent + " used a tool",
+        "step" => agent + ", working",
+        "error" => "Problem",
+        _ => "Workspace",
+    };
+}

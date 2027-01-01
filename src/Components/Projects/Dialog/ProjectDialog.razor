@@ -368,7 +368,7 @@
     bool _otherModel;
     (string Agent, string? Missing)? _looked;
 
-    // The lists are kept while their entries are the same: a new list makes a ComboBox pick again (see FilePanel).
+    // The lists are kept while their entries are the same: a new list makes a ComboBox pick again (as in Changes.Diff).
     ImmutableList<AgentOption> _models = [], _efforts = [];
 
     /// <summary>The agent's default, its known models, the one chosen when it isn't one of them, and "Other…".</summary>

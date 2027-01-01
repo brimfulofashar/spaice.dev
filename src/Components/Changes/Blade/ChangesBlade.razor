@@ -1,0 +1,55 @@
+@inherits SpaiceComponent
+@inject Blades Blades
+@inject CommandLog CommandLog
+@inject FeatureMap FeatureMap
+@inject Navigation Navigation
+@inject TaskBook TaskBook
+@inject TaskChanges TaskChanges
+@inject Tree Tree
+@* The Changes blade: a frame with places for its menu, for the files in a column on the left, and for what is said of the picked file on the right, one below the other. *@
+@{
+    var T = TaskBook.Task(Data.U.Task);
+    // With no task picked, the files of the feature that is.
+    var N = T is null ? Tree.Node(Data.U.Node) : null;
+    var file = TaskChanges.History() is null ? null : Data.U.File;
+}
+<BladeFrame Data="Data" Title="Changes" MinWidth="760" Fills="@(Blades.FillingBlade == Blade.Changes)" OnClose='() => { CommandLog.Echo("/close changes"); if (Data.U.Task is null) Navigation.SelectFile(null); else Navigation.SelectTask(null); }'
+            Sub="@(T is null ? N is null ? null : (N.IsTrunk ? "Files that belong to no feature" : "Files of " + N.Name + (Tree.Kids(N.Id).Any() ? " and below" : "")) + (file is not null ? " · " + file : "") : "Changed by " + T.Title + (TaskBook.TaskSubtree(T.Id).Count > 1 ? " and its sub-tasks" : "") + (file is not null ? " · " + file : ""))">
+    <Actions><ComponentPlace Of="Places" Name="menu" Data="Data" /></Actions>
+    <ChildContent>
+        @if (T is null && N is null)
+        {
+            <TextBlock Classes="empty" Text="Pick a feature to see its files, or a task to see those it created, changed or deleted." />
+        }
+        else if (N is not null && FeatureMap.FilesUnder(N).Count == 0)
+        {
+            <TextBlock Classes="empty" TextWrapping="TextWrapping.Wrap" Text="@(N.IsTrunk ? "Every file belongs to a feature: pick one to see its files."
+                : $"No files belong to {N.Name} yet. What its tasks make shows here. To say which of the solution's files are its own, use Plan features… on main, or /assign <file or folder/> {N.Name}.")" />
+        }
+        else
+        {
+            <Grid ColumnDefinitions="@($"{(!Has("files") ? 0 : Blades.IsCollapsed("Files") ? 34 : FilesWidth)},*")">
+                <Border><ComponentPlace Of="Places" Name="files" Data="Data" /></Border>
+                <Border Grid.Column="1">
+                    @if (file is null)
+                    {
+                        <TextBlock Classes="empty" Text="Pick a file to see its history, its diff, why it changed, and what it is for." />
+                    }
+                    else
+                    {
+                        <ScrollViewer>
+                            <StackPanel Margin="@(new A.Thickness(0, 0, 0, 12))">
+                                <ComponentPlace Of="Places" Name="file" Data="Data" />
+                            </StackPanel>
+                        </ScrollViewer>
+                    }
+                </Border>
+            </Grid>
+        }
+    </ChildContent>
+</BladeFrame>
+
+@code {
+    /// <summary>The file column's width.</summary>
+    const int FilesWidth = 250;
+}

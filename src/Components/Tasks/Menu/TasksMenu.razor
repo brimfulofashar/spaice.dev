@@ -1,0 +1,26 @@
+@inherits SpaiceComponent
+@inject CommandLog CommandLog
+@inject Navigation Navigation
+@inject Rejecting Rejecting
+@inject TaskBook TaskBook
+@inject Tree Tree
+@* The buttons for the picked task, with a place for those of others, such as Test and Push. What the tree does is asked for with a message. *@
+@{
+    var N = Tree.Node(Data.U.Node);
+    var T = TaskBook.Task(Data.U.Task);
+}
+@if (N is not null)
+{
+    <Button Classes="ghost" ToolTip.Tip="@(N.IsTrunk ? "Ask something new: clears the picked question (/new)" : "Start a new task: clears the picked task, so your next prompt starts one (/new)")" IsEnabled="@(T is not null)" OnClick='() => { CommandLog.Echo(T?.Node == N.Id ? "/new" : "/cd /" + N.Feature); Navigation.ClearTask(); }'><Icon Of="Icons.Add" Text="@(N.IsTrunk ? "Question" : "Task")" /></Button>
+    @if (T is not null)
+    {
+        var tid = T.Id;
+        var work = !TaskBook.IsQuestion(T);
+        <Button Classes="ghost" ToolTip.Tip="Add a sub-task to the picked task" IsEnabled="@work" OnClick="() => Messages.Send(TaskMessages.AddSubtask)"><Icon Of="Icons.Add" Text="Sub-task" /></Button>
+        <ComponentPlace Of="Places" Name="buttons" Data="Data" />
+        <Button Classes="ghost" ToolTip.Tip="Rename the picked task (F2)" OnClick="() => Messages.Send(TaskMessages.Rename)"><Icon Of="Icons.Rename" Text="Rename" /></Button>
+        <Button Classes="ghost" ToolTip.Tip="@(!work ? "A question records nothing: mark it as done instead" : T.Rejected ? "This task was rejected: click its box to take it up again" : T.Done ? "This task is done: what it did is in its feature" : "Reject the picked task: it stays in the list with its chat and its edits, and nothing of it is recorded (/reject, with why if you like)")"
+                IsEnabled="@(work && !T.Done)" OnClick='() => { CommandLog.Echo("/reject"); return Rejecting.Reject(tid); }'><Icon Of="Icons.Remove" Text="Reject" /></Button>
+        <Button Classes="ghost" ToolTip.Tip="Delete the picked task and its sub-tasks. What they recorded stays in the feature (Delete; asks first)" OnClick='() => { CommandLog.Echo("/task delete"); Messages.Send(TaskMessages.Delete); }'><Icon Of="Icons.Delete" Text="Delete" /></Button>
+    }
+}

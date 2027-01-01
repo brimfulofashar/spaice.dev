@@ -1,0 +1,20 @@
+@inherits SpaiceComponent
+@inject Activity Activity
+@inject AgentTurns AgentTurns
+@inject TaskBook TaskBook
+@inject Workers Workers
+@* What is being done for the picked task now. *@
+@if (TaskBook.Task(Data.U.Task) is { } t && Doing(t) is { } doing)
+{
+    <TextBlock Classes="meta" TextWrapping="TextWrapping.Wrap" Text="@doing" />
+}
+
+@code {
+    string? Doing(WorkTask t)
+        => AgentTurns.IsWaiting(t.Id) ? $"Waits for another agent to finish: {Plural(Data.U.AtOnce, "agent")} may work at once (/jobs most <n>). Esc or /stop takes it back."
+            : Activity.IsPreparing(t.Id) ? "Making this task's folder ready…"
+            : Activity.IsPlanning(t.Id) ? Workers.CurrentAgent.Name + " is planning where this work goes among the features…"
+            : Activity.IsTesting(t.Id) ? null   // the component Checks.Task says how far it is
+            : Activity.IsRunning(t.Id) ? Workers.CurrentAgent.Name + " is working… (Esc or /stop stops it)"
+            : Activity.IsRecording(t.Id) ? "Recording its edits…" : null;
+}

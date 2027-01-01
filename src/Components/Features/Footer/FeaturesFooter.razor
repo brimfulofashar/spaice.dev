@@ -81,7 +81,7 @@
         public override string ToString() => Text;
     }
 
-    // Kept while its entries are the same: a new list makes a ComboBox pick again (see FilePanel).
+    // Kept while its entries are the same: a new list makes a ComboBox pick again (as in Changes.Diff).
     ImmutableList<BaseOption> _bases = [];
 
     /// <summary>What the release builds on: the original code, or an earlier release, which stays in it whole.</summary>

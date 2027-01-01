@@ -6,6 +6,7 @@
 @inject Blades Blades
 @inject CommandList CommandList
 @inject CommandLog CommandLog
+@inject Messages Messages
 @inject Notices Notices
 @inject Solutions Solutions
 @inject StopCommand StopCommand
@@ -87,7 +88,7 @@
                 @* The chat stays put at the left; the blades it drives scroll beside it. When all of them are folded to
                    strips, the chat takes the width they leave. *@
                 <Border Margin="@(new A.Thickness(6, 6, 0, 6))">
-                    <ChatBlade Data="Data" />
+                    <ComponentPlace Name="chat" Data="Data" />
                 </Border>
                 @* The blades sit side by side and the last open one, Changes unless it is folded, fills what they leave of
                    the window. When they need more than the window, the row scrolls and that one keeps its minimum width. *@
@@ -96,17 +97,15 @@
                     <BladeRow FillIndex="@FillIndex" FillMinWidth="@FillMinWidth" Margin="@(new A.Thickness(0, 6, 0, 6))">
                         <Border><ComponentPlace Name="projects" Data="Data" /></Border>
                         <Border><ComponentPlace Name="features" Data="Data" /></Border>
-                        <TasksBlade Data="Data">
-                            <Chat><ChatPanel Data="Data" Name="Tasks" TaskOnly="true" /></Chat>
-                        </TasksBlade>
-                        <ChangesBlade Data="Data" />
+                        <Border><ComponentPlace Name="tasks" Data="Data" /></Border>
+                        <Border><ComponentPlace Name="changes" Data="Data" /></Border>
                     </BladeRow>
                 </ScrollViewer>
             </BladeRow>
         </Border>
         @if (AllWork.WorkOpen)
         {
-            <Border Classes="drawer"><WorkList Data="Data" Items="work" /></Border>
+            <Border Classes="drawer"><ComponentPlace Name="drawer" Data="Data" /></Border>
         }
         </Panel>
     </DockPanel>
@@ -200,16 +199,8 @@
         return true;
     }
 
-    /// <summary>Puts the keyboard in the Chat blade's prompt.</summary>
-    void FocusPrompt()
-    {
-        Avalonia.Threading.Dispatcher.UIThread.Post(() =>
-        {
-            if (Blades.Find(Blade.Chat) is not { } root) return;
-            Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(root).OfType<AC.TextBox>()
-                .FirstOrDefault(b => b.Classes.Contains("chat-in"))?.Focus();
-        }, Avalonia.Threading.DispatcherPriority.Background);
-    }
+    /// <summary>Puts the keyboard in the Chat blade's prompt, once it is there: the blade may just have been opened.</summary>
+    void FocusPrompt() => Avalonia.Threading.Dispatcher.UIThread.Post(() => Messages.Send(ChatMessages.FocusPrompt), Avalonia.Threading.DispatcherPriority.Background);
 
     void OnChanged() => InvokeAsync(StateHasChanged);
 

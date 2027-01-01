@@ -1,0 +1,26 @@
+@inherits SpaiceComponent
+@inject AllWork AllWork
+@inject CommandList CommandList
+@inject JobList JobList
+@* What goes on elsewhere, in a line above the prompt, as a shell reports its background jobs. *@
+@{ var jobs = JobList.JobsElsewhere(); }
+@if (jobs.Count > 0)
+{
+    var job = jobs[0];
+    <DockPanel Classes="job">
+        @if (job.End is not null)
+        {
+            <Button DockPanel.Dock="@AC.Dock.Right" Classes="ghost" ToolTip.Tip="Drop the reports of what ended (/jobs clear)" AutomationProperties.Name="Drop the reports" OnClick='() => Jobs("clear")'><Icon Of="Icons.Dismiss" /></Button>
+        }
+        @if (jobs.Count > 1)
+        {
+            <Button DockPanel.Dock="@AC.Dock.Right" Classes="ghost" ToolTip.Tip="List them all (/jobs)" OnClick='() => Jobs("")'><TextBlock Text="@($"{jobs.Count - 1} more")" /></Button>
+        }
+        <Button Classes="@("goto" + (job.End is null ? " going" : job.End is JobEnd.Problem ? " bad" : ""))" VerticalAlignment="VerticalAlignment.Center" ToolTip.Tip="@($"{AllWork.JobText(job)}. Click to go there (/jobs {job.Number})")"
+                OnClick="() => Jobs(job.Number.ToString())"><TextBlock Text="@($"[{job.Number}] {AllWork.JobText(job)}")" /></Button>
+    </DockPanel>
+}
+
+@code {
+    void Jobs(string args) => _ = CommandList.Click(("/jobs " + args).TrimEnd());
+}

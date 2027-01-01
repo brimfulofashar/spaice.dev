@@ -1,0 +1,65 @@
+@using spaice.dev.App.Chat
+@inject AllWork AllWork
+@inject Conversation Conversation
+@inject Period Period
+@inject TaskBook TaskBook
+@inject TaskStates TaskStates
+@* What happened below the chat's place, in short: a task's title, then a level down its prompts and answers, and deeper only
+   how much there is. Picking the title goes to the task, where all of it is. *@
+@{
+    var b = Block;
+    var outside = Period.InPeriod(b.Time) ? "" : " out";
+}
+@if (b.Task is { } t)
+{
+    var id = t.Id;
+    var files = b.Depth > 1 && b.Newest ? Conversation.FileCount(t) : 0;
+    var about = string.Join(" · ", new[]
+    {
+        b.IsPart ? (t.PartOf is null ? "asked for in /" : "part in /") + t.Feature : null,
+        b.Newest ? TaskStates.StateOf(t) : null,
+        b.Depth > 1 && b.Prompts > 0 ? Plural(b.Prompts, "prompt") : null,
+        files > 0 ? Plural(files, "file") : null,
+        b.Depth == 1 && b.Steps > 0 ? Plural(b.Steps, "step") : null,
+        When(b.Time),
+    }.OfType<string>());
+    <Button Classes="@("goto task" + outside)" ToolTip.Tip="@($"Go to this {TaskBook.KindOf(t)}, to see all of it ({AllWork.GoToCommand(t)})")" OnClick="() => AllWork.Visit(id)">
+        <StackPanel>
+            <TextBlock Classes="t" TextWrapping="TextWrapping.Wrap" Text="@($"[{(t.Rejected ? "×" : t.Done ? "✔" : " ")}] {(t.Parent is null && !b.IsPart ? "" : "↳ ")}{t.Title}")" />
+            <TextBlock Classes="meta" Text="@about" />
+        </StackPanel>
+    </Button>
+}
+@if (b.Depth <= 1 && b.Entries.Count > 0)
+{
+    <StackPanel Classes="@("short" + outside)" Spacing="3">
+        @foreach (var (m, line, answer) in b.Entries)
+        {
+            if (m is not null)
+            {
+                <Grid ColumnDefinitions="@("52,*")">
+                    <TextBlock Classes="@("who " + m.Who)" Text="@(m.Who switch { "you" => "you", "claude" => "agent", "error" => "problem", _ => "" })" />
+                    <TextBlock Grid.Column="1" Classes="@("said " + m.Who)" TextWrapping="TextWrapping.Wrap" TextTrimming="TextTrimming.CharacterEllipsis" MaxLines="@ShortLines" Text="@m.Text.Trim()" />
+                </Grid>
+            }
+            else if (line is not null)
+            {
+                <TextBlock Classes="@(answer?.Who == "err" ? "ran err" : "ran")" TextTrimming="TextTrimming.CharacterEllipsis" Text="@($"› {line.Text}   {FirstLine(answer?.Text)}")" />
+            }
+        }
+    </StackPanel>
+}
+
+@code {
+    [Parameter] public AppData Data { get; set; } = default!;
+    [Parameter] public ChatBlock Block { get; set; } = default!;
+
+    /// <summary>How many lines of a prompt or an answer show from a level above: the rest is in its task.</summary>
+    const int ShortLines = 6;
+
+    static string FirstLine(string? text)
+    {
+        var lines = (text ?? "").Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        return lines.Length == 0 ? "" : lines[0] + (lines.Length > 1 ? " …" : "");
+    }
+}

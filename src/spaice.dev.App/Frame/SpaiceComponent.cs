@@ -18,6 +18,12 @@ public abstract class SpaiceComponent : ComponentBase, IDisposable
     /// <summary>What shows in this component's own places, for its <c>ComponentPlace</c>s.</summary>
     [Parameter] public IReadOnlyDictionary<string, List<LayoutNode>> Places { get; set; } = LayoutNode.None;
 
+    /// <summary>Whether the layout has something for one of this component's places.</summary>
+    protected bool Has(string place) => Places.TryGetValue(place, out var shown) && shown.Count > 0;
+
+    /// <summary>What the layout tells this component in this place, when it shows in more than one.</summary>
+    [Parameter] public IReadOnlyDictionary<string, string> With { get; set; } = LayoutNode.Nothing;
+
     /// <summary>Acts on a message for as long as this component is there. An error in it is this component's, not the sender's.</summary>
     protected void On(string message, Action<string?> act)
         => _ends.Add(Messages.On(message, about =>

@@ -1,0 +1,22 @@
+@inherits SpaiceComponent
+@inject CommandLog CommandLog
+@inject Reopening Reopening
+@inject StrayEdits StrayEdits
+@inject TaskBook TaskBook
+@* Edits in files of other features: the user says where they go. *@
+@if (TaskBook.Task(Data.U.Task) is { } t && StrayEdits.StraysOf(t) is { Count: > 0 } strays)
+{
+    var id = t.Id;
+    var places = strays.Select(x => "/" + x.Feature).Distinct().ToList();
+    <Border Classes="planstatus">
+        <StackPanel Spacing="6">
+            <TextBlock TextWrapping="TextWrapping.Wrap" Text="@StrayEdits.StrayText(t, strays)" />
+            <WrapPanel>
+                <Button Classes="primary" OnClick='() => { CommandLog.Echo("/done move"); return Reopening.ToggleDone(id, "move"); }'
+                        ToolTip.Tip="@($"Record these edits in {string.Join(" and ", places)}, and the rest of the task here (/done move)")"><Icon Of="Icons.Check" Text="@(places.Count == 1 ? "Move to " + places[0] : "Move them there")" /></Button>
+                <Button Classes="ghost" OnClick='() => { CommandLog.Echo("/done here"); return Reopening.ToggleDone(id, "here"); }'
+                        ToolTip.Tip="@($"Record all of it in /{t.Feature} (/done here)")"><TextBlock Text="Record them here" /></Button>
+            </WrapPanel>
+        </StackPanel>
+    </Border>
+}

@@ -47,16 +47,16 @@ dotnet publish src/spaice.dev -c Release -o <a new folder>
 | Path | Holds |
 |---|---|
 | `src/spaice.dev.App/Model/Workspace.cs` | What the app saves: projects, tasks, messages, recordings |
-| `src/spaice.dev.App/Spaice.cs` | An open workspace: finds the parts of all modules and gives them to each other. `MainPage.razor` puts the blades together |
+| `src/spaice.dev.App/Spaice.cs` | An open workspace: finds the parts of all modules and gives them to each other. `MainPage.razor` is the window: the top bar, the message bar, the question before something is deleted, and the places the blades show in |
 | `src/spaice.dev` | The program: it starts the window and takes in the core (`src/spaice.dev.App`) and every component. No code of the app goes there |
-| `src/Components` | The components: pieces of the window with a project each, one folder for each blade. `layout.json` says which shows where. See "Components" below |
+| `src/Components` | The components: pieces of the window with a project each, in a folder for each blade or module. `layout.json` says which shows where. See "Components" below |
 | `src/spaice.dev.App/Base` | What every module stands on: the saved data (`AppData`), one project's ChangeGraph repository (`Solution*.cs`), the tasks and features as they are (`TaskBook`, `Tree`), what is going on (`Activity`) and the hooks (`Hooks.cs`) |
-| `src/spaice.dev.App/Frame` | The window's own: what is picked, the blades, the commands (`SpaiceCommand.cs`), names typed in place, the places other modules show in (`ShowsIn.cs`) |
+| `src/spaice.dev.App/Frame` | The window's own: what is picked, the blades, the commands (`SpaiceCommand.cs`), names typed in place, and what the components stand on (`Layout.cs`, `Messages.cs`, `SpaiceComponent.cs`) |
 | `src/spaice.dev.App/Agents` | The agents; `ClaudeCode.cs`, `Codex.cs` and `Antigravity.cs` each run one. `Local` is spaice's own agent, called "Local model", for models that Lemonade runs, on Microsoft's agent harness. Lemonade is only the server (`LocalServer` keeps its address), so nothing calls it the agent, and at work the agent goes by the model's name (`Roles.Called`): `AgentFiles` decides what it can reach and `LocalTools` what it can run, so a new tool goes through `LocalTools.Use` and gets a test in `LocalAgentTests`. `Base/CommandShim.cs` finds the program behind a `.cmd` file from npm |
-| `src/spaice.dev.App/Changes`, `Tasks`, `Checks`, `Shipping`, `Features`, `Projects`, `Chat` | The other modules, each with its logic, its commands and its pages |
+| `src/spaice.dev.App/Changes`, `Tasks`, `Checks`, `Shipping`, `Features`, `Projects`, `Chat` | The other modules, each with its logic and its commands. What shows of them is in `src/Components` |
 | `src/spaice.dev.App/Controls` | Avalonia controls. Their components in `generated` are generated: don't edit those |
 | `src/spaice.dev.App/Assets/signs.js` | Makes the font with the app's own tick, `✔`. Use that one in the app, not `✓`; a sign the monospace font lacks belongs there too. The website has a copy of the font in `index.html` |
-| `tests/spaice.dev.App.Tests` | Headless tests that drive the real window, in a folder for each module. `AppHarness.cs` sets one up, with a stand-in for the agent. `ModuleTests.cs` keeps the modules apart, and `Frame/ComponentTests.cs` the components |
+| `tests/spaice.dev.App.Tests` | Headless tests that drive the real window, in a folder for each module. `AppHarness.cs` sets one up, with a stand-in for the agent. `ModuleTests.cs` keeps the modules apart, and `Frame/ComponentTests.cs` and `MissingComponentTests.cs` the components |
 | `src/spaice.dev.App/VersionControl` | ChangeGraph, which records the features. It is in the app's folder but a project of its own, without the window, since the programs in `src/Tools` use it too: it can't use anything of the app, and the app's project leaves the folder out (`DefaultItemExcludes`). It has its own implementation of git in `Git`. The rest of it uses git only through `Git/GitRepo`. `Git` began as other people's source: keep `Git/LICENSE.txt` with it, but change it like any other code here. `docs/changegraph` explains how it all works |
 | `src/Tools/ChangeGraph.Cli`, `src/Tools/ChangeGraph.Server` | ChangeGraph's command line, `cg`, and its server: two programs on top of `src/spaice.dev.App/VersionControl`. The app needs neither |
 | `external` | Other people's libraries the app is built with, as source |
@@ -70,21 +70,31 @@ A module is a folder of `src/spaice.dev.App` with everything of one subject. (`V
 
 - **A module uses only those below it**, from the bottom up: `Model`, `Base`, `Frame`, `Agents`, `Changes`, `Tasks`, `Checks`, `Shipping`, `Features`, `Projects`, `Chat`. A new one comes on top and needs to be listed nowhere. `ModuleTests` fails when one uses what it shouldn't, or when a file is longer than 600 lines.
 - **A class marked `[Part]` is found when the app starts.** There is one of it, and it names the parts it uses as parameters of its constructor. Two can't need each other: let the lower one offer a hook.
-- **A module takes part through hooks**, not by being named in another: `ICommands` for its slash commands, `IBriefs` for its section of what the agent is told, `IKnowsTasks` for how a task is doing, `IFollowsTasks` for what a run, a recording or a rejection leads to, `IFollowsProjects` and `IFollowsUser`, `INames` for names typed in the trees, and `[ShowsIn]` on a component for its card in the chat or its button. `Order` says who comes first where that matters.
+- **A module takes part through hooks**, not by being named in another: `ICommands` for its slash commands, `IBriefs` for its section of what the agent is told, `IKnowsTasks` for how a task is doing, `IFollowsTasks` for what a run, a recording or a rejection leads to, `IFollowsProjects` and `IFollowsUser`, and `INames` for names typed in the trees. A card in the chat or a button for a task is a component: `layout.json` says where it shows. `Order` says who comes first where that matters.
 - **A method of a hook with another signature is never called**, and nothing says so, since the methods have a body of their own. Test that it is.
 - **A task changes its own state** (`WorkTask.Complete`, `Reject`, `Reopen` and the others in `Workspace.cs`). Tell it what happened, rather than setting its fields from outside.
 - **Don't add an interface for one class**, nor a container. What gets a project of its own is a component.
 
 ## Components
 
-The window is being taken apart into components, one blade at a time, so that each can be built, left out or fail on its own. Two are done: `src/Components/Features` has `Blade`, `Menu`, `Tree`, `Footer` and `Role` (a dialog), and `src/Components/Projects` has `Blade`, `Menu`, `List` and `Dialog`. Tasks, Changes and Chat are still modules of `src/spaice.dev.App`, which is the core: the data, the engine and the window.
+Every blade is made of components, so that each can be built, left out or fail on its own. `src/spaice.dev.App` is the core: the data, the engine, the commands and the window they show in. It has no pages but the window's (`MainPage.razor`) and the shared ones in `Frame` (`ModuleTests`).
+
+| Folder in `src/Components` | Components |
+|---|---|
+| `Chat` | `Blade`, `Path` (where the chat is), `Running` (a `!` command), and the chat itself: `Box` with `Conversation`, `Jobs` (work elsewhere) and `Prompt`. The box shows in the Chat blade and under the tasks |
+| `Projects` | `Blade`, `Menu`, `List`, `Dialog`, `Plan` (to propose features from a question) |
+| `Features` | `Blade`, `Menu`, `Tree`, `Footer`, `Role` (a dialog) |
+| `Tasks` | `Blade`, `Menu`, `Tree`, `Chat` (the heading over the chat box), the cards `Working`, `Plan`, `HandOver` and `Strays`, and `Work` (the drawer with all work) |
+| `Changes` | `Blade`, `Menu`, `Files`, and for the picked file `History`, `Diff` and `Notes` (why it changed, and what it is for) |
+| `Checks`, `Shipping` | `Test` and `Push`, buttons for a task; `Share`, a button for its chat; `Task` and `Feature`, the cards about tests |
 
 - **A component is a project** with one page that inherits `SpaiceComponent`. `spaice.dev.Features.Menu.csproj` is `Features.Menu` in `src/Components/layout.json`. Its project file is one line; the rest is in `src/Components/Directory.Build.props`. A new one is a folder there, a line in `layout.json` and one in `spaice.dev.slnx`.
-- **It refers only to the core.** One that refers to another component isn't built. It may use the logic of its blade's module and of those below it, and of the pages only those in `Frame` (`ModuleTests`).
+- **`layout.json` says what shows where.** A component can have places of its own (`ComponentPlace` with `Of="Places"`); the others are the window's: one for each blade, `cards` (at the end of every chat), `drawer` and `dialogs`. One that shows in two places and differs between them is told so there, as `"with": { "only": "task" }`, and reads it from `With`.
+- **It refers only to the core.** One that refers to another component isn't built. It may use the logic of the module its folder is named after and of those below it (`ModuleTests`).
 - **Components tell each other something only with a message** (`Frame/Messages.cs`), named `blade.component.thing.action`: `feature.menu.subfeature.add` is sent by the menu and acted on by the tree, which knows what is picked. Whoever acts on it listens for it with `On`. One that only holds others, such as the blade, doesn't pass it on or know of it. The names are constants, in a list for each blade (`Features/FeatureMessages.cs`), and a test sees that something acts on each.
 - **A message a command sends** has `command` as its second word: `project.command.settings.edit`. When no component acts on a message, the user is told, so a command or button that only opens something needs no check of its own.
 - **A message is for what another component does.** What the core does is asked of the core, with a slash command (`CommandList.Click`) or its class, and what everyone needs to know, such as the picked feature, is in `AppData`, not in a message: a component that comes later couldn't have heard it.
-- **Nothing in the core names a component**, and none may count on another being there. `ComponentTests` takes out each in turn and uses the rest of the window: add a new one there. Commands stay in the core, so that they work without the blade.
+- **Nothing in the core names a component**, and none may count on another being there. `MissingComponentTests` takes out each in turn and uses the rest of the window. It finds a new one by itself; one that acts on messages goes in its list `Asked`. Commands stay in the core, so that they work without the blade.
 - **An error in a component stays there** (`Frame/ComponentBox.razor`): it says that it stopped, with Try again. That holds for drawing, clicks and messages, but not for what a component posts to the dispatcher or runs in the background, so catch what can go wrong there.
 - **Don't make them too small.** Two that always change together are one.
 

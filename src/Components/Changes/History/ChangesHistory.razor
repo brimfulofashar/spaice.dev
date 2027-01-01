@@ -1,0 +1,98 @@
+@inherits SpaiceComponent
+@inject CommandLog CommandLog
+@inject FeatureMap FeatureMap
+@inject Navigation Navigation
+@inject Solutions Solutions
+@inject TaskBook TaskBook
+@inject TaskChanges TaskChanges
+@inject Tree Tree
+@* The picked file's history as a row of versions and, with no task picked, the feature it belongs to. *@
+@if (TaskChanges.History() is { } shown)
+{
+    @BelongsTo(Data.U.File!)
+    @History(shown)
+}
+
+@code {
+    /// <summary>An entry of "Belongs to": a feature, or main for none.</summary>
+    public sealed record OwnerOption(string Feature, string Text)
+    {
+        public override string ToString() => Text;
+    }
+
+    System.Collections.Immutable.ImmutableList<OwnerOption> _features = [];
+
+    /// <summary>With no task picked: the feature a file of the original code belongs to, which can be changed here.</summary>
+    RenderFragment BelongsTo(string file) => __builder =>
+    {
+        if (TaskBook.Task(Data.U.Task) is not null || Solutions.Proj(Data.U.Project) is not { } p || Solutions.Sol(p.Id) is not { } sol || !sol.StartFiles().Contains(file)) return;
+        List<OwnerOption> list = [new(sol.Trunk, "no feature"), .. Tree.Subtree(Tree.NodeId(p.Id, sol.Trunk)).Skip(1).Select(id => Tree.Node(id)!.Feature).Select(f => new OwnerOption(f, "/" + f))];
+        // Kept while its entries are the same: a new list makes a ComboBox pick again.
+        if (!list.SequenceEqual(_features)) _features = [.. list];
+        var owner = FeatureMap.OwnersOf(p.Id).GetValueOrDefault(file, sol.Trunk);
+        <Border Classes="history">
+            <DockPanel>
+                <TextBlock Classes="h3" DockPanel.Dock="@AC.Dock.Left" Text="Belongs to" VerticalAlignment="VerticalAlignment.Center" Margin="@(new A.Thickness(0, 0, 8, 0))" />
+                <ComboBox T="OwnerOption" ItemsSource="@_features" SelectedIndex="@Math.Max(0, _features.FindIndex(o => o.Feature == owner))" HorizontalAlignment="HorizontalAlignment.Left" MinWidth="180"
+                          AutomationProperties.Name="Belongs to" OnSelectionChanged="e => Give(p.Id, file, owner, e)"
+                          ToolTip.Tip="The feature this file is mainly about: its tasks look here first. Only a label: the code stays where it is (/assign)" />
+            </DockPanel>
+        </Border>
+    };
+
+    void Give(string project, string file, string owner, AC.SelectionChangedEventArgs e)
+    {
+        if (e.AddedItems.Count == 0 || e.AddedItems[0] is not OwnerOption o || o.Feature == owner || Data.U.File != file) return;
+        CommandLog.Echo($"/assign {(file.Contains(' ') ? $"\"{file}\"" : file)} {(Solutions.Sol(project)?.IsTrunk(o.Feature) == true ? "none" : "/" + o.Feature)}");
+        FeatureMap.Assign(project, file, o.Feature);
+    }
+
+    /// <summary>
+    /// Every version of the file, newest first, one line each and picked like a radio button: which task made it, whether it is this task's, and
+    /// which one the diff compares with. "Open task" goes to the task that made the picked version, if it isn't this one.
+    /// </summary>
+    RenderFragment History(HistoryView hv) => __builder =>
+    {
+        var picked = hv.Shown[hv.Selected];
+        var pickedNum = hv.Selected + 1;
+        <Border Classes="history">
+            <StackPanel Spacing="6">
+                <DockPanel>
+                    @if (picked.Task is not null && picked.Task != Data.U.Task && picked.Id != TaskChanges.Pending)
+                    {
+                        var pid = picked.Id;
+                        <Button DockPanel.Dock="@AC.Dock.Right" Classes="ghost sm" ToolTip.Tip="Go to the task that made the picked version"
+                                OnClick='() => { CommandLog.Echo($"/version {pickedNum} open"); Navigation.OpenVersion(pid); }'><Icon Of="Icons.Open" Text="Open task" /></Button>
+                    }
+                    <TextBlock Classes="h3" Text="History" VerticalAlignment="VerticalAlignment.Center" />
+                    <TextBlock Classes="meta" VerticalAlignment="VerticalAlignment.Center" Margin="@(new A.Thickness(8, 0, 0, 0))"
+                               Text="@($"{hv.Shown.Count} version{(hv.Shown.Count == 1 ? "" : "s")}, newest first{(hv.Hidden > 0 ? $" · {hv.Hidden} outside the period hidden" : "")}")" />
+                </DockPanel>
+                <StackPanel Spacing="1">
+                    @for (var i = 0; i < hv.Shown.Count; i++)
+                    {
+                        var x = hv.Shown[i];
+                        var id = x.Id;
+                        var num = i + 1;
+                        var tag = x.Id == TaskChanges.Pending ? "not recorded" : x.Task is not null && x.Task == Data.U.Task ? "this task" : x.Task is not null && hv.SubTasks.Contains(x.Task) ? "sub-task" : null;
+                        <Button Classes="@("ver" + (i == hv.Selected ? " on" : "") + (i == hv.Compared ? " cmp" : ""))" ToolTip.Tip="@($"{Cap(x.Title)} · {TaskChanges.DetailOf(x)}{(i == hv.Compared ? " · compared with" : "")}")"
+                                OnClick='() => { CommandLog.Echo("/version " + num); Navigation.SelectVersion(id); }'>
+                            <StackPanel Orientation="Orientation.Horizontal" Spacing="5">
+                                <Badge Act="@x.Act" />
+                                <TextBlock Classes="path" Text="@Cap(x.Title)" MaxWidth="420" TextTrimming="TextTrimming.CharacterEllipsis" VerticalAlignment="VerticalAlignment.Center" />
+                                @if (tag is not null)
+                                {
+                                    <Border Classes="@(x.Id == TaskChanges.Pending ? "tag cmp" : "tag")"><TextBlock Text="@tag" /></Border>
+                                }
+                                @if (i == hv.Compared)
+                                {
+                                    <Border Classes="tag cmp"><TextBlock Text="compared with" /></Border>
+                                }
+                            </StackPanel>
+                        </Button>
+                    }
+                </StackPanel>
+            </StackPanel>
+        </Border>
+    };
+}

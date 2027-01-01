@@ -3,7 +3,6 @@ using spaice.dev.App.Model;
 
 namespace spaice.dev.App.Frame;
 
-/// <summary>The blades, left to right. Each is in the context of the one to its left.</summary>
 /// <summary>The blades, left to right; Alt+1 to Alt+5 in this order. The chat is pinned at the left, outside the scrolling row.</summary>
 public enum Blade { Chat, Projects, Features, Tasks, Changes }
 
@@ -64,7 +63,7 @@ public sealed class Blades(AppData data, Layout layout)
     public Blade? FillingBlade => RowBlades.Where(b => !IsLeftOut(b) && !IsCollapsed(b.ToString())).Cast<Blade?>().LastOrDefault();
 
     /// <summary>Whether the chat goes across the window: it does when every blade beside it is folded to a strip.</summary>
-    public bool ChatFull => FillingBlade is null && !IsCollapsed("Chat");
+    public bool ChatFull => FillingBlade is null && !IsCollapsed("Chat") && !IsLeftOut(Blade.Chat);
 
     /// <summary>
     /// Folds a blade to a strip (the task chat: down to its heading), or opens it again. Folding a chat that goes across

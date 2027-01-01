@@ -1,0 +1,11 @@
+@inherits SpaiceComponent
+@inject Activity Activity
+@inject CommandList CommandList
+@inject TaskBook TaskBook
+@inject Workers Workers
+@* After a question about the project: have its features proposed from there. *@
+@if (TaskBook.Task(Data.U.Task) is { Reply: not null } t && TaskBook.IsQuestion(t) && !Activity.IsRunning(t.Id))
+{
+    <Button Classes="ghost" HorizontalAlignment="HorizontalAlignment.Left" OnClick='() => CommandList.Click("/project plan")'
+            ToolTip.Tip="@($"Have {Workers.AgentOf(t).Name} propose features, going on from this conversation, for you to review (/project plan)")"><Icon Of="Icons.Send" Text="Plan features…" /></Button>
+}

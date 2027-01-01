@@ -3,7 +3,6 @@ using System.Text.RegularExpressions;
 using spaice.dev.App.Base;
 using spaice.dev.App.Frame;
 using Avalonia.Headless.XUnit;
-using Microsoft.AspNetCore.Components;
 using Xunit;
 
 namespace spaice.dev.App.Tests;
@@ -68,21 +67,25 @@ public class ModuleTests
 
     /// <summary>
     /// That a component refers to no other is seen to by the build (src/Components/Directory.Build.targets). This is about the
-    /// core: a component may use the logic of its blade's module and of those below it, but of the pages only the shared
-    /// ones in Frame, since any other belongs to a blade that may not be there.
+    /// core: a component may use the logic of the module its folder is named after and of those below it. The core has no
+    /// pages to show but the shared ones in Frame: what belongs to a blade is a component.
     /// </summary>
     [Fact]
-    public void A_component_uses_no_page_of_another_blade()
+    public void A_component_uses_only_its_own_module_and_those_below_it()
     {
         var files = ComponentFiles();
         Assert.NotEmpty(files);
-        var pages = Files().Where(f => f.Name.EndsWith(".razor") && f.Module != "Frame").ToDictionary(f => f.Name[..^6], f => f.Module);
+        Assert.Empty(Files().Where(f => f.Name.EndsWith(".razor") && f.Module is not ("" or "Frame")).Select(f => $"{f.Module}/{f.Name} should be a component"));
+        // Pages see most modules without a using: what they use is looked for by its name.
+        var named = Files().Where(f => f.Module != "").SelectMany(f => Regex.Matches(f.Text, @"^public (?:\w+ )*?(?:class|record struct|record|enum|interface) (\w+)", RegexOptions.Multiline).Select(m => (f.Module, Type: m.Groups[1].Value)))
+            .DistinctBy(x => x.Type).ToDictionary(x => x.Type, x => x.Module);
         var wrong = new List<string>();
         foreach (var (blade, component, name, text) in files)
         {
-            wrong.AddRange(Regex.Matches(text, @"<([A-Z]\w+)").Select(m => m.Groups[1].Value).Where(pages.ContainsKey).Select(page => $"{component}/{name} shows {page} of {pages[page]}"));
             wrong.AddRange(Regex.Matches(text, @"^@?using (?:static )?spaice\.dev\.App\.(\w+)", RegexOptions.Multiline).Select(m => m.Groups[1].Value)
-                .Where(module => !Others.Contains(module) && !MayUse(blade, module)).Select(module => $"{component}/{name} uses {module}"));
+                .Where(module => !Others.Contains(module) && !MayUse(blade, module)).Select(module => $"{blade}/{component}/{name} uses {module}"));
+            wrong.AddRange(Regex.Matches(text, @"^@inject (\w+)", RegexOptions.Multiline).Select(m => m.Groups[1].Value)
+                .Where(type => named.TryGetValue(type, out var module) && !MayUse(blade, module)).Select(type => $"{blade}/{component}/{name} uses {type} of {named[type]}"));
         }
         Assert.Empty(wrong.Distinct());
     }
@@ -105,10 +108,6 @@ public class ModuleTests
         // Only parts are asked by the hooks.
         Assert.Empty(types.Where(t => t is { IsClass: true, IsAbstract: false } && t.IsAssignableTo(typeof(IHook))).Except(app.Store.App.Parts));
 
-        // What shows in another module's page is given the app's data.
-        var shown = new[] { ShowsInAttribute.Chat, ShowsInAttribute.TaskButtons, ShowsInAttribute.TaskChatButtons }.SelectMany(ShowsInAttribute.Of).ToList();
-        Assert.Equal(types.Count(t => t.IsDefined(typeof(ShowsInAttribute), false)), shown.Count);
-        Assert.All(shown, t => Assert.True(t.GetProperty("Data")?.PropertyType == typeof(AppData) && t.GetProperty("Data")!.IsDefined(typeof(ParameterAttribute), false), t.Name));
     }
 
     [AvaloniaFact]

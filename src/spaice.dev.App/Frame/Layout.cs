@@ -6,8 +6,11 @@ namespace spaice.dev.App.Frame;
 
 /// <summary>A component in the layout, with what shows in its own places.</summary>
 /// <param name="Component">Its project's name after "spaice.dev.": "Features.Menu".</param>
-public sealed record LayoutNode(string Component, Dictionary<string, List<LayoutNode>>? Places = null)
+/// <param name="With">What is told to it here, for one that shows in more than one place and differs between them.</param>
+public sealed record LayoutNode(string Component, Dictionary<string, List<LayoutNode>>? Places = null, Dictionary<string, string>? With = null)
 {
+    public static readonly IReadOnlyDictionary<string, string> Nothing = new Dictionary<string, string>();
+
     public static readonly IReadOnlyDictionary<string, List<LayoutNode>> None = new Dictionary<string, List<LayoutNode>>();
 }
 
@@ -79,7 +82,7 @@ public sealed class Layout
 
     /// <summary>Whether nothing in it is null, which the serializer lets through in a list.</summary>
     private static bool IsWhole(Dictionary<string, List<LayoutNode>> places)
-        => places.Values.All(shown => shown is not null && shown.All(n => n is not null && (n.Places is null || IsWhole(n.Places))));
+        => places.Values.All(shown => shown is not null && shown.All(n => n is not null && (n.Places is null || IsWhole(n.Places)) && (n.With is null || n.With.Values.All(x => x is not null))));
 
     private static IEnumerable<string> Names(List<LayoutNode> shown) => shown.SelectMany(n => (n.Places?.Values.SelectMany(Names) ?? []).Prepend(n.Component));
 

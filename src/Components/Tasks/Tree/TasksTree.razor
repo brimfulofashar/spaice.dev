@@ -1,0 +1,23 @@
+@inherits SpaiceComponent
+@inject InlineNames InlineNames
+@inject SubTasks SubTasks
+@inject TaskBook TaskBook
+@inject Tree Tree
+@* The tasks of the picked feature. What the menu asks for is done here, to the one picked. *@
+@if (Tree.Node(Data.U.Node) is { } node)
+{
+    <TaskTree Data="Data" Node="@node" />
+}
+else
+{
+    <TextBlock Classes="empty" Text="Pick a feature to see its tasks." />
+}
+
+@code {
+    protected override void OnInitialized()
+    {
+        On(TaskMessages.AddSubtask, _ => { if (TaskBook.Task(Data.U.Task) is { } t) InlineNames.BeginEdit(new InlineEdit('t', true, Parent: t.Id)); });
+        On(TaskMessages.Rename, _ => { if (TaskBook.Task(Data.U.Task) is { } t) InlineNames.BeginEdit(new InlineEdit('t', false, t.Id)); });
+        On(TaskMessages.Delete, _ => SubTasks.AskDeleteTask());
+    }
+}

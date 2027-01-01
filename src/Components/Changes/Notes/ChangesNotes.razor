@@ -1,0 +1,47 @@
+@inherits SpaiceComponent
+@inject Blades Blades
+@inject TaskChanges TaskChanges
+@inject Workers Workers
+@* Why the picked file changed in the picked version, and what it is for. *@
+@if (TaskChanges.History() is { } history)
+{
+    @MarkdownCard("why", "Why it changed", Cap(TaskChanges.NameOf(history.Sel)), TaskChanges.WhyOf(history.Sel))
+    @About(Data.U.File!, history.Sel)
+}
+
+@code {
+    /// <summary>A foldable Markdown viewer; whether it is folded is remembered.</summary>
+    RenderFragment MarkdownCard(string key, string title, string sub, string markdown) => __builder =>
+    {
+        var open = !(Data.U.ContextShut.TryGetValue(key, out var shut) && shut);
+        <Expander Classes="card" IsExpanded="@open" IsExpandedChanged="v => Blades.SetContextShut(key, v != true)"
+                  Header="@($"{title}   ·   {sub}")">
+            <MarkdownViewer Markdown="@markdown" IsLazyRenderingEnabled="false" />
+        </Expander>
+    };
+
+    /// <summary>
+    /// What the file is for, as of the picked version: the agent writes it when a task that creates the file, or
+    /// changes what it does, is recorded.
+    /// </summary>
+    RenderFragment About(string file, FileVersion version) => __builder =>
+    {
+        var open = !(Data.U.ContextShut.TryGetValue("about", out var shut) && shut);
+        var doc = TaskChanges.AboutOf(version);
+        var asking = TaskChanges.IsDescribing(version);
+        <Expander Classes="card" IsExpanded="@open" IsExpandedChanged='v => Blades.SetContextShut("about", v != true)'
+                  Header="@($"About this file   ·   {FileName(file)}")">
+            <StackPanel>
+                @if (doc is not null)
+                {
+                    <MarkdownViewer Markdown="@doc" IsLazyRenderingEnabled="false" />
+                }
+                @if (asking || doc is null)
+                {
+                    <TextBlock Classes="muted" Margin="@(new A.Thickness(10, 8))" TextWrapping="TextWrapping.Wrap"
+                               Text="@(asking ? Workers.CurrentAgent.Name + " is describing the files this recording changed…" : "Not described yet: the agent describes a file when a task that creates it, or changes it, is marked as done.")" />
+                }
+            </StackPanel>
+        </Expander>
+    };
+}
