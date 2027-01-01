@@ -1,0 +1,9 @@
+@inherits SpaiceComponent
+@inject CommandList CommandList
+@inject Solutions Solutions
+@inject Teammates Teammates
+@* Gets what others have sent to GitHub. *@
+@if (Solutions.Proj(Data.U.Project) is { Remote: not null } shared)
+{
+    <Button Classes="ghost" ToolTip.Tip="Get what others have sent to GitHub: their features, releases and tasks (/get)" IsEnabled="@Teammates.CanGet(shared)" OnClick='() => CommandList.Click("/get")'><Icon Of="Icons.Get" Text="Get" /></Button>
+}

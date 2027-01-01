@@ -18,4 +18,8 @@
     <ProjectReference Include="..\..\src\spaice.dev.App\spaice.dev.App.csproj" />
     <ProjectReference Include="..\..\src\Components\**\*.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- The tests that lie with a component. -->
+    <Compile Include="..\..\src\Components\**\tests\*.cs" LinkBase="Components" />
+  </ItemGroup>
 </Project>

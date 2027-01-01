@@ -1,0 +1,63 @@
+@using spaice.dev.Features
+@inherits SpaiceComponent
+@inject Picks Picks
+@inject ReleaseFolders ReleaseFolders
+@inject Solutions Solutions
+@* The folder that releases go to as well, and what goes there. Both are kept with the project. *@
+@if (Project is not null)
+{
+    <StackPanel Spacing="4">
+        <DockPanel>
+            <Button DockPanel.Dock="@AC.Dock.Right" Classes="ghost" ToolTip.Tip="Choose the folder" OnClick="Browse" Margin="@(new A.Thickness(4, 0, 0, 0))"><TextBlock Text="…" /></Button>
+            <TextBox Text="@_to" TextChanged="SetTo" PlaceholderText="Also into a folder (optional)" AutomationProperties.Name="Folder for releases"
+                     ToolTip.Tip="A folder on this computer, or one it sees. Each release goes into a new folder there, with its name. Leave it empty to only make the release in the project" />
+        </DockPanel>
+        @if (Project.ReleaseTo is not null)
+        {
+            <TextBox Text="@_outputs" TextChanged="SetOutputs" PlaceholderText="Its own files, or e.g. dist" AutomationProperties.Name="What goes into the folder"
+                     ToolTip.Tip="Leave it empty for the release's own files. To put there what the build makes instead, name it by its path in the project, with commas between several: dist, docs/site" />
+            @if (ReleaseFolders.Problem(Project, Picks.Below(Project)) is { } problem)
+            {
+                <TextBlock Classes="meta warn" Text="@problem" TextWrapping="TextWrapping.Wrap" />
+            }
+        }
+    </StackPanel>
+}
+
+@code {
+    Project? Project => Solutions.Proj(Data.U.Project);
+
+    string _to = "", _outputs = "";
+
+    static string? FolderIn(string text) => Unquote(text) is { Length: > 0 } some ? some : null;
+
+    /// <summary>What was typed stays as it is, a comma at the end too, unless a command has set something else meanwhile.</summary>
+    protected override void OnParametersSet()
+    {
+        if (Project is null) return;
+        if (FolderIn(_to) != Project.ReleaseTo) _to = Project.ReleaseTo ?? "";
+        if (!ReleaseFolders.Paths(_outputs).SequenceEqual(Project.Outputs)) _outputs = string.Join(", ", Project.Outputs);
+    }
+
+    // A box also tells of the text it is given, which nobody typed: that may be an older one by then.
+    void SetTo(string? text)
+    {
+        if (Project is null || (text ?? "") == _to) return;
+        _to = text ?? "";
+        Project.ReleaseTo = FolderIn(_to);
+        Data.CommitSoon();
+    }
+
+    void SetOutputs(string? text)
+    {
+        if (Project is null || (text ?? "") == _outputs) return;
+        _outputs = text ?? "";
+        Project.Outputs = ReleaseFolders.Paths(_outputs);
+        Data.CommitSoon();
+    }
+
+    async Task Browse(Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if (await FolderPicker.Ask(e, "Put releases in") is { } path) SetTo(path);
+    }
+}

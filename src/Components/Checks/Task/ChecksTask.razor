@@ -15,7 +15,7 @@
         var agent = Workers.AgentOf(t);
         <Border Classes="planstatus">
             <StackPanel Spacing="6">
-                <TextBlock Classes="warn" TextWrapping="TextWrapping.Wrap" Text="@($"{FeatureChecks.HowItFailed(failed)} with this task's work.")" />
+                <TextBlock Classes="warn" TextWrapping="TextWrapping.Wrap" Text="@($"{CheckQueue.HowItFailed(failed)} with this task's work.")" />
                 <WrapPanel>
                     <Button Classes="primary" OnClick='() => CommandList.Click("/test fix")'
                             ToolTip.Tip="@($"Give {agent.InText} what the command said, to make it pass (/test fix)")"><Icon Of="Icons.Send" Text="@($"Ask {agent.InText} to fix it")" /></Button>

@@ -1,21 +1,13 @@
 @implements IDisposable
 @inject AppData Data
-@inject Activity Activity
-@inject AllWork AllWork
-@inject AllowedCommands AllowedCommands
 @inject Blades Blades
-@inject CommandList CommandList
 @inject CommandLog CommandLog
+@inject Hooks Hooks
 @inject Messages Messages
 @inject Notices Notices
 @inject Solutions Solutions
-@inject StopCommand StopCommand
 @inject TaskBook TaskBook
 @inject Tree Tree
-@{
-    var work = AllWork.Work();
-    var clash = work.Any(w => w.Overlaps is [{ Clash: true }, ..]);
-}
 
 <Panel @ref="_root" Classes="window">
     <DockPanel>
@@ -30,25 +22,7 @@
                 {
                     <TextBlock DockPanel.Dock="@AC.Dock.Right" Classes="muted" Text="@busy" VerticalAlignment="VerticalAlignment.Center" />
                 }
-                @if (work.Count > 0)
-                {
-                    var how = AllWork.WorkOpen ? "close" : "open";
-                    <Button DockPanel.Dock="@AC.Dock.Right" Classes="crumb worktext" VerticalAlignment="VerticalAlignment.Center" AutomationProperties.Name="Work"
-                            ToolTip.Tip="@((clash ? "Two tasks change the same places in a file. " : "") + (AllWork.WorkOpen ? "Close the list of all work" : "List all work: what agents are on, what waits and for whom") + $" (/jobs {how})")" OnClick='() => CommandList.Click("/jobs " + how)'>
-                        <StackPanel Orientation="Orientation.Horizontal" Spacing="5">
-                            @foreach (var (kind, text) in AllWork.WorkCounts(work))
-                            {
-                                <WorkIcon Kind="kind" />
-                                <TextBlock Text="@text" Margin="@(new A.Thickness(0, 0, 7, 0))" />
-                            }
-                            @if (clash)
-                            {
-                                <WorkIcon />
-                                <TextBlock Classes="warn" Text="same places" />
-                            }
-                        </StackPanel>
-                    </Button>
-                }
+                <StackPanel DockPanel.Dock="@AC.Dock.Right" Orientation="Orientation.Horizontal"><ComponentPlace Name="top" Quiet="true" Data="Data" /></StackPanel>
                 <TextBlock Classes="brand" Text="spaice.dev" VerticalAlignment="VerticalAlignment.Center" Margin="@(new A.Thickness(0, 0, 16, 0))" />
                 <StackPanel Orientation="Orientation.Horizontal" VerticalAlignment="VerticalAlignment.Center" ClipToBounds="true">
                     @foreach (var (crumb, i) in Crumbs().Select((c, i) => (c, i)))
@@ -103,10 +77,7 @@
                 </ScrollViewer>
             </BladeRow>
         </Border>
-        @if (AllWork.WorkOpen)
-        {
-            <Border Classes="drawer"><ComponentPlace Name="drawer" Data="Data" /></Border>
-        }
+        <ComponentPlace Name="drawer" Quiet="true" Data="Data" />
         </Panel>
     </DockPanel>
 
@@ -156,7 +127,7 @@
 
     /// <summary>
     /// The window's keys, before the focused control sees them: Alt+1 goes to the chat's prompt and Alt+2–5 go to a
-    /// blade, opening it if it is folded; Esc in the prompt stops what's running, and else closes the drawer with the list of work.
+    /// blade, opening it if it is folded; Esc is for whoever takes it first (see <see cref="IEscapes"/>).
     /// </summary>
     void OnKey(object? sender, AI.KeyEventArgs e)
     {
@@ -172,17 +143,7 @@
             // Other text boxes (a name being edited) keep Esc for themselves.
             var fromPrompt = e.Source is AC.TextBox box && box.Classes.Contains("chat-in");
             if (e.Source is AC.TextBox && !fromPrompt) return;
-            if (fromPrompt && (AllowedCommands.CommandRunning is not null || TaskBook.Task(Data.U.Task) is { } t && Activity.IsRunning(t.Id)))
-            {
-                e.Handled = true;
-                CommandLog.Echo("/stop");
-                StopCommand.StopWork();
-            }
-            else if (AllWork.WorkOpen)
-            {
-                e.Handled = true;
-                CommandList.Click("/jobs close");
-            }
+            e.Handled = Hooks.Of<IEscapes>().Any(x => x.Esc(fromPrompt));
         }
     }
 
@@ -200,7 +161,7 @@
     }
 
     /// <summary>Puts the keyboard in the Chat blade's prompt, once it is there: the blade may just have been opened.</summary>
-    void FocusPrompt() => Avalonia.Threading.Dispatcher.UIThread.Post(() => Messages.Send(ChatMessages.FocusPrompt), Avalonia.Threading.DispatcherPriority.Background);
+    void FocusPrompt() => Avalonia.Threading.Dispatcher.UIThread.Post(() => Messages.Send(WindowMessages.FocusPrompt), Avalonia.Threading.DispatcherPriority.Background);
 
     void OnChanged() => InvokeAsync(StateHasChanged);
 

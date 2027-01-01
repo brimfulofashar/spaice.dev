@@ -1,0 +1,4 @@
+{
+  "cards": [{ "component": "Projects.Plan", "at": 10 }],
+  "Features.Menu/project": [{ "component": "Projects.Plan", "at": 10, "with": { "show": "button" } }]
+}

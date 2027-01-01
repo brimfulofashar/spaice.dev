@@ -134,11 +134,11 @@ If it keeps happening, you can leave the blade out until it is fixed. Close spai
 { "features": [] }
 ```
 
-For another blade, write `chat`, `projects`, `tasks` or `changes` instead of `features`. Delete the file to have the blade back.
+For another blade, write `chat`, `projects`, `tasks` or `changes` instead of `features`. To leave out only a part of a blade, name its place there: `{ "Features.Blade/tree": [] }` leaves out the tree. Delete the file to have everything back.
 
-### "Features.Footer isn't here"
+### Something "isn't here", or "isn't in this copy of spaice"
 
-Your copy of spaice was made without that part, or has one made for another version. Everything else works. Download spaice again to have all of it.
+Your copy of spaice was made without that part, or has one made for another version. Everything that doesn't need it works. If there is a folder `components` beside the program, take it away and open spaice again. Otherwise, download spaice again to have all of it.
 
 ### The window stops for a few seconds
 

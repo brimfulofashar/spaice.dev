@@ -1,9 +1,9 @@
 <Project>
-  <!-- Components are kept apart here: one that refers to another isn't built. -->
-  <Target Name="ReferToTheCoreOnly" BeforeTargets="ResolveProjectReferences">
-    <ItemGroup>
-      <OtherComponent Include="@(ProjectReference)" Condition="$([System.String]::Copy('%(FullPath)').StartsWith('$(MSBuildThisFileDirectory)'))" />
-    </ItemGroup>
-    <Error Condition="'@(OtherComponent)' != ''" Text="$(MSBuildProjectName) refers to @(OtherComponent->'%(Filename)'). A component refers only to the core, spaice.dev.App, and tells another one something with a message (Frame/Messages.cs)." />
-  </Target>
+  <!-- What a feature relies on, as its project says: <Uses>Tasks.Runs;Checks.Feature</Uses>. It can name nothing of any other, and isn't there when one of these isn't. -->
+  <ItemGroup>
+    <UsedFeature Include="$(Uses)">
+      <Folder>$([System.String]::Copy('%(Identity)').Replace('.', '/'))</Folder>
+    </UsedFeature>
+    <ProjectReference Include="@(UsedFeature->'$(MSBuildThisFileDirectory)%(Folder)/spaice.dev.%(Identity).csproj')" />
+  </ItemGroup>
 </Project>

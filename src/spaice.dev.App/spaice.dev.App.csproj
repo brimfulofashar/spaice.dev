@@ -14,8 +14,6 @@
   <ItemGroup>
     <AvaloniaResource Include="Assets\*.ttf" />
     <None Include="Assets\FluentIcons-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
-    <!-- Which component shows where. It lies with the components. -->
-    <EmbeddedResource Include="..\Components\layout.json" LogicalName="layout.json" />
   </ItemGroup>
 
   <ItemGroup>

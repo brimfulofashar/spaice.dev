@@ -4,8 +4,8 @@ using Microsoft.AspNetCore.Components;
 namespace spaice.dev.App.Frame;
 
 /// <summary>
-/// A component of the window with a project of its own, in src/Components. Each project has one, and layout.json says where
-/// it shows. It uses the core, and tells other components something only with a message (see <see cref="Frame.Messages"/>).
+/// What a feature in src/Components shows in the window. A feature has one of these or none, and the layout.json in its folder
+/// says where it shows. It tells what others show something only with a message (see <see cref="Frame.Messages"/>).
 /// </summary>
 public abstract class SpaiceComponent : ComponentBase, IDisposable
 {

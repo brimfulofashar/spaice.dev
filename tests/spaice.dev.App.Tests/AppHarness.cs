@@ -3,9 +3,8 @@ using spaice.dev.App.Agents;
 using spaice.dev.App.Base;
 using spaice.dev.App.Frame;
 using spaice.dev.App.Model;
-using spaice.dev.App.Projects;
-using spaice.dev.App.Shipping;
-using spaice.dev.App.Tasks;
+using spaice.dev.Projects;
+using spaice.dev.Tasks;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
@@ -78,14 +77,16 @@ public sealed class FakeAgent : IAgent
     {
         Requests.Add(request);
         if (request.Schema == FeaturePlans.PlanSchema) return Task.FromResult(new AgentResult(null, Plans.TryDequeue(out var next) ? next : Plan, Error));
-        if (request.Schema == TaskPlans.TaskPlanSchema)
+        // Where a new task's work goes. Told by what is asked: that feature may not be here.
+        if (request is { Mode: AgentMode.ReadOnly, Schema: not null } && request.Prompt.Contains("started in the feature /", StringComparison.Ordinal))
         {
             var plan = TaskPlan?.Invoke(request) ?? """{"parts":[]}""";
             var task = request.Prompt.ReplaceLineEndings("\n").Split("started in the feature /", 2)[1].Split(":\n", 2)[1];
             if (plan.StartsWith("{\"parts\"", StringComparison.Ordinal) && Name(task) is { } name) plan = $"{{\"name\":{System.Text.Json.JsonSerializer.Serialize(name)},{plan[1..]}";
             return Task.FromResult(new AgentResult(null, plan, Error));
         }
-        if (request.Schema == TogetherFix.Schema) return Task.FromResult(new AgentResult(null, Fix, Error));
+        // What should change so that features pass together, told the same way.
+        if (request.Schema?.Contains("\"cause\"", StringComparison.Ordinal) == true) return Task.FromResult(new AgentResult(null, Fix, Error));
         if (request.Schema == Descriptions.AboutSchema) return Task.FromResult(new AgentResult(null, Answer(request.Prompt), Error));
         var session = request.Session ?? "session-" + Prompts.Count;
         onEvent(new AgentEvent("session", session));
@@ -145,6 +146,9 @@ public sealed class AppHarness : IDisposable
         </html>
 
         """;
+
+    /// <summary>Whether the agent is asked where a new task's work goes before it begins. Planning is a feature of its own that may not be here.</summary>
+    public bool PlansTasks => Store.App.Get<Hooks>().Of<IStartsTasks>().Count > 0;
 
     public AppHarness(double width = 1700, double height = 960, bool seed = true, bool remote = false, Layout? layout = null)
     {

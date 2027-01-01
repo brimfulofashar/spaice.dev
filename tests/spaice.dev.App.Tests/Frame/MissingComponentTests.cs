@@ -1,9 +1,8 @@
 using System.Runtime.CompilerServices;
-using spaice.dev.App.Chat;
-using spaice.dev.App.Features;
 using spaice.dev.App.Frame;
-using spaice.dev.App.Projects;
-using spaice.dev.App.Tasks;
+using spaice.dev.Features;
+using spaice.dev.Projects;
+using spaice.dev.Tasks;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Xunit;
@@ -11,26 +10,23 @@ using Xunit;
 namespace spaice.dev.App.Tests;
 
 /// <summary>
-/// Takes out each component in turn and uses the rest of the window. The components are found by their projects, so a new one
-/// needs nothing here, unless it acts on messages. They are shared out over a few classes, which run at the same time.
+/// Takes out each feature in turn, and with it those that rely on it, and uses the rest of the window. They are found by their
+/// projects, so a new one needs nothing here, unless it acts on messages. They are shared out over a few classes, which run at the same time.
 /// </summary>
 public abstract class MissingComponentTests
 {
-    /// <summary>The components that show only when they are asked for, so that nothing is missed before.</summary>
-    private static readonly string[] Hidden = ["Features.Role", "Projects.Dialog", "Tasks.Work"];
-
     /// <summary>A message for each component that acts on any.</summary>
     private static readonly Dictionary<string, string> Asked = new()
     {
-        ["Chat.Prompt"] = ChatMessages.FocusPrompt,
-        ["Features.Role"] = FeatureMessages.EditRole,
+        ["Chat.Prompt"] = WindowMessages.FocusPrompt,
+        ["Features.Role"] = RoleMessages.Edit,
         ["Features.Tree"] = FeatureMessages.AddSubfeature,
         ["Projects.Dialog"] = ProjectMessages.EditSettings,
         ["Projects.List"] = ProjectMessages.Remove,
         ["Tasks.Tree"] = TaskMessages.AddSubtask,
     };
 
-    /// <summary>Every component there is a project of, by the name it has in layout.json.</summary>
+    /// <summary>Every feature there is a project of, by the name it has in layout.json.</summary>
     public static IReadOnlyList<string> There { get; } = Directory.GetFiles(Path.Combine(Path.GetDirectoryName(Here())!, "../../../src/Components"), "*.csproj", SearchOption.AllDirectories)
         .Select(p => Path.GetFileNameWithoutExtension(p)["spaice.dev.".Length..]).Order(StringComparer.Ordinal).ToList();
 
@@ -42,18 +38,27 @@ public abstract class MissingComponentTests
     /// <summary>The components there are, with a stand-in for one of them, or without it.</summary>
     public static Layout With(string component, Type? instead = null)
     {
-        var usual = new Layout();
-        return new Layout(null, name => name == component ? instead : usual.Find(name));
+        return instead is null ? new Layout(without: [component]) : new Layout(instead: new Dictionary<string, Type> { [component] = instead });
     }
+
+    /// <summary>What it takes to work on a task: without one of these there is only the window to look at.</summary>
+    private static readonly string[] ForWork = ["Projects.Setup", "Features.Edits", "Tasks.Runs", "Tasks.Recording", "Tasks.Notes"];
+
+    /// <summary>No component stopped, or is missed by another. Says what the window says of it.</summary>
+    private static void NothingIsBroken(AppHarness app)
+        => Assert.Empty(app.All<TextBlock>().Where(t => t.Text?.Contains(" isn't here") == true || t.Text?.Contains(" stopped working") == true).Select(t => $"{t.Text} {ToolTip.GetTip(t)}"));
 
     protected static void Check(string component)
     {
-        using var app = new AppHarness(layout: With(component));
+        var layout = With(component);
+        var works = ForWork.All(layout.Features.ContainsKey);
+        using var app = new AppHarness(seed: works, layout: layout);
         app.Click(app.All<Button>().First(b => b.IsEffectivelyVisible && Avalonia.Automation.AutomationProperties.GetName(b)?.StartsWith("Switch to") == true));
-        Assert.Equal(!Hidden.Contains(component), app.Texts(component + " isn't here.").Any());
-        Assert.DoesNotContain(app.All<TextBlock>(), t => t.Text?.Contains(" stopped working") == true);
+        // Nobody counts on it, so nothing says that it's gone. Those that rely on it are gone with it.
+        NothingIsBroken(app);
         app.Screenshot("93-without-" + component);
 
+        if (!works) return;
         // The others and the commands go on, also about features.
         app.Store.Navigation.SelectNode(app.BannerNode);
         app.Pump();
@@ -63,7 +68,7 @@ public abstract class MissingComponentTests
         app.Done(app.Store.Data.U.Task!);
         app.Pump();
         Assert.Equal("Checkout", app.Store.TaskBook.Task(app.Store.Data.U.Task)!.Feature);
-        Assert.DoesNotContain(app.All<TextBlock>(), t => t.Text?.Contains(" stopped working") == true);
+        NothingIsBroken(app);
 
         // What the missing one would have done says so.
         if (!Asked.TryGetValue(component, out var message)) return;

@@ -1,14 +1,12 @@
 @using System.Collections.Immutable
-@using spaice.dev.App.Chat
 @inherits SpaiceComponent
 @inject Activity Activity
-@inject AllowedCommands AllowedCommands
-@inject CommandLog CommandLog
+@inject CommandList CommandList
 @inject Completion Completion
 @inject Drafts Drafts
+@inject Hooks Hooks
 @inject Places Where
 @inject PromptLine PromptLine
-@inject StopCommand StopCommand
 @inject TaskBook TaskBook
 @inject Tree Tree
 @* The prompt. Plain text goes to the agent, /commands to spaice (or the agent's own), !commands run allowed commands. With a "name" it is another prompt than the Chat blade's, with a draft of its own. *@
@@ -49,7 +47,7 @@
     }
     <TextBlock DockPanel.Dock="@AC.Dock.Top" Classes="ps" TextTrimming="TextTrimming.CharacterEllipsis"
                Text="@(_search is not null ? $"search history: “{_search}”  (Ctrl+R for older, Esc to stop)" : PromptLine.PromptPath + " ›")" />
-    @if (running || AllowedCommands.CommandRunning is not null)
+    @if (running || Hooks.Of<IStops>().Any(x => x.IsShown))
     {
         <Button DockPanel.Dock="@AC.Dock.Right" Classes="send" ToolTip.Tip="Stop it (/stop or Esc). What the agent already changed stays in the folder" OnClick="Stop"><Icon Of="Icons.Dismiss" Text="Stop" /></Button>
     }
@@ -90,7 +88,7 @@
 
     protected override void OnInitialized()
     {
-        if (Name == "Chat") On(ChatMessages.FocusPrompt, _ => _input?.NativeControl?.Focus());
+        if (Name == "Chat") On(WindowMessages.FocusPrompt, _ => _input?.NativeControl?.Focus());
     }
 
     string Draft
@@ -111,7 +109,7 @@
     string Placeholder(FeatureNode? n, WorkTask? t)
         => t is { Rejected: true } ? $"This {TaskBook.KindOf(t)} was rejected. Mark it as not done to go on with it."
             : t is { Done: true } ? $"This {TaskBook.KindOf(t)} is done. Mark it as not done to add to it."
-            : t is { Plan: not null } ? "Review the plan above first."
+            : Hooks.Asks(t) is { } asks ? asks
             : t is { Queued: not null } ? (t.AskedBy is null ? "This task waits for its turn in the plan." : "This change hasn't been begun yet.")
             : t is not null && TaskBook.IsHanding(t) ? "Waits for a change in another feature: see above."
             : t is not null && Activity.IsRecording(t.Id) ? $"This {TaskBook.KindOf(t)} is being recorded…"
@@ -151,11 +149,7 @@
         StateHasChanged();
     }
 
-    void Stop()
-    {
-        CommandLog.Echo("/stop");
-        StopCommand.StopWork();
-    }
+    void Stop() => CommandList.Click("/stop");
 
     void Key(AC.TextBox box, AI.KeyEventArgs e)
     {

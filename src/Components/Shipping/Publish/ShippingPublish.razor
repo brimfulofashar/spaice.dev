@@ -1,0 +1,11 @@
+@inherits SpaiceComponent
+@inject CommandLog CommandLog
+@inject Notices Notices
+@inject Publishing Publishing
+@inject Solutions Solutions
+@* Publishes the ticked features. *@
+@if (Solutions.Proj(Data.U.Project) is { } p)
+{
+    <Button Classes="ghost" IsEnabled="@(p.Remote is not null && Notices.Busy is null)" OnClick='() => { CommandLog.Echo("/publish"); Publishing.AskPublish(); }'
+            ToolTip.Tip="@(p.Remote is null ? "Set the project's GitHub repository in its settings to publish" : "Publish the ticked features and those they build on to GitHub, each as its own branch (asks first)")"><Icon Of="Icons.Open" Text="Publish" /></Button>
+}

@@ -1,6 +1,6 @@
 using spaice.dev.App.Base;
-using spaice.dev.App.Chat;
 using spaice.dev.App.Frame;
+using spaice.dev.Chat;
 using Avalonia.Headless.XUnit;
 using Xunit;
 

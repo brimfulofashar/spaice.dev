@@ -1,0 +1,26 @@
+@using spaice.dev.Features
+@inherits SpaiceComponent
+@inject CommandLog CommandLog
+@inject Picks Picks
+@inject Solutions Solutions
+@* What is ticked in the tree of features, and places for what can be done with it: "buttons", "rows" under them, and "naming" in their stead while a release is being named. *@
+@if (Solutions.Proj(Data.U.Project) is { } p && Solutions.ProjectProblem(p.Id) is null && Picks.Selection(p.Id) is { Checked: { Count: > 0 } ticked, Uses: var used })
+{
+    <Border Classes="legend ship">
+        <StackPanel Spacing="4">
+            <TextBlock Classes="muted" Text="@($"{ticked.Count} ticked" + (used.Count > 0 ? $" · {used.Count} more they build on (half ticked): " + string.Join(", ", used.Select(f => "/" + f)) : ""))" TextWrapping="TextWrapping.Wrap" />
+            @if (Picks.Naming is { } naming && naming.Project == p.Id)
+            {
+                <ComponentPlace Of="Places" Name="naming" Data="Data" />
+            }
+            else
+            {
+                <StackPanel Orientation="Orientation.Horizontal" Spacing="4">
+                    <ComponentPlace Of="Places" Name="buttons" Data="Data" />
+                    <Button Classes="ghost" ToolTip.Tip="Untick every feature" OnClick='() => { CommandLog.Echo("/untick all"); Picks.Clear(); }'><Icon Of="Icons.Dismiss" Text="Clear" /></Button>
+                </StackPanel>
+                <ComponentPlace Of="Places" Name="rows" Data="Data" />
+            }
+        </StackPanel>
+    </Border>
+}

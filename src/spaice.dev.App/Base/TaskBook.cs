@@ -76,12 +76,15 @@ public sealed class TaskBook(AppData data, Solutions solutions)
 
     /// <summary>The rejected parts of a plan that a part of it was to build on; all of them for the task itself, which comes last.</summary>
     public List<WorkTask> DoesWithout(WorkTask t)
-        => RejectedParts(t).Where(x => t.Parts is not null || t.Uses.Contains(x.Feature)).ToList();
+        => RejectedParts(t).Where(x => t.PartOf is null || t.Uses.Contains(x.Feature)).ToList();
 
     /// <summary>The parts of the plan a task belongs to that the user rejected, and that left nothing in their features.</summary>
     public List<WorkTask> RejectedParts(WorkTask t)
-        => PartsOf(Task(t.PartOf) ?? t).Where(x => x != t && x.LeftNothing).ToList();
+    {
+        var whole = Task(t.PartOf) ?? t;
+        return data.D.Tasks.Where(x => x != t && x.LeftNothing && (x == whole || x.PartOf == whole.Id)).ToList();
+    }
 
-    /// <summary>The tasks of a plan's parts, in its order, the task itself last.</summary>
-    public List<WorkTask> PartsOf(WorkTask t) => (t.Parts ?? []).Select(x => Task(x.Task)).OfType<WorkTask>().ToList();
+    /// <summary>Whether other tasks do part of this one's work.</summary>
+    public bool HasParts(WorkTask t) => data.D.Tasks.Exists(x => x.PartOf == t.Id);
 }

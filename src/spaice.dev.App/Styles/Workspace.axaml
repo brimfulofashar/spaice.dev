@@ -1,7 +1,6 @@
 <Styles xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:c="using:spaice.dev.App.Controls"
-        xmlns:p="using:spaice.dev.App.Changes"
         xmlns:mv="using:MarkView.Avalonia">
   <!-- Class names used by the Razor pages. Colours come from the Ws* brushes in App.axaml. -->
   <!-- The blades, their heads, folded strips and cards are drawn; what is inside them is drawn as text, as in a
@@ -659,7 +658,7 @@
   <!-- The Diff card's heading: what is compared, then the lines added and removed, at the right. -->
   <Style Selector="Expander.diff">
     <Setter Property="HeaderTemplate">
-      <DataTemplate x:DataType="p:DiffHeading">
+      <DataTemplate x:DataType="c:DiffHeading">
         <DockPanel>
           <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="4" Margin="10,0,0,0">
             <TextBlock Classes="plus" Text="{Binding AddedText}" VerticalAlignment="Center" />

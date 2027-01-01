@@ -23,7 +23,7 @@ public sealed class Blades(AppData data, Layout layout)
     public Avalonia.Controls.Control? Find(Blade blade) => _at.GetValueOrDefault(blade.ToString());
 
     /// <summary>Whether the layout leaves a blade out.</summary>
-    private bool IsLeftOut(Blade blade) => layout.IsLeftOut(blade.ToString().ToLowerInvariant());
+    private bool IsLeftOut(Blade blade) => layout.Of(blade.ToString().ToLowerInvariant()).Count == 0;
 
     public void ToggleDir(string key, bool isOpen)
     {

@@ -6,8 +6,8 @@ using Microsoft.Extensions.DependencyInjection;
 namespace spaice.dev.App;
 
 /// <summary>
-/// An open workspace. Its parts are the classes marked with <see cref="PartAttribute"/>, here and in the components of the
-/// layout: they are found here, and given to each other and to the pages. A new part is there as soon as it is written, with nothing else to change.
+/// An open workspace. Its parts are the classes marked with <see cref="PartAttribute"/>, here and in the features
+/// that are there: they are found here, and given to each other and to the pages. A new part is there as soon as it is written, with nothing else to change.
 /// </summary>
 public sealed class Spaice
 {
@@ -22,7 +22,7 @@ public sealed class Spaice
     public Spaice(string file, IAgent? agent = null, Layout? layout = null)
     {
         layout ??= Layout.Here();
-        Parts = layout.Components.Values.Select(c => c.Assembly).Prepend(typeof(Spaice).Assembly).Distinct().SelectMany(a => a.GetTypes())
+        Parts = layout.Features.Values.Prepend(typeof(Spaice).Assembly).SelectMany(a => a.GetTypes())
             .Where(t => t.IsDefined(typeof(PartAttribute), inherit: false)).OrderBy(t => t.FullName, StringComparer.Ordinal).ToList();
         var services = new ServiceCollection().AddSingleton(new AppData(file)).AddSingleton(layout);
         foreach (var part in Parts)

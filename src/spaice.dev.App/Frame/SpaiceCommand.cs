@@ -28,6 +28,15 @@ public interface ICommands : IHook
     IEnumerable<SpaiceCommand> Commands { get; }
 }
 
+/// <summary>Takes what is typed in the prompt after a mark of its own, as "!" for the project's allowed commands.</summary>
+public interface ITyped : IHook
+{
+    char Mark { get; }
+
+    /// <param name="line">What follows the mark.</param>
+    Task Run(string line);
+}
+
 /// <summary>spaice's own slash commands, from all its parts.</summary>
 [Part]
 public sealed class CommandList(AppData data, CommandLog log, Hooks hooks)
@@ -50,6 +59,8 @@ public sealed class CommandList(AppData data, CommandLog log, Hooks hooks)
         {
             log.Add("cmd", line);
             var (name, args) = SpaiceCommand.Split(line);
-            return Run(Find(name)!, args);
+            if (Find(name) is { } command) return Run(command, args);
+            log.Err($"What /{name} does isn't in this copy of spaice.");
+            return Task.CompletedTask;
         })!;
 }

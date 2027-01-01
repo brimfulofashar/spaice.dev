@@ -35,7 +35,14 @@
 
   <ItemGroup>
     <ProjectReference Include="..\spaice.dev.App\spaice.dev.App.csproj" />
-    <!-- All of them, so that a new one, or one that is taken out, changes nothing here. No code names them: layout.json does. -->
-    <ProjectReference Include="..\Components\**\*.csproj" />
+    <!-- All of them, so that a new one, or one that is taken out, changes nothing here. -->
+    <ProjectReference Include="..\Components\**\*.csproj" ReferenceOutputAssembly="false" OutputItemType="ComponentFile" />
   </ItemGroup>
+
+  <!-- Each stays a file of its own inside the program, so that a newer one beside it can be taken instead (Frame/ComponentFiles.cs). -->
+  <Target Name="PutComponentsInside" DependsOnTargets="ResolveProjectReferences" BeforeTargets="AssignTargetPaths;SplitResourcesByCulture">
+    <ItemGroup>
+      <EmbeddedResource Include="@(ComponentFile)" LogicalName="components/%(Filename)%(Extension)" />
+    </ItemGroup>
+  </Target>
 </Project>

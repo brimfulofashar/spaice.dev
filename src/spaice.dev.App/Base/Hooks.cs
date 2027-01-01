@@ -18,6 +18,9 @@ public interface IHook
 public sealed class Hooks(IServiceProvider parts)
 {
     public IReadOnlyList<T> Of<T>() where T : IHook => parts.GetServices<T>().OrderBy(x => x.Order).ToList();
+
+    /// <summary>What the user has to answer before a task begins; null when nothing is asked (see <see cref="IStartsTasks"/>).</summary>
+    public string? Asks(WorkTask? t) => t is null ? null : Of<IStartsTasks>().Select(x => x.Asks(t)).FirstOrDefault(x => x is not null);
 }
 
 /// <summary>Follows what happens to projects and their features.</summary>
@@ -31,6 +34,9 @@ public interface IFollowsProjects : IHook
 
     /// <summary>Features have other paths now: <paramref name="path"/> gives the new one of any, or null when it is no more.</summary>
     void Moved(Project p, Func<string, string?> path) { }
+
+    /// <summary>A project was taken out of spaice. Its folder stays.</summary>
+    void Removed(Project p) { }
 }
 
 /// <summary>Follows the user: they have picked another project, feature or task.</summary>
@@ -64,10 +70,83 @@ public enum WorkKind { Working, Waiting, You, Ended }
 /// <param name="Why">What it waits for, or what more there is to say, in the list.</param>
 public sealed record TaskState(int At, string? Short, WorkKind Kind = WorkKind.Working, string? Listed = null, string? Why = null);
 
+/// <summary>Something more to say of a task in the list of all work, in a line of its own.</summary>
+/// <param name="Warning">In two words, what the user should look at, for where there is no room for more; null when it is only to be known.</param>
+public sealed record WorkNote(string Text, string? Warning = null);
+
 /// <summary>Knows something of how a task is doing.</summary>
 public interface IKnowsTasks : IHook
 {
     IEnumerable<TaskState> StatesOf(WorkTask t);
+
+    /// <summary>What more the list of all work says of it.</summary>
+    IEnumerable<WorkNote> NotesOf(WorkTask t) => [];
+}
+
+/// <summary>Has something going on that can be stopped, beside the agents.</summary>
+public interface IStops : IHook
+{
+    /// <summary>Whether the user is looking at it: then it is what they mean by stopping, whatever else goes on.</summary>
+    bool IsShown => false;
+
+    /// <summary>Stops what goes on in a project, or everywhere when none is named. Returns what the chat says of it; null when there was nothing.</summary>
+    string? Stop(string? project) => null;
+
+    /// <summary>Stops what goes on elsewhere for a task that waits. Returns what the chat says of it; null when there was nothing.</summary>
+    string? StopFor(WorkTask t) => null;
+}
+
+/// <summary>Does something when Esc is pressed in the window, where nothing else takes it.</summary>
+public interface IEscapes : IHook
+{
+    /// <param name="fromPrompt">Whether it was pressed in the chat's prompt.</param>
+    /// <returns>Whether it did something: the others don't get to then.</returns>
+    bool Esc(bool fromPrompt);
+}
+
+/// <summary>Has a say before a task's edits are recorded.</summary>
+public interface IBeforeRecording : IHook
+{
+    /// <summary>Whether they can be recorded now; when not, it has said why, or asked the user.</summary>
+    /// <param name="answer">What the user answered when they were asked before; null when they weren't.</param>
+    Task<bool> MayRecord(WorkTask t, TaskFolder? folder, string? answer);
+}
+
+/// <summary>Has a say in a new task before its agent begins.</summary>
+public interface IStartsTasks : IHook
+{
+    /// <summary>Takes on a new task, and has its agent work when it is ready. Returns whether that went well in the end; null to leave the task to others.</summary>
+    /// <param name="prompt">Its first prompt.</param>
+    /// <param name="cancel">What stops it: the task counts as at work already.</param>
+    Task<bool>? Starts(WorkTask t, Project p, Solution s, string prompt, CancellationTokenSource cancel);
+
+    /// <summary>What the user has to answer before it begins; null when nothing is asked. Until then it takes no prompts, and others don't hear of it.</summary>
+    string? Asks(WorkTask t);
+}
+
+/// <summary>Something to say of how a feature is doing.</summary>
+/// <param name="Short">In a word or two, beside its name.</param>
+/// <param name="Text">In a sentence.</param>
+/// <param name="Problem">What is wrong with it, to follow its name; null when nothing is.</param>
+public sealed record FeatureState(string Short, string Text, string? Problem = null);
+
+/// <summary>Knows something of how a feature is doing.</summary>
+public interface IKnowsFeatures : IHook
+{
+    IEnumerable<FeatureState> StatesOf(Project p, string feature);
+}
+
+/// <summary>Has other tasks do part of a task's work (those with <see cref="WorkTask.PartOf"/> set to it).</summary>
+public interface ISplitsWork : IHook
+{
+    /// <summary>The parts that agents are on, or that wait for their turn.</summary>
+    IEnumerable<WorkTask> AtWork(WorkTask t);
+
+    /// <summary>Begins no other part. Those at work go on.</summary>
+    void Halt(WorkTask t);
+
+    /// <summary>How far it is, in a few words: what is being built for it, or what it waits for. Null when it has no parts.</summary>
+    string? Progress(WorkTask t);
 }
 
 /// <summary>Follows what happens to tasks.</summary>
@@ -77,7 +156,8 @@ public interface IFollowsTasks : IHook
     void Begins(WorkTask t) { }
 
     /// <summary>The files of a project's tasks changed, or may have.</summary>
-    void Edited(string project) { }
+    /// <param name="live">Whether an agent is still at work, and more will follow.</param>
+    void Edited(string project, bool live = false) { }
 
     /// <summary>Something ended that other tasks of the project may have waited for.</summary>
     /// <param name="but">A task that is seen to already.</param>
@@ -101,6 +181,15 @@ public interface IFollowsTasks : IHook
 
     /// <summary>All that follows from marking it as done is over.</summary>
     Task Settled(WorkTask t) => Task.CompletedTask;
+
+    /// <summary>It was rejected: nothing waits for it, and it waits for nothing.</summary>
+    void Rejected(WorkTask t) { }
+
+    /// <summary>It is to be open again. Takes it up in a way of its own; null to leave it to the others.</summary>
+    Task? TakesUp(WorkTask t) => null;
+
+    /// <summary>It was deleted, and is no longer among the tasks.</summary>
+    void Removed(WorkTask t) { }
 }
 
 /// <summary>What follows from an agent's run.</summary>

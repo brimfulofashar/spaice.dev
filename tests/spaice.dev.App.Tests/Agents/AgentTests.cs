@@ -5,8 +5,8 @@ using System.Text.RegularExpressions;
 using spaice.dev.App.Agents;
 using spaice.dev.App.Base;
 using spaice.dev.App.Model;
-using spaice.dev.App.Projects;
-using spaice.dev.App.Tasks;
+using spaice.dev.Projects;
+using spaice.dev.Tasks;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
@@ -78,8 +78,9 @@ public class AgentTests
     [Theory]
     [InlineData(Descriptions.AboutSchema)]
     [InlineData(FeaturePlans.PlanSchema)]
-    [InlineData(TaskPlans.TaskPlanSchema)]
-    public void Codex_schemas_require_every_property_and_allow_no_others(string schema)
+    public void Codex_schemas_require_every_property_and_allow_no_others(string schema) => CheckStrict(schema);
+
+    internal static void CheckStrict(string schema)
     {
         using var doc = JsonDocument.Parse(CodexAgent.Strict(schema));
         Check(doc.RootElement);
@@ -94,14 +95,6 @@ public class AgentTests
             }
             if (e.TryGetProperty("items", out var items)) Check(items);
         }
-    }
-
-    [Fact]
-    public void A_plan_with_nulls_for_what_was_optional_is_read()
-    {
-        Assert.Contains("\"purpose\":{\"type\":[\"string\",\"null\"]}", CodexAgent.Strict(TaskPlans.TaskPlanSchema));
-        var plan = TaskPlans.ParseTaskPlan("""{"parts":[{"feature":"Banner","new":null,"purpose":null,"work":"All of it","uses":null}]}""", "Banner", new HashSet<string> { "main", "Banner" });
-        Assert.Equal("All of it", Assert.Single(plan!).Work);
     }
 
     [Fact]
@@ -497,10 +490,10 @@ public class AgentTests
         Assert.Equal("Claude Code", app.Store.Workers.CurrentAgent.Name);
         asked.Clear();
 
-        // A new one is planned and worked on by Codex, and its messages say so.
+        // A new one is worked on by Codex, and planned by it too, and its messages say so.
         app.Store.Navigation.ClearTask();
         app.Prompt("Make it red", () => app.Write("css/banner.css", ".banner { background: red; }\n"), "It's red.");
-        Assert.Equal(["codex", "codex"], asked.Select(x => x.Agent));
+        Assert.Equal(app.PlansTasks ? ["codex", "codex"] : ["codex"], asked.Select(x => x.Agent));
         Assert.All(asked, x => Assert.Equal(("gpt-6.2-sol", "high"), (x.Request.Model, x.Request.Effort)));
         Assert.Equal("codex", app.Store.TaskBook.Task(app.Store.Data.U.Task)!.Agent);
         app.Pump();

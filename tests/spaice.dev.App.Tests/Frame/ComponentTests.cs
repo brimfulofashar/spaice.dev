@@ -1,8 +1,8 @@
 using System.Reflection;
 using System.Text.RegularExpressions;
-using spaice.dev.App.Features;
 using spaice.dev.App.Frame;
-using spaice.dev.App.Tasks;
+using spaice.dev.Features;
+using spaice.dev.Tasks;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.VisualTree;
@@ -22,7 +22,20 @@ public class ComponentTests
     /// <summary>A project that layout.json doesn't name would be built and never seen; a name without a project would never show.</summary>
     [Fact]
     public void Every_component_there_is_shows_somewhere()
-        => Assert.Equal(MissingComponentTests.There, new Layout().Components.Keys.Order(StringComparer.Ordinal));
+        => Assert.Equal(MissingComponentTests.There, new Layout().Features.Keys.Order(StringComparer.Ordinal));
+
+    /// <summary>A component that says itself where it shows comes among the others there, and its own layout.json stays inside it: beside the program it would be the user's.</summary>
+    [Fact]
+    public void A_component_can_say_itself_where_it_shows()
+    {
+        Assert.Empty(Directory.GetFiles(AppContext.BaseDirectory, "layout.json"));
+        var shown = new Layout().Of("cards");
+        Assert.Equal(shown.OrderBy(n => n.At), shown);
+        // Each that has something to show says where.
+        var layout = new Layout();
+        Assert.All(layout.Components, c => Assert.Contains("layout.json", c.Value.Assembly.GetManifestResourceNames()));
+        Assert.Null(layout.Problem);
+    }
 
     /// <summary>A component that fails while it is drawn, or, when asked to, in what it does on a message.</summary>
     public sealed class Faulty : SpaiceComponent
@@ -106,9 +119,11 @@ public class ComponentTests
     public void A_card_that_fails_leaves_the_chat_as_it_is()
     {
         Faulty.InDrawing = true;
-        using var app = new AppHarness(layout: With("Tasks.Plan", typeof(Faulty)));
+        // Any card: none of them has to be here.
+        var card = new Layout().Of("cards")[^1].Component;
+        using var app = new AppHarness(layout: With(card, typeof(Faulty)));
         app.Pump();
-        Assert.Equal(2, app.Texts("Tasks.Plan stopped working: nothing to draw").Count());
+        Assert.Equal(2, app.Texts(card + " stopped working: nothing to draw").Count());
         Assert.NotNull(app.Prompt());
         Assert.NotNull(app.Prompt("Tasks"));
         Assert.Contains(app.All<Border>(), b => b.Classes.Contains("msg"));

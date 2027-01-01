@@ -8,7 +8,7 @@ else
 {
     <Guard @ref="_guard">
         <ChildContent>
-            <DynamicComponent Type="type" Parameters="@(new Dictionary<string, object> { ["Data"] = Data, ["Places"] = Node.Places ?? LayoutNode.None, ["With"] = Node.With ?? LayoutNode.Nothing })" />
+            <DynamicComponent Type="type" Parameters="@(new Dictionary<string, object> { ["Data"] = Data, ["Places"] = Node.Places ?? Layout.Within(Node.Component), ["With"] = Node.With ?? With ?? LayoutNode.Nothing })" />
         </ChildContent>
         <ErrorContent Context="error">
             <Border Classes="stopped">
@@ -25,5 +25,6 @@ else
     Guard? _guard;
 
     [Parameter] public LayoutNode Node { get; set; } = default!;
+    [Parameter] public IReadOnlyDictionary<string, string>? With { get; set; }
     [Parameter] public AppData Data { get; set; } = default!;
 }

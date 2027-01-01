@@ -249,7 +249,7 @@ All commands: `/help` `/cd` `/ls` `/project` `/feature` `/period` `/assign` `/ta
 | Light and dark | The window follows the system's colours until light or dark is picked, which is then remembered. Both are soft: no pure white or black anywhere, the diff, the Markdown, menus and dialogs included, and all text stays easy to read | the sun or moon at the top right, `/theme light`, `dark`, `system` |
 | Text look | Inside the blades, controls are text: `[Rename]`, `[x]`, `(•) List  ( ) Tree`. A task is `[✔]` when done and `[×]` when rejected, as in `/ls`; `[x]` is for what you pick. The frames stay drawn | automatic |
 | Keyboard | Alt with the arrow keys moves a feature, F2 renames, Delete deletes after asking, Space marks a task as done, Esc stops | in the trees and the prompt |
-| Parts that stand alone | When a part of a blade fails (its menu, list, a file's diff, the prompt, a card in the chat or a dialog), it says so in its place with **Try again**, and the rest of the window goes on. A blade or a part of one can be left out | automatic; `layout.json` beside the program |
+| Parts that stand alone | When a part of the window fails (a menu, a list, a file's diff, the prompt, a card in the chat or a dialog), it says so in its place with **Try again**, and the rest goes on. Any one can be left out, or replaced by a file of its own without a new spaice | automatic; `layout.json` or a folder `components` beside the program |
 | Picks up where you left off | What was picked, folded and typed before is kept | automatic |
 
 ### 3.11 The website
@@ -476,13 +476,15 @@ The sections have no screenshots but pieces of the app that work, all with the s
 | 111 | `AGENTS.md` holds the rules; `CLAUDE.md`, `GEMINI.md` and Copilot's file lead to it | Owner | One place to keep current |
 | 112 | README, `AGENTS.md`, the website, the user guide and this file are brought up to date before every commit | Owner | |
 | 113 | `bin`, `obj` and `dist` are ignored | Owner | |
-| 114 | The app is made of modules, each a folder with its logic, commands, pages and tests. A module uses only those below it, and a test checks that | Owner | One class held everything the user can do, split over many files, so features built side by side kept changing the same ones |
-| 115 | A module takes part through hooks and is found when the app starts: no file lists the modules | Agreed | A list would be changed by every new feature, which is the conflict this avoids. What shows in the window is the exception: components are projects, and a file says where each shows (see 153 and 155) |
+| 114 | The app is a core with features on top, each a folder with its logic, commands, pages and tests. Within the core a folder uses only those below it, and a test checks that | Owner | One class held everything the user can do, split over many files, so features built side by side kept changing the same ones |
+| 115 | A feature takes part through hooks and is found when the app starts: no file lists the features, and each says itself where it shows | Agreed | A list would be changed by every new feature, which is the conflict this avoids |
 | 148 | All tests run with one command, in several programs at once | Agent | One after the other they need over eight minutes |
-| 153 | The window is made of components, each a project of its own that is built, left out or fails without the others. That holds for every blade, and for the cards and buttons in them | Owner | A blade with a mistake in it closed the whole app, and couldn't be left out. As one project, a feature of spaice could never be released without the rest |
-| 154 | Components tell each other something only with a message, named `blade.component.thing.action`, and only the one that acts on it knows of it | Owner | The menu of the Features blade doesn't know that there is a tree. The build stops one that refers to another |
-| 155 | A file says which component shows where, and components are loaded by name when spaice starts. It stays one program all the same | Owner; one file: Agent | A component can be taken out or added on one computer without building anything. A release as a folder of files would have ended the single download |
-| 156 | What a component needs to know, such as the picked feature, stays in the core, and so do the commands | Agent | One that starts later couldn't have heard it in a message, and the commands work without the blade |
+| 153 | Every section of a blade is a feature, a project of its own that is built, left out or fails without the others. That holds for the cards and buttons in them too, and for what several of them share | Owner | A blade with a mistake in it closed the whole app, and couldn't be left out. As one project, a feature of spaice could never be released without the rest |
+| 154 | What shows tells other sections something only with a message, named `blade.component.thing.action`, and only the one that acts on it knows of it | Owner | The menu of the Features blade doesn't know that there is a tree |
+| 155 | Features are loaded by name when spaice starts. It stays one program all the same | Owner; one file: Agent | One can be taken out or added on one computer without building anything. A release as a folder of files would have ended the single download |
+| 156 | What several sections need to know, such as the picked feature, stays in the core | Agent | One that starts later couldn't have heard it in a message |
+| 157 | A feature of spaice is one folder with all of it: what shows, logic, data, commands and tests. It may use other features, and names them in its project file; what two need is a feature that both use | Owner | Each feature can then have a branch of its own, as spaice asks of the projects made with it. With the logic in the core, changing one feature meant releasing the others too. Using another is fine; having to release it because this one changed is not |
+| 158 | Each feature is a file of its own inside the program, and one beside the program is used instead | Agent | A changed feature can be handed out as that one file, and the download stays a single program |
 
 ---
 
@@ -567,6 +569,9 @@ The sections have no screenshots but pieces of the app that work, all with the s
 - Projects from v1.4.0 or earlier start afresh.
 
 **The program**
+- A feature can be handed out alone only while what others call in it stays as it was. When that changes, those that use it have to come with it, and a change to the core needs the whole program.
+- Without a feature that others use, those are gone too. Without the one that runs agents (`Tasks.Runs`), for example, there is little left but the window.
+- A component put beside the program stays in use after spaice is updated, until it is taken out. One made for another version may not work.
 - The top bar, the message bar and the question before something is deleted are part of the window, not components. A mistake in those, or in the engine, can still close the app.
 - An error in a component is kept there when it comes from drawing, a click or a message. One from work it left running in the background isn't.
 - In a project with thousands of files the window still stops for a moment: 2 to 3 seconds when the project opens or a new task starts (measured with 1,600 files). Marking a task as done takes several seconds there. The window stays free, but the project takes no prompts until it is recorded.

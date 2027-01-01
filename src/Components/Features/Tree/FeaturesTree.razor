@@ -1,14 +1,14 @@
+@using spaice.dev.Tasks
 @using System.Collections.Immutable
 @inherits SpaiceComponent
 @inject AllWork AllWork
 @inject CommandLog CommandLog
-@inject FeatureChecks FeatureChecks
 @inject FeatureEdits FeatureEdits
 @inject FeatureMap FeatureMap
+@inject Hooks Hooks
 @inject InlineNames InlineNames
 @inject Navigation Navigation
 @inject Notices Notices
-@inject Overlaps Overlaps
 @inject Period Period
 @inject Picks Picks
 @inject Solutions Solutions
@@ -119,8 +119,8 @@ else
         var here = _folded.Contains(n.Id) ? Tree.Subtree(n.Id).SelectMany(id => _work[id]).OrderBy(w => w.Kind).ThenBy(w => w.Number).ToList() : _work[n.Id].ToList();
         foreach (var kind in here.GroupBy(w => w.Kind))
             yield return (kind.Key, string.Join('\n', kind.Select(w => $"{w.Task.Title}: {w.State}")), kind.Count());
-        if (here.Where(w => w.Overlaps is [{ Clash: true }, ..]).ToList() is { Count: > 0 } same)
-            yield return (null, string.Join('\n', same.SelectMany(w => w.Overlaps.Where(o => o.Clash).Select(Overlaps.OverlapText)).Distinct()), 1);
+        if (here.SelectMany(w => w.Notes).Where(x => x.Warning is not null).Select(x => x.Text).Distinct().ToList() is { Count: > 0 } warned)
+            yield return (null, string.Join('\n', warned), 1);
     }
 
     /// <summary>The project's features as tree items, with a slot for a sub-feature being added.</summary>
@@ -208,11 +208,12 @@ else
                 {
                     <TextBlock DockPanel.Dock="@AC.Dock.Right" Classes="head" Text="in folder" ToolTip.Tip="The solution folder holds this feature's files" />
                 }
-                @if (Solutions.Proj(n.Project) is { } its && FeatureChecks.CheckText(its, n.Feature) is { } check)
+                @if (Solutions.Proj(n.Project) is { } its)
                 {
-                    var state = FeatureChecks.CheckOf(its, n.Feature);
-                    <TextBlock DockPanel.Dock="@AC.Dock.Right" Classes="@(state == CheckState.Failed ? "head warn" : "head")" ToolTip.Tip="@check"
-                               Text="@(state switch { CheckState.Running => "checking", CheckState.Waiting => "to check", CheckState.Failed => "fails", _ => "passes" })" />
+                    @foreach (var state in Hooks.Of<IKnowsFeatures>().SelectMany(x => x.StatesOf(its, n.Feature)))
+                    {
+                        <TextBlock DockPanel.Dock="@AC.Dock.Right" Classes="@(state.Problem is not null ? "head warn" : "head")" ToolTip.Tip="@state.Text" Text="@state.Short" />
+                    }
                 }
                 @if (dep is { } d)
                 {

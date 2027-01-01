@@ -1,10 +1,9 @@
 @inherits SpaiceComponent
 @inject CommandLog CommandLog
 @inject Navigation Navigation
-@inject Rejecting Rejecting
 @inject TaskBook TaskBook
 @inject Tree Tree
-@* The buttons for the picked task, with a place for those of others, such as Test and Push. What the tree does is asked for with a message. *@
+@* The buttons for the picked task, with places for those of others: "buttons", such as Test and Push, and "ends", for what ends a task without recording it. What the tree does is asked for with a message. *@
 @{
     var N = Tree.Node(Data.U.Node);
     var T = TaskBook.Task(Data.U.Task);
@@ -19,8 +18,7 @@
         <Button Classes="ghost" ToolTip.Tip="Add a sub-task to the picked task" IsEnabled="@work" OnClick="() => Messages.Send(TaskMessages.AddSubtask)"><Icon Of="Icons.Add" Text="Sub-task" /></Button>
         <ComponentPlace Of="Places" Name="buttons" Data="Data" />
         <Button Classes="ghost" ToolTip.Tip="Rename the picked task (F2)" OnClick="() => Messages.Send(TaskMessages.Rename)"><Icon Of="Icons.Rename" Text="Rename" /></Button>
-        <Button Classes="ghost" ToolTip.Tip="@(!work ? "A question records nothing: mark it as done instead" : T.Rejected ? "This task was rejected: click its box to take it up again" : T.Done ? "This task is done: what it did is in its feature" : "Reject the picked task: it stays in the list with its chat and its edits, and nothing of it is recorded (/reject, with why if you like)")"
-                IsEnabled="@(work && !T.Done)" OnClick='() => { CommandLog.Echo("/reject"); return Rejecting.Reject(tid); }'><Icon Of="Icons.Remove" Text="Reject" /></Button>
+        <ComponentPlace Of="Places" Name="ends" Data="Data" />
         <Button Classes="ghost" ToolTip.Tip="Delete the picked task and its sub-tasks. What they recorded stays in the feature (Delete; asks first)" OnClick='() => { CommandLog.Echo("/task delete"); Messages.Send(TaskMessages.Delete); }'><Icon Of="Icons.Delete" Text="Delete" /></Button>
     }
 }

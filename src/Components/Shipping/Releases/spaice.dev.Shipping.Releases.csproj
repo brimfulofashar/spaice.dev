@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk.Razor">
+  <PropertyGroup>
+    <Uses>Features.Picks;Shipping.Publish;Shipping.Teammates;Tasks.Notes</Uses>
+  </PropertyGroup>
+</Project>

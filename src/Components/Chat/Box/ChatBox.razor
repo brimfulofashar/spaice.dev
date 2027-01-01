@@ -4,10 +4,10 @@
     <DockPanel>
         <Border DockPanel.Dock="@AC.Dock.Bottom" Classes="cin">
             <DockPanel>
-                <Border DockPanel.Dock="@AC.Dock.Top"><ComponentPlace Of="Places" Name="jobs" Data="Data" /></Border>
-                <Border><ComponentPlace Of="Places" Name="prompt" Data="Data" /></Border>
+                <Border DockPanel.Dock="@AC.Dock.Top"><ComponentPlace Of="Places" With="With" Name="jobs" Data="Data" /></Border>
+                <Border><ComponentPlace Of="Places" With="With" Name="prompt" Data="Data" /></Border>
             </DockPanel>
         </Border>
-        <Border><ComponentPlace Of="Places" Name="conversation" Data="Data" /></Border>
+        <Border><ComponentPlace Of="Places" With="With" Name="conversation" Data="Data" /></Border>
     </DockPanel>
 </Border>
