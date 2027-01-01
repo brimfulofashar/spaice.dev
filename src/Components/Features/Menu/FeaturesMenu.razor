@@ -1,0 +1,42 @@
+@inherits SpaiceComponent
+@inject CommandList CommandList
+@inject CommandLog CommandLog
+@inject FeatureChecks FeatureChecks
+@inject Notices Notices
+@inject SolutionFolder SolutionFolder
+@inject Solutions Solutions
+@inject Teammates Teammates
+@inject Tree Tree
+@* The buttons for the picked feature. What another component does is asked for with a message; what the core does, with its command. *@
+@{
+    var P = Solutions.Proj(Data.U.Project);
+}
+@if (Tree.Node(Data.U.Node) is { } N)
+{
+    @if (N.IsTrunk)
+    {
+        <Button Classes="ghost" ToolTip.Tip="Describe the project and have the agent propose its features, with the files that belong to each, for you to review (/project plan)" IsEnabled="@(Solutions.Sol(N.Project) is not null)" OnClick='() => CommandList.Click("/project plan")'><Icon Of="Icons.Send" Text="Plan features…" /></Button>
+        @if (P is { Remote: not null } shared)
+        {
+            <Button Classes="ghost" ToolTip.Tip="Get what others have sent to GitHub: their features, releases and tasks (/get)" IsEnabled="@Teammates.CanGet(shared)" OnClick='() => CommandList.Click("/get")'><Icon Of="Icons.Get" Text="Get" /></Button>
+        }
+    }
+    <Button Classes="ghost" ToolTip.Tip="Add a sub-feature to the picked feature, built on it" IsEnabled="@(Solutions.Sol(N.Project) is not null)" OnClick="() => Messages.Send(FeatureMessages.AddSubfeature)"><Icon Of="Icons.Add" Text="Sub-feature" /></Button>
+    @if (Solutions.Sol(N.Project) is { } shown && shown.Head != N.Feature)
+    {
+        var node = N;
+        <Button Classes="ghost" ToolTip.Tip="@($"Put /{N.Feature}'s files in the solution folder, which has those of /{shown.Head} now (/folder show)")" AutomationProperties.Name="Show in folder" IsEnabled="@(Notices.Busy is null)" OnClick='() => { CommandLog.Echo("/folder show"); return SolutionFolder.ShowInFolder(node); }'><Icon Of="Icons.Folder" Drawn="true" /></Button>
+    }
+    @if (N.Parent is not null && P is not null && BuildsWith.Commands(P) is { Count: > 0 } builds)
+    {
+        <Button Classes="ghost" ToolTip.Tip="@($"Build and test /{N.Feature} with everything recorded in it: {string.Join(", ", builds)} (/check)")" AutomationProperties.Name="Check" IsEnabled="@(FeatureChecks.CheckOf(P, N.Feature) is not (CheckState.Running or CheckState.Waiting))"
+                OnClick='() => CommandList.Click("/check")'><Icon Of="Icons.Check" Drawn="true" /></Button>
+    }
+    @if (N.Parent is not null)
+    {
+        <Button Classes="ghost" ToolTip.Tip="@($"Who works in /{N.Feature}, what it is for, and notes for them (/feature role). Now: {(P is null ? "" : Roles.RoleLine(P, N.Feature))}")" AutomationProperties.Name="Role" IsEnabled="@(Solutions.Sol(N.Project) is not null)"
+                OnClick='() => { CommandLog.Echo("/feature role"); Messages.Send(FeatureMessages.EditRole); }'><Icon Of="Icons.Edit" Text="Role…" /></Button>
+        <Button Classes="ghost" ToolTip.Tip="Rename the picked feature (F2)" OnClick="() => Messages.Send(FeatureMessages.Rename)"><Icon Of="Icons.Rename" Text="Rename" /></Button>
+        <Button Classes="ghost" ToolTip.Tip="Delete the picked feature, its sub-features and tasks; ChangeGraph keeps the recorded changes (Delete; asks first)" OnClick='() => { CommandLog.Echo("/feature delete"); Messages.Send(FeatureMessages.Delete); }'><Icon Of="Icons.Delete" Text="Delete" /></Button>
+    }
+}

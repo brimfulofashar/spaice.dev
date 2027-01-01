@@ -622,6 +622,22 @@
   <Style Selector="TreeView.tree TreeViewItem.drop-after /template/ Border#PART_LayoutRoot">
     <Setter Property="BoxShadow" Value="{DynamicResource WsDropAfter}" />
   </Style>
+  <!-- Where a component isn't there, or has stopped. -->
+  <Style Selector=":is(Control).stopped">
+    <Setter Property="Margin" Value="10" />
+    <Setter Property="MaxWidth" Value="310" />
+    <Setter Property="HorizontalAlignment" Value="Left" />
+    <Setter Property="VerticalAlignment" Value="Top" />
+  </Style>
+  <!-- A dialog's is over the window, in the middle. -->
+  <Style Selector="Panel.window > Border.stopped">
+    <Setter Property="HorizontalAlignment" Value="Center" />
+    <Setter Property="Background" Value="{DynamicResource WsBox}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource WsLine}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="Padding" Value="10" />
+  </Style>
   <Style Selector="Border.legend">
     <Setter Property="BorderBrush" Value="{DynamicResource WsLine}" />
     <Setter Property="BorderThickness" Value="0,1,0,0" />

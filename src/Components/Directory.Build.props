@@ -1,0 +1,16 @@
+<Project>
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
+  <!-- What every component's project has. Its own file is empty, unless it needs a package no other does. -->
+  <PropertyGroup>
+    <!-- spaice.dev.Features.Menu has its classes in spaice.dev.Features. -->
+    <RootNamespace>$([System.IO.Path]::GetFileNameWithoutExtension($(MSBuildProjectName)))</RootNamespace>
+    <!-- Blazonia's components carry no nullable annotations, so Razor markup would warn on every optional parameter. -->
+    <NoWarn>$(NoWarn);CA2252;CS8669</NoWarn>
+    <!-- A tag Razor can't resolve to a component is emitted as markup, which Blazonia can't render: fail the build instead. -->
+    <WarningsAsErrors>$(WarningsAsErrors);RZ10012</WarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="$(MSBuildThisFileDirectory)../spaice.dev.App/spaice.dev.App.csproj" />
+    <Content Include="$(MSBuildThisFileDirectory)_Imports.razor" Link="_Imports.razor" />
+  </ItemGroup>
+</Project>

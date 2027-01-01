@@ -61,23 +61,49 @@ public class ModuleTests
         Assert.Empty(wrong.Distinct());
     }
 
+    /// <summary>The components' source files, each with the folder of its blade and its own.</summary>
+    private static List<(string Blade, string Component, string Name, string Text)> ComponentFiles()
+        => Directory.GetFiles(Path.Combine(App, "../Components"), "*.csproj", SearchOption.AllDirectories).Select(p => new FileInfo(p).Directory!)
+            .SelectMany(d => d.GetFiles().Where(f => f.Extension is ".cs" or ".razor").Select(f => (d.Parent!.Name, d.Name, f.Name, File.ReadAllText(f.FullName)))).ToList();
+
+    /// <summary>
+    /// That a component refers to no other is seen to by the build (src/Components/Directory.Build.targets). This is about the
+    /// core: a component may use the logic of its blade's module and of those below it, but of the pages only the shared
+    /// ones in Frame, since any other belongs to a blade that may not be there.
+    /// </summary>
+    [Fact]
+    public void A_component_uses_no_page_of_another_blade()
+    {
+        var files = ComponentFiles();
+        Assert.NotEmpty(files);
+        var pages = Files().Where(f => f.Name.EndsWith(".razor") && f.Module != "Frame").ToDictionary(f => f.Name[..^6], f => f.Module);
+        var wrong = new List<string>();
+        foreach (var (blade, component, name, text) in files)
+        {
+            wrong.AddRange(Regex.Matches(text, @"<([A-Z]\w+)").Select(m => m.Groups[1].Value).Where(pages.ContainsKey).Select(page => $"{component}/{name} shows {page} of {pages[page]}"));
+            wrong.AddRange(Regex.Matches(text, @"^@?using (?:static )?spaice\.dev\.App\.(\w+)", RegexOptions.Multiline).Select(m => m.Groups[1].Value)
+                .Where(module => !Others.Contains(module) && !MayUse(blade, module)).Select(module => $"{component}/{name} uses {module}"));
+        }
+        Assert.Empty(wrong.Distinct());
+    }
+
     [Fact]
     public void No_file_of_the_app_is_longer_than_600_lines()
-        => Assert.Empty(Files().Select(f => (f.Name, Lines: f.Text.Count(c => c == '\n'))).Where(f => f.Lines > 600));
+        => Assert.Empty(Files().Select(f => (f.Name, f.Text)).Concat(ComponentFiles().Select(f => (f.Name, f.Text))).Select(f => (f.Name, Lines: f.Text.Count(c => c == '\n'))).Where(f => f.Lines > 600));
 
     [AvaloniaFact]
     public void What_a_module_adds_is_found()
     {
         using var app = new AppHarness();
-        var types = typeof(Spaice).Assembly.GetTypes();
+        var types = app.Store.App.Get<Layout>().Components.Values.Select(c => c.Assembly).Append(typeof(Spaice).Assembly).SelectMany(a => a.GetTypes()).ToList();
 
         // Two parts that need each other can't be made.
         var services = new Microsoft.Extensions.DependencyInjection.ServiceCollection();
         app.Store.App.AddTo(services);
-        Assert.Equal(Spaice.Parts.Count + 1, services.Count);
+        Assert.Equal(app.Store.App.Parts.Count + 2, services.Count);
 
         // Only parts are asked by the hooks.
-        Assert.Empty(types.Where(t => t is { IsClass: true, IsAbstract: false } && t.IsAssignableTo(typeof(IHook))).Except(Spaice.Parts));
+        Assert.Empty(types.Where(t => t is { IsClass: true, IsAbstract: false } && t.IsAssignableTo(typeof(IHook))).Except(app.Store.App.Parts));
 
         // What shows in another module's page is given the app's data.
         var shown = new[] { ShowsInAttribute.Chat, ShowsInAttribute.TaskButtons, ShowsInAttribute.TaskChatButtons }.SelectMany(ShowsInAttribute.Of).ToList();

@@ -1,0 +1,9 @@
+<Project>
+  <!-- Components are kept apart here: one that refers to another isn't built. -->
+  <Target Name="ReferToTheCoreOnly" BeforeTargets="ResolveProjectReferences">
+    <ItemGroup>
+      <OtherComponent Include="@(ProjectReference)" Condition="$([System.String]::Copy('%(FullPath)').StartsWith('$(MSBuildThisFileDirectory)'))" />
+    </ItemGroup>
+    <Error Condition="'@(OtherComponent)' != ''" Text="$(MSBuildProjectName) refers to @(OtherComponent->'%(Filename)'). A component refers only to the core, spaice.dev.App, and tells another one something with a message (Frame/Messages.cs)." />
+  </Target>
+</Project>

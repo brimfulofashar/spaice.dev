@@ -12,7 +12,7 @@
    since commands work before anything is picked; it folds to a strip instead of closing, or goes across the window with
    the other blades folded to strips. Its head says which place it is in, a step at a time: each step goes there. *@
 @{ var steps = Steps(); }
-<BladeFrame Data="Data" Title="Chat" Width="420" MinWidth="300" Fills="@Blades.ChatFull" @ref="_frame"
+<BladeFrame Data="Data" Title="Chat" Width="420" MinWidth="300" Fills="@Blades.ChatFull"
             Sub="@Conversation.PlaceStatus()">
     <HeadButtons>
         @if (Blades.ChatFull)
@@ -59,8 +59,6 @@
 </BladeFrame>
 
 @code {
-    BladeFrame? _frame;
-
     sealed record Step(string Text, string Command, Action Go);
 
     /// <summary>The way to the chat's place: the project, each feature, then the task and those above it.</summary>
@@ -85,7 +83,4 @@
     }
 
     [Parameter, EditorRequired] public AppData Data { get; set; } = default!;
-
-    /// <summary>The blade's control, to scroll it into view.</summary>
-    public AC.Control? Control => _frame?.Control;
 }

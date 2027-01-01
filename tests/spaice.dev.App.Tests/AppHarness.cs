@@ -146,7 +146,7 @@ public sealed class AppHarness : IDisposable
 
         """;
 
-    public AppHarness(double width = 1700, double height = 960, bool seed = true, bool remote = false)
+    public AppHarness(double width = 1700, double height = 960, bool seed = true, bool remote = false, Layout? layout = null)
     {
         Directory.CreateDirectory(_dir);
         DataFile = Path.Combine(_dir, "workspace.json");
@@ -157,7 +157,7 @@ public sealed class AppHarness : IDisposable
         Write("js/app.js", "function start() {\n  console.log('ready');\n}\n\nstart();\n");
         if (remote) Remote = BareRepository();
 
-        Store = new Parts(DataFile, Agent);
+        Store = new Parts(DataFile, Agent, layout);
         App.Open = Store.App;
         if (seed) Seed();
         Window = new MainWindow { Width = width, Height = height };

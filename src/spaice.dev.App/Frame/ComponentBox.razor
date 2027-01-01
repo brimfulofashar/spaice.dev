@@ -1,0 +1,29 @@
+@inject Layout Layout
+@* One component in its place. When it isn't there or stops working, that is said here, and nothing else in the window minds. *@
+@if (Layout.Find(Node.Component) is not { } type)
+{
+    <TextBlock Classes="stopped" Text="@($"{Node.Component} isn't here.")" TextWrapping="TextWrapping.Wrap" ToolTip.Tip="@($"This component isn't in this copy of spaice, or is for another version: spaice.dev.{Node.Component}.dll")" />
+}
+else
+{
+    <Guard @ref="_guard">
+        <ChildContent>
+            <DynamicComponent Type="type" Parameters="@(new Dictionary<string, object> { ["Data"] = Data, ["Places"] = Node.Places ?? LayoutNode.None })" />
+        </ChildContent>
+        <ErrorContent Context="error">
+            <Border Classes="stopped">
+                <StackPanel Spacing="4">
+                    <TextBlock Classes="warn" Text="@($"{Node.Component} stopped working: {error.Message}")" TextWrapping="TextWrapping.Wrap" ToolTip.Tip="@error.ToString()" />
+                    <Button Classes="ghost" ToolTip.Tip="Show it again" OnClick="() => _guard?.Recover()"><Icon Of="Icons.Reset" Text="Try again" /></Button>
+                </StackPanel>
+            </Border>
+        </ErrorContent>
+    </Guard>
+}
+
+@code {
+    Guard? _guard;
+
+    [Parameter] public LayoutNode Node { get; set; } = default!;
+    [Parameter] public AppData Data { get; set; } = default!;
+}

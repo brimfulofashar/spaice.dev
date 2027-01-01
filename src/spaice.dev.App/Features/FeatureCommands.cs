@@ -11,7 +11,7 @@ namespace spaice.dev.App.Features;
 /// <summary>The commands for features.</summary>
 [Part]
 public sealed class FeatureCommands(AppData data, Notices notices, Solutions solutions, Tree tree, TaskBook book, Places places, CommandLog log, Workers workers, FeatureMap map,
-    FeatureChecks checks, FeatureEdits features, RoleDialogs roleForms, Finder finder) : ICommands
+    FeatureChecks checks, FeatureEdits features, Messages messages, Finder finder) : ICommands
 {
     public IEnumerable<SpaiceCommand> Commands =>
     [
@@ -115,7 +115,7 @@ public sealed class FeatureCommands(AppData data, Notices notices, Solutions sol
         switch (verb)
         {
             case "role":
-                roleForms.BeginRole(n);
+                messages.Send(FeatureMessages.EditRoleTyped);
                 return;
             case "agent":
             {

@@ -14,8 +14,23 @@
     <Project Path="external/MarkView.Avalonia/src/MarkView.Avalonia/MarkView.Avalonia.csproj" />
   </Folder>
   <Folder Name="/src/">
+    <Project Path="src/spaice.dev/spaice.dev.csproj" />
     <Project Path="src/spaice.dev.App/spaice.dev.App.csproj" />
     <Project Path="src/spaice.dev.App/VersionControl/VersionControl.csproj" />
+  </Folder>
+  <Folder Name="/src/Components/" />
+  <Folder Name="/src/Components/Features/">
+    <Project Path="src/Components/Features/Blade/spaice.dev.Features.Blade.csproj" />
+    <Project Path="src/Components/Features/Footer/spaice.dev.Features.Footer.csproj" />
+    <Project Path="src/Components/Features/Menu/spaice.dev.Features.Menu.csproj" />
+    <Project Path="src/Components/Features/Role/spaice.dev.Features.Role.csproj" />
+    <Project Path="src/Components/Features/Tree/spaice.dev.Features.Tree.csproj" />
+  </Folder>
+  <Folder Name="/src/Components/Projects/">
+    <Project Path="src/Components/Projects/Blade/spaice.dev.Projects.Blade.csproj" />
+    <Project Path="src/Components/Projects/Dialog/spaice.dev.Projects.Dialog.csproj" />
+    <Project Path="src/Components/Projects/List/spaice.dev.Projects.List.csproj" />
+    <Project Path="src/Components/Projects/Menu/spaice.dev.Projects.Menu.csproj" />
   </Folder>
   <Folder Name="/src/Tools/">
     <Project Path="src/Tools/ChangeGraph.Cli/ChangeGraph.Cli.csproj" />

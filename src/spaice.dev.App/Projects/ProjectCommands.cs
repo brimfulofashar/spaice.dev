@@ -14,7 +14,7 @@ namespace spaice.dev.App.Projects;
 /// <summary>The /project command: shows and changes the picked project. Adding one, and planning its features, is in <see cref="ProjectDialogCommands"/>.</summary>
 [Part]
 public sealed class ProjectCommands(AppData data, Solutions solutions, CommandLog log, FeatureChecks checks, FeatureEdits features, ProjectForms forms,
-    ProjectDialogCommands dialog, LocalServer server, CommandFinder finder) : ICommands
+    ProjectDialogCommands dialog, LocalServer server, CommandFinder finder, Messages messages) : ICommands
 {
     public IEnumerable<SpaiceCommand> Commands =>
     [
@@ -56,7 +56,7 @@ public sealed class ProjectCommands(AppData data, Solutions solutions, CommandLo
         switch (verb)
         {
             case "settings":
-                forms.BeginProjectForm("settings");
+                messages.Send(ProjectMessages.EditSettingsTyped);
                 return;
             case "rename":
                 if (rest.Length == 0) log.Err("/project rename <name>");

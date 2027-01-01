@@ -4,7 +4,7 @@ using spaice.dev.App.Frame;
 using spaice.dev.App.Model;
 using static spaice.dev.App.Base.Words;
 
-namespace spaice.dev.App.Features;
+namespace spaice.dev.Features;
 
 /// <summary>The form of a feature's role: who works in it, what it is for, and what they should know.</summary>
 public sealed class RoleForm

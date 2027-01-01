@@ -1,0 +1,7 @@
+@inherits SpaiceComponent
+@inject Blades Blades
+@* The Projects blade: a frame with places for its menu and list. What shows there is in layout.json. *@
+<BladeFrame Data="Data" Title="Projects" Sub="@Plural(Data.D.Projects.Count, "solution")" Width="210" MinWidth="160" Fills="@(Blades.FillingBlade == Blade.Projects)">
+    <Actions><ComponentPlace Of="Places" Name="menu" Data="Data" /></Actions>
+    <ChildContent><ComponentPlace Of="Places" Name="list" Data="Data" /></ChildContent>
+</BladeFrame>

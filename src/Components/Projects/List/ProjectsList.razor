@@ -1,0 +1,38 @@
+@using spaice.dev.App.Projects
+@inherits SpaiceComponent
+@inject CommandLog CommandLog
+@inject Navigation Navigation
+@inject ProjectForms ProjectForms
+@inject Solutions Solutions
+@* The projects: solution folders, each holding a ChangeGraph repository. *@
+<ScrollViewer>
+    <StackPanel Margin="@(new A.Thickness(6))" Spacing="1">
+        @if (Data.D.Projects.Count == 0)
+        {
+            <TextBlock Classes="empty" Text="No solutions yet. Start a new one, open a folder on this computer, or clone one from GitHub." />
+        }
+        @foreach (var p in Data.D.Projects)
+        {
+            var id = p.Id;
+            var count = Data.D.Tasks.Count(t => t.Project == id);
+            var problem = Solutions.ProjectProblem(id);
+            <Button Classes="@(id == Data.U.Project ? "row on" : "row")" OnClick='() => { CommandLog.Echo("/cd " + Solutions.Proj(id)?.Name + ":"); Navigation.SelectProject(id); }'
+                    ToolTip.Tip="@(problem ?? p.Folder)">
+                <StackPanel>
+                    <DockPanel>
+                        @if (count > 0)
+                        {
+                            <TextBlock DockPanel.Dock="@AC.Dock.Right" Classes="muted" Text="@count.ToString()" />
+                        }
+                        <TextBlock Text="@p.Name" TextTrimming="TextTrimming.CharacterEllipsis" />
+                    </DockPanel>
+                    <TextBlock Classes="@(problem is null ? "meta" : "meta warn")" Text="@(problem is null ? p.Folder : "Can't open: " + problem)" TextWrapping="TextWrapping.NoWrap" TextTrimming="TextTrimming.PathSegmentEllipsis" />
+                </StackPanel>
+            </Button>
+        }
+    </StackPanel>
+</ScrollViewer>
+
+@code {
+    protected override void OnInitialized() => On(ProjectMessages.Remove, _ => ProjectForms.AskRemoveProject());
+}

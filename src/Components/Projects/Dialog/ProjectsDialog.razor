@@ -1,0 +1,19 @@
+@using spaice.dev.App.Projects
+@inherits SpaiceComponent
+@inject ProjectForms ProjectForms
+@* Shows the project dialog when it is asked for, and while the core has its form open: commands fill that in as well. *@
+@if (ProjectForms.PForm is not null)
+{
+    <ProjectDialog Data="Data" />
+}
+
+@code {
+    protected override void OnInitialized()
+    {
+        On(ProjectMessages.New, _ => ProjectForms.BeginProjectForm("new"));
+        On(ProjectMessages.Open, _ => ProjectForms.BeginProjectForm("open"));
+        On(ProjectMessages.Clone, _ => ProjectForms.BeginProjectForm("clone"));
+        On(ProjectMessages.EditSettings, _ => ProjectForms.BeginProjectForm("settings"));
+        On(ProjectMessages.EditSettingsTyped, _ => ProjectForms.BeginProjectForm("settings"));
+    }
+}

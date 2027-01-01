@@ -1,0 +1,22 @@
+@inherits SpaiceComponent
+@inject Places Here
+@inject RoleDialogs RoleDialogs
+@inject Tree Tree
+@* Shows the role of a feature when it is asked for. *@
+@if (RoleDialogs.FeatureRoleForm is not null)
+{
+    <RoleDialog Data="Data" />
+}
+
+@code {
+    protected override void OnInitialized()
+    {
+        On(FeatureMessages.EditRole, _ => Open(Tree.Node(Data.U.Node)));
+        On(FeatureMessages.EditRoleTyped, _ => Open(Here.Here));
+    }
+
+    void Open(FeatureNode? n)
+    {
+        if (n is not null) RoleDialogs.BeginRole(n);
+    }
+}

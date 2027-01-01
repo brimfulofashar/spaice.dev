@@ -15,7 +15,7 @@
     // Folded, the blade's grid is gone: the next one needs rows of its own.
     if (Blades.IsCollapsed("Tasks")) _rows = null;
 }
-<BladeFrame Data="Data" Title="Tasks" Width="370" MinWidth="280" Fills="@(Blades.FillingBlade == Blade.Tasks)" @ref="_frame" OnClose='() => { CommandLog.Echo("/close tasks"); Navigation.SelectNode(null); }'
+<BladeFrame Data="Data" Title="Tasks" Width="370" MinWidth="280" Fills="@(Blades.FillingBlade == Blade.Tasks)" OnClose='() => { CommandLog.Echo("/close tasks"); Navigation.SelectNode(null); }'
             Sub="@(N is null ? null : "In " + N.Name + (Tree.Kids(N.Id).Any() ? " and below" : "") + (filtering ? " · greyed: outside the period" : ""))">
     <Actions>
         @if (N is not null)
@@ -72,14 +72,10 @@
 </BladeFrame>
 
 @code {
-    BladeFrame? _frame;
-
     [Parameter] public AppData Data { get; set; } = default!;
 
     /// <summary>The picked task's chat, under the tasks.</summary>
     [Parameter] public RenderFragment? Chat { get; set; }
-
-    public AC.Control? Control => _frame?.Control;
 
     AC.RowDefinitions? _rows;
 

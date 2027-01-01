@@ -1,0 +1,241 @@
+@using System.Collections.Immutable
+@inherits SpaiceComponent
+@inject AllWork AllWork
+@inject CommandLog CommandLog
+@inject FeatureChecks FeatureChecks
+@inject FeatureEdits FeatureEdits
+@inject FeatureMap FeatureMap
+@inject InlineNames InlineNames
+@inject Navigation Navigation
+@inject Notices Notices
+@inject Overlaps Overlaps
+@inject Period Period
+@inject Picks Picks
+@inject Solutions Solutions
+@inject Tree Tree
+@inject Workers Workers
+@* The project's features, with what goes on in each, and what can be said of them: that main has moved on, and what the picked one's marks mean. *@
+@{
+    var P = Solutions.Proj(Data.U.Project);
+    var N = Tree.Node(Data.U.Node);
+}
+@if (P is null)
+{
+    <TextBlock Classes="empty" Text="Pick a project to see its features." />
+}
+else if (Solutions.ProjectProblem(P.Id) is { } problem)
+{
+    <TextBlock Classes="empty" Text="@("This solution can't be opened. " + problem)" />
+}
+else
+{
+    <DockPanel>
+        @{ Prepare(P, N); }
+        @if (FeatureMap.AheadOf(P.Id) is { } ahead && (ahead.CanMove || N is { IsTrunk: true }))
+        {
+            var trunk = Solutions.Sol(P.Id)!.Trunk;
+            <Border Classes="legend" DockPanel.Dock="@AC.Dock.Top">
+                <StackPanel Spacing="4">
+                    <TextBlock Classes="muted" TextWrapping="TextWrapping.Wrap" Text="@FeatureMap.AheadText(ahead, trunk)" />
+                    @if (ahead.CanMove)
+                    {
+                        <Button Classes="ghost" HorizontalAlignment="HorizontalAlignment.Left" IsEnabled="@(Notices.Busy is null && !Workers.IsInUse(P.Id))" OnClick='() => { CommandLog.Echo("/project start " + trunk); return FeatureEdits.StartFromMain(P.Id); }'
+                                ToolTip.Tip="@($"The features, and those you add, get everything /{trunk} has now. Its history stays as it is (/project start {trunk})")"><Icon Of="Icons.Reset" Text="@("Start from " + trunk)" /></Button>
+                    }
+                </StackPanel>
+            </Border>
+        }
+        @if (FeatureMap.HasDependencies(P.Id))
+        {
+            <Border Classes="legend" DockPanel.Dock="@AC.Dock.Bottom">
+                <TextBlock Classes="muted symbols" Text="@(N is not null ? $"Links of {N.Name}:  ↗ depends on  ·  ↙ depended on by  ·  ⇅ both" : "Pick a feature to mark what it depends on.")" />
+            </Border>
+        }
+        <TreeView T="TreeItem" @ref="_view" Classes="tree" ScrollViewer.HorizontalScrollBarVisibility="@AC.Primitives.ScrollBarVisibility.Disabled" ItemsSource="@_tree.Roots" ItemChildren="i => i.Children"
+                  IsItemExpanded="IsOpen" OnItemExpandedChanged="e => Navigation.SetFold(e.Item.Key, e.IsExpanded)"
+                  SelectedItem="@_tree.Find(Data.U.Node)" OnSelectionChanged="Picked" OnKeyDown="Keys"
+                  Margin="@(new A.Thickness(2, 4))">
+            <ItemTemplate>@Row(context)</ItemTemplate>
+        </TreeView>
+    </DockPanel>
+}
+
+@code {
+    readonly TreeItems _tree = new();
+    TreeView<TreeItem>? _view;
+    AC.TreeView? _dragged;
+    HashSet<string> _folded = [], _selSub = [], _uses = [], _by = [], _usedNodes = [];
+    ILookup<string, WorkItem> _work = Array.Empty<WorkItem>().ToLookup(w => "");
+    bool _filtering;
+
+    /// <summary>The picked feature, unless it is main, which holds the releases and stays as it is.</summary>
+    FeatureNode? Changeable => Tree.Node(Data.U.Node) is { Parent: not null } n ? n : null;
+
+    protected override void OnInitialized()
+    {
+        On(FeatureMessages.AddSubfeature, _ => { if (Tree.Node(Data.U.Node) is { } n) InlineNames.BeginEdit(new InlineEdit('n', true, Parent: n.Id)); });
+        On(FeatureMessages.Rename, _ => Rename());
+        On(FeatureMessages.Delete, _ => FeatureEdits.AskDeleteNode(Changeable));
+    }
+
+    void Rename()
+    {
+        if (Changeable is { } n) InlineNames.BeginEdit(new InlineEdit('n', false, n.Id));
+    }
+
+    /// <summary>Rows can be dragged into another order, among the features beside them (see <see cref="RowDrag"/>).</summary>
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (_view?.NativeControl is not { } view || view == _dragged) return;
+        _dragged = view;
+        RowDrag.Attach(view, CanDrop, (what, where, target) =>
+        {
+            CommandLog.Echo($"/cd /{Tree.Node(what)?.Feature}; /feature move {where} /{Tree.Node(target)?.Feature}");
+            FeatureMap.MoveFeature(what, where, target);
+        }, (what, way) =>
+        {
+            if (way is not ("up" or "down") || !FeatureMap.MoveFeature(what, way)) return;
+            CommandLog.Echo("/feature move " + way);
+        });
+    }
+
+    bool CanDrop(string what, string where, string target)
+        => where != "under" && what != target && Tree.Node(what) is { Parent: { } parent } && Tree.Node(target)?.Parent == parent;
+
+    void Prepare(Project p, FeatureNode? n)
+    {
+        _folded = Data.U.Folded.ToHashSet();
+        _selSub = n is null ? [] : Tree.Subtree(n.Id).ToHashSet();
+        (_uses, _by) = n is not null && FeatureMap.HasDependencies(p.Id) ? FeatureMap.LinksOf(n.Id) : ([], []);
+        _filtering = Period.Filtering;
+        _work = AllWork.Work().Where(w => w.Kind != WorkKind.Ended).ToLookup(w => w.Task.Node);
+        _usedNodes = Picks.Selection(p.Id).Uses.Select(f => Tree.NodeId(p.Id, f)).ToHashSet();
+        _tree.Update(Tree.TopNodes(p.Id).SelectMany(Items).ToImmutableList());
+    }
+
+    /// <summary>What goes on in a feature, and in those under it when they are folded away: an icon for each kind of work, and one for tasks that change the same places.</summary>
+    IEnumerable<(WorkKind? Kind, string Tip, int Many)> MarksOf(FeatureNode n)
+    {
+        var here = _folded.Contains(n.Id) ? Tree.Subtree(n.Id).SelectMany(id => _work[id]).OrderBy(w => w.Kind).ThenBy(w => w.Number).ToList() : _work[n.Id].ToList();
+        foreach (var kind in here.GroupBy(w => w.Kind))
+            yield return (kind.Key, string.Join('\n', kind.Select(w => $"{w.Task.Title}: {w.State}")), kind.Count());
+        if (here.Where(w => w.Overlaps is [{ Clash: true }, ..]).ToList() is { Count: > 0 } same)
+            yield return (null, string.Join('\n', same.SelectMany(w => w.Overlaps.Where(o => o.Clash).Select(Overlaps.OverlapText)).Distinct()), 1);
+    }
+
+    /// <summary>The project's features as tree items, with a slot for a sub-feature being added.</summary>
+    ImmutableList<TreeItem> Items(FeatureNode n)
+    {
+        var kids = Tree.Kids(n.Id).SelectMany(Items).ToImmutableList();
+        if (Navigation.Edit is { Kind: 'n', IsNew: true } e && e.Parent == n.Id)
+            kids = kids.Add(new TreeItem("new", "+" + n.Id));
+        return [new TreeItem("node", n.Id, kids)];
+    }
+
+    bool IsOpen(TreeItem item)
+        => item.Kind == "node" && (!_folded.Contains(item.Key) || Navigation.Edit is { Kind: 'n', IsNew: true } e && e.Parent == item.Key);
+
+    void Picked(AC.SelectionChangedEventArgs e)
+    {
+        if (e.AddedItems is [TreeItem { Kind: "node" } item] && item.Key != Data.U.Node)
+        {
+            CommandLog.Echo("/cd /" + Tree.Node(item.Key)?.Feature);
+            Navigation.SelectNode(item.Key);
+        }
+    }
+
+    /// <summary>F2 renames the picked feature and Delete removes it (after asking).</summary>
+    void Keys(AI.KeyEventArgs e)
+    {
+        if (e.Source is AC.TextBox || Changeable is not { } n) return;
+        if (e.Key == AI.Key.F2) Rename();
+        else if (e.Key == AI.Key.Delete) { CommandLog.Echo("/feature delete"); FeatureEdits.AskDeleteNode(n); }
+    }
+
+    int TaskCount(string id)
+    {
+        var s = Tree.Subtree(id).ToHashSet();
+        return Data.D.Tasks.Count(t => s.Contains(t.Node) && (!_filtering || Period.TaskInPeriod(t)));
+    }
+
+    /// <summary>↗ the picked feature depends on this, ↙ this depends on it, ⇅ both.</summary>
+    (string Mark, string Tip)? Dep(string id)
+    {
+        if ((_uses.Count == 0 && _by.Count == 0) || _selSub.Contains(id)) return null;
+        var st = Tree.Subtree(id);
+        bool u = st.Any(_uses.Contains), b = st.Any(_by.Contains);
+        return u && b ? ("⇅", "Depends on it, and it depends on this")
+            : u ? ("↗", "The picked feature depends on this")
+            : b ? ("↙", "This depends on the picked feature")
+            : null;
+    }
+
+    string TickTip(FeatureNode n, Tick tick)
+    {
+        var used = _usedNodes.Contains(n.Id) ? " The ticked features build on it, so it goes with them." : "";
+        return tick == Tick.Full ? "Ticked, with every feature under it: click to untick them" + "." + used
+            : n.IsTrunk && Tree.Subtree(n.Id).Count == 1 ? "Ticking main ticks every feature under it; there are none yet."
+            : (tick == Tick.Part ? (Tree.Subtree(n.Id).Any(Data.U.Checked.Contains) ? "Some of the features here are ticked." : "Not ticked.") + used + " " : "")
+              + "Tick it and every feature under it, to publish or release them";
+    }
+
+    /// <summary>A feature's row: its name, its task count and its dependency mark; or a box to name a new one.</summary>
+    RenderFragment Row(TreeItem item) => __builder =>
+    {
+        if (item.Kind == "new")
+        {
+            <InlineName Data="Data" Placeholder="Name: letters, digits, - _ ." />
+            return;
+        }
+        var id = item.Key;
+        var n = Tree.Node(id);
+        if (n is null) return;
+        var count = TaskCount(id);
+        var dep = Dep(id);
+        @if (Navigation.Edit is { Kind: 'n', IsNew: false } e && e.Id == id)
+        {
+            <InlineName Data="Data" Value="@n.Name" />
+        }
+        else
+        {
+            var tick = Picks.TickOf(id, _usedNodes);
+            <DockPanel Classes="node" Background="@("Transparent")" ToolTip.Tip="@Tree.PurposeOf(n)">
+                <Button Classes="@(tick switch { Tick.Full => "check tick on", Tick.Part => "check tick part", _ => "check tick" })"
+                        ToolTip.Tip="@TickTip(n, tick)" AutomationProperties.Name="@("Tick " + n.Name)" OnClick='() => { CommandLog.Echo((tick == Tick.Full ? "/untick /" : "/tick /") + n.Feature); Picks.ToggleCheck(id); }'>
+                    <TextBlock Text="@(tick switch { Tick.Full => "x", Tick.Part => "~", _ => " " })" />
+                </Button>
+                @if (Solutions.Sol(n.Project)?.Head == n.Feature)
+                {
+                    <TextBlock DockPanel.Dock="@AC.Dock.Right" Classes="head" Text="in folder" ToolTip.Tip="The solution folder holds this feature's files" />
+                }
+                @if (Solutions.Proj(n.Project) is { } its && FeatureChecks.CheckText(its, n.Feature) is { } check)
+                {
+                    var state = FeatureChecks.CheckOf(its, n.Feature);
+                    <TextBlock DockPanel.Dock="@AC.Dock.Right" Classes="@(state == CheckState.Failed ? "head warn" : "head")" ToolTip.Tip="@check"
+                               Text="@(state switch { CheckState.Running => "checking", CheckState.Waiting => "to check", CheckState.Failed => "fails", _ => "passes" })" />
+                }
+                @if (dep is { } d)
+                {
+                    <TextBlock DockPanel.Dock="@AC.Dock.Right" Classes="dep" Text="@d.Mark" />
+                }
+                @if (count > 0)
+                {
+                    <Border DockPanel.Dock="@AC.Dock.Right" Classes="count"><TextBlock Text="@count.ToString()" /></Border>
+                }
+                <DockPanel HorizontalAlignment="HorizontalAlignment.Left">
+                    <StackPanel DockPanel.Dock="@AC.Dock.Right" Classes="marks" Orientation="Orientation.Horizontal" Spacing="4">
+                        @foreach (var (kind, tip, many) in MarksOf(n))
+                        {
+                            <WorkIcon Kind="kind" Tip="@tip" />
+                            @if (many > 1)
+                            {
+                                <TextBlock Text="@many.ToString()" VerticalAlignment="VerticalAlignment.Center" />
+                            }
+                        }
+                    </StackPanel>
+                    <TextBlock Text="@n.Name" TextTrimming="TextTrimming.CharacterEllipsis" VerticalAlignment="VerticalAlignment.Center" />
+                </DockPanel>
+            </DockPanel>
+        }
+    };
+}

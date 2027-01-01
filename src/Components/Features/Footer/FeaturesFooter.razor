@@ -1,0 +1,154 @@
+@using System.Collections.Immutable
+@inherits SpaiceComponent
+@inject CommandLog CommandLog
+@inject Notices Notices
+@inject Picks Picks
+@inject Publishing Publishing
+@inject ReleaseFolders ReleaseFolders
+@inject Releases Releases
+@inject Solutions Solutions
+@* What is ticked, to publish or release it, and the period that everything is shown for. *@
+@if (Solutions.Proj(Data.U.Project) is { } project && Solutions.ProjectProblem(project.Id) is null)
+{
+    Prepare(project);
+    <DockPanel>
+        <Border DockPanel.Dock="@AC.Dock.Bottom"><Timeline Data="Data" /></Border>
+        @if (_checked.Count > 0)
+        {
+            @Ship(project)
+        }
+    </DockPanel>
+}
+
+@code {
+    List<string> _checked = [], _used = [];
+    string _release = "";
+    string? _named;   // the name the box was last given, from a release that couldn't be made yet
+
+    void Prepare(Project p)
+    {
+        (_checked, _used) = Picks.Selection(p.Id);
+        if (Releases.RForm is null) _release = "";
+        if (Releases.RForm?.Name is { Length: > 0 } name && name != _named) _release = name;
+        _named = Releases.RForm?.Name;
+    }
+
+    /// <summary>What is ticked, with Publish and Release; or the box to name the release.</summary>
+    RenderFragment Ship(Project p) => __builder =>
+    {
+        var summary = $"{_checked.Count} ticked" + (_used.Count > 0 ? $" · {_used.Count} more they build on (half ticked): " + string.Join(", ", _used.Select(f => "/" + f)) : "");
+        <Border Classes="legend ship">
+            <StackPanel Spacing="4">
+                <TextBlock Classes="muted" Text="@summary" TextWrapping="TextWrapping.Wrap" />
+                @if (Releases.RForm is { } draft && draft.Project == p.Id)
+                {
+                    var problem = Releases.ReleaseNameProblem(_release);
+                    <TextBox Text="@_release" TextChanged='v => _release = v ?? ""' PlaceholderText="Release name, for example v1.0" OnKeyDown="ReleaseKeys" />
+                    @BuildOn(draft)
+                    @if (problem is not null)
+                    {
+                        <TextBlock Classes="meta warn" Text="@problem" TextWrapping="TextWrapping.Wrap" />
+                    }
+                    @Fit(draft)
+                    <TogetherRow Project="p" On="@draft.On" />
+                    <ReleaseFolderRow Project="p" On="@draft.On" />
+                    <StackPanel Orientation="Orientation.Horizontal" Spacing="4">
+                        <Button Classes="primary" IsEnabled="@(_release.Trim().Length > 0 && problem is null && Notices.Busy is null && draft.Trial is not { Conflicts.Count: > 0 } && (ReleaseFolders.Problem(p) ?? ReleaseFolders.NotBuilt(p, draft.On)) is null)"
+                                ToolTip.Tip="@(p.Remote is null ? $"Create the release: these features and those they build on, and {Below(draft)}" : $"Create the release (these features and those they build on, and {Below(draft)}) and publish it to GitHub's main branch, tagged with its name")"
+                                OnClick='() => MakeRelease()'><Icon Of="Icons.Save" Text="Release" /></Button>
+                        <Button Classes="ghost" ToolTip.Tip="Don't release (Esc)" OnClick="Releases.CancelRelease"><TextBlock Text="Cancel" /></Button>
+                    </StackPanel>
+                }
+                else
+                {
+                    <StackPanel Orientation="Orientation.Horizontal" Spacing="4">
+                        <Button Classes="ghost" IsEnabled="@(p.Remote is not null && Notices.Busy is null)" OnClick='() => { CommandLog.Echo("/publish"); Publishing.AskPublish(); }'
+                                ToolTip.Tip="@(p.Remote is null ? "Set the project's GitHub repository in its settings to publish" : "Publish the ticked features and those they build on to GitHub, each as its own branch (asks first)")"><Icon Of="Icons.Open" Text="Publish" /></Button>
+                        <Button Classes="ghost" IsEnabled="@(Notices.Busy is null)" OnClick='() => Releases.BeginRelease()'
+                                ToolTip.Tip="Release the ticked features and those they build on: name it, then it's created and published to GitHub"><Icon Of="Icons.Save" Text="Release…" /></Button>
+                        <Button Classes="ghost" ToolTip.Tip="Untick every feature" OnClick='() => { CommandLog.Echo("/untick all"); Releases.ClearChecks(); }'><Icon Of="Icons.Dismiss" Text="Clear" /></Button>
+                    </StackPanel>
+                    <TogetherRow Project="p" On="@Releases.Below(p)" />
+                }
+            </StackPanel>
+        </Border>
+    };
+
+    static string Below(ReleaseDraft draft) => draft.On is { } on ? "everything " + on + " has" : "nothing from earlier releases";
+
+    sealed record BaseOption(string? Release, string Text)
+    {
+        public override string ToString() => Text;
+    }
+
+    // Kept while its entries are the same: a new list makes a ComboBox pick again (see FilePanel).
+    ImmutableList<BaseOption> _bases = [];
+
+    /// <summary>What the release builds on: the original code, or an earlier release, which stays in it whole.</summary>
+    RenderFragment BuildOn(ReleaseDraft draft) => __builder =>
+    {
+        var sol = Solutions.Sol(draft.Project);
+        List<BaseOption> list = sol is null ? [] : [new BaseOption(null, sol.StartName + ", the original code"), .. sol.Releases().Where(r => !sol.IsStart(r)).Select(r => new BaseOption(r.Name, r.Name))];
+        if (!list.SequenceEqual(_bases)) _bases = [.. list];
+        @if (_bases.Count > 1)
+        {
+            <DockPanel>
+                <TextBlock Classes="meta" DockPanel.Dock="@AC.Dock.Left" Text="Build on" VerticalAlignment="VerticalAlignment.Center" Margin="@(new A.Thickness(0, 0, 8, 0))" />
+                <ComboBox T="BaseOption" ItemsSource="@_bases" SelectedIndex="@Math.Max(0, _bases.FindIndex(o => o.Release == draft.On))" HorizontalAlignment="HorizontalAlignment.Stretch"
+                          AutomationProperties.Name="Build on" OnSelectionChanged="PickBase"
+                          ToolTip.Tip="On the original code, the release holds only the ticked features and those they build on. On an earlier release, it holds everything that one has as well." />
+            </DockPanel>
+            @if (draft.On is { } on)
+            {
+                <TextBlock Classes="meta" TextWrapping="TextWrapping.Wrap" Text="@($"Keeps everything in {on}, ticked or not: {string.Join(", ", Solutions.Sol(draft.Project)!.Holds(on).Select(f => "/" + f))}.")" />
+            }
+        }
+    };
+
+    void PickBase(AC.SelectionChangedEventArgs e)
+    {
+        if (e.AddedItems.Count > 0 && e.AddedItems[0] is BaseOption o) Releases.BuildOn(o.Release);
+    }
+
+    Task MakeRelease()
+    {
+        CommandLog.Echo("/release " + _release.Trim() + (Releases.RForm is { } d ? Releases.OnOf(d) : "") + (Solutions.Proj(Data.U.Project) is { } p ? ReleaseFolders.ToOf(p) : ""));
+        return Releases.Release(_release);
+    }
+
+    /// <summary>What the release would be: that it fits together, what may be missing, or what stops it.</summary>
+    static RenderFragment Fit(ReleaseDraft draft) => __builder =>
+    {
+        const int shown = 6;
+        if (draft.Problem is { } problem)
+        {
+            <TextBlock Classes="meta warn" Text="@("It can't be put together: " + problem)" TextWrapping="TextWrapping.Wrap" />
+        }
+        else if (draft.Trial is not { } trial)
+        {
+            <TextBlock Classes="meta" Text="Putting it together to see that it fits…" />
+        }
+        else
+        {
+            var stops = trial.Conflicts.Count > 0;
+            var list = stops ? trial.Conflicts : trial.Warnings;
+            <TextBlock Classes="@(stops ? "meta warn" : "meta")" TextWrapping="TextWrapping.Wrap"
+                       Text="@(stops ? "It can't be released yet. Two features changed the same thing: change it in one of them, or untick one."
+                               : list.Count > 0 ? $"{Plural(trial.Files, "file")}. Worth checking first:" : $"{Plural(trial.Files, "file")}, and it all fits together.")" />
+            @foreach (var line in list.Take(shown))
+            {
+                <TextBlock Classes="meta" Text="@("• " + line)" TextWrapping="TextWrapping.Wrap" />
+            }
+            @if (list.Count > shown)
+            {
+                <TextBlock Classes="meta" Text="@($"• and {list.Count - shown} more")" ToolTip.Tip="@string.Join("\n", list.Skip(shown))" />
+            }
+        }
+    };
+
+    void ReleaseKeys(AI.KeyEventArgs e)
+    {
+        if (e.Key == AI.Key.Enter) { e.Handled = true; _ = MakeRelease(); }
+        else if (e.Key == AI.Key.Escape) { e.Handled = true; Releases.CancelRelease(); }
+    }
+}

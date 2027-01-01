@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The program: the core, and every component there is. It has no code of its own but the start. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <NoWarn>$(NoWarn);CA2252</NoWarn>
+  </PropertyGroup>
+
+  <!--
+    "dotnet publish" makes one spaice.dev.exe that runs without .NET installed (the runtime and Avalonia's native
+    Skia and HarfBuzz libraries are inside it). Only when publishing, so that a build stays quick. For another machine
+    type, add -r win-arm64.
+  -->
+  <PropertyGroup Condition="'$(_IsPublishing)' == 'true'">
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <DebugType>none</DebugType>
+    <!-- Blazonia's IntelliSense XML. -->
+    <PublishReferencesDocumentationFiles>false</PublishReferencesDocumentationFiles>
+  </PropertyGroup>
+
+  <!-- The debug symbols SkiaSharp and HarfBuzzSharp ship beside their native DLLs: not needed to run, and left outside the exe. -->
+  <Target Name="DropPackagePdbs" AfterTargets="ComputeResolvedFilesToPublishList">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(Extension)' == '.pdb'" />
+    </ItemGroup>
+  </Target>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia.Desktop" />
+    <PackageReference Include="Avalonia.Fonts.Inter" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\spaice.dev.App\spaice.dev.App.csproj" />
+    <!-- All of them, so that a new one, or one that is taken out, changes nothing here. No code names them: layout.json does. -->
+    <ProjectReference Include="..\Components\**\*.csproj" />
+  </ItemGroup>
+</Project>

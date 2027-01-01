@@ -1,0 +1,22 @@
+@using spaice.dev.App.Projects
+@inherits SpaiceComponent
+@inject CommandLog CommandLog
+@inject Solutions Solutions
+@* The buttons of the Projects blade. Each asks for what another component does, with a message. *@
+<Button Classes="ghost" ToolTip.Tip="Start a project from scratch: a new folder, described so the agent can propose its first features" OnClick='() => Ask("/project new", ProjectMessages.New)'><Icon Of="Icons.Add" Text="New" /></Button>
+<Button Classes="ghost" ToolTip.Tip="Add a solution folder from this computer (creates a ChangeGraph repository in it if it has none; asks first)" OnClick='() => Ask("/project open", ProjectMessages.Open)'><Icon Of="Icons.Folder" Text="Open" /></Button>
+<Button Classes="ghost" ToolTip.Tip="Clone a solution shared on GitHub into a new folder" OnClick='() => Ask("/project clone", ProjectMessages.Clone)'><Icon Of="Icons.Open" Text="Clone" /></Button>
+@if (Solutions.Proj(Data.U.Project) is not null)
+{
+    <Button Classes="ghost" ToolTip.Tip="The picked project's name, GitHub repository, coding agent (with its model and effort) and the commands it may run" OnClick='() => Ask("/project settings", ProjectMessages.EditSettings)'><Icon Of="Icons.Edit" Text="Settings" /></Button>
+    <Button Classes="ghost" ToolTip.Tip="Take the picked project off the list. Its folder stays as it is (asks first)" OnClick='() => Ask("/project remove", ProjectMessages.Remove)'><Icon Of="Icons.Remove" Text="Remove" /></Button>
+}
+
+@code {
+    /// <param name="command">What could have been typed instead, for the chat.</param>
+    void Ask(string command, string message)
+    {
+        CommandLog.Echo(command);
+        Messages.Send(message);
+    }
+}

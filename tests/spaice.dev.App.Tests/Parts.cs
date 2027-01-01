@@ -8,13 +8,14 @@ using spaice.dev.App.Frame;
 using spaice.dev.App.Projects;
 using spaice.dev.App.Shipping;
 using spaice.dev.App.Tasks;
+using spaice.dev.Features;
 
 namespace spaice.dev.App.Tests;
 
 /// <summary>The parts of an open workspace, by name, for tests to work with. Those of a module without a name here are had with <c>App.Get</c>.</summary>
-public sealed class Parts(string file, IAgent? agent = null)
+public sealed class Parts(string file, IAgent? agent = null, Layout? layout = null)
 {
-    public Spaice App { get; } = new(file, agent);
+    public Spaice App { get; } = new(file, agent, layout);
 
     public AppData Data => App.Get<AppData>();
     public Activity Activity => App.Get<Activity>();

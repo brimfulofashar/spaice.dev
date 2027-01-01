@@ -9,12 +9,22 @@ public enum Blade { Chat, Projects, Features, Tasks, Changes }
 
 /// <summary>How the blades are laid out: which are folded, how wide they are, and what they show.</summary>
 [Part]
-public sealed class Blades(AppData data)
+public sealed class Blades(AppData data, Layout layout)
 {
     /// <summary>Asks the page to scroll a blade into view.</summary>
     public event Action<Blade>? Reveal;
 
     public void Show(Blade blade) => Reveal?.Invoke(blade);
+
+    private readonly Dictionary<string, Avalonia.Controls.Control?> _at = [];
+
+    /// <summary>A blade says where it is in the window, so that nobody has to know the blade itself to go to it.</summary>
+    public void IsAt(string blade, Avalonia.Controls.Control? control) => _at[blade] = control;
+
+    public Avalonia.Controls.Control? Find(Blade blade) => _at.GetValueOrDefault(blade.ToString());
+
+    /// <summary>Whether the layout leaves a blade out.</summary>
+    private bool IsLeftOut(Blade blade) => layout.IsLeftOut(blade.ToString().ToLowerInvariant());
 
     public void ToggleDir(string key, bool isOpen)
     {
@@ -51,7 +61,7 @@ public sealed class Blades(AppData data)
     public bool IsCollapsed(string blade) => data.U.Collapsed.Contains(blade);
 
     /// <summary>The blade that fills what the others leave of the window: the last one that isn't folded; null when all are.</summary>
-    public Blade? FillingBlade => RowBlades.Where(b => !IsCollapsed(b.ToString())).Cast<Blade?>().LastOrDefault();
+    public Blade? FillingBlade => RowBlades.Where(b => !IsLeftOut(b) && !IsCollapsed(b.ToString())).Cast<Blade?>().LastOrDefault();
 
     /// <summary>Whether the chat goes across the window: it does when every blade beside it is folded to a strip.</summary>
     public bool ChatFull => FillingBlade is null && !IsCollapsed("Chat");

@@ -1,0 +1,15 @@
+@inject Layout Layout
+@* A place for components, by its name in layout.json: one of the window's, or, given Of, one of a component's own. It names none of them.
+   A place that is Quiet doesn't say that something is missing: a dialog is only missed when it is asked for (see Messages). *@
+@foreach (var node in Of is null ? Layout.Of(Name) : Of.GetValueOrDefault(Name, []))
+{
+    if (Quiet && Layout.Find(node.Component) is null) continue;
+    <ComponentBox Node="node" Data="Data" />
+}
+
+@code {
+    [Parameter] public string Name { get; set; } = "";
+    [Parameter] public IReadOnlyDictionary<string, List<LayoutNode>>? Of { get; set; }
+    [Parameter] public bool Quiet { get; set; }
+    [Parameter] public AppData Data { get; set; } = default!;
+}

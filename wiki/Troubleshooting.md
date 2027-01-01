@@ -124,6 +124,22 @@ Somebody has changed the file in the other feature since your task began, so you
 
 After an update, spaice may read the parts of a file better than before. The first time a task changes such a file, **Why it changed** can also list parts that were there already. Nothing is lost, and it happens once per file in a feature. If two features do it with the same file, their release may show a conflict.
 
+### "Features.Tree stopped working", or another part of the Features or Projects blade
+
+Something went wrong in that part only, and the rest of the window goes on. The message says what. Press **Try again** to show the part again. While it is away, the commands still work, for example `/feature new <name>`, `/cd <feature>` and `/project open <folder>`. A dialog says it in the middle of the window, at the top: type `/project cancel` to drop what it was open for, then press **Try again**.
+
+If it keeps happening, you can leave the blade out until it is fixed. Close spaice, put a file named `layout.json` with this in it beside the program, and open spaice again:
+
+```json
+{ "features": [] }
+```
+
+For the Projects blade, write `projects` instead of `features`. Delete the file to have the blade back.
+
+### "Features.Footer isn't here"
+
+Your copy of spaice was made without that part, or has one made for another version. Everything else works. Download spaice again to have all of it.
+
 ### The window stops for a few seconds
 
 In a project with thousands of files, opening it and starting a task can take a few seconds each. Wait a moment: nothing is lost.

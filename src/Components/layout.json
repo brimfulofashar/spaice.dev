@@ -1,0 +1,22 @@
+{
+  "projects": [
+    {
+      "component": "Projects.Blade",
+      "places": {
+        "menu": [{ "component": "Projects.Menu" }],
+        "list": [{ "component": "Projects.List" }]
+      }
+    }
+  ],
+  "features": [
+    {
+      "component": "Features.Blade",
+      "places": {
+        "menu": [{ "component": "Features.Menu" }],
+        "tree": [{ "component": "Features.Tree" }],
+        "footer": [{ "component": "Features.Footer" }]
+      }
+    }
+  ],
+  "dialogs": [{ "component": "Projects.Dialog" }, { "component": "Features.Role" }]
+}

@@ -74,7 +74,7 @@ The period's range slider (`src/spaice.dev.App/Controls/RangeSlider.cs`) has two
 ## Run
 
 ```powershell
-dotnet run --project src/spaice.dev.App
+dotnet run --project src/spaice.dev
 ```
 
 The workspace is saved to `%LOCALAPPDATA%\spaice.dev\workspace.json`, or to the file named by the `SPAICE_DEV_DATA` environment variable. It starts empty: open a solution folder or clone one. The prototype's data (simulated changes) is not read; it is copied to `workspace.v1.json` beside the file before the first save.
@@ -82,10 +82,18 @@ The workspace is saved to `%LOCALAPPDATA%\spaice.dev\workspace.json`, or to the 
 ## Publish
 
 ```powershell
-dotnet publish src/spaice.dev.App -c Release -o dist
+dotnet publish src/spaice.dev -c Release -o dist
 ```
 
-This makes one `spaice.dev.exe` (about 117 MB) that runs without .NET installed: it holds the .NET runtime and Avalonia's native Skia and HarfBuzz libraries. Only `Assets\FluentIcons-LICENSE.txt`, the icon font's licence, is beside it. It's for 64-bit Windows; add `-r win-arm64` for ARM. Without `-o` it goes to `src\spaice.dev.App\bin\Release\net10.0\win-x64\publish`. The project file sets this up for publishing only, since the tests reference the app, and drops the debug symbols SkiaSharp and HarfBuzzSharp ship (`DropPackagePdbs`).
+This makes one `spaice.dev.exe` (about 117 MB) that runs without .NET installed: it holds the .NET runtime and Avalonia's native Skia and HarfBuzz libraries. Only `Assets\FluentIcons-LICENSE.txt`, the icon font's licence, is beside it. It's for 64-bit Windows; add `-r win-arm64` for ARM. Without `-o` it goes to `src\spaice.dev\bin\Release\net10.0\win-x64\publish`. The project file sets this up for publishing only, and drops the debug symbols SkiaSharp and HarfBuzzSharp ship (`DropPackagePdbs`).
+
+### Leave a part of the window out
+
+Two blades are made of components: Features (the blade, its menu, tree and footer, and the dialog for a role) and Projects (the blade, its menu and list, and the dialog for a project). Each component is a project of its own in `src/Components`, and is loaded by name when spaice starts. When one fails, it says so in its place, and the rest of the window goes on.
+
+- **For good:** publish without its project's folder. Nothing else has to change; its place says that it isn't here.
+- **On one computer:** put a file `layout.json` beside the program. It has the form of `src/Components/layout.json`, and counts for the places it names. `{ "features": [] }` leaves the Features blade out, and `{ "projects": [] }` the Projects blade.
+- **To add one:** a component that isn't in the program is looked for in a folder `components` beside it, for example `components\spaice.dev.Features.Footer.dll`.
 
 ## Test
 
@@ -95,7 +103,7 @@ dotnet run tests/all.cs
 
 This runs the tests of the app and of ChangeGraph, in many programs, several at once: a few minutes in all. `dotnet run tests/all.cs -- NotesTests CheckTests` runs only those classes. `dotnet test --project tests/spaice.dev.App.Tests` works too, but takes over eight minutes, since the tests then take turns.
 
-The tests open the real window headless, drawn by Skia, and drive it on a small web site in a temporary folder with a real ChangeGraph repository, with a stand-in for Claude Code that edits the files: opening a folder in the dialog (and creating its repository), planning a new project's features from its description, command tick boxes and suggestions, feature names, ticking features (and what they bring along), where features, sub-features and releases lie in git, cloning, the brief, prompts (Enter and Shift+Enter), also in a project of thousands of files and while something is being saved, the brief of a feature with hundreds of tasks, an agent's steps coming faster than they can be drawn, the files it changes while it is at work, closing the window meanwhile, recording on done and what waits for it, tasks side by side in folders of their own, their turns and how clashes are put together, features' roles and notes, work handed from one feature to another and what the user is asked about it, edits moved to the feature they belong to, sub-tasks, reopening, pushing a task, publishing and releasing to a local bare git repository, building features together and fixing what doesn't pass, releases in a folder, History per recording and "Open task", "About this file" written on done and kept when nothing changed, renaming and deleting, what the chat shows in a task, a feature and the project, the commands and drafts that stay in their place, what is told of work elsewhere, a plan's parts under their task, the light and dark colours (that all text is easy to read on what is behind it, and that no spot in the window is pure white or black), the tree views, the range slider, the diff, and saving. Set `SCREENSHOT_DIR` to a folder to get a PNG of each state.
+The tests open the real window headless, drawn by Skia, and drive it on a small web site in a temporary folder with a real ChangeGraph repository, with a stand-in for Claude Code that edits the files: opening a folder in the dialog (and creating its repository), planning a new project's features from its description, command tick boxes and suggestions, feature names, ticking features (and what they bring along), where features, sub-features and releases lie in git, cloning, the brief, prompts (Enter and Shift+Enter), also in a project of thousands of files and while something is being saved, the brief of a feature with hundreds of tasks, an agent's steps coming faster than they can be drawn, the files it changes while it is at work, closing the window meanwhile, recording on done and what waits for it, tasks side by side in folders of their own, their turns and how clashes are put together, features' roles and notes, work handed from one feature to another and what the user is asked about it, edits moved to the feature they belong to, sub-tasks, reopening, pushing a task, publishing and releasing to a local bare git repository, building features together and fixing what doesn't pass, the window without each of its components and with one that fails, releases in a folder, History per recording and "Open task", "About this file" written on done and kept when nothing changed, renaming and deleting, what the chat shows in a task, a feature and the project, the commands and drafts that stay in their place, what is told of work elsewhere, a plan's parts under their task, the light and dark colours (that all text is easy to read on what is behind it, and that no spot in the window is pure white or black), the tree views, the range slider, the diff, and saving. Set `SCREENSHOT_DIR` to a folder to get a PNG of each state.
 
 The Codex and Antigravity adapters are tested on their command lines, settings and documented output, not on the real programs. The agent for local models is tested against a stand-in for Lemonade that answers over HTTP as its documentation says (`FakeLemonade`), not yet with a real model. One test runs the real Claude Code (it creates a file in a temporary folder, then is refused a command that isn't allowed). It is skipped unless `CLAUDE_LIVE=1` is set, since it uses the account.
 
@@ -119,15 +127,18 @@ dotnet test external/BlazorTextDiff/tests/BlazorTextDiff.Blazonia.Tests
 | `wiki` | The user guide: how to use spaice, from installing it to releasing, with every command |
 | `index.html`, `site` | The website, https://brimfulofashar.github.io/spaice.dev/: the page, and the pieces of the app that visitors can try on it |
 | `images` | The user guide's screenshots |
+| `src/spaice.dev` | The program: the start, the core and every component in one file |
+| `src/Components` | The pieces of the window that are projects of their own, so far those of the Features and Projects blades, and `layout.json`, which says what shows where. They tell each other something only with messages; `AGENTS.md` has the rules |
+| `src/spaice.dev.App` | The core, a library: the data, the engine and the window. The rows below are its folders |
 | `src/spaice.dev.App/Model` | The app's own data: projects, tasks with their prompts and recordings, file descriptions, where the user left off |
 | `src/spaice.dev.App/Base` | What every module stands on. `Solution`: one project's ChangeGraph repository, with what the blades read cached (`.Share.cs`: cloning, pushing and releasing; `.Notes.cs`: tasks, replies, descriptions and chats; `.Folders.cs`: recording from a task's folder). `AppData`: saving. `TaskFolder`: the folder a task works in. `Activity`: what is going on. `Hooks`: how the modules take part in each other's work |
-| `src/spaice.dev.App/Frame` | The window's own: what is picked, the blades and their frame, slash commands, names typed in the trees, the icons |
+| `src/spaice.dev.App/Frame` | The window's own: what is picked, the blades and their frame, slash commands, names typed in the trees, the icons, and what the components stand on: messages, the layout, and what keeps an error in its place |
 | `src/spaice.dev.App/Agents` | The coding agents, with an adapter for each (`ClaudeCode`, `Codex`, `Antigravity`), the one for local models (`Local`: the agent, the files and tools it has, Lemonade), a feature's agent and model (`Roles`), and their turns when only so many may work at once |
 | `src/spaice.dev.App/Changes` | The Changes blade: files, diffs, versions, the period, and which open tasks change the same places |
 | `src/spaice.dev.App/Tasks` | Tasks from the first prompt to the recording: the brief, plans and their parts, changes asked for in other features, rejecting, the list of all work |
 | `src/spaice.dev.App/Checks` | Building and testing a task, and a feature with all that is recorded in it |
 | `src/spaice.dev.App/Shipping` | Ticking features, publishing, releasing, pushing, sharing a chat |
-| `src/spaice.dev.App/Features`, `src/spaice.dev.App/Projects` | The features' tree; the projects, their settings, and proposing features |
+| `src/spaice.dev.App/Features`, `src/spaice.dev.App/Projects` | Making, renaming and deleting features, and what an agent is told of one; the projects, their settings, and proposing features. Their blades and dialogs are in `src/Components` |
 | `src/spaice.dev.App/Chat` | The chat and its prompt: what shows in each place, completion, and the commands to move around |
 | `src/spaice.dev.App/Spaice.cs`, `src/spaice.dev.App/MainPage.razor` | Put the modules together. Nothing lists them: a new one is found when the app starts. `AGENTS.md` has the rules |
 | `src/spaice.dev.App/Controls` | `RangeSlider`, `BladeGrip` (a blade's resize handle) and `BladeRow` (blades side by side, one of them filling the width), Avalonia controls; their Blazonia components are generated into `src/spaice.dev.App/generated` |

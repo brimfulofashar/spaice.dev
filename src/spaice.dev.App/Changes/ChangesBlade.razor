@@ -22,7 +22,7 @@
 }
 @* The task's changes in one blade: its files in a column on the left, and on the right the picked file's history,
    its diff, why it changed and what it is for. The file column folds to a strip to give the diff the width. *@
-<BladeFrame Data="Data" Title="Changes" MinWidth="760" Fills="@(Blades.FillingBlade == Blade.Changes)" @ref="_frame" OnClose='() => { CommandLog.Echo("/close changes"); if (Data.U.Task is null) Navigation.SelectFile(null); else Navigation.SelectTask(null); }'
+<BladeFrame Data="Data" Title="Changes" MinWidth="760" Fills="@(Blades.FillingBlade == Blade.Changes)" OnClose='() => { CommandLog.Echo("/close changes"); if (Data.U.Task is null) Navigation.SelectFile(null); else Navigation.SelectTask(null); }'
             Sub="@(T is null ? N is null ? null : (N.IsTrunk ? "Files that belong to no feature" : "Files of " + N.Name + (Tree.Kids(N.Id).Any() ? " and below" : "")) + (history is not null ? " · " + Data.U.File : "") : "Changed by " + T.Title + (view!.SubTasks.Count > 1 ? " and its sub-tasks" : "") + (history is not null ? " · " + Data.U.File : ""))">
     <Actions>
         @if (T is not null || owned.Count > 0)
@@ -172,7 +172,6 @@
 @code {
     static readonly Avalonia.Media.RotateTransform Rotate = new(90);
     readonly TreeItems _tree = new();
-    BladeFrame? _frame;
 
     [Parameter] public AppData Data { get; set; } = default!;
 
@@ -181,8 +180,6 @@
 
     /// <summary>How many files the list draws, each a row of its own; the tree only draws the folders that are open.</summary>
     const int MostRows = 200;
-
-    public AC.Control? Control => _frame?.Control;
 
     /// <summary>The line under a file: the sub-task that changed it, and whether it is recorded yet.</summary>
     string? Detail(FileRow c, WorkTask t)
