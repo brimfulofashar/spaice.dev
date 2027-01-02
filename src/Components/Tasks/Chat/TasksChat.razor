@@ -1,0 +1,27 @@
+@inherits SpaiceComponent
+@inject Blades Blades
+@inject CommandLog CommandLog
+@* The picked task's chat, under the tasks: the Chat blade's shows the feature or the project when no task is picked. It folds down to its heading, to give the tasks the height. *@
+@{ var chatShut = Blades.IsCollapsed(Blades.TaskChat); }
+<DockPanel>
+    <Border DockPanel.Dock="@AC.Dock.Top" Classes="@(chatShut ? "chat-head shut" : "chat-head")">
+        <DockPanel>
+            @if (chatShut)
+            {
+                <Button DockPanel.Dock="@AC.Dock.Right" Classes="x" ToolTip.Tip="Show the chat under the tasks" AutomationProperties.Name="Expand the tasks' chat"
+                        OnClick='() => { CommandLog.Echo("/unfold task-chat"); Blades.SetCollapsed(Blades.TaskChat, false); }'><Icon Of="Icons.Expand" Drawn="true" Turn="-90" /></Button>
+            }
+            else
+            {
+                <Button DockPanel.Dock="@AC.Dock.Right" Classes="x" ToolTip.Tip="Fold the chat down, to give the tasks the height" AutomationProperties.Name="Collapse the tasks' chat"
+                        OnClick='() => { CommandLog.Echo("/fold task-chat"); Blades.SetCollapsed(Blades.TaskChat, true); }'><Icon Of="Icons.Collapse" Drawn="true" Turn="-90" /></Button>
+            }
+            <StackPanel DockPanel.Dock="@AC.Dock.Right" Orientation="Orientation.Horizontal"><ComponentPlace Of="Places" Name="buttons" Data="Data" /></StackPanel>
+            <TextBlock Classes="h3" Text="Chat" VerticalAlignment="VerticalAlignment.Center" />
+        </DockPanel>
+    </Border>
+    @if (!chatShut)
+    {
+        <Border><ComponentPlace Of="Places" Name="chat" Data="Data" /></Border>
+    }
+</DockPanel>

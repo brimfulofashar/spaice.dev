@@ -1,0 +1,27 @@
+@using spaice.dev.Changes
+@inherits SpaiceComponent
+@inject CommandLog CommandLog
+@inject Notices Notices
+@inject SolutionFolder SolutionFolder
+@inject Solutions Solutions
+@inject Tree Tree
+@* The buttons for the picked feature, with places for those of others: "project" for what concerns the whole project, on main, and "buttons" for the picked feature. What the tree does is asked for with a message. *@
+@if (Tree.Node(Data.U.Node) is { } N)
+{
+    @if (N.IsTrunk)
+    {
+        <ComponentPlace Of="Places" Name="project" Data="Data" />
+    }
+    <Button Classes="ghost" ToolTip.Tip="Add a sub-feature to the picked feature, built on it" IsEnabled="@(Solutions.Sol(N.Project) is not null)" OnClick="() => Messages.Send(FeatureMessages.AddSubfeature)"><Icon Of="Icons.Add" Text="Sub-feature" /></Button>
+    @if (Solutions.Sol(N.Project) is { } shown && shown.Head != N.Feature)
+    {
+        var node = N;
+        <Button Classes="ghost" ToolTip.Tip="@($"Put /{N.Feature}'s files in the solution folder, which has those of /{shown.Head} now (/folder show)")" AutomationProperties.Name="Show in folder" IsEnabled="@(Notices.Busy is null)" OnClick='() => { CommandLog.Echo("/folder show"); return SolutionFolder.ShowInFolder(node); }'><Icon Of="Icons.Folder" Drawn="true" /></Button>
+    }
+    <ComponentPlace Of="Places" Name="buttons" Data="Data" />
+    @if (N.Parent is not null)
+    {
+        <Button Classes="ghost" ToolTip.Tip="Rename the picked feature (F2)" OnClick="() => Messages.Send(FeatureMessages.Rename)"><Icon Of="Icons.Rename" Text="Rename" /></Button>
+        <Button Classes="ghost" ToolTip.Tip="Delete the picked feature, its sub-features and tasks; ChangeGraph keeps the recorded changes (Delete; asks first)" OnClick='() => { CommandLog.Echo("/feature delete"); Messages.Send(FeatureMessages.Delete); }'><Icon Of="Icons.Delete" Text="Delete" /></Button>
+    }
+}

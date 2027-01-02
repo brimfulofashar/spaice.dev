@@ -1,0 +1,9 @@
+<Project>
+  <!-- What a feature relies on, as its project says: <Uses>Tasks.Runs;Checks.Feature</Uses>. It can name nothing of any other, and isn't there when one of these isn't. -->
+  <ItemGroup>
+    <UsedFeature Include="$(Uses)">
+      <Folder>$([System.String]::Copy('%(Identity)').Replace('.', '/'))</Folder>
+    </UsedFeature>
+    <ProjectReference Include="@(UsedFeature->'$(MSBuildThisFileDirectory)%(Folder)/spaice.dev.%(Identity).csproj')" />
+  </ItemGroup>
+</Project>

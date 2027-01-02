@@ -34,6 +34,11 @@
 <?resolve hole ${ }?>
 <?resolve hole-name $?>
 <?resolve gives?>
+<?resolve parts _1 _2 _3 _4 _5 _6?>
+<?resolve entry _1 _2?>
+<?resolve tuples Tuple2 Tuple3 Tuple4?>
+<?resolve function-types Function0=:1 Function1=1:2 Function2=12:3 PartialFunction=1:2?>
+<?resolve calls apply?>
 <?resolve built-in java javax Any AnyRef AnyVal Array Boolean BigDecimal BigInt Byte Char Class ClassCastException CharSequence Double Either Error Exception Float?>
 <?resolve built-in Function IllegalArgumentException IllegalStateException IndexOutOfBoundsException Int Integer Iterable Iterator Left List Long Map Math?>
 <?resolve built-in NoSuchElementException None Nothing Null NumberFormatException Numeric Object Option Ordering Predef Range Right RuntimeException Seq Set Short Some?>

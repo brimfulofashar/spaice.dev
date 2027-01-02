@@ -99,6 +99,12 @@ public sealed partial class Repository
                 else if (!theirs.ContainsKey(path)) files.Set(path, mine.Get(path)!);
                 else files.Set(path, TextFile(Diff.Merge3(start.ContainsKey(path) ? start[path] : "", theirs[path], mine[path], NowLabel, WorkLabel).Text, theirs, mine, path));
             }
+            // What both have made the same has nothing to put together: the same work recorded again adds nothing.
+            foreach (var path in theirs.Keys.Union(mine.Keys).Where(p => theirs.IdOf(p) == mine.IdOf(p) && files.IdOf(p) != mine.IdOf(p)).ToList())
+            {
+                files.Set(path, mine.Get(path)!);
+                clashing.Remove(path);
+            }
             foreach (var path in clashing)
                 if (mine.Get(path) is { } own && (NoText(theirs, path) || NoText(mine, path))) files.Set(path, own);
             var known = theirs.Entries.Concat(mine.Entries).Select(e => e.Value.Id).ToHashSet(StringComparer.Ordinal);

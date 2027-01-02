@@ -1,0 +1,39 @@
+@inherits SpaiceComponent
+@inject CommandList CommandList
+@inject CommandLog CommandLog
+@inject FeatureChecks FeatureChecks
+@inject Solutions Solutions
+@inject Tree Tree
+@inject Workers Workers
+@* How the check of the feature the chat is in goes, when it is going on or doesn't pass; and, with "show": "button", the button that checks the picked one. *@
+@if (With.GetValueOrDefault("show") == "button")
+{
+    @if (Tree.Node(Data.U.Node) is { Parent: not null } N && Solutions.Proj(N.Project) is { } P && BuildsWith.Commands(P) is { Count: > 0 } builds)
+    {
+        <Button Classes="ghost" ToolTip.Tip="@($"Build and test /{N.Feature} with everything recorded in it: {string.Join(", ", builds)} (/check)")" AutomationProperties.Name="Check" IsEnabled="@(FeatureChecks.CheckOf(P, N.Feature) is not (CheckState.Running or CheckState.Waiting))"
+                OnClick='() => CommandList.Click("/check")'><Icon Of="Icons.Check" Drawn="true" /></Button>
+    }
+}
+else if (FeatureChecks.FailingHere() is var (its, feature, _))
+{
+    var project = its.Id;
+    var by = (FeatureChecks.FixerOf(its, feature) is { } fixer ? Workers.AgentOf(fixer) : Roles.AgentOf(its, feature)).InText;
+    <Border Classes="planstatus">
+        <StackPanel Spacing="6">
+            <TextBlock Classes="warn" TextWrapping="TextWrapping.Wrap" Text="@FeatureChecks.CheckText(its, feature)" />
+            <WrapPanel>
+                @if (FeatureChecks.CanFix(its, feature))
+                {
+                    <Button Classes="primary" OnClick='() => { CommandLog.Echo("/check fix"); return FeatureChecks.FixCheck(project, feature); }'
+                            ToolTip.Tip="@($"Give {by} what the command said, to make it pass (/check fix)")"><Icon Of="Icons.Send" Text="@($"Ask {by} to fix it")" /></Button>
+                }
+                <Button Classes="ghost" OnClick='() => CommandList.Click("/check")' ToolTip.Tip="Run the check again (/check)"><Icon Of="Icons.Reset" Text="Check again" /></Button>
+                <Button Classes="ghost" OnClick='() => CommandList.Click("/check show")' ToolTip.Tip="Show the end of what the command said (/check show)"><TextBlock Text="Show" /></Button>
+            </WrapPanel>
+        </StackPanel>
+    </Border>
+}
+else if (FeatureChecks.CheckingHere() is { } checking)
+{
+    <TextBlock Classes="meta" TextWrapping="TextWrapping.Wrap" Text="@($"{checking} (/check stop stops it)")" />
+}

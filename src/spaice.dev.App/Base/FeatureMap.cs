@@ -215,6 +215,20 @@ public sealed class FeatureMap(AppData data, Notices notices, Solutions solution
         return seen.Except(picked).Order(StringComparer.Ordinal).ToList();
     }
 
+    /// <summary>Features that could go with some others and don't: all that they use, and the feature they are in, is among those.</summary>
+    public static List<string> LeftOut(Solution s, IEnumerable<string> others)
+    {
+        var there = others.ToHashSet(StringComparer.Ordinal);
+        return s.UsesOf().Where(x => !there.Contains(x.Key) && s.Feature(x.Key) is { Changes.Count: > 0 } f
+                && x.Value.Concat(f.Parent is { } parent ? [parent] : []).ToList() is { Count: > 0 } on && on.TrueForAll(there.Contains))
+            .Select(x => x.Key).Order(StringComparer.Ordinal).ToList();
+    }
+
+    /// <summary>The same as a sentence; null when there are none.</summary>
+    public static string? LeftOutText(List<string> features)
+        => features.Count == 0 ? null
+            : $"Left out, though all {(features.Count == 1 ? "it builds" : "they build")} on is in it: {string.Join(", ", features.Take(8).Select(f => "/" + f))}{(features.Count > 8 ? $" and {features.Count - 8} more" : "")}.";
+
     /// <summary>
     /// Whether work in <paramref name="feature"/> can use <paramref name="used"/>: not itself, and not one of its parents
     /// (it has their files already). A feature under it is fine: nothing is copied into either.

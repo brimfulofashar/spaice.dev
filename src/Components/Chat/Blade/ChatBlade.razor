@@ -1,0 +1,29 @@
+@inherits SpaiceComponent
+@inject Blades Blades
+@inject CommandLog CommandLog
+@inject Conversation Conversation
+@* The Chat blade, pinned at the far left: the blades from Projects to Changes scroll beside it, so it
+   stays in view while its commands drive them. Full height, resized and folded like the others. It is always there,
+   since commands work before anything is picked; it folds to a strip instead of closing, or goes across the window with
+   the other blades folded to strips. It has places for the way to where it is, and for the chat. *@
+<BladeFrame Data="Data" Title="Chat" Width="420" MinWidth="300" Fills="@Blades.ChatFull"
+            Sub="@Conversation.PlaceStatus()">
+    <HeadButtons>
+        @if (Blades.ChatFull)
+        {
+            <Button DockPanel.Dock="@AC.Dock.Right" Classes="x" ToolTip.Tip="Put the chat back beside the other blades" AutomationProperties.Name="Chat beside the blades"
+                    OnClick='() => { CommandLog.Echo("/chat partial"); Blades.SetChatFull(false); }'><Icon Of="Icons.ChangesOnly" Drawn="true" Turn="90" /></Button>
+        }
+        else
+        {
+            <Button DockPanel.Dock="@AC.Dock.Right" Classes="x" ToolTip.Tip="Expand the chat across the window, folding the other blades to strips" AutomationProperties.Name="Chat across the window"
+                    OnClick='() => { CommandLog.Echo("/chat full"); Blades.SetChatFull(true); }'><Icon Of="Icons.WholeFile" Drawn="true" Turn="90" /></Button>
+        }
+    </HeadButtons>
+    <Actions>
+        <ComponentPlace Of="Places" Name="path" Data="Data" />
+    </Actions>
+    <ChildContent>
+        <Border><ComponentPlace Of="Places" Name="chat" Data="Data" /></Border>
+    </ChildContent>
+</BladeFrame>

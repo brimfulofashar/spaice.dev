@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk.Razor">
+  <PropertyGroup>
+    <Uses>Checks.Builds;Checks.Task</Uses>
+  </PropertyGroup>
+</Project>

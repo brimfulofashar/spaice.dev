@@ -17,6 +17,10 @@ internal sealed class MarkupReader
     private int _i;
     private int _depth;
 
+    /// <summary>The @code { … } at hand, and where its own code is, without the markup in it.</summary>
+    private int _block;
+    private List<(int Start, string Text)>? _own;
+
     private MarkupReader(string text, bool razor, bool component, string script, string style, string code)
         => (_s, _razor, _component, _script, _style, _code) = (text, razor, component, script, style, code);
 
@@ -46,8 +50,9 @@ internal sealed class MarkupReader
     private static bool Starts(char c) => char.IsLetter(c) || c == '_';
     private static bool Part(char c) => char.IsLetterOrDigit(c) || c == '_';
 
-    private void Add(PieceKind kind, int start, int end) { if (end > start) _file.Pieces.Add(new Piece(_code, kind, start, _s[start..end])); }
-    private void Glue(string text) => _file.Pieces.Add(new Piece(_code, PieceKind.Glue, Math.Min(_i, Math.Max(0, _s.Length - 1)), text));
+    private void Add(PieceKind kind, int start, int end) { if (end > start) Put(new Piece(_code, kind, start, _s[start..end])); }
+    private void Put(Piece piece) => _file.Pieces.Add(_block == 0 ? piece : piece with { Block = _block });
+    private void Glue(string text) => Put(new Piece(_code, PieceKind.Glue, Math.Min(_i, Math.Max(0, _s.Length - 1)), text));
 
     // ---- markup ------------------------------------------------------------------------------------------
 
@@ -185,7 +190,7 @@ internal sealed class MarkupReader
             text.Append(Now);
             _i++;
         }
-        if (language != null && text.Length > 0) _file.Pieces.Add(new Piece(language, PieceKind.Whole, start, text.ToString()));
+        if (language != null && text.Length > 0) Put(new Piece(language, PieceKind.Whole, start, text.ToString()));
         if (More) SkipTo('>');
     }
 
@@ -241,7 +246,7 @@ internal sealed class MarkupReader
                 return;
             }
             var offset = directive ? "@bind-".Length : 0;
-            _file.Pieces.Add(new Piece(_code, PieceKind.Parameter, at + offset, member!) { Component = Last(e.Tag), Parameter = member });
+            Put(new Piece(_code, PieceKind.Parameter, at + offset, member!) { Component = Last(e.Tag), Parameter = member });
             Glue("=");
             if (directive || plain[0] == '@' && !Mixed(plain)) Add(PieceKind.Code, start + skip + (plain[0] == '@' ? 1 : 0), value);
             else if (plain.Contains('@'))
@@ -253,7 +258,7 @@ internal sealed class MarkupReader
                 while (_i < value) { if (Now == '@') { Glue("+"); var n = _file.Pieces.Count; Transition(); if (_file.Pieces.Count > n && _file.Pieces[^1] is { Kind: PieceKind.Glue, Text: ";" }) _file.Pieces.RemoveAt(_file.Pieces.Count - 1); else if (_file.Pieces.Count == n) _file.Pieces.RemoveAt(n - 1); } else _i++; }
                 _i = back;
             }
-            else _file.Pieces.Add(new Piece(_code, PieceKind.Maybe, start, text) { Component = Last(e.Tag), Parameter = member });
+            else Put(new Piece(_code, PieceKind.Maybe, start, text) { Component = Last(e.Tag), Parameter = member });
             Glue(",");
             e.Attributes.Add(new MarkupAttribute(name, text, start, plain.Contains('@')));
             return;
@@ -292,7 +297,7 @@ internal sealed class MarkupReader
         var stop = Math.Min(_i, _s.Length);
         if (quote != '\0' && More) _i++;
         e.Attributes.Add(new MarkupAttribute(name, _s[start..stop], start, hasCode));
-        if (js is { Length: > 0 }) _file.Pieces.Add(new Piece(_script, PieceKind.Code, start, js.ToString().Replace("&quot;", "\"     ").Replace("&#39;", "'    ")));
+        if (js is { Length: > 0 }) Put(new Piece(_script, PieceKind.Code, start, js.ToString().Replace("&quot;", "\"     ").Replace("&#39;", "'    ")));
     }
 
     /// <summary>Shop.Parts.OrderCard is an OrderCard.</summary>
@@ -327,6 +332,7 @@ internal sealed class MarkupReader
             var c = _s[k];
             if (quote == '\0' ? char.IsWhiteSpace(c) || c == '>' : c == quote) return k;
             if (_razor && c == '@' && At(k + 1) == '(' && Balanced(k + 1) is > 0 and var end) { k = end; continue; }
+            if (_razor && c == '@' && Starts(At(k + 1)) && !(k > _i && Part(At(k - 1)))) { k = ExpressionEnd(k + 1); continue; }
             k++;
         }
         return k;
@@ -382,10 +388,7 @@ internal sealed class MarkupReader
                 var open = k;
                 while (char.IsWhiteSpace(At(open))) open++;
                 if (At(open) != '{') return false;
-                var close = Balanced(open);
-                if (close < 0) close = _s.Length;
-                Add(PieceKind.Members, open + 1, Math.Max(open + 1, close - (At(close - 1) == '}' ? 1 : 0)));
-                _i = close;
+                Members(open);
                 return true;
             }
             case "section":
@@ -449,6 +452,27 @@ internal sealed class MarkupReader
         Code(open, 1);
     }
 
+    /// <summary>@code { … }, from the brace. The markup in it is taken apart as in the page, so that what it says isn't taken for code.</summary>
+    private void Members(int open)
+    {
+        var (around, own) = (_block, _own);
+        _block = _file.Members.Count + 1;
+        _own = [];
+        _i = open + 1;
+        Code(_i, 1, PieceKind.Members);
+        var end = Math.Min(_i, _s.Length);
+        var text = new StringBuilder(end - open);
+        var at = open + 1;
+        foreach (var (from, code) in _own)
+        {
+            for (; at < from; at++) text.Append(_s[at] is '\n' or '\r' ? _s[at] : ' ');
+            text.Append(code);
+            at = from + code.Length;
+        }
+        _file.Members.Add((open + 1, text.ToString()));
+        (_block, _own) = (around, own);
+    }
+
     /// <summary>@if (…) { … } else { … }: code, with markup where a statement can start.</summary>
     private void Statement()
     {
@@ -487,9 +511,17 @@ internal sealed class MarkupReader
     }
 
     /// <summary>Code up to the closing brace, which belongs to it. <paramref name="start"/> is where the piece at hand began.</summary>
-    private void Code(int start, int level)
+    /// <param name="first">What its first piece is. That of members has no closing brace.</param>
+    private void Code(int start, int level, PieceKind first = PieceKind.Code)
     {
         if (++_depth > 400) { _i = _s.Length; return; }
+        var members = first == PieceKind.Members;
+        void Own(int from, int to)
+        {
+            Add(first, from, to);
+            if (members && to > from) _own!.Add((from, _s[from..to]));
+            if (to > from) first = PieceKind.Code;
+        }
         var fresh = true; // a statement can start here
         while (More)
         {
@@ -497,23 +529,23 @@ internal sealed class MarkupReader
             if (char.IsWhiteSpace(c)) { _i++; continue; }
             if (c == '@' && At(_i + 1) == '*')
             {
-                Add(PieceKind.Code, start, _i);
+                Own(start, _i);
                 Transition();
                 start = _i;
                 continue;
             }
             if (Literal(_i) is > 0 and var past) { fresh = fresh && At(_i) == '/'; _i = past; continue; }
             if (c == '{') { level++; _i++; fresh = true; continue; }
-            if (c == '}') { _i++; fresh = true; if (--level == 0) { Add(PieceKind.Code, start, _i); _depth--; return; } continue; }
+            if (c == '}') { _i++; fresh = true; if (--level == 0) { Own(start, members ? _i - 1 : _i); _depth--; return; } continue; }
             if (c is ';' or ':') { _i++; fresh = true; continue; }
             var template = c == '@' && At(_i + 1) == '<';
             if (template || fresh && c == '<' && (Starts(At(_i + 1)) || At(_i + 1) == '!') || fresh && c == '@' && At(_i + 1) == ':')
             {
-                Add(PieceKind.Code, start, _i);
+                Own(start, _i);
                 if (At(_i + 1) == ':') { _i += 2; Markup(End.Line, ""); }
                 else
                 {
-                    if (template) { Glue("null"); _i++; }
+                    if (template) { Glue("null"); if (members) _own!.Add((_i, "null")); _i++; }
                     if (Is("<!--", _i)) { var e = _s.IndexOf("-->", _i, StringComparison.Ordinal); _i = e < 0 ? _s.Length : e + 3; }
                     else
                     {
@@ -529,28 +561,34 @@ internal sealed class MarkupReader
             {
                 if (fresh && (Is("@model ", _i) || Is("@inject ", _i) || Is("@inherits ", _i)))
                 {
-                    Add(PieceKind.Code, start, _i);
+                    Own(start, _i);
                     Transition();
                     start = _i;
                     continue;
                 }
                 // @Html.Raw(x) where a statement can start: the '@' does nothing.
-                Add(PieceKind.Code, start, _i);
+                Own(start, _i);
                 start = ++_i;
                 continue;
             }
             fresh = c == ')' && false;
             _i++;
         }
-        Add(PieceKind.Code, start, _s.Length);
+        Own(start, _s.Length);
         _depth--;
     }
 
     /// <summary>@Order.Total, @Html.Raw(x)[0], @await Load()</summary>
     private void Expression()
     {
-        var start = _i;
-        var k = _i;
+        var end = ExpressionEnd(_i);
+        Add(PieceKind.Code, _i, end);
+        _i = end;
+        Glue(";");
+    }
+
+    private int ExpressionEnd(int k)
+    {
         if (Is("await ", k)) { k += 6; while (At(k) == ' ') k++; }
         while (Part(At(k))) k++;
         while (k < _s.Length)
@@ -570,9 +608,7 @@ internal sealed class MarkupReader
             else if (c == '?' && At(k + 1) == '[') k++;
             else break;
         }
-        Add(PieceKind.Code, start, k);
-        _i = k;
-        Glue(";");
+        return k;
     }
 
     /// <summary>Past the bracket that closes the one at <paramref name="k"/>, or -1.</summary>

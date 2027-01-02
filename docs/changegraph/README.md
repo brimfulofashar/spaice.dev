@@ -102,7 +102,7 @@ Needs only the .NET 10 SDK, on any OS. ChangeGraph uses no NuGet packages and no
 
 ```sh
 dotnet build src/Tools/ChangeGraph.Cli
-dotnet run --project tests/ChangeGraph.Tests        # 168 tests, incl. randomized ones (25 of them compare with git, and are skipped without it)
+dotnet run --project tests/ChangeGraph.Tests        # 193 tests, incl. randomized ones (25 of them compare with git, and are skipped without it)
 src/Tools/ChangeGraph.Cli/demo.sh                           # walkthrough with the CLI
 ```
 
@@ -258,9 +258,9 @@ all 23 languages, with one engine (`Resolve/`) and no compiler, language server 
 goes over each unit's tokens from left to right and keeps the type of every variable. It learns
 types from declarations, `new` and constructor calls, what functions return, assignments to fields
 (`self.store = Store()`), loops and lambdas over collections, generic arguments
-(`Repository<Order>.Load()` gives an `Order`), doc comments (`@param {Order} order`), imports and,
-for parameters without types, from callers. It makes three learning passes (six for JavaScript,
-which declares no types), then writes the links.
+(`Repository<Order>.Load()` gives an `Order`), tests (`isinstance(x, Order)`), doc comments
+(`@param {Order} order`), imports and, for parameters without types, from callers. It goes over the code
+until nothing more follows from it, then writes the links.
 
 What it must know about a language is in `<?resolve …?>` lines at the top of its `outline.ebnf`:
 how members are reached, where types are written, what `self` is called, how imports look (all of
@@ -271,7 +271,38 @@ A link is *sure* only when the code says so. In C# and PHP a type of a namespace
 open is a guess, even when it is the only one with its name: `User` in a controller is far more often
 ASP.NET's. What opens a namespace is `using`, `global using`, `<Using Include>` and `<ImplicitUsings>` in the
 project file or a `Directory.Build.props`, and `_Imports.razor`. `[Name]` in C# is only linked to a class that is an
-attribute. A namespace that several languages declare means each one's own; Java, Kotlin and Scala, which
+attribute. What a library or the code itself accounts for is left alone: the parts of a tuple, a name declared in a pattern or taken
+apart, a member of a library's type, text in a page. This goes for all languages, each with its own way to write it:
+`const [order, ticket] = both()`, `for key, value in pairs(all)`, `case Bill(order=held)`, `if let Some(bill) = found`.
+
+Where a parameter has no declared type, the calls say what it is. That is *sure* when every call is known, also for a
+function inside another and one that calls itself. It is a guess as soon as one call gives it something unknown, when the
+function is handed on as a value, or when it may also be called from outside: a method that a base class promises, or one
+with a decorator. In Bash a function of another script only counts when something sources that script.
+
+Node loads code by a name that is put together, too: `require('./commands/' + name + '.js')`. That can be any file that fits,
+so the value is one of what these export, and a member that several of them have is linked in each. What a base class
+makes with `new this.constructor()` is of the class it was called on.
+
+### What the tests show
+
+Some types are nowhere in the code: what a framework hands in, what was read from a file. Running it shows them.
+`TestRecorder` (`Resolve/Seen`) has Node load `recorder.cjs` first, with `NODE_OPTIONS`. As the project's JavaScript and
+TypeScript files are loaded, that adds a call to each function, and a class says which one it is. What is noted is the kind of
+thing each parameter was given and each field held: text, a number, an object of `Bill`, a list of those. Of an object without a class, that is its
+fields' names and the kind of each. Values are never noted, and the files on disk stay as they are. `seen.json` in `.git/cg` keeps it, on this computer only, by function; a later run
+replaces what it saw anew. The map takes it as *sure*: in place of a guess, and beside what the code says itself. The
+saved map, and what features need, are worked out again when it has changed.
+
+spaice does this when the user has the tests run. `cg` only uses what is there. What runs under a coverage tool or a
+debugger is left alone. Code that is compiled before it runs, by a bundler or a test runner with a loader of its own such as Jest or
+Vitest, isn't noted, and neither is a process that is killed. It takes Node 18 or newer; with an older one the tests just run.
+
+On npm's own code (without its packages), 71% of the places where a name of the project is used were certain before this, 87% with folders
+followed and calls read better, and 89% after 42 of its commands were run offline, since its tests aren't shipped. Where those
+commands came by it was 94%, against 81% elsewhere: what is noted is only as good as what runs.
+
+A namespace that several languages declare means each one's own; Java, Kotlin and Scala, which
 compile together, also see each other's.
 
 Example programs, test data and copied code would only blur the picture. A line in `.gitattributes`
@@ -429,8 +460,8 @@ Checked against Angular's own language server (templates) and the TypeScript com
 Not seen: which module or `imports` brings a component in (its selector is enough), addresses of the router, and
 templates of AngularJS.
 
-A link is **sure** when the code says what it refers to, and a **guess** when it follows from what
-callers pass or from being the only member with that name.
+A link is **sure** when the code says what it refers to, or when every caller is known and says so. It is a **guess**
+when a caller is not known, or when all that speaks for it is that no other member has that name.
 
 Checked against each language's own tools on real projects (the first row is
 ChangeGraph itself). "Right" is the share of sure links that the tool agrees with; "found" is the
@@ -440,6 +471,7 @@ share of the uses the tool sees that have a sure link. The tools were only used 
 |---|---|---|---|---|---|
 | C# | ChangeGraph | 13,864 | Roslyn | 99.9% | 97.9% |
 | C# | System.CommandLine | 9,027 | Roslyn | 99.6% | 95.7% |
+| C# and Razor | spaice.dev, without ChangeGraph | 37,130 | Roslyn, with the code that Razor makes | 99.9% | 99.9% |
 | Java | Gson | 20,209 | javac | 100.0% | 97.5% |
 | Go | Go's own `go/…` packages | 50,182 | go/types | 100.0% | 98.4% |
 | Python | Click | 12,491 | Pyright | 99.6% | 96.1% |
@@ -502,7 +534,13 @@ Most were scored again after what they showed was fixed: Fastify now has 99.8% f
 most of the links counted as wrong are in code for another operating system, which the compiler skips.
 
 Guesses are much less reliable, from nearly always right (C#) to nearly always wrong
-(TypeScript, Lua, some JavaScript); `--sure` leaves them out.
+(TypeScript, Lua, some JavaScript); `--sure` leaves them out. They are left for what nobody can tell from the code alone:
+of those in npm with the packages it comes with, the TypeScript compiler knows 1 in 50.
+
+The tables were made before functions were read by all their callers in every language. Since then this was measured
+again on C#, Razor and npm, and on PowerShell, Python, Lua and Bash code for how much is left open. The other languages
+were checked with the programs in `tests/ChangeGraph.Tests/SettledSamples`: nothing in them may be a guess, and
+none of the names in `alike` files may be linked.
 
 It reads roughly 10,000 to 25,000 lines per second. It does not see code reached by reflection, dependency
 injection by name, names built at run time, or macro expansions, and it does not list parameters or
@@ -613,10 +651,15 @@ Trial: r3 + /Banner -> 21 change(s), 6 file(s)
   languages and in every feature it knows: something new, or something that everyone has and that the other feature has changed to what is used here. A
   release looks again, so it does not matter which of the two was written first.
 - **It works one way.** Releasing `/CTA` does not take `/Banner` along.
+- **What only tests use stays where it is.** A test of `/Banner` that calls `/CTA` is no reason to release `/CTA`. The release says that those tests use
+  something it does not have. Tests are known by their place (`tests`, `__tests__`, `Shop.Tests`) and name (`cart.test.js`, `test_cart.py`, `CartTests.cs`).
+  `cg feature export` has what they use, so that they can be run there.
 - **A link is about the code, not about one version of it.** What comes along is the whole branch as it is at that moment, with what it needs in turn. The
   release then says which commit of each feature it was made from.
 - **`cg feature needs`** lists what a feature uses of others, what has changed there since, and what comes along. When `/CTA` gives `Show()` another
   parameter, whoever records that is told that `/Banner` calls it without; `/Banner` gets a notice, and `cg feature check` and releases say it, too.
+- **A guess is looked at twice.** What a name means can depend on a third feature: one has the cart, another what is in it. So what is not certain is
+  looked at again with all that the feature needs there, and only what is open then is told.
 - **Only what is certain is linked.** For a name that may be something else, and for a class that two features each have, `cg` says so and you decide:
   `cg feature depend /CTA`. That also is the way to say it where the code does not show it, as with a route or a table named in a text. `cg deps require` does
   the same for one method or file, `cg deps deny` says that a link is wrong, and `cg feature undepend` takes back what you declared.
@@ -1107,7 +1150,8 @@ R and Bash (line-sensitive, keyword blocks, heredocs), SQL (case-insensitive,
 src/spaice.dev.App/VersionControl
   Resolve/  the code map: tokens, symbols and lookup, declared types, the walker that follows expressions; CodeGraph,
             Project.Shown and Project.Reach: the map that is kept, and which code an edit can be of concern to; Pages and
-            Project.Pages/.Web: the code in pages, and links between pages, style sheets, scripts and C#
+            Project.Pages/.Web: the code in pages, and links between pages, style sheets, scripts and C#; Folders: files that
+            are loaded by a name put together; Seen/: what functions are given while tests run
   Syntax/   Grammar/ (EBNF reader, DFA lexer, scanners, layouts, parser), Markup/ (HTML, Razor, Vue, Angular), Languages,
             UnitExtractor
   Text/     Lines + member markers, Myers diff, three-way merge
@@ -1169,6 +1213,7 @@ Nothing in git refers to it: without that folder there is still a whole git repo
   same changes with the same ids every time. Earlier states in the operation log are in no commit; if those are lost, the
   log starts anew.
 - **The cache** (`.git/cg/cache`, safe to delete) keeps worked-out snapshots, parsed files and the code graph.
+- **What tests showed** (`.git/cg/seen.json`, safe to delete) is there again after the next run of the tests.
 
 How long commands take, on two cores of a cloud machine:
 

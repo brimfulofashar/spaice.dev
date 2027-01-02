@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace spaice.dev.App.Model;
@@ -29,7 +30,7 @@ public sealed class Project
     [JsonPropertyName("copies")] public List<string> Copies { get; set; } = [];
     /// <summary>Commands run in each task's new folder before the agent starts, such as "npm install".</summary>
     [JsonPropertyName("prepare")] public List<string> Prepare { get; set; } = [];
-    /// <summary>Commands that build and test the project, such as "dotnet test": see Tasks/BuildsWith.cs.</summary>
+    /// <summary>Commands that build and test the project, such as "dotnet test": see the feature Checks.Builds.</summary>
     [JsonPropertyName("checks")] public List<string> Checks { get; set; } = [];
     /// <summary>How each feature's last check went (feature path → result).</summary>
     [JsonPropertyName("checked")] public Dictionary<string, FeatureCheck> Checked { get; set; } = [];
@@ -103,7 +104,18 @@ public sealed class TogetherCheck : FeatureCheck
     /// <summary>Why they don't pass, as the agent that was asked found out, until the user has answered.</summary>
     [JsonPropertyName("cause")] public string? Cause { get; set; }
     /// <summary>What it would change, and in which of them; none when the cause isn't in the code.</summary>
-    [JsonPropertyName("fix")] public List<PlanPart> Fix { get; set; } = [];
+    [JsonPropertyName("fix")] public List<FixPart> Fix { get; set; } = [];
+}
+
+/// <summary>What one feature is to change, so that they pass together.</summary>
+public sealed class FixPart
+{
+    [JsonPropertyName("feature")] public string Feature { get; set; } = "";
+    /// <summary>What its task is called; empty when the agent didn't say.</summary>
+    [JsonPropertyName("name")] public string Name { get; set; } = "";
+    [JsonPropertyName("work")] public string Work { get; set; } = "";
+    /// <summary>The features it is to use from then on.</summary>
+    [JsonPropertyName("uses")] public List<string> Uses { get; set; } = [];
 }
 
 /// <summary>For a task that is to make features pass that failed when they were built together.</summary>
@@ -210,10 +222,6 @@ public sealed class WorkTask
     [JsonPropertyName("edited")] public bool Edited { get; set; }
     /// <summary>The agent's final reply to the latest prompt.</summary>
     [JsonPropertyName("reply")] public string? Reply { get; set; }
-    /// <summary>Where the agent proposes the new task's work goes, when it spreads beyond its feature: waiting for approval.</summary>
-    [JsonPropertyName("plan")] public List<PlanPart>? Plan { get; set; }
-    /// <summary>The approved plan, in the order its parts are built: each part's task, this one last.</summary>
-    [JsonPropertyName("parts")] public List<PlanPart>? Parts { get; set; }
     /// <summary>For a task made from another's plan: that task.</summary>
     [JsonPropertyName("partOf")] public string? PartOf { get; set; }
     /// <summary>For a task another one asked for, in a feature it needs a change in: that task.</summary>
@@ -314,13 +322,29 @@ public sealed class WorkTask
     /// <summary>Someone else took it up after it was rejected, and recorded something for it.</summary>
     public void DoneElsewhere() => (Done, Untold, Rejected, RejectedWith) = (true, false, false, null);
 
-    // ---------- its plan ----------
+    // ---------- what features keep with it ----------
 
-    /// <summary>A plan for its prompt waits for approval; the prompt is sent when that comes.</summary>
-    public void Plans(List<PlanPart> plan, string prompt) => (Plan, Queued) = (plan, prompt);
+    /// <summary>What the features keep with it, each under a name of its own. What no feature here knows is saved as it was: nothing is lost while one is missing.</summary>
+    [JsonExtensionData] public Dictionary<string, object?> Extras { get; set; } = [];
 
-    /// <summary>The plan is approved: this task does its own part, last.</summary>
-    public void Follows(List<PlanPart> plan) => (Parts, Plan) = (plan, null);
+    /// <summary>What a feature keeps with it under this name, to read and to change; null when there is nothing, or nothing it can read.</summary>
+    public T? Extra<T>(string name) where T : class
+    {
+        if (Extras.GetValueOrDefault(name) is not JsonElement saved) return Extras.GetValueOrDefault(name) as T;
+        try
+        {
+            if (saved.Deserialize<T>() is not { } read) return null;
+            Extras[name] = read;
+            return read;
+        }
+        catch (JsonException) { return null; }
+    }
+
+    public void SetExtra(string name, object? value)
+    {
+        if (value is null) Extras.Remove(name);
+        else Extras[name] = value;
+    }
 
     // ---------- a change it needs in another feature ----------
 
@@ -350,29 +374,6 @@ public sealed class Recording
     [JsonPropertyName("about")] public Dictionary<string, string> About { get; set; } = [];
     /// <summary>Whether it was pushed to the project's GitHub repository.</summary>
     [JsonPropertyName("pushed")] public bool Pushed { get; set; }
-}
-
-/// <summary>One part of a task's work, in the feature it belongs in.</summary>
-public sealed class PlanPart
-{
-    /// <summary>The feature's full path, such as "ContentComponents/CallToAction".</summary>
-    [JsonPropertyName("feature")] public string Feature { get; set; } = "";
-    /// <summary>Whether the plan makes the feature.</summary>
-    [JsonPropertyName("new")] public bool New { get; set; }
-    /// <summary>A new feature's purpose.</summary>
-    [JsonPropertyName("purpose")] public string Purpose { get; set; } = "";
-    /// <summary>The files and folders there already that mainly belong to a new feature.</summary>
-    [JsonPropertyName("files")] public List<string> Files { get; set; } = [];
-    /// <summary>What its task is called; empty when the agent didn't say.</summary>
-    [JsonPropertyName("name")] public string Name { get; set; } = "";
-    /// <summary>What to build there; empty when it is there already.</summary>
-    [JsonPropertyName("work")] public string Work { get; set; } = "";
-    /// <summary>The features (other than its own parents) it builds on.</summary>
-    [JsonPropertyName("uses")] public List<string> Uses { get; set; } = [];
-    /// <summary>Other features of the plan that its own uses already, itself or through others: it is built after those too.</summary>
-    [JsonPropertyName("after")] public List<string> After { get; set; } = [];
-    /// <summary>The task doing it, once the plan is approved.</summary>
-    [JsonPropertyName("task")] public string? Task { get; set; }
 }
 
 public sealed class Message

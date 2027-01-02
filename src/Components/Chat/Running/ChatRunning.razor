@@ -1,0 +1,7 @@
+@inherits SpaiceComponent
+@inject AllowedCommands AllowedCommands
+@* The "!" command that is running. *@
+@if (AllowedCommands.CommandRunning is { } command)
+{
+    <TextBlock Classes="meta" Text="@($"Running {command}… (Esc or /stop stops it)")" />
+}

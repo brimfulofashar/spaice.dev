@@ -9,7 +9,7 @@ internal enum PieceKind
     /// <summary>Added between pieces, so that they read as the code the page is compiled to.</summary>
     Glue,
 
-    /// <summary>What @code { … } holds: members of the component.</summary>
+    /// <summary>What @code { … } holds: members of the component. Where there is markup in it, this is what comes before; the rest follows as in the page.</summary>
     Members,
 
     /// <summary>A member written as a directive: "Order Model", "IStore Store".</summary>
@@ -38,6 +38,9 @@ internal sealed record Piece(string Language, PieceKind Kind, int Start, string 
     /// <summary>For a Parameter or a Maybe: the component and its parameter.</summary>
     public string? Component { get; init; }
     public string? Parameter { get; init; }
+
+    /// <summary>The @code { … } it is in, counted from 1; 0 when it is in none.</summary>
+    public int Block { get; init; }
 }
 
 /// <param name="Start">Offset of the value, or of the name when there is none.</param>
@@ -61,6 +64,9 @@ internal sealed class MarkupFile
 
     /// <summary>Razor directives that are not code: page, layout, namespace.</summary>
     public readonly List<(string Name, string Value, int Start)> Directives = new();
+
+    /// <summary>What each @code { … } holds, with spaces for the markup in it: where it starts, and its text.</summary>
+    public readonly List<(int Start, string Text)> Members = new();
 
     /// <summary>It has a &lt;head&gt; or &lt;body&gt;: a page by itself, not a part of one.</summary>
     public bool IsPage => Elements.Any(e => e.Tag.ToLowerInvariant() is "head" or "body" or "html");

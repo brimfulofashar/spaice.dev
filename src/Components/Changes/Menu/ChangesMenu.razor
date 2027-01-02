@@ -1,0 +1,33 @@
+@inherits SpaiceComponent
+@inject Activity Activity
+@inject Blades Blades
+@inject CommandLog CommandLog
+@inject FeatureMap FeatureMap
+@inject SolutionFolder SolutionFolder
+@inject TaskBook TaskBook
+@inject TaskChanges TaskChanges
+@inject TaskFolders TaskFolders
+@inject Tree Tree
+@inject Workers Workers
+@* How the files are listed, and what can be done with the picked task's folder. *@
+@{
+    var T = TaskBook.Task(Data.U.Task);
+    var tree = Data.U.FilesView == "tree";
+}
+@if (T is not null || Tree.Node(Data.U.Node) is { } n && FeatureMap.FilesUnder(n).Count > 0)
+{
+    <StackPanel Orientation="Orientation.Horizontal">
+        <RadioButton Classes="seg" ToolTip.Tip="@(T is null ? "The files in a list" : "Only the changed files, in a list")" IsChecked="@(!tree)" OnClick='() => { CommandLog.Echo("/files list"); Blades.SetFilesView("list"); }' CornerRadius="@(new A.CornerRadius(3, 0, 0, 3))"><Icon Of="Icons.ListView" Text="List" /></RadioButton>
+        <RadioButton Classes="seg" ToolTip.Tip="@(T is null ? "The files in their folders" : "The whole solution as a tree, with the new, edited and deleted files highlighted")" IsChecked="@tree" OnClick='() => { CommandLog.Echo("/files tree"); Blades.SetFilesView("tree"); }' CornerRadius="@(new A.CornerRadius(0, 3, 3, 0))"><Icon Of="Icons.TreeView" Text="Tree" /></RadioButton>
+    </StackPanel>
+    @if (T is { Own: true, Base: not null })
+    {
+        var folder = TaskFolders.WorkFolder(T);
+        <Button Classes="ghost" ToolTip.Tip="@($"This task's own copy of the files, where {Workers.AgentOf(T).Name} works (/folder open): {folder}")" OnClick='() => { CommandLog.Echo("/folder open"); SolutionFolder.OpenFolder(folder); }'><Icon Of="Icons.Folder" Text="Open folder" /></Button>
+    }
+    @if (T is not null && TaskChanges.Changes()!.Rows.Exists(r => r.Pending && TaskBook.Task(r.Task) is { Rejected: false }))
+    {
+        var task = T;
+        <Button Classes="ghost" ToolTip.Tip="Throw away the edits not recorded yet: the files go back to the feature's (asks first)" IsEnabled="@(!TaskBook.TaskSubtree(T.Id).Exists(x => Activity.IsRunning(x) || Activity.IsRecording(x)))" OnClick="() => SolutionFolder.AskDiscardEdits(task)"><Icon Of="Icons.Reset" Text="Discard edits" /></Button>
+    }
+}

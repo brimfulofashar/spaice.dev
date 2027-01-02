@@ -57,12 +57,21 @@ public static class Files
 
     public static void MoveFolder(string from, string to) => Again(() => Directory.Move(from, to));
 
-    private static void Again(Action action)
+    internal static FileStream OpenAgain(Func<FileStream> open)
+    {
+        FileStream? opened = null;
+        Again(() => opened = open());
+        return opened!;
+    }
+
+    /// <summary>Tries what Windows refuses while another program has a file or folder open, until it is let or has taken some seconds.</summary>
+    /// <param name="longest">The last wait, in milliseconds: all of them together take about twice as long.</param>
+    internal static void Again(Action action, int longest = 2560)
     {
         for (var wait = 10; ; wait *= 2)
         {
             try { action(); return; }
-            catch (Exception e) when (wait < 5000 && OperatingSystem.IsWindows() && (e is UnauthorizedAccessException || e.GetType() == typeof(IOException))) { Thread.Sleep(wait); }
+            catch (Exception e) when (wait <= longest && OperatingSystem.IsWindows() && (e is UnauthorizedAccessException || e.GetType() == typeof(IOException))) { Thread.Sleep(wait); }
         }
     }
 }

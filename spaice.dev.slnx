@@ -14,8 +14,82 @@
     <Project Path="external/MarkView.Avalonia/src/MarkView.Avalonia/MarkView.Avalonia.csproj" />
   </Folder>
   <Folder Name="/src/">
+    <Project Path="src/spaice.dev/spaice.dev.csproj" />
     <Project Path="src/spaice.dev.App/spaice.dev.App.csproj" />
     <Project Path="src/spaice.dev.App/VersionControl/VersionControl.csproj" />
+  </Folder>
+  <Folder Name="/src/Components/" />
+  <Folder Name="/src/Components/Changes/">
+    <Project Path="src/Components/Changes/Blade/spaice.dev.Changes.Blade.csproj" />
+    <Project Path="src/Components/Changes/Diff/spaice.dev.Changes.Diff.csproj" />
+    <Project Path="src/Components/Changes/Files/spaice.dev.Changes.Files.csproj" />
+    <Project Path="src/Components/Changes/Folders/spaice.dev.Changes.Folders.csproj" />
+    <Project Path="src/Components/Changes/History/spaice.dev.Changes.History.csproj" />
+    <Project Path="src/Components/Changes/Menu/spaice.dev.Changes.Menu.csproj" />
+    <Project Path="src/Components/Changes/Notes/spaice.dev.Changes.Notes.csproj" />
+    <Project Path="src/Components/Changes/Overlaps/spaice.dev.Changes.Overlaps.csproj" />
+    <Project Path="src/Components/Changes/Versions/spaice.dev.Changes.Versions.csproj" />
+  </Folder>
+  <Folder Name="/src/Components/Chat/">
+    <Project Path="src/Components/Chat/Blade/spaice.dev.Chat.Blade.csproj" />
+    <Project Path="src/Components/Chat/Box/spaice.dev.Chat.Box.csproj" />
+    <Project Path="src/Components/Chat/Conversation/spaice.dev.Chat.Conversation.csproj" />
+    <Project Path="src/Components/Chat/Jobs/spaice.dev.Chat.Jobs.csproj" />
+    <Project Path="src/Components/Chat/Path/spaice.dev.Chat.Path.csproj" />
+    <Project Path="src/Components/Chat/Prompt/spaice.dev.Chat.Prompt.csproj" />
+    <Project Path="src/Components/Chat/Running/spaice.dev.Chat.Running.csproj" />
+  </Folder>
+  <Folder Name="/src/Components/Checks/">
+    <Project Path="src/Components/Checks/Builds/spaice.dev.Checks.Builds.csproj" />
+    <Project Path="src/Components/Checks/Feature/spaice.dev.Checks.Feature.csproj" />
+    <Project Path="src/Components/Checks/Task/spaice.dev.Checks.Task.csproj" />
+    <Project Path="src/Components/Checks/Test/spaice.dev.Checks.Test.csproj" />
+  </Folder>
+  <Folder Name="/src/Components/Features/">
+    <Project Path="src/Components/Features/Blade/spaice.dev.Features.Blade.csproj" />
+    <Project Path="src/Components/Features/Brief/spaice.dev.Features.Brief.csproj" />
+    <Project Path="src/Components/Features/Edits/spaice.dev.Features.Edits.csproj" />
+    <Project Path="src/Components/Features/Menu/spaice.dev.Features.Menu.csproj" />
+    <Project Path="src/Components/Features/Period/spaice.dev.Features.Period.csproj" />
+    <Project Path="src/Components/Features/Picks/spaice.dev.Features.Picks.csproj" />
+    <Project Path="src/Components/Features/Role/spaice.dev.Features.Role.csproj" />
+    <Project Path="src/Components/Features/Tree/spaice.dev.Features.Tree.csproj" />
+  </Folder>
+  <Folder Name="/src/Components/Projects/">
+    <Project Path="src/Components/Projects/Blade/spaice.dev.Projects.Blade.csproj" />
+    <Project Path="src/Components/Projects/Dialog/spaice.dev.Projects.Dialog.csproj" />
+    <Project Path="src/Components/Projects/List/spaice.dev.Projects.List.csproj" />
+    <Project Path="src/Components/Projects/Mapping/spaice.dev.Projects.Mapping.csproj" />
+    <Project Path="src/Components/Projects/Menu/spaice.dev.Projects.Menu.csproj" />
+    <Project Path="src/Components/Projects/Plan/spaice.dev.Projects.Plan.csproj" />
+    <Project Path="src/Components/Projects/Setup/spaice.dev.Projects.Setup.csproj" />
+  </Folder>
+  <Folder Name="/src/Components/Shipping/">
+    <Project Path="src/Components/Shipping/Folders/spaice.dev.Shipping.Folders.csproj" />
+    <Project Path="src/Components/Shipping/Publish/spaice.dev.Shipping.Publish.csproj" />
+    <Project Path="src/Components/Shipping/Push/spaice.dev.Shipping.Push.csproj" />
+    <Project Path="src/Components/Shipping/Releases/spaice.dev.Shipping.Releases.csproj" />
+    <Project Path="src/Components/Shipping/Share/spaice.dev.Shipping.Share.csproj" />
+    <Project Path="src/Components/Shipping/Teammates/spaice.dev.Shipping.Teammates.csproj" />
+    <Project Path="src/Components/Shipping/Ticked/spaice.dev.Shipping.Ticked.csproj" />
+    <Project Path="src/Components/Shipping/Together/spaice.dev.Shipping.Together.csproj" />
+  </Folder>
+  <Folder Name="/src/Components/Tasks/">
+    <Project Path="src/Components/Tasks/Blade/spaice.dev.Tasks.Blade.csproj" />
+    <Project Path="src/Components/Tasks/Chat/spaice.dev.Tasks.Chat.csproj" />
+    <Project Path="src/Components/Tasks/Counts/spaice.dev.Tasks.Counts.csproj" />
+    <Project Path="src/Components/Tasks/HandOver/spaice.dev.Tasks.HandOver.csproj" />
+    <Project Path="src/Components/Tasks/Jobs/spaice.dev.Tasks.Jobs.csproj" />
+    <Project Path="src/Components/Tasks/Menu/spaice.dev.Tasks.Menu.csproj" />
+    <Project Path="src/Components/Tasks/Notes/spaice.dev.Tasks.Notes.csproj" />
+    <Project Path="src/Components/Tasks/Plan/spaice.dev.Tasks.Plan.csproj" />
+    <Project Path="src/Components/Tasks/Recording/spaice.dev.Tasks.Recording.csproj" />
+    <Project Path="src/Components/Tasks/Rejecting/spaice.dev.Tasks.Rejecting.csproj" />
+    <Project Path="src/Components/Tasks/Runs/spaice.dev.Tasks.Runs.csproj" />
+    <Project Path="src/Components/Tasks/Strays/spaice.dev.Tasks.Strays.csproj" />
+    <Project Path="src/Components/Tasks/Tree/spaice.dev.Tasks.Tree.csproj" />
+    <Project Path="src/Components/Tasks/Work/spaice.dev.Tasks.Work.csproj" />
+    <Project Path="src/Components/Tasks/Working/spaice.dev.Tasks.Working.csproj" />
   </Folder>
   <Folder Name="/src/Tools/">
     <Project Path="src/Tools/ChangeGraph.Cli/ChangeGraph.Cli.csproj" />

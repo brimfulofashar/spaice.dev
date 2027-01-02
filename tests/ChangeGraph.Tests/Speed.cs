@@ -176,7 +176,7 @@ public static partial class Tests
 
     public static void TheCodeGraphIsRightAfterRandomEdits()
     {
-        foreach (var dir in Directory.GetDirectories(Path.Combine(AppContext.BaseDirectory, "ResolveSamples")).Order(StringComparer.Ordinal))
+        foreach (var dir in new[] { "ResolveSamples", "SettledSamples" }.SelectMany(d => Directory.GetDirectories(Path.Combine(AppContext.BaseDirectory, d)).Order(StringComparer.Ordinal)))
         {
             var seed = Random.Shared.Next();
             using var folder = new TempFolder("cggraph-");

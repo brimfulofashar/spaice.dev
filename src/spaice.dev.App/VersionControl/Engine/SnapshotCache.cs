@@ -26,8 +26,11 @@ internal sealed class SnapshotCache(RepoStore store, LanguageRegistry languages)
 
     public static string VersionOf(LanguageRegistry languages) => typeof(SnapshotCache).Module.ModuleVersionId.ToString("N")[..12] + "-" + languages.Fingerprint;
 
+    /// <summary>Names what the tests showed of its code.</summary>
+    public static string SeenOf(RepoStore store) => Resolve.SeenTypes.Load(Path.Combine(store.Dir, Resolve.SeenTypes.FileName)).Version;
+
     /// <summary>How the files of a repository split into units and tokens.</summary>
-    public static Resolve.CodeCache CodeOf(RepoStore store, LanguageRegistry languages) => new(Path.Combine(store.CacheDir, VersionOf(languages), "code"));
+    public static Resolve.CodeCache CodeOf(RepoStore store, LanguageRegistry languages) => new(Path.Combine(store.CacheDir, VersionOf(languages), "code"), Path.Combine(store.Dir, Resolve.SeenTypes.FileName));
 
     /// <summary>The code graph as it was last worked out.</summary>
     public static Resolve.CodeGraph GraphOf(RepoStore store, LanguageRegistry languages) => new(Path.Combine(store.CacheDir, VersionOf(languages), "graph"));

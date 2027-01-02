@@ -23,6 +23,10 @@
 <?resolve hole { }?>
 <?resolve hole-prefix ft?>
 <?resolve test isinstance?>
+<?resolve patterns bare?>
+<?resolve entry 0 1?>
+<?resolve tuples tuple Tuple?>
+<?resolve function-types Callable=*:2?>
 <?resolve built-in abs aiter all anext any ascii bin bool breakpoint bytearray bytes callable chr classmethod compile complex delattr dict dir divmod enumerate eval exec?>
 <?resolve built-in filter float format frozenset getattr globals hasattr hash help hex id input int isinstance issubclass iter len list locals map max memoryview min?>
 <?resolve built-in next object oct open ord pow print property range repr reversed round set setattr slice sorted staticmethod str sum super tuple type vars zip?>

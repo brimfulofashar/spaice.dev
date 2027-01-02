@@ -84,8 +84,7 @@ else
     [Parameter] public RenderFragment? ChildContent { get; set; }
     [Parameter] public EventCallback OnClose { get; set; }
 
-    /// <summary>The blade's control, to scroll it into view.</summary>
-    public AC.Control? Control => _border?.NativeControl;
+    protected override void OnAfterRender(bool firstRender) => Blades.IsAt(Title, _border?.NativeControl);
 
     double Current => _dragged ?? (Data.U.Widths.TryGetValue(Title, out var w) ? Math.Max(MinWidth, w) : Width);
 

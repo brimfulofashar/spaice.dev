@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk.Razor">
+  <PropertyGroup>
+    <Uses>Changes.Folders;Projects.Setup;Tasks.Runs</Uses>
+  </PropertyGroup>
+</Project>

@@ -210,6 +210,19 @@ nav .btn{min-height:40px;padding:0 14px!important}
 .relnotes p{color:var(--mute);font-size:15px}.relnotes b{display:block;font-size:17px;font-weight:600;color:var(--ink);margin-bottom:6px}
 @media(max-width:900px){.flows,.relnotes{grid-template-columns:minmax(0,1fr)}}
 
+/* worktrees: three steps, drawn at about the size of the page's own text */
+.stages{grid-template-columns:repeat(3,minmax(0,1fr))}
+.stages h4{display:flex;justify-content:space-between;align-items:baseline;gap:12px}.stages h4 span{font-size:14px;font-weight:400;color:var(--mute);flex:none}.stages .picked h4 span{color:var(--pur)}
+.stages .flow{display:flex;flex-direction:column}.stages .flow>p{padding:20px;font-size:15px;color:var(--mute)}
+.sketch{padding:22px 20px;border-bottom:1px solid var(--line)}.sketch svg{display:block;width:100%;max-width:430px;margin:0 auto}
+.sketch text{fill:var(--ink);font:13px var(--mono);text-anchor:middle}.sketch .sub{fill:var(--mute);font-size:12px}.sketch .name{text-anchor:start;font-size:14px}.sketch .ok{fill:var(--green)}.sketch .amber{fill:var(--amber)}
+.sketch path{fill:none;stroke-width:2.4;stroke-linecap:round}.sketch .line{stroke:var(--faint)}.sketch .main{stroke:var(--ink)}.sketch .up{stroke:var(--green)}.sketch .half{stroke:var(--amber);stroke-dasharray:6 6}
+.sketch .wire{stroke:var(--faint);stroke-width:1.8}.sketch .back{stroke:var(--green)}
+.sketch .store{fill:var(--soft)}.sketch .dir path{fill:var(--box);stroke:var(--faint);stroke-width:1.6}.sketch .on path{fill:var(--sel);stroke:var(--edge)}.sketch .gone path{stroke-dasharray:5 5}
+.sketch circle{fill:var(--mute)}.sketch circle.new{fill:var(--green)}.sketch circle.half{fill:var(--blade);stroke-width:2.4;stroke-dasharray:none}
+.sketch .tag rect{fill:var(--pur)}.sketch .tag text{fill:var(--on);font-weight:600}
+@media(max-width:1180px){.stages{grid-template-columns:minmax(0,1fr)}}
+
 /* before and after, as a diff */
 .diff{width:100%;border-collapse:separate;border-spacing:0;margin-top:36px;overflow:hidden;font-size:15px;table-layout:fixed}
 .diff th{text-align:left;font-size:16px;font-weight:600;padding:14px 18px;background:var(--box);border-bottom:1px solid var(--line)}
@@ -559,9 +572,54 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:8px 40px;justify-content:space-betw
     </div>
     <div class="relnotes">
       <p><b>Review one feature at a time.</b> Publish any feature to GitHub as its own branch, holding only that feature's work, and review it there before it goes into a release. The features it uses go up too, each on a branch of its own. A sub-feature's branch starts from its parent's.</p>
-      <p><b>Problems show up before anything ships.</b> spaice puts the features you've picked together before you release them. If two of them change the same code in different ways, it tells you where, and nothing is released until that's settled. Press Build together, and your own build and tests run on them too, in a folder of their own. If they fail, your agent can find out which feature should change, and fix it there once you agree.</p>
+      <p><b>Problems show up before anything ships.</b> spaice puts the features you've picked together before you release them. If two of them change the same code in different ways, it tells you where, and nothing is released until that's settled. Press Build together, and your own build and tests run on them too, in a folder of their own. If they fail, spaice asks before it releases them, and your agent can find out which feature should change, and fix it there once you agree.</p>
       <p><b>Add to a release you've already made.</b> A release starts from your original code. To add a feature or fix to one you've shipped, choose that release under Build on, or type <code>/release v1.3 on v1.2</code>. Everything in it stays, and the features you tick are added or brought up to date.</p>
       <p><b>Your team keeps using git.</b> Branches, tags and commits on main are ordinary git, so anyone can check out a feature or a release.</p>
+    </div>
+  </div>
+</section>
+
+<section class="band line rel" id="worktrees">
+  <div class="wrap">
+    <h2>Features not Folders</h2>
+    <h3>It uses git worktrees too, and carries on where they stop</h3>
+    <p class="lede">Many tools give each agent a git worktree: a second folder of the same project, so that agents don't get in each other's way. spaice does too. That keeps work apart while it's being done. spaice also looks after what comes next: where the work belongs, what it affects, and when it ships.</p>
+    <div class="flows stages">
+      <div class="flow blade ">
+        <h4>1. A folder for each task <span>git</span></h4>
+        <div class="sketch"><svg viewBox="0 0 330 210" role="img" aria-label="One history, shared by three folders of the same project: yours, and one for each of two tasks."><path class="wire" d="M165 56V84M165 84H57q-8 0 -8 8V118M165 84V118M165 84H273q8 0 8 8V118"/>
+  <rect class="store" x="75" y="18" width="180" height="38" rx="6"/><text x="165" y="42">one shared history</text>
+  <g class="dir "><path d="M2 186V124q0 -4 4 -4h22l7 8H92q4 0 4 4V186q0 4 -4 4H6q-4 0 -4 -4Z"/><text x="49" y="164">yours</text></g><g class="dir on"><path d="M118 186V124q0 -4 4 -4h22l7 8H208q4 0 4 4V186q0 4 -4 4H122q-4 0 -4 -4Z"/><text x="165" y="156">task 1</text><text class="sub" x="165" y="173">Add offers</text></g><g class="dir on"><path d="M234 186V124q0 -4 4 -4h22l7 8H324q4 0 4 4V186q0 4 -4 4H238q-4 0 -4 -4Z"/><text x="281" y="156">task 2</text><text class="sub" x="281" y="173">Sort cakes</text></g></svg></div>
+        <p>Every task works in a worktree of its own: the same project and the same history, but separate files. Agents can work at the same time, and your own folder is left alone while they do.</p>
+      </div>
+      <div class="flow blade picked">
+        <h4>2. Its work goes to its feature <span>spaice</span></h4>
+        <div class="sketch"><svg viewBox="0 0 330 210" role="img" aria-label="Task 1 starts from the Banner feature in a folder of its own, and its work is recorded back into Banner. Task 2 does the same with Menu. Banner and Menu go on."><text class="name " x="2" y="89">Banner</text><path class="line" d="M76 84H322"/><path class="wire" d="M112 84V45q0 -8 8 -8H138"/><path class="wire back" d="M232 37H254q8 0 8 8V77"/><g class="dir on gone"><path d="M138 52V16q0 -4 4 -4h22l7 8H228q4 0 4 4V52q0 4 -4 4H142q-4 0 -4 -4Z"/><text x="185" y="43">task 1</text></g><circle class="" cx="92" cy="84" r="5.5"/><circle class="" cx="112" cy="84" r="5.5"/><circle class="new" cx="262" cy="84" r="5.5"/><text class="name " x="2" y="191">Menu</text><path class="line" d="M76 186H322"/><path class="wire" d="M112 186V147q0 -8 8 -8H138"/><path class="wire back" d="M232 139H254q8 0 8 8V179"/><g class="dir on gone"><path d="M138 154V118q0 -4 4 -4h22l7 8H228q4 0 4 4V154q0 4 -4 4H142q-4 0 -4 -4Z"/><text x="185" y="145">task 2</text></g><circle class="" cx="92" cy="186" r="5.5"/><circle class="" cx="112" cy="186" r="5.5"/><circle class="new" cx="262" cy="186" r="5.5"/></svg></div>
+        <p>The folder is on no branch. When you mark the task as done, spaice records the work in the feature it belongs to and removes the folder. The feature carries on, ready for the next task.</p>
+      </div>
+      <div class="flow blade picked">
+        <h4>3. You pick what ships <span>spaice</span></h4>
+        <div class="sketch"><svg viewBox="0 0 330 210" role="img" aria-label="Banner and Menu are ticked and put together in a folder, then released as v2 on main. Contact is half done and stays out."><text class="name " x="2" y="27">main</text><path class="line main" d="M94 22H322"/><g class="tag"><rect x="101" y="10" width="34" height="24" rx="4"/><text x="118" y="26.5">v1</text></g>
+  <path class="wire back" d="M252 88V36"/><g class="tag"><rect x="235" y="10" width="34" height="24" rx="4"/><text x="252" y="26.5">v2</text></g>
+  <text class="name " x="2" y="107"><tspan class="ok">[✔]</tspan> Banner</text><path class="line up" d="M104 102H190"/><circle class="" cx="122" cy="102" r="5.5"/><circle class="" cx="150" cy="102" r="5.5"/><text class="name " x="2" y="147"><tspan class="ok">[✔]</tspan> Menu</text><path class="line up" d="M104 142H190"/><circle class="" cx="122" cy="142" r="5.5"/><circle class="" cx="150" cy="142" r="5.5"/>
+  <g class="dir on"><path d="M190 150V86q0 -4 4 -4h22l7 8H312q4 0 4 4V150q0 4 -4 4H194q-4 0 -4 -4Z"/><text x="253" y="119">Banner + Menu</text><text class="sub" x="253" y="136">built, tested</text></g>
+  <text class="name amber" x="2" y="195">[ ] Contact</text><path class="line half" d="M112 190H322"/><circle class="half" cx="136" cy="190" r="5.5"/><circle class="half" cx="164" cy="190" r="5.5"/></svg></div>
+        <p>Tick the features that are ready. Press Build together and spaice puts them in a folder of their own to run your build and tests. Then release them to main. The rest stays out.</p>
+      </div>
+    </div>
+    <table class="diff blade">
+      <thead><tr><th scope="col">Worktrees on their own</th><th scope="col">Worktrees in spaice</th></tr></thead>
+      <tbody>
+        <tr><td>Each task usually gets a new branch to name, merge and delete</td><td>Each task's work goes into the feature it belongs to, and its folder is removed when it's done</td></tr>
+        <tr><td>A new folder lacks whatever git ignores, until you copy it in</td><td>spaice copies in the files you list and runs your setup commands</td></tr>
+        <tr><td>Two agents changed the same lines, and you find out when you merge</td><td>You're told while they're still working</td></tr>
+        <tr><td>Git knows which lines changed, but not what relies on them</td><td>spaice reads the code to see which features use each other</td></tr>
+        <tr><td>Once everything is merged, leaving one feature out means reverting it</td><td>You tick the features to release, and the ones they use come along</td></tr>
+      </tbody>
+    </table>
+    <div class="relnotes">
+      <p><b>When worktrees are all you need.</b> If everything ships as soon as it's ready, worktrees with short-lived branches are simpler, and every git tool knows them. spaice is for projects whose features keep growing, and where you choose what goes into each release.</p>
+      <p><b>What to watch when features stay separate.</b> Work that's merged every day meets early. Features that stay apart can clash without touching the same lines, so press Build together before a release to run your build and tests on all of them at once.</p>
     </div>
   </div>
 </section>
@@ -732,7 +790,7 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:8px 40px;justify-content:space-betw
   (() => {
     const $ = (s, from = document) => from.querySelector(s), all = s => [...document.querySelectorAll(s)];
     const places = [['why', 'why it exists'], ['how', 'how it works'], ['features', 'what it does'], ['reuse', 'Reuse not Rebuild'], ['remember', 'Remember not Rediscover'], ['whole', 'Whole not Half'], ['structure', 'Structure not Sprawl'], ['map', 'Mapped not Guessed'], ['permission', 'Permission not Forgiveness'], ['choice', 'Choice not Lock-in'], ['agents', 'Overlap not Overwrite'],
-      ['releases', 'Pick not Merge'], ['compare', 'what it changes day to day'], ['extras', 'smaller things worth knowing'], ['faq', 'questions'], ['get', 'the download']];
+      ['releases', 'Pick not Merge'], ['worktrees', 'Features not Folders'], ['compare', 'what it changes day to day'], ['extras', 'smaller things worth knowing'], ['faq', 'questions'], ['get', 'the download']];
     const inner = places.slice(3, 11).map(p => p[0]), path = id => inner.includes(id) ? '/features/' + id : '/' + id;
 
     // The top bar says where you are, and the tree marks it.

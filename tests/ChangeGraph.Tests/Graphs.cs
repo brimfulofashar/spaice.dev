@@ -46,14 +46,14 @@ internal static class GraphCheck
     public sealed class Tally { public int Edits, Updated, Followed, Full, Recorded, Again, Reached, OfFiles; public Dictionary<string, int> Why = new(), WhyAgain = new(); public string? Wrong; }
 
     /// <param name="files">Path → text.</param>
-    public static Tally Run(Dictionary<string, string> files, int edits, Random rng, string folder, bool simple)
+    public static Tally Run(Dictionary<string, string> files, int edits, Random rng, string folder, bool simple, CodeCache? cache = null)
     {
         var tally = new Tally();
         GitFiles Now() { var g = new GitFiles(); foreach (var (p, t) in files) { var b = Encoding.UTF8.GetBytes(t); g.Set(p, new GitFile(GitHash.Of(t), GitFiles.Plain, () => b)); } return g; }
         var graph = new CodeGraph(folder);
         var other = new CodeGraph(folder);
         var now = Now();
-        graph.Map("map", now, now.IdOf, Languages, null);
+        graph.Map("map", now, now.IdOf, Languages, cache);
         var code = files.Keys.Where(p => Languages.ForPath(p) is { HasGrammar: true }).Order(StringComparer.Ordinal).ToList();
         if (code.Count == 0) return tally;
         for (var e = 0; e < edits; e++)
@@ -93,17 +93,16 @@ internal static class GraphCheck
             var only = new HashSet<string> { files.ContainsKey(path) ? path : code[0] };
             if (rng.Next(4) == 0) only.Add(code[rng.Next(code.Count)]);
             tally.Edits++;
-            var fresh = CodeMap.Of(now, Languages);
-            var kept = graph.Map("map", now, now.IdOf, Languages, null);
-            
+            var fresh = CodeMap.Of(now, Languages, cache: cache);
+            var kept = graph.Map("map", now, now.IdOf, Languages, cache);
             if (graph.How == "updated") tally.Updated++; else if (graph.How == "followed") { tally.Followed++; tally.Reached += graph.Reached; tally.OfFiles += files.Count; } else { tally.Full++; if (graph.Why.Contains("Exception")) tally.Wrong ??= graph.Why; tally.Why[graph.Why.Split((char)10)[0]] = tally.Why.GetValueOrDefault(graph.Why.Split('\n')[0]) + 1; }
             string? Differ(string which, string a, string b) => a == b ? null : $"{which} after an edit of {path} ({graph.How}, {other.How}):\n{Difference(a, b)}\n--- the edit\n{what}";
             tally.Wrong ??= Differ("map", Tell(fresh), Tell(kept));
             // As the next command finds it.
             var again = new CodeGraph(folder);
-            tally.Wrong ??= Differ("saved map", Tell(fresh), Tell(again.Map("map", now, now.IdOf, Languages, null)));
+            tally.Wrong ??= Differ("saved map", Tell(fresh), Tell(again.Map("map", now, now.IdOf, Languages, cache)));
             if (again.How != "saved") tally.Wrong ??= "it was not saved";
-            tally.Wrong ??= Differ("recording", TellOf(CodeMap.Of(now, Languages, only), only), TellOf(other.Map("record", now, now.IdOf, Languages, null, only), only));
+            tally.Wrong ??= Differ("recording", TellOf(CodeMap.Of(now, Languages, only, cache), only), TellOf(other.Map("record", now, now.IdOf, Languages, cache, only), only));
             if (other.How != "full") tally.Recorded++;
             tally.Again += Math.Max(0, graph.Tries - 1) + Math.Max(0, other.Tries - 1);
             if (other.Tries > 1) tally.WhyAgain[other.WhyAgain] = tally.WhyAgain.GetValueOrDefault(other.WhyAgain) + 1;

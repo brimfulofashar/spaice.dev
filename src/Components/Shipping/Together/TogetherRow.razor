@@ -1,0 +1,58 @@
+@using spaice.dev.Checks
+@inject CommandList CommandList
+@inject Together Together
+@inject TogetherFix TogetherFix
+@* How the ticked features do when they are built together, and the button that does it. *@
+@{
+    var state = Together.StateOf(Project, On);
+    var on = On is null ? "" : " on " + On;
+}
+<StackPanel Spacing="4">
+    @if (Together.TextOf(Project, On) is { } text)
+    {
+        <TextBlock Classes="@(state == CheckState.Failed ? "meta warn" : "meta")" Text="@text" TextWrapping="TextWrapping.Wrap" />
+    }
+    @if (TogetherFix.NowText(Project) is { } now)
+    {
+        <TextBlock Classes="meta" Text="@now" TextWrapping="TextWrapping.Wrap" />
+    }
+    <WrapPanel>
+        @if (TogetherFix.IsFinding(Project))
+        {
+            <Button Classes="ghost" ToolTip.Tip="Stop looking for why they don't pass (/build stop)" OnClick='() => CommandList.Click("/build stop")'><Icon Of="Icons.Dismiss" Text="Stop" /></Button>
+        }
+        else if (state is CheckState.Running or CheckState.Waiting)
+        {
+            <Button Classes="ghost" ToolTip.Tip="Stop building them (/build stop)" OnClick='() => CommandList.Click("/build stop")'><Icon Of="Icons.Dismiss" Text="Stop the build" /></Button>
+        }
+        else
+        {
+            <Button Classes="ghost" OnClick='() => CommandList.Click("/build" + on)'
+                    ToolTip.Tip="@(BuildsWith.Problem(Project) is { } nothing ? "Build the ticked features together before you release them. " + nothing
+                        : $"Put the ticked features together as a release would have them, in a folder of their own, and run {string.Join(", ", BuildsWith.Commands(Project))} there. Nothing is released (/build)")"><Icon Of="Icons.Working" Text="@(state == CheckState.None ? "Build together" : "Build again")" /></Button>
+        }
+        @if (state == CheckState.Failed)
+        {
+            <Button Classes="ghost" ToolTip.Tip="Show the end of what the command said (/build show)" OnClick='() => CommandList.Click("/build show")'><TextBlock Text="Show" /></Button>
+        }
+        @if (state is CheckState.Failed or CheckState.Passed)
+        {
+            <Button Classes="ghost" ToolTip.Tip="Open the folder they were built in, to try them (/build open)" OnClick='() => CommandList.Click("/build open")'><Icon Of="Icons.Folder" Text="Open" /></Button>
+        }
+        @if (state == CheckState.Failed && Project.Together is { Cause: null } && TogetherFix.Problem(Project, On) is null)
+        {
+            <Button Classes="ghost" OnClick='() => CommandList.Click("/build fix")'
+                    ToolTip.Tip="@($"{TogetherFix.AgentOf(Project).Name} finds out why they don't pass together and which feature should change. It changes nothing before you agree (/build fix)")"><TextBlock Text="@($"Ask {TogetherFix.AgentOf(Project).InText} to fix it")" /></Button>
+        }
+    </WrapPanel>
+    @if (state == CheckState.Failed)
+    {
+        <TogetherFixCard Project="Project" />
+    }
+</StackPanel>
+
+@code {
+    [Parameter] public Project Project { get; set; } = default!;
+    /// <summary>The release they are built on; null for the original code.</summary>
+    [Parameter] public string? On { get; set; }
+}

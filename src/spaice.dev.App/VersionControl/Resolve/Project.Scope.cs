@@ -21,6 +21,30 @@ internal sealed partial class Project
     private static readonly string[] ImpliedWorker = { "Microsoft.Extensions.Configuration", "Microsoft.Extensions.DependencyInjection", "Microsoft.Extensions.Hosting", "Microsoft.Extensions.Logging" };
     private static readonly string[] ImpliedWeb = ImpliedWorker.Concat(new[] { "Microsoft.AspNetCore.Builder", "Microsoft.AspNetCore.Hosting", "Microsoft.AspNetCore.Http", "Microsoft.AspNetCore.Routing", "System.Net.Http.Json" }).ToArray();
 
+    [GeneratedRegex(@"<RootNamespace>\s*([^<]*?)\s*</RootNamespace>")] private static partial Regex RootNamespace();
+    [GeneratedRegex(@"\$\(\[System\.IO\.Path\]::GetFileNameWithoutExtension\(['""]?([\w.-]+)['""]?\)\)")] private static partial Regex WithoutLastPart();
+
+    /// <summary>The namespace each .NET project gives to what says none: what it or a file above it sets, or its own name.</summary>
+    private IEnumerable<(string Folder, string Namespace)> RootNamespaces()
+    {
+        static (string Folder, string Name) Parted(string path) => path.LastIndexOf('/') is var slash and >= 0 ? (path[..slash], path[(slash + 1)..]) : ("", path);
+        var files = Parsed.Where(p => p.Language == null && IsBuildFile(p.Path)).Select(p => (At: Parted(p.Path.Replace('\\', '/')), Text: string.Concat(p.Lines))).ToList();
+        var set = files.Select(f => (f.At, Says: RootNamespace().Match(XmlRemark().Replace(f.Text, "")))).Where(f => f.Says.Success).ToLookup(f => f.At.Folder, f => (f.At.Name, Says: f.Says.Groups[1].Value), StringComparer.OrdinalIgnoreCase);
+        foreach (var (at, _) in files.Where(f => f.At.Name.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase)).OrderBy(f => f.At.Name, StringComparer.Ordinal))
+        {
+            var name = at.Name[..^".csproj".Length];
+            var says = set[at.Folder].Where(s => s.Name == at.Name).Select(s => s.Says).FirstOrDefault();
+            for (var folder = at.Folder; says == null; folder = Parted(folder).Folder)
+            {
+                says = set[folder].Where(s => s.Name.StartsWith("Directory.", StringComparison.Ordinal)).Select(s => s.Says).FirstOrDefault();
+                if (folder.Length == 0) break;
+            }
+            // Shop.Orders.List may have its pages in Shop.Orders.
+            says = WithoutLastPart().Replace((says ?? name).Replace("$(MSBuildProjectName)", name), m => m.Groups[1].Value.LastIndexOf('.') is > 0 and var dot ? m.Groups[1].Value[..dot] : m.Groups[1].Value);
+            yield return (at.Folder, (says.Contains('$') ? name : says).Replace('-', '_').Replace(' ', '_'));
+        }
+    }
+
     /// <summary>global using Shop.Orders; in one file, and &lt;Using Include="Shop.Orders" /&gt; in the project, count for every file of it.</summary>
     private void ShareImports()
     {

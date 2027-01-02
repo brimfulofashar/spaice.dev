@@ -1,5 +1,5 @@
 using spaice.dev.App.Agents;
-using spaice.dev.App.Tasks;
+using spaice.dev.Tasks;
 using Xunit;
 
 namespace spaice.dev.App.Tests;

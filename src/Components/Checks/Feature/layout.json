@@ -1,0 +1,4 @@
+{
+  "cards": [{ "component": "Checks.Feature", "at": 70 }],
+  "Features.Menu/buttons": [{ "component": "Checks.Feature", "at": 10, "with": { "show": "button" } }]
+}

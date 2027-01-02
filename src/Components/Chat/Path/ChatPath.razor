@@ -1,0 +1,61 @@
+@using spaice.dev.Tasks
+@inherits SpaiceComponent
+@inject AllWork AllWork
+@inject CommandLog CommandLog
+@inject Navigation Navigation
+@inject Places Where
+@inject Solutions Solutions
+@inject TaskBook TaskBook
+@inject Tree Tree
+@* Which place the chat is in, a step at a time: each step goes there. *@
+@{ var steps = Steps(); }
+@if (steps.Count > 0)
+{
+    for (var i = 0; i < steps.Count; i++)
+    {
+        var step = steps[i];
+        if (i > 0)
+        {
+            <TextBlock Classes="muted" Text="›" VerticalAlignment="VerticalAlignment.Center" />
+        }
+        if (i < steps.Count - 1)
+        {
+            <Button Classes="goto" ToolTip.Tip="@($"Go there ({step.Command})")" OnClick="() => Go(step)"><TextBlock Text="@step.Text" /></Button>
+        }
+        else
+        {
+            <TextBlock Classes="here" Text="@step.Text" />
+        }
+    }
+    @if (TaskBook.Task(Data.U.Task) is { } open && AllWork.MadeFor(open) is { } from)
+    {
+        var id = from.Id;
+        <TextBlock Classes="muted" Text="·" VerticalAlignment="VerticalAlignment.Center" />
+        <Button Classes="goto" ToolTip.Tip="@($"Go to “{from.Title}” ({AllWork.GoToCommand(from)})")" OnClick="() => AllWork.Visit(id)"><TextBlock Text="@AllWork.MadeForText(open)" /></Button>
+    }
+}
+
+@code {
+    sealed record Step(string Text, string Command, Action Go);
+
+    /// <summary>The way to the chat's place: the project, each feature, then the task and those above it.</summary>
+    List<Step> Steps()
+    {
+        var steps = new List<Step>();
+        var at = Where.Place;
+        if (Solutions.Proj(at.Project) is not { } p) return steps;
+        foreach (var n in Tree.Chain(at.Node))
+            steps.Add(new(n.IsTrunk ? p.Name : "/" + n.Name, n.IsTrunk ? "/cd /" : "/cd /" + n.Feature, () => Navigation.SelectNode(n.Id)));
+        if (steps.Count == 0) steps.Add(new(p.Name, $"/cd {p.Name}:", () => Navigation.SelectProject(p.Id)));
+        if (TaskBook.Task(at.Task) is { } task)
+            foreach (var t in TaskBook.TaskChain(task))
+                steps.Add(new(t.Title, "/task " + t.Title, () => Navigation.SelectTask(t.Id)));
+        return steps;
+    }
+
+    void Go(Step step)
+    {
+        CommandLog.Echo(step.Command);
+        step.Go();
+    }
+}

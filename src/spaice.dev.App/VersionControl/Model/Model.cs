@@ -153,6 +153,10 @@ public sealed class FeatureNeed
     /// <summary>Somebody said so (cg feature depend): it holds although no link shows it.</summary>
     public bool Declared { get; set; }
     public List<FeatureLink> Links { get; set; } = new();
+
+    /// <summary>Nothing but tests of this feature uses the other one: it can do without.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool OnlyTests => !Declared && Links.Count > 0 && Links.TrueForAll(l => l.Test);
 }
 
 /// <summary>How it is known that code uses code of another feature.</summary>
@@ -179,6 +183,10 @@ public sealed class FeatureLink
 
     /// <summary>The last change to the unit used when the code that uses it was written.</summary>
     public string? Seen { get; set; }
+
+    /// <summary>A test uses it: the feature works without, so a release of it does not take the other one along for that.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Test { get; set; }
 }
 
 public sealed class Notice

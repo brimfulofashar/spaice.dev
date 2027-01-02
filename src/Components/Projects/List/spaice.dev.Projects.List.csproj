@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk.Razor">
+  <PropertyGroup>
+    <Uses>Projects.Blade;Projects.Setup</Uses>
+  </PropertyGroup>
+</Project>

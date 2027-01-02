@@ -1,24 +1,15 @@
 @implements IDisposable
 @inject AppData Data
-@inject Activity Activity
-@inject AllWork AllWork
-@inject AllowedCommands AllowedCommands
 @inject Blades Blades
-@inject CommandList CommandList
 @inject CommandLog CommandLog
+@inject Hooks Hooks
+@inject Messages Messages
 @inject Notices Notices
-@inject ProjectForms ProjectForms
-@inject RoleDialogs RoleDialogs
 @inject Solutions Solutions
-@inject StopCommand StopCommand
 @inject TaskBook TaskBook
 @inject Tree Tree
-@{
-    var work = AllWork.Work();
-    var clash = work.Any(w => w.Overlaps is [{ Clash: true }, ..]);
-}
 
-<Panel @ref="_root">
+<Panel @ref="_root" Classes="window">
     <DockPanel>
         <Border DockPanel.Dock="@AC.Dock.Top" Classes="topbar">
             <DockPanel>
@@ -31,25 +22,7 @@
                 {
                     <TextBlock DockPanel.Dock="@AC.Dock.Right" Classes="muted" Text="@busy" VerticalAlignment="VerticalAlignment.Center" />
                 }
-                @if (work.Count > 0)
-                {
-                    var how = AllWork.WorkOpen ? "close" : "open";
-                    <Button DockPanel.Dock="@AC.Dock.Right" Classes="crumb worktext" VerticalAlignment="VerticalAlignment.Center" AutomationProperties.Name="Work"
-                            ToolTip.Tip="@((clash ? "Two tasks change the same places in a file. " : "") + (AllWork.WorkOpen ? "Close the list of all work" : "List all work: what agents are on, what waits and for whom") + $" (/jobs {how})")" OnClick='() => CommandList.Click("/jobs " + how)'>
-                        <StackPanel Orientation="Orientation.Horizontal" Spacing="5">
-                            @foreach (var (kind, text) in AllWork.WorkCounts(work))
-                            {
-                                <WorkIcon Kind="kind" />
-                                <TextBlock Text="@text" Margin="@(new A.Thickness(0, 0, 7, 0))" />
-                            }
-                            @if (clash)
-                            {
-                                <WorkIcon />
-                                <TextBlock Classes="warn" Text="same places" />
-                            }
-                        </StackPanel>
-                    </Button>
-                }
+                <StackPanel DockPanel.Dock="@AC.Dock.Right" Orientation="Orientation.Horizontal"><ComponentPlace Name="top" Quiet="true" Data="Data" /></StackPanel>
                 <TextBlock Classes="brand" Text="spaice.dev" VerticalAlignment="VerticalAlignment.Center" Margin="@(new A.Thickness(0, 0, 16, 0))" />
                 <StackPanel Orientation="Orientation.Horizontal" VerticalAlignment="VerticalAlignment.Center" ClipToBounds="true">
                     @foreach (var (crumb, i) in Crumbs().Select((c, i) => (c, i)))
@@ -89,38 +62,26 @@
                 @* The chat stays put at the left; the blades it drives scroll beside it. When all of them are folded to
                    strips, the chat takes the width they leave. *@
                 <Border Margin="@(new A.Thickness(6, 6, 0, 6))">
-                    <ChatBlade Data="Data" @ref="_chat" />
+                    <ComponentPlace Name="chat" Data="Data" />
                 </Border>
                 @* The blades sit side by side and the last open one, Changes unless it is folded, fills what they leave of
                    the window. When they need more than the window, the row scrolls and that one keeps its minimum width. *@
                 <ScrollViewer HorizontalScrollBarVisibility="AC.Primitives.ScrollBarVisibility.Auto"
                               VerticalScrollBarVisibility="AC.Primitives.ScrollBarVisibility.Disabled">
                     <BladeRow FillIndex="@FillIndex" FillMinWidth="@FillMinWidth" Margin="@(new A.Thickness(0, 6, 0, 6))">
-                        <ProjectsBlade Data="Data" @ref="_projects" />
-                        <FeaturesBlade Data="Data" @ref="_features" />
-                        <TasksBlade Data="Data" @ref="_tasks">
-                            <Chat><ChatPanel Data="Data" Name="Tasks" TaskOnly="true" /></Chat>
-                        </TasksBlade>
-                        <ChangesBlade Data="Data" @ref="_changes" />
+                        <Border><ComponentPlace Name="projects" Data="Data" /></Border>
+                        <Border><ComponentPlace Name="features" Data="Data" /></Border>
+                        <Border><ComponentPlace Name="tasks" Data="Data" /></Border>
+                        <Border><ComponentPlace Name="changes" Data="Data" /></Border>
                     </BladeRow>
                 </ScrollViewer>
             </BladeRow>
         </Border>
-        @if (AllWork.WorkOpen)
-        {
-            <Border Classes="drawer"><WorkList Data="Data" Items="work" /></Border>
-        }
+        <ComponentPlace Name="drawer" Quiet="true" Data="Data" />
         </Panel>
     </DockPanel>
 
-    @if (ProjectForms.PForm is not null)
-    {
-        <ProjectDialog Data="Data" />
-    }
-    @if (RoleDialogs.FeatureRoleForm is not null)
-    {
-        <RoleDialog Data="Data" />
-    }
+    <ComponentPlace Name="dialogs" Quiet="true" Data="Data" />
     @if (Notices.Confirm is { } c)
     {
         <Border Classes="scrim">
@@ -141,11 +102,6 @@
 @code {
     Blazonia.Components.Panel? _root;
     AC.TopLevel? _top;
-    ChatBlade? _chat;
-    ProjectsBlade? _projects;
-    FeaturesBlade? _features;
-    TasksBlade? _tasks;
-    ChangesBlade? _changes;
     Blade? _reveal;
 
     /// <summary>The blade that fills the row, by its place in it; -1 when all are folded.</summary>
@@ -171,7 +127,7 @@
 
     /// <summary>
     /// The window's keys, before the focused control sees them: Alt+1 goes to the chat's prompt and Alt+2–5 go to a
-    /// blade, opening it if it is folded; Esc in the prompt stops what's running, and else closes the drawer with the list of work.
+    /// blade, opening it if it is folded; Esc is for whoever takes it first (see <see cref="IEscapes"/>).
     /// </summary>
     void OnKey(object? sender, AI.KeyEventArgs e)
     {
@@ -182,24 +138,17 @@
             var blade = (Blade)(e.Key - AI.Key.D1);
             Blades.ShowBlade(blade);
         }
-        else if (e.Key == AI.Key.Escape && mods == AI.KeyModifiers.None && Notices.Confirm is null && ProjectForms.PForm is null)
+        else if (e.Key == AI.Key.Escape && mods == AI.KeyModifiers.None && !DialogOpen)
         {
             // Other text boxes (a name being edited) keep Esc for themselves.
             var fromPrompt = e.Source is AC.TextBox box && box.Classes.Contains("chat-in");
             if (e.Source is AC.TextBox && !fromPrompt) return;
-            if (fromPrompt && (AllowedCommands.CommandRunning is not null || TaskBook.Task(Data.U.Task) is { } t && Activity.IsRunning(t.Id)))
-            {
-                e.Handled = true;
-                CommandLog.Echo("/stop");
-                StopCommand.StopWork();
-            }
-            else if (AllWork.WorkOpen && RoleDialogs.FeatureRoleForm is null)
-            {
-                e.Handled = true;
-                CommandList.Click("/jobs close");
-            }
+            e.Handled = Hooks.Of<IEscapes>().Any(x => x.Esc(fromPrompt));
         }
     }
+
+    /// <summary>Whether a dialog covers the window, whichever it is: Esc is for that one.</summary>
+    bool DialogOpen => _root?.NativeControl is { } root && root.Children.Any(c => c.Classes.Contains("scrim"));
 
     /// <summary>Listens to the window's keys once the page is in it; returns whether it does.</summary>
     bool HookKeys()
@@ -211,16 +160,8 @@
         return true;
     }
 
-    /// <summary>Puts the keyboard in the Chat blade's prompt.</summary>
-    void FocusPrompt()
-    {
-        Avalonia.Threading.Dispatcher.UIThread.Post(() =>
-        {
-            if (_chat?.Control is not { } root) return;
-            Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(root).OfType<AC.TextBox>()
-                .FirstOrDefault(b => b.Classes.Contains("chat-in"))?.Focus();
-        }, Avalonia.Threading.DispatcherPriority.Background);
-    }
+    /// <summary>Puts the keyboard in the Chat blade's prompt, once it is there: the blade may just have been opened.</summary>
+    void FocusPrompt() => Avalonia.Threading.Dispatcher.UIThread.Post(() => Messages.Send(WindowMessages.FocusPrompt), Avalonia.Threading.DispatcherPriority.Background);
 
     void OnChanged() => InvokeAsync(StateHasChanged);
 
@@ -237,15 +178,8 @@
         _reveal = null;
         // The chat is pinned, so it is always in view: showing it means going to its prompt.
         if (blade == Blade.Chat) { FocusPrompt(); return; }
-        AC.Control? target = blade switch
-        {
-            Blade.Projects => _projects?.Control,
-            Blade.Features => _features?.Control,
-            Blade.Tasks => _tasks?.Control,
-            _ => _changes?.Control,
-        };
         // After the layout pass, so a blade that just filled in has its size.
-        Avalonia.Threading.Dispatcher.UIThread.Post(() => { if (target is not null) AC.ControlExtensions.BringIntoView(target); }, Avalonia.Threading.DispatcherPriority.Background);
+        Avalonia.Threading.Dispatcher.UIThread.Post(() => { if (Blades.Find(blade) is { } target) AC.ControlExtensions.BringIntoView(target); }, Avalonia.Threading.DispatcherPriority.Background);
     }
 
     IEnumerable<(Blade Blade, string Text)> Crumbs()

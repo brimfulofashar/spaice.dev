@@ -1,0 +1,103 @@
+@using System.Collections.Immutable
+@inject CommandLog CommandLog
+@inject Planning Planning
+@inject Solutions Solutions
+@inject TaskBook TaskBook
+@inject Tree Tree
+@inject Workers Workers
+@* Where the agent suggests a new task's work goes, in build order, with Go ahead, All here and Cancel. *@
+@if (TaskBook.Task(Data.U.Task) is { Plan: { } plan, Rejected: false } t)
+{
+    var id = t.Id;
+    var own = t.Feature;
+    <Border Classes="plan">
+        <StackPanel Spacing="6">
+            <TextBlock Classes="h3" Text="Where this work goes" />
+            <TextBlock Classes="meta" TextWrapping="TextWrapping.Wrap"
+                       Text="Each part in another feature becomes its own task there, recorded when the agent finishes it. Parts that don't need each other are built at the same time; this task comes last and builds on them." />
+            @foreach (var (x, n, begins) in TaskPlans.Steps(plan, own))
+            {
+                <Border Classes="part">
+                    <StackPanel Spacing="2">
+                        <DockPanel>
+                            @if (x.New)
+                            {
+                                <Border DockPanel.Dock="@AC.Dock.Right" Classes="tag new"><TextBlock Text="new feature" /></Border>
+                            }
+                            else if (x.Feature == own)
+                            {
+                                <Border DockPanel.Dock="@AC.Dock.Right" Classes="tag"><TextBlock Text="this task" /></Border>
+                            }
+                            <TextBlock Classes="mono" TextWrapping="TextWrapping.Wrap" VerticalAlignment="VerticalAlignment.Center"
+                                       Text="@((n > 0 ? $"{n}. " : "") + "/" + x.Feature)" />
+                        </DockPanel>
+                        @if (x.New && x.Purpose.Length > 0)
+                        {
+                            <TextBlock Classes="meta" TextWrapping="TextWrapping.Wrap" Text="@x.Purpose" />
+                        }
+                        <TextBlock TextWrapping="TextWrapping.Wrap"
+                                   Text="@(x.Work.Length > 0 ? x.Work : x.Feature == own ? "The rest of the task." : "Holds the new features below.")" />
+                        @if (x.Feature != own && x.Work.Length > 0)
+                        {
+                            var from = x.Feature;
+                            var options = PlaceOptions(t.Id, x);
+                            <DockPanel>
+                                <TextBlock DockPanel.Dock="@AC.Dock.Left" Classes="meta" VerticalAlignment="VerticalAlignment.Center" Text="Put it in" Margin="@(new A.Thickness(0, 0, 6, 0))" />
+                                <ComboBox T="PlaceOption" ItemsSource="@options" SelectedIndex="0" HorizontalAlignment="HorizontalAlignment.Stretch"
+                                          AutomationProperties.Name="@("Put it in, for /" + from)"
+                                          ToolTip.Tip="The feature this part goes in: the one the agent suggests, or any feature that's there"
+                                          OnSelectionChanged="e => Place(id, from, e)" />
+                            </DockPanel>
+                        }
+                        @if (x.Uses.Count > 0)
+                        {
+                            <TextBlock Classes="meta" TextWrapping="TextWrapping.Wrap" Text="@("Uses " + string.Join(", ", x.Uses.Select(f => "/" + f)))" />
+                        }
+                        @if (begins is not null)
+                        {
+                            <TextBlock Classes="meta" TextWrapping="TextWrapping.Wrap" Text="@begins" />
+                        }
+                    </StackPanel>
+                </Border>
+            }
+            <StackPanel Orientation="Orientation.Horizontal" Spacing="6" HorizontalAlignment="HorizontalAlignment.Right">
+                <Button Classes="ghost" OnClick='() => { CommandLog.Echo("/plan cancel"); Planning.CancelTaskPlan(id); }' ToolTip.Tip="Drop this task: nothing has been made (/plan cancel)"><Icon Of="Icons.Dismiss" Text="Cancel" /></Button>
+                <Button Classes="ghost" OnClick='() => { CommandLog.Echo("/plan here"); return Planning.AllHere(id); }' ToolTip.Tip="@($"Ignore the plan: {Workers.CurrentAgent.InText} does all of it in /{own} (/plan here)")"><TextBlock Text="@("All in " + (Tree.Node(t.Node)?.Name ?? own))" /></Button>
+                <Button Classes="primary" OnClick='() => { CommandLog.Echo("/plan go"); return Planning.ApproveTaskPlan(id); }' ToolTip.Tip="Make the new features and the parts' tasks, and build them (/plan go)"><Icon Of="Icons.Check" Text="Go ahead" /></Button>
+            </StackPanel>
+        </StackPanel>
+    </Border>
+}
+
+@code {
+    [Parameter] public AppData Data { get; set; } = default!;
+
+    public sealed record PlaceOption(string Feature, string Text)
+    {
+        public override string ToString() => Text;
+    }
+
+    readonly Dictionary<string, ImmutableList<PlaceOption>> _places = [];
+
+    /// <summary>
+    /// Where a part of a plan can go: where it is now (first), then every feature that's there. The same list is kept
+    /// while its entries are the same, so the drop-down doesn't select again by itself.
+    /// </summary>
+    ImmutableList<PlaceOption> PlaceOptions(string taskId, PlanPart part)
+    {
+        var all = Solutions.Sol(TaskBook.Task(taskId) is { } t ? t.Project : null)?.WorkFeatures().Select(f => f.Name).Order(StringComparer.Ordinal).ToList() ?? [];
+        var list = new List<PlaceOption> { new(part.Feature, "/" + part.Feature + (part.New ? "  (new)" : "")) };
+        list.AddRange(all.Where(f => f != part.Feature).Select(f => new PlaceOption(f, "/" + f)));
+        var key = taskId + "|" + part.Feature;
+        if (!_places.TryGetValue(key, out var kept) || !kept.SequenceEqual(list)) _places[key] = kept = [.. list];
+        return kept;
+    }
+
+    void Place(string taskId, string from, AC.SelectionChangedEventArgs e)
+    {
+        if (e.AddedItems.Count == 0 || e.AddedItems[0] is not PlaceOption o || o.Feature == from) return;
+        var n = TaskBook.Task(taskId)?.Plan?.FindIndex(x => x.Feature == from) ?? -1;
+        CommandLog.Echo($"/plan move {n + 1} /{o.Feature}");
+        Planning.MovePart(taskId, from, o.Feature);
+    }
+}

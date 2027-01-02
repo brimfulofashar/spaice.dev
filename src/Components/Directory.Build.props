@@ -1,0 +1,31 @@
+<Project>
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
+  <!-- What every component's project has. Its own file is empty, unless it needs a package no other does. -->
+  <PropertyGroup>
+    <!-- spaice.dev.Features.Menu has its classes in spaice.dev.Features. -->
+    <RootNamespace>$([System.IO.Path]::GetFileNameWithoutExtension($(MSBuildProjectName)))</RootNamespace>
+    <!-- Its tests lie with it, and are built with the others (tests/spaice.dev.App.Tests). Its layout.json is put inside it, below: copied beside the program, it would count as the user's own. -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);tests/**;layout.json</DefaultItemExcludes>
+    <!-- What a feature that it uses relies on doesn't come along: it has to say so itself (Directory.Build.targets). -->
+    <DisableTransitiveProjectReferences>true</DisableTransitiveProjectReferences>
+    <!-- Its file is put into the program as it is, so what an error needs to name its lines has to be in it. -->
+    <DebugType>embedded</DebugType>
+    <DebugType Condition="'$(Configuration)' == 'Release'">none</DebugType>
+    <!-- Blazonia's components carry no nullable annotations, so Razor markup would warn on every optional parameter. -->
+    <NoWarn>$(NoWarn);CA2252;CS8669</NoWarn>
+    <!-- A tag Razor can't resolve to a component is emitted as markup, which Blazonia can't render: fail the build instead. -->
+    <WarningsAsErrors>$(WarningsAsErrors);RZ10012</WarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="$(MSBuildThisFileDirectory)../spaice.dev.App/spaice.dev.App.csproj" />
+    <!-- What the core stands on. It is named here because nothing else comes along by itself (below). -->
+    <ProjectReference Include="$(MSBuildThisFileDirectory)../spaice.dev.App/VersionControl/VersionControl.csproj" />
+    <ProjectReference Include="$(MSBuildThisFileDirectory)../../external/Blazonia/src/Blazonia/Blazonia.csproj" />
+    <ProjectReference Include="$(MSBuildThisFileDirectory)../../external/MarkView.Avalonia/src/MarkView.Avalonia/MarkView.Avalonia.csproj" />
+    <ProjectReference Include="$(MSBuildThisFileDirectory)../../external/MarkView.Avalonia/src/MarkView.Avalonia.Blazonia/MarkView.Avalonia.Blazonia.csproj" />
+    <ProjectReference Include="$(MSBuildThisFileDirectory)../../external/BlazorTextDiff/src/BlazorTextDiff.Blazonia/BlazorTextDiff.Blazonia.csproj" />
+    <Content Include="$(MSBuildThisFileDirectory)_Imports.razor" Link="_Imports.razor" />
+    <!-- Where it shows, when it says so itself. -->
+    <EmbeddedResource Include="$(MSBuildProjectDirectory)/layout.json" LogicalName="layout.json" Condition="Exists('$(MSBuildProjectDirectory)/layout.json')" />
+  </ItemGroup>
+</Project>

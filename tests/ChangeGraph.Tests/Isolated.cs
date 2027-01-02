@@ -57,6 +57,103 @@ public static partial class Tests
         SameForOthers(r);
     }
 
+    public static void WhatOnlyTestsUseDoesNotComeAlong()
+    {
+        using var r = BannerAndCta();
+        Work(r, "Footer", "tests/FooterTests.cs", "namespace Shop.Tests;\n\npublic class FooterTests\n{\n    public void Fits() => new Theme().Color();\n}\n");
+        Check.Equal("Theme: Shop.Tests.FooterTests.Fits>Shop.Theme, Shop.Tests.FooterTests.Fits>Shop.Theme.Color", LinksOf(r.Repo, "Footer"), "it is known");
+        Check.True(r.Repo.Store.GetFeature("Footer").Needs.Single().OnlyTests, "as a use of tests");
+        var alone = r.Repo.TrialRelease(["/Footer"], "r0");
+        Check.Equal("", AlongOf(alone), "the footer works without");
+        Check.Contains(Told(alone), "the tests of '/Footer' also use '/Theme', which is not in it", "and it is said");
+        Check.True(!Told(alone).Contains("FooterTests.Fits", StringComparison.Ordinal), "once: " + Told(alone));
+        Check.Equal("", Told(r.Repo.TrialRelease(["/Footer", "/Theme"], "r0")), "nothing to say when it is there");
+
+        // To see whether the two fit together it is built, and then without the tests that can't be.
+        Work(r, "Footer", "tests/Helped.cs", "namespace Shop.Tests;\n\npublic class Helped\n{\n    public void Same() => new FooterTests().Fits();\n}\n");
+        Work(r, "Footer", "tests/Plain.cs", "namespace Shop.Tests;\n\npublic class Plain\n{\n    public Footer Is() => new();\n}\n");
+        string Built(params string[] features) => string.Join(" ", r.Repo.Git.FilesOf(r.Repo.TrialCommit(r.Repo.TrialRelease(features, "r0"))).Keys.Where(k => k.EndsWith(".cs", StringComparison.Ordinal)));
+        Check.Equal("Footer.cs Page.cs tests/Plain.cs", Built("/Footer"), "nor those that use them");
+        Check.Equal("Footer.cs Page.cs Theme.cs tests/FooterTests.cs tests/Helped.cs tests/Plain.cs", Built("/Footer", "/Theme"), "all of them where they can");
+        using (var folder = new TempFolder("cgtests-"))
+            Check.Equal("Theme", string.Join(" ", r.Repo.ExportFeature(Path.Combine(folder.Path, "x"), "/Footer").Along.Select(a => a.Name)), "the feature by itself is there to be tested, with what that takes");
+
+        // Its own code uses it as well.
+        Work(r, "Footer", "Footer.cs", "namespace Shop;\n\npublic class Footer\n{\n    public string Draw() => new Theme().Color();\n}\n");
+        Check.Equal("Theme<Footer", AlongOf(r.Repo.TrialRelease(["/Footer"], "r0")), "then it does");
+    }
+
+    public static void AReleaseSaysWhatIsCertainBeforeWhatItGuesses()
+    {
+        using var r = BannerAndCta();
+        Work(r, "Footer", "Guess.cs", "namespace Shop;\n\npublic class Guess\n{\n    public object Of(dynamic paint) => paint.Color();\n}\n");
+        Work(r, "Footer", "tests/FooterTests.cs", "namespace Shop.Tests;\n\npublic class FooterTests\n{\n    public void Fits() => new Theme().Color();\n}\n");
+        var said = r.Repo.TrialRelease(["/Footer"], "r0").Warnings!;
+        Check.Equal(2, said.Count, string.Join("; ", said));
+        Check.Contains(said[0], "the tests of '/Footer' also use '/Theme'", "this is so");
+        Check.Contains(said[1], "may use method Shop.Theme.Color of '/Theme'", "and this may be");
+    }
+
+    public static void AReleaseNotesWhatFeaturesNeedByNow()
+    {
+        using var r = new TempRepo(("Page.cs", "namespace Shop;\n\npublic class Page { }\n"));
+        // What it uses is recorded after it.
+        Work(r, "Banner", "Banner.cs", BannerCs);
+        Work(r, "CTA", "Cta.cs", CtaCs);
+        Work(r, "Theme", "Theme.cs", ThemeCs);
+        Check.Equal("", LinksOf(r.Repo, "Banner"), "not known yet");
+        Check.Equal("CTA<Banner Theme<CTA", AlongOf(r.Repo.ReleaseCreate("v1", ["/Banner"], "r0")), "found for the release");
+        Check.Equal("CTA: Shop.Banner.Draw>Shop.Cta, Shop.Banner.Draw>Shop.Cta.Show", LinksOf(r.Repo, "Banner"), "and known from then on");
+        SameForOthers(r);
+    }
+
+    public static void TestsAreKnownByPlaceAndName()
+    {
+        foreach (var path in new[] { "tests/Any.cs", "src/Cart/tests/Helper.cs", "Shop.Tests/Any.cs", "src/CartTests.cs", "src/CartTest.java", "web/cart.test.ts", "web/cart.spec.js", "web/__tests__/cart.js", "cart/cart_test.go", "test_cart.py", "spec/cart_helper.rb", "src/test/java/Cart.java" })
+            Check.True(TestCode.Is(path), path);
+        foreach (var path in new[] { "src/Cart.cs", "src/Latest.cs", "src/Test.cs", "src/TestRunner.cs", "src/Pages/UnitTest.razor", "src/Testing/Run.cs", "src/Shop/spec/Key.java", "contest.py", "src/Test/Run.cs" })
+            Check.True(!TestCode.Is(path), path);
+    }
+
+    public static void APageFindsTheCodeOfItsOwnModule()
+    {
+        const string Form = "namespace Shop.Orders;\n\npublic class OrderForm\n{\n    public string Title() => \"x\";\n}\n";
+        const string Page = "@inject OrderForm Form\n\n<p>@Form.Title()</p>\n";
+        const string Project = "<Project Sdk=\"Microsoft.NET.Sdk.Razor\">\n</Project>\n";
+        foreach (var (folder, name, own, above) in new[]
+        {
+            ("Orders", "Shop.Orders", Project, "<Project>\n</Project>\n"),
+            // A module in several projects: each is named after its own part, and has its pages with the others.
+            ("Orders/List", "Shop.Orders.List", Project, "<Project>\n</Project>\n"),
+            ("Orders/List", "Shop.Orders.List", Project, "<Project><PropertyGroup><RootNamespace>$([System.IO.Path]::GetFileNameWithoutExtension($(MSBuildProjectName)))</RootNamespace></PropertyGroup></Project>\n"),
+            ("Any", "Any", Project.Replace(">\n<", "><PropertyGroup><RootNamespace>Shop.Orders</RootNamespace></PropertyGroup>\n<"), "<Project>\n</Project>\n"),
+        })
+        {
+            using var r = new TempRepo(("Directory.Build.props", above), ("Core/Core.cs", "namespace Shop;\n\npublic class Core { }\n"));
+            Work(r, "Form", "Form/OrderForm.cs", Form);
+            r.Repo.FeatureNew("/List", "r0");
+            r.Repo.Switch("/List");
+            r.Write($"{folder}/{name}.csproj", own);
+            Work(r, "List", $"{folder}/OrderList.razor", Page);
+            Check.Contains(LinksOf(r.Repo, "List"), "Form: ", $"{folder}/{name} uses it: " + string.Join("; ", r.Repo.NeedsOf("/List").Doubts));
+            Check.Equal("Form<List", AlongOf(r.Repo.TrialRelease(["/List"], "r0")), "and it comes along");
+        }
+    }
+
+    /// <summary>Related features are looked at together: what one has must not hide or blur what another has.</summary>
+    public static void UsesOfManyFeaturesAreToldApart()
+    {
+        using var r = new TempRepo(("Page.cs", "namespace Shop;\n\npublic class Page\n{\n    public int Size() => 1;\n}\n"));
+        foreach (var n in new[] { "One", "Two", "Three", "Four", "Five" })
+            Work(r, n, n + ".cs", $"namespace Shop;\n\npublic class {n}\n{{\n    public int Get() => 1;\n}}\n\npublic class Same\n{{\n    public int {n}s() => 1;\n}}\n");
+        Work(r, "User", "User.cs", "namespace Shop;\n\npublic class User\n{\n    public int Draw() => new One().Get() + new Three().Get() + new Five().Get();\n}\n");
+        Check.Equal("Five<User One<User Three<User", AlongOf(r.Repo.TrialRelease(["/User"], "r0")), "the three it uses");
+        // Worked out before, and no longer so.
+        Work(r, "User", "User.cs", "namespace Shop;\n\npublic class User\n{\n    public int Draw() => new Two().Get();\n}\n");
+        Check.Equal("Two<User", AlongOf(r.Repo.TrialRelease(["/User"], "r0")), "and the one after that");
+        Check.Equal("Two<User", AlongOf(r.Again().TrialRelease(["/User"], "r0")), "the next time as well");
+    }
+
     private static string Git_Text(TempRepo r, string release, string path) => r.Repo.Git.FilesOf(r.Repo.Store.GetRelease(release).Commit)[path];
 
     /// <summary>Whoever has only git's data puts the same releases together from the tags.</summary>

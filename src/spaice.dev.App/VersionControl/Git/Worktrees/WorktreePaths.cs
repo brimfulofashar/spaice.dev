@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Text;
+using VersionControl.Storage;
 
 namespace VersionControl.Git;
 
@@ -80,7 +81,9 @@ internal sealed class WorktreePaths
             return false;
 
         int length = (int)file.Length;
-        using var handle = File.OpenHandle(file.FullName, System.IO.FileMode.Open, FileAccess.Read, FileShare.Read);
+        Microsoft.Win32.SafeHandles.SafeFileHandle? opened = null;
+        Files.Again(() => opened = File.OpenHandle(file.FullName, System.IO.FileMode.Open, FileAccess.Read, FileShare.Read), 640);
+        using var handle = opened!;
         byte[]? rented = null;
         Span<byte> data = length <= GitObject.BufferedLimit ? stackalloc byte[length + 1] :
             (rented = ArrayPool<byte>.Shared.Rent(length + 1)).AsSpan(0, length + 1);
@@ -148,8 +151,8 @@ internal sealed class WorktreePaths
         string path = Full(name);
         if (kind == DiskKind.Directory || kind == DiskKind.Link && OperatingSystem.IsWindows() &&
             (File.GetAttributes(path) & FileAttributes.Directory) != 0)
-            Directory.Delete(path);
-        else File.Delete(path);
+            Files.Again(() => Directory.Delete(path));
+        else Files.Again(() => File.Delete(path));
     }
 
     internal Dictionary<string, GitTreeEntry> Validate(IEnumerable<GitTreeEntry> files, CancellationToken token)

@@ -1,3 +1,5 @@
+using VersionControl.Storage;
+
 namespace VersionControl.Git;
 
 /// <summary>A staged change, local edit or untracked path blocks a worktree operation.</summary>
@@ -188,7 +190,9 @@ internal sealed class WorktreeChanges(GitStore repo, WorktreePaths paths, Cancel
             paths.CheckParents(name);
             if (paths.Kind(name) == DiskKind.Directory && !Directory.EnumerateFileSystemEntries(paths.Full(name)).Any())
             {
-                Directory.Delete(paths.Full(name));
+                // A terminal may be open in it. Git leaves such a folder as well: it is empty.
+                try { Files.Again(() => Directory.Delete(paths.Full(name)), 160); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { continue; }
                 changed.Add(new GitPath(name));
             }
         }
@@ -208,8 +212,8 @@ internal sealed class WorktreeChanges(GitStore repo, WorktreePaths paths, Cancel
             }
             if (paths.Kind(name) != DiskKind.Missing) throw new GitWorktreeConflictException(name);
             if (source == null) GitStore.EnsureDirectory(paths.Full(name));
-            else if (children != null) Directory.Move(source, paths.Full(name));
-            else File.Move(source, paths.Full(name));
+            else if (children != null) Files.MoveFolder(source, paths.Full(name));
+            else Files.Again(() => File.Move(source, paths.Full(name)));
             changed.Add(new GitPath(name));
             if (children != null) changed.AddRange(children);
         }
@@ -218,6 +222,9 @@ internal sealed class WorktreeChanges(GitStore repo, WorktreePaths paths, Cancel
     public void Dispose()
     {
         _cursor.Dispose();
-        if (_created) Directory.Delete(_stage, recursive: true);
+        if (!_created) return;
+        // What had to be written is written: a leftover that something still has open is no reason to fail.
+        try { Files.Again(() => Directory.Delete(_stage, recursive: true), 640); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 }

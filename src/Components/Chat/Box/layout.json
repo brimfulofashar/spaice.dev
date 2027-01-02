@@ -1,0 +1,4 @@
+{
+  "Chat.Blade/chat": [{ "component": "Chat.Box" }],
+  "Tasks.Chat/chat": [{ "component": "Chat.Box", "with": { "only": "task", "name": "Tasks" } }]
+}

@@ -7,9 +7,11 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <Compile Remove="Samples/**;ResolveSamples/**" />
+    <Compile Remove="Samples/**;ResolveSamples/**;SettledSamples/**;RecordedSample/**" />
     <None Include="Samples/**/*" CopyToOutputDirectory="PreserveNewest" />
     <None Include="ResolveSamples/**/*" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="SettledSamples/**/*" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="RecordedSample/**/*" CopyToOutputDirectory="PreserveNewest" />
     <None Include="RrNotation/**/*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 

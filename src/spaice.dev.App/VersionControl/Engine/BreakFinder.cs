@@ -26,7 +26,7 @@ internal sealed class BreakFinder
         _store = store;
         _all = all;
         _views = views;
-        foreach (var (path, lines) in all.Lines)
+        foreach (var (path, lines) in all.Snap.Files.Keys.Order(StringComparer.Ordinal).Select(p => (p, all.LinesOf(p))))
             for (var i = 0; i < lines.Count; i++) _places.TryAdd((lines[i].Unit, all.TextAt(path, i)), (path, i));
         foreach (var s in all.Map.Symbols)
         {
@@ -64,7 +64,10 @@ internal sealed class BreakFinder
 
     /// <summary>The unit that declares a symbol; for one inside a unit (an enum constant), with its name.</summary>
     private string? KeyOf(CodeView v, Symbol s)
-        => v.UnitOf(s) is not { } own || _all.Snap.Resolve(own) is not { } u ? null : s.IsUnit ? u : u + "#" + (s.Owner is { IsUnit: true } o && o.Unit == s.Unit ? s.Name : s.Label);
+        => v.UnitOf(s) is not { } own || _all.Snap.Resolve(own) is not { } u ? null : s.IsUnit && !IsInside(v, s, own) ? u : u + "#" + (s.Owner is { IsUnit: true } o && o.Unit == s.Unit ? s.Name : s.Label);
+
+    /// <summary>A file recorded by an earlier version can be one piece where more is seen in it now: then its parts aren't the file.</summary>
+    private static bool IsInside(CodeView v, Symbol s, string unit) => s.Unit.Parent != null && v.Snap.Units.GetValueOrDefault(unit) is { Kind: "file" };
 
     private IEnumerable<string> KeysOf(CodeView v, Symbol s)
     {

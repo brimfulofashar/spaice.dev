@@ -1,0 +1,4 @@
+{
+  "Shipping.Ticked/rows": [{ "component": "Shipping.Together" }],
+  "Shipping.Releases/rows": [{ "component": "Shipping.Together", "at": 10 }]
+}

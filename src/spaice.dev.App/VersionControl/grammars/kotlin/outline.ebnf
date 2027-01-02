@@ -32,6 +32,12 @@
 <?resolve lines?>
 <?resolve hole ${ }?>
 <?resolve hole-name $?>
+<?resolve parts first second third?>
+<?resolve patterns tests?>
+<?resolve entry key value?>
+<?resolve tuples Pair Triple?>
+<?resolve function-types Supplier=:1 Callable=:1 Function=1:2 BiFunction=12:3 Consumer=1: BiConsumer=12: Predicate=1: Comparator=11:?>
+<?resolve calls invoke get apply accept test call compare?>
 <?resolve built-in minOf maxOf?>
 <?resolve built-in java javax kotlin Any Annotation Array Boolean BooleanArray Byte ByteArray Char CharArray CharSequence Collection Comparable Comparator Double?>
 <?resolve built-in DoubleArray Enum Error Exception Float FloatArray Function IllegalArgumentException IllegalStateException IndexOutOfBoundsException Int IntArray?>

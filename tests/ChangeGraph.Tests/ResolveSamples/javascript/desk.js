@@ -2,7 +2,7 @@ const { Order, RushOrder: Rush, Legacy, makeOrder } = require('./order')
 const orders = require('./order')
 
 function settle(order) {
-  order.refund() // => Order.refund?
+  order.refund() // => Order.refund
 }
 
 /** @param {Order} order */

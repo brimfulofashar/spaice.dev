@@ -120,7 +120,7 @@ Folder names are checked against Windows' rules by spaice itself, because .NET's
 | A list of all work | The top bar counts what is at work, waits, needs you or has ended, in every project. A click lists it: each task with how it is doing, what it waits for and why, with buttons to go there, open its folder or stop it. It is a drawer over the blades, which stay where they are. It closes with Esc, or when you go to a task | click the count, or `/jobs open`, `/jobs close` |
 | Work beside a feature | Icons after a feature's name say that an agent is at work there, that something waits, that something needs you, or that two tasks change the same places, with a number when there are several. Pointing at one names the tasks. A folded feature shows those of the features under it | automatic |
 | Two tasks in the same file | Said while the agents are still at work. When two open tasks change the same places, in one feature or two, both chats say so once, and it shows in the Tasks blade, the list and the top bar. Other places in the same file only show in the list. Nobody is stopped: you can stop one, or let both go on | automatic |
-| Build and test a task | spaice runs the project's build and test commands on a task's work when you ask: those set for it or, without any, the allowed ones that build or test. The agent only edits. The chat shows the command and the time so far. When one fails, a button gives the agent the end of what it said | **Test**, `/test`, `/test fix`, `stop` |
+| Build and test a task | spaice runs the project's build and test commands on a task's work when you ask: those set for it or, without any, the allowed ones that build or test. The agent only edits. The chat shows the command and the time so far. When one fails, a button gives the agent the end of what it said. While the tests of a Node project run, spaice notes what kind of value each function is given, so that what features use is known instead of guessed | **Test**, `/test`, `/test fix`, `stop` |
 | Check a feature | The same commands on everything recorded in a feature, with the features it uses, when you ask. The tree says checking, passes or fails; a failure has a button to have the last task's agent fix it | the Check button, `/check`, `/check show`, `fix`, `stop` |
 | Handing work over | An agent that needs a change in another feature asks for it. It becomes a small task there: made by the same agent when nobody works there, after the run that is going on otherwise. With unrecorded edits there and nobody at work, you choose. The first agent then goes on by itself | `/handover [go, wait, here, open, drop]` |
 | Edits that belong elsewhere | A task that changed files that mainly belong to another feature isn't recorded until you say whether they move there or stay | `/done move`, `/done here` |
@@ -191,8 +191,8 @@ Files, History, the diff, "Why it changed" and "About this file" are all in this
 | Publish features | Sends the ticked features, and what they build on, each as its own branch | `/publish`, asks first |
 | Release | Makes one tagged commit from `r0`, the ticked features and what they build on, and moves `main` to it. With a GitHub repository, it is published too | `/release <name>` |
 | Build on | Starts from an earlier release instead: everything in that one stays, ticked or not | `/release <name> on <release>` |
-| Check before releasing | Shows whether the features fit together. Two that changed the same thing are named, and Release stays off until that is settled | in the release box |
-| Build together | Puts the ticked features together as a release would have them, in a separate folder, and runs the project's build and test commands there. Nothing is released. A failure is shown and doesn't stop a release | `/build`, `/build on <release>`, `show`, `stop`, `open` |
+| Check before releasing | Shows whether the features fit together. Two that changed the same thing are named, and Release stays off until that is settled. Features that are left out although all they build on is in it are named too | in the release box |
+| Build together | Puts the ticked features together as a release would have them, in a separate folder, and runs the project's build and test commands there. Nothing is released. A failure is shown, and spaice asks before it releases those features | `/build`, `/build on <release>`, `show`, `stop`, `open` |
 | Fix features that fail together | An agent reads the features together, with the error, and says why they fail and which of them should change. You can pick another feature, go ahead or drop it. Each part becomes a task in its feature. Once those are done, you build the features together again | **Ask … to fix it**, `/build fix`, `go`, `move <number> <feature>`, `cancel` |
 | Release into a folder | Each release also goes into a new folder of its own at a place you choose, with or without GitHub: its files or, once the features have passed together, only what the build makes | `/release <name> to <folder> [with <path>, …]`, `to none` |
 | Get what others sent | Brings teammates' new features, their work in features you have too, their releases and their tasks. spaice also looks by itself when it opens and as you go, at most every ten minutes, and only once the project has been to GitHub | `/get` |
@@ -249,6 +249,7 @@ All commands: `/help` `/cd` `/ls` `/project` `/feature` `/period` `/assign` `/ta
 | Light and dark | The window follows the system's colours until light or dark is picked, which is then remembered. Both are soft: no pure white or black anywhere, the diff, the Markdown, menus and dialogs included, and all text stays easy to read | the sun or moon at the top right, `/theme light`, `dark`, `system` |
 | Text look | Inside the blades, controls are text: `[Rename]`, `[x]`, `(•) List  ( ) Tree`. A task is `[✔]` when done and `[×]` when rejected, as in `/ls`; `[x]` is for what you pick. The frames stay drawn | automatic |
 | Keyboard | Alt with the arrow keys moves a feature, F2 renames, Delete deletes after asking, Space marks a task as done, Esc stops | in the trees and the prompt |
+| Parts that stand alone | When a part of the window fails (a menu, a list, a file's diff, the prompt, a card in the chat or a dialog), it says so in its place with **Try again**, and the rest goes on. Any one can be left out, or replaced by a file of its own without a new spaice | automatic; `layout.json` or a folder `components` beside the program |
 | Picks up where you left off | What was picked, folded and typed before is kept | automatic |
 
 ### 3.11 The website
@@ -257,7 +258,7 @@ All commands: `/help` `/cd` `/ls` `/project` `/feature` `/period` `/assign` `/ta
 
 It looks like the app, with its colours, its monospace font, its blades and its marks, in light or dark. It opens as the visitor's system is set. One switch in the top bar changes the page and the app on it, and is remembered. The eight things spaice does stand beside a tree that follows the reader, and the comparison with using an agent directly is a diff. A prompt at the bottom takes commands, reached with `/`: `/ls` and `/cd` for the parts of the page, `/chat` for the window in the banner, `/theme` for light or dark, `/download`, `/guide`, `/source` and `/help`. As in the app, `;` chains them and one that fails stops the rest.
 
-The sections have no screenshots but pieces of the app that work, all with the same made-up project, a bakery's website: answer a task's plan, compare the versions of a file, tick features to publish or release, rearrange proposed features, follow the map of the code, allow commands and try them, change the agent, keep several agents busy, and make releases by picking features. Nothing is sent anywhere and no agent runs. Every click shows its command, and the prompt takes those commands too while the section is on screen. Start over puts a piece back.
+The sections have no screenshots but pieces of the app that work, all with the same made-up project, a bakery's website: answer a task's plan, compare the versions of a file, tick features to publish or release, rearrange proposed features, follow the map of the code, allow commands and try them, change the agent, keep several agents busy, and make releases by picking features. A section on git worktrees has three still drawings and a table instead: what git gives each task, and what spaice adds to it. Nothing is sent anywhere and no agent runs. Every click shows its command, and the prompt takes those commands too while the section is on screen. Start over puts a piece back.
 
 ---
 
@@ -380,6 +381,16 @@ The sections have no screenshots but pieces of the app that work, all with the s
 | 56 | Two features that change the same thing stop the release until it is settled | Owner | Accepted as it is; the release box shows it beforehand |
 | 135 | The ticked features can be built and tested together before a release, with the project's build and test commands, in a folder of their own | Owner | Each was only checked alone. This had been suggested before and not taken up |
 | 136 | A build together that fails is a warning, not a stop | Agent | Like a feature's check. Two features that change the same thing do stop a release |
+| 159 | Releasing features that failed their build together asks first | Owner | Such a release went out as a success, without a word about the build |
+| 160 | What only a feature's tests use doesn't come along in a release | Owner | One small feature took nineteen others with it, because of its tests |
+| 161 | The release box names features that are left out although all they build on is in it | Owner | Nothing in the release needs an add-on, so nobody noticed that it was missing |
+| 162 | Test files that can't be built without a left-out feature are in the release, but not in a build together | Agent | The features have to be built to be tried, and a release holds all of a feature's work |
+| 163 | ChangeGraph says a feature may use another only when the code leaves it open, also with everything the feature needs at hand | Agent | A release of spaice itself listed dozens of such guesses, nearly all wrong, and nobody finds the right one among them. Hiding them by name would hide the right ones too |
+| 164 | How well ChangeGraph reads code is measured against the language's own compiler | Agent | That showed what it misread: a page with markup in its code took a feature along that nothing used |
+| 165 | Where a language declares no types, a parameter is certain once every call of its function is known, and a guess as soon as one is not | Agent | Calling everything learned from callers a guess made most of that code uncertain. Calling it certain with one unknown call would link things that have nothing to do with each other |
+| 166 | When the user has the tests run, spaice notes what the project's functions are given, and ChangeGraph goes by it. JavaScript comes first | Owner | Without declared types, the code alone doesn't say what a framework or a file hands in. Running it does |
+| 167 | Only kinds of values and the names of fields are noted, never the values, and nothing of it leaves the computer | Agent | Tests can work with real names and addresses |
+| 168 | Noting never decides whether tests pass: what fails with it is run again without it | Agent | Adding calls to code can change it, for a test that reads a function's text or its time |
 | 140 | When features fail together, an agent can find out where to fix it. It only reads, and the user agrees to the features it names before anything is made | Owner | It knows which features were built, what was done in them and what the command said. A fix in the wrong feature would be recorded and released there |
 | 141 | The fix is made as ordinary tasks in the features themselves, and never in the folder they were put together in | Agent | A release is made from the features, so a fix made anywhere else would be lost |
 | 142 | A fix that keeps the features apart is preferred, and one that would tie two together says so first | Agent | Features that use each other are always released together |
@@ -475,9 +486,15 @@ The sections have no screenshots but pieces of the app that work, all with the s
 | 111 | `AGENTS.md` holds the rules; `CLAUDE.md`, `GEMINI.md` and Copilot's file lead to it | Owner | One place to keep current |
 | 112 | README, `AGENTS.md`, the website, the user guide and this file are brought up to date before every commit | Owner | |
 | 113 | `bin`, `obj` and `dist` are ignored | Owner | |
-| 114 | The app is made of modules, each a folder with its logic, commands, pages and tests. A module uses only those below it, and a test checks that | Owner | One class held everything the user can do, split over many files, so features built side by side kept changing the same ones |
-| 115 | A module takes part through hooks and is found when the app starts: no file lists the modules | Agreed | A list would be changed by every new feature, which is the conflict this avoids. No plug-in files, event bus or more projects: nothing needs them |
+| 114 | The app is a core with features on top, each a folder with its logic, commands, pages and tests. Within the core a folder uses only those below it, and a test checks that | Owner | One class held everything the user can do, split over many files, so features built side by side kept changing the same ones |
+| 115 | A feature takes part through hooks and is found when the app starts: no file lists the features, and each says itself where it shows | Agreed | A list would be changed by every new feature, which is the conflict this avoids |
 | 148 | All tests run with one command, in several programs at once | Agent | One after the other they need over eight minutes |
+| 153 | Every section of a blade is a feature, a project of its own that is built, left out or fails without the others. That holds for the cards and buttons in them too, and for what several of them share | Owner | A blade with a mistake in it closed the whole app, and couldn't be left out. As one project, a feature of spaice could never be released without the rest |
+| 154 | What shows tells other sections something only with a message, named `blade.component.thing.action`, and only the one that acts on it knows of it | Owner | The menu of the Features blade doesn't know that there is a tree |
+| 155 | Features are loaded by name when spaice starts. It stays one program all the same | Owner; one file: Agent | One can be taken out or added on one computer without building anything. A release as a folder of files would have ended the single download |
+| 156 | What several sections need to know, such as the picked feature, stays in the core | Agent | One that starts later couldn't have heard it in a message |
+| 157 | A feature of spaice is one folder with all of it: what shows, logic, data, commands and tests. It may use other features, and names them in its project file; what two need is a feature that both use | Owner | Each feature can then have a branch of its own, as spaice asks of the projects made with it. With the logic in the core, changing one feature meant releasing the others too. Using another is fine; having to release it because this one changed is not |
+| 158 | Each feature is a file of its own inside the program, and one beside the program is used instead | Agent | A changed feature can be handed out as that one file, and the download stays a single program |
 
 ---
 
@@ -538,8 +555,13 @@ The sections have no screenshots but pieces of the app that work, all with the s
 
 **Features and releases**
 - ChangeGraph can miss a link it can't see in the code: reflection, configuration, ids shared between files.
+- What the tests show of a project's code is noted for JavaScript and TypeScript that Node runs as written. Jest and Vitest load code their own way, so with them nothing is noted; they haven't been tried. Compiled code isn't traced back to its source either. It takes Node 18 or newer, and has only been tried with 26.
+- What tests show is kept on the computer they ran on. Two people can see different guesses until both have run them.
+- A test command that fails while this is noted runs a second time without it, and that run counts. So failing tests take about twice as long.
+- ChangeGraph guesses little where the code says what things are: in C# and Razor, and in the other languages with declared types. In JavaScript, Python, PHP, Lua, R, PowerShell and Bash it goes by who calls what. Where a value comes from a framework, a file or a caller that it can't see, a release can still list features that it may not use at all.
 - When a newer ChangeGraph reads a file better than the one that recorded it, the first edit of that file lists more changes than were made. Nothing is lost, but two features that both do this to one file get a conflict.
 - Two features that work alone can still break each other. **Build together** finds that before a release, but only when you press it, and only as far as the project's commands test it.
+- A release without some features can hold tests that don't build, because they use one that was left out. The release box names them, and Build together leaves them out.
 - Fixing features that fail together has only been tested with a stand-in for the agent. The agent can't run the build on them itself. Whether its fix helped shows when you build them together again.
 - A release that has been made can't be put into a folder later.
 - A feature that a teammate deleted on GitHub stays in your project until you delete it there too.
@@ -562,6 +584,11 @@ The sections have no screenshots but pieces of the app that work, all with the s
 - Projects from v1.4.0 or earlier start afresh.
 
 **The program**
+- A feature can be handed out alone only while what others call in it stays as it was. When that changes, those that use it have to come with it, and a change to the core needs the whole program.
+- Without a feature that others use, those are gone too. Without the one that runs agents (`Tasks.Runs`), for example, there is little left but the window.
+- A component put beside the program stays in use after spaice is updated, until it is taken out. One made for another version may not work.
+- The top bar, the message bar and the question before something is deleted are part of the window, not components. A mistake in those, or in the engine, can still close the app.
+- An error in a component is kept there when it comes from drawing, a click or a message. One from work it left running in the background isn't.
 - In a project with thousands of files the window still stops for a moment: 2 to 3 seconds when the project opens or a new task starts (measured with 1,600 files). Marking a task as done takes several seconds there. The window stays free, but the project takes no prompts until it is recorded.
 - Releases are for 64-bit Windows only, and the program isn't signed, so Windows may warn about it.
 - Changes in binary files can't be shown.

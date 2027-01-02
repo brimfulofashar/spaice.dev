@@ -124,6 +124,22 @@ Somebody has changed the file in the other feature since your task began, so you
 
 After an update, spaice may read the parts of a file better than before. The first time a task changes such a file, **Why it changed** can also list parts that were there already. Nothing is lost, and it happens once per file in a feature. If two features do it with the same file, their release may show a conflict.
 
+### "Features.Tree stopped working", or another part of the window
+
+Something went wrong in that part only, and the rest of the window goes on. The message says what. Press **Try again** to show the part again. While it is away, the commands still work, for example `/feature new <name>`, `/cd <feature>` and `/project open <folder>`. If it is the prompt itself (`Chat.Prompt`), the buttons still work. A dialog says it in the middle of the window, at the top: type `/project cancel` to drop what it was open for, then press **Try again**.
+
+If it keeps happening, you can leave the blade out until it is fixed. Close spaice, put a file named `layout.json` with this in it beside the program, and open spaice again:
+
+```json
+{ "features": [] }
+```
+
+For another blade, write `chat`, `projects`, `tasks` or `changes` instead of `features`. To leave out only a part of a blade, name its place there: `{ "Features.Blade/tree": [] }` leaves out the tree. Delete the file to have everything back.
+
+### Something "isn't here", or "isn't in this copy of spaice"
+
+Your copy of spaice was made without that part, or has one made for another version. Everything that doesn't need it works. If there is a folder `components` beside the program, take it away and open spaice again. Otherwise, download spaice again to have all of it.
+
 ### The window stops for a few seconds
 
 In a project with thousands of files, opening it and starting a task can take a few seconds each. Wait a moment: nothing is lost.
@@ -183,6 +199,14 @@ It's still in your project's folder. Press **Try again** in the bar. If you've c
 ### Something is missing from a release
 
 A release holds only what you ticked and what that needs. Tick the missing feature too and release again under a new name. If the feature was needed by one you ticked, spaice couldn't see the link in the code: keep ticking both.
+
+### "The tests of … also use …, which is not in it"
+
+The release works without that feature, but some of its tests don't build. Tick the feature too if you want to run them.
+
+### "Release … as it is?"
+
+These features failed when you last [built them together](Publishing-and-releasing.md#build-the-features-together-first). Press **Cancel** and then **Show** to see why, or **Release anyway**.
 
 ## Start clean, or keep a copy
 

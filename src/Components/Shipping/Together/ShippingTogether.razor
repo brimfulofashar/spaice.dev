@@ -1,0 +1,9 @@
+@using spaice.dev.Features
+@inherits SpaiceComponent
+@inject Picks Picks
+@inject Solutions Solutions
+@* Builds the ticked features together, as a release would have them. *@
+@if (Solutions.Proj(Data.U.Project) is { } p)
+{
+    <TogetherRow Project="p" On="@Picks.Below(p)" />
+}

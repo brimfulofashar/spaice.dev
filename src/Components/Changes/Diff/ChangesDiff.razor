@@ -1,0 +1,115 @@
+@using spaice.dev.App.Controls
+@inherits SpaiceComponent
+@inject Blades Blades
+@inject CommandLog CommandLog
+@inject Navigation Navigation
+@inject TaskChanges TaskChanges
+@* The diff of the picked version of the picked file. *@
+@if (TaskChanges.History() is { } hv)
+{
+    var file = Data.U.File!;
+    var sel = hv.Sel;
+    var old = hv.Old;
+    var (selBefore, selAfter) = TaskChanges.TextsOf(sel);
+    var after = selAfter ?? "";
+    var before = (old is not null ? TaskChanges.TextsOf(old).After : selBefore) ?? "";
+    var (pl, mi) = TaskChanges.LineStat(before, after);
+    var binary = TaskChanges.BinaryNote(selBefore is null && old is null ? null : before, selAfter, file);
+    var compared = Cap(TaskChanges.NameOf(sel)) + " compared with " + (old is not null ? TaskChanges.NameOf(old) : selBefore is null ? "nothing (the file was new)" : "the file before it");
+    var options = CompareOptions(hv);
+    var diffOpen = !(Data.U.ContextShut.TryGetValue("diff", out var diffShut) && diffShut);
+    @* The diff folds like the two Markdown cards. Its heading carries the line counts; the file and the version it is
+       compared with share one row, and the two pairs of view switches have the next. *@
+    <Expander Classes="card diff" IsExpanded="@diffOpen" IsExpandedChanged='v => Blades.SetContextShut("diff", v != true)' Header="@(new DiffHeading(compared, pl, mi, binary is not null))">
+        <ChildContent>
+            <StackPanel>
+                <StackPanel Margin="@(new A.Thickness(10, 8))" Spacing="8">
+                    <DockPanel Classes="diff-bar">
+                        <ComboBox T="CompareOption" DockPanel.Dock="@AC.Dock.Right" ItemsSource="@options" SelectedIndex="@SelectedOption(options, hv)"
+                                  MinWidth="150" MaxWidth="240" Margin="@(new A.Thickness(6, 0, 0, 0))"
+                                  ToolTip.Tip="The version this one is compared with" AutomationProperties.Name="Compared with"
+                                  OnSelectionChanged="e => Compare(e)" />
+                        <Badge Act="@sel.Act" />
+                        <TextBlock Classes="path" Text="@file" VerticalAlignment="VerticalAlignment.Center" ToolTip.Tip="@file" />
+                    </DockPanel>
+                    @* How the diff is shown: two pairs of switches, on a row of their own. *@
+                    <WrapPanel ItemSpacing="16" LineSpacing="4">
+                        <StackPanel Orientation="Orientation.Horizontal">
+                            <RadioButton Classes="seg" ToolTip.Tip="Side by side: the old text on the left, the new on the right" AutomationProperties.Name="Side by side"
+                                          IsChecked="@(!Data.U.InlineDiff)" OnClick='() => { CommandLog.Echo("/diffview side"); Blades.SetInlineDiff(false); }'><Icon Of="Icons.SideBySide" Text="Side by side" /></RadioButton>
+                            <RadioButton Classes="seg" ToolTip.Tip="Inline: one column, each change's removed lines before its added ones" AutomationProperties.Name="Inline"
+                                          IsChecked="@Data.U.InlineDiff" OnClick='() => { CommandLog.Echo("/diffview inline"); Blades.SetInlineDiff(true); }'><Icon Of="Icons.Inline" Text="Inline" /></RadioButton>
+                        </StackPanel>
+                        <StackPanel Orientation="Orientation.Horizontal">
+                            <RadioButton Classes="seg" ToolTip.Tip="Changes only: unchanged lines away from a change fold away" AutomationProperties.Name="Changes"
+                                          IsChecked="@(!Data.U.WholeFile)" OnClick='() => { CommandLog.Echo("/diffview changes"); Blades.SetWholeFile(false); }'><Icon Of="Icons.ChangesOnly" Text="Changes" /></RadioButton>
+                            <RadioButton Classes="seg" ToolTip.Tip="Whole file: every line" AutomationProperties.Name="Whole file"
+                                          IsChecked="@Data.U.WholeFile" OnClick='() => { CommandLog.Echo("/diffview whole"); Blades.SetWholeFile(true); }'><Icon Of="Icons.WholeFile" Text="Whole file" /></RadioButton>
+                        </StackPanel>
+                    </WrapPanel>
+                    @if (binary is not null)
+                    {
+                        <TextBlock Classes="muted" TextWrapping="TextWrapping.Wrap" Text="@($"A binary file ({binary}): its contents can't be shown as lines.")" />
+                    }
+                    else if (old is not null && pl + mi == 0)
+                    {
+                        <TextBlock Classes="muted" Text="The two versions are the same." />
+                    }
+                    @if (selAfter is null && selBefore is null && old is null)
+                    {
+                        <TextBlock Classes="muted" Text="Deleted, with no earlier version to show." />
+                    }
+                </StackPanel>
+                <Border Margin="@(new A.Thickness(10, 0, 10, 10))" IsVisible="@(binary is null)">
+                    <TextDiff OldText="@(binary is null ? before : "")" NewText="@(binary is null ? after : "")" WrapLines="false" View="@(Data.U.InlineDiff ? DiffView.Inline : DiffView.SideBySide)"
+                              HideUnchangedLines="@(!Data.U.WholeFile)" ContextLines="3" />
+                </Border>
+            </StackPanel>
+        </ChildContent>
+    </Expander>
+}
+
+@code {
+    /// <summary>An entry of "Compared with": null for the version before the picked one.</summary>
+    public sealed record CompareOption(string? Id, string Text)
+    {
+        public override string ToString() => Text;
+    }
+
+    System.Collections.Immutable.ImmutableList<CompareOption> _options = [];
+
+    /// <summary>
+    /// The entries of "Compared with". The same list is kept while its entries are the same: a new list makes the
+    /// ComboBox re-select, and the selection event renders the blade again, which would build another list.
+    /// </summary>
+    System.Collections.Immutable.ImmutableList<CompareOption> CompareOptions(HistoryView hv)
+    {
+        var list = new List<CompareOption> { new(null, "The version before it") };
+        for (var i = 0; i < hv.Shown.Count; i++)
+        {
+            if (i == hv.Selected) continue;
+            var x = hv.Shown[i];
+            list.Add(new CompareOption(x.Id, Cap(TaskChanges.NameOf(x))));
+        }
+        if (!list.SequenceEqual(_options)) _options = [.. list];
+        return _options;
+    }
+
+    int SelectedOption(System.Collections.Immutable.ImmutableList<CompareOption> options, HistoryView hv)
+    {
+        if (Data.U.Compare is null || hv.Compared < 0) return 0;
+        var id = hv.Shown[hv.Compared].Id;
+        var i = options.FindIndex(o => o.Id == id);
+        return i < 0 ? 0 : i;
+    }
+
+    void Compare(AC.SelectionChangedEventArgs e)
+    {
+        if (e.AddedItems.Count == 0 || e.AddedItems[0] is not CompareOption o) return;
+        if (o.Id == Data.U.Compare) return;
+        var hv = TaskChanges.History();
+        var at = o.Id is null || hv is null ? -1 : hv.Shown.FindIndex(v => v.Id == o.Id);
+        CommandLog.Echo(at < 0 ? "/compare before" : "/compare " + (at + 1));
+        Navigation.SetCompare(o.Id);
+    }
+}

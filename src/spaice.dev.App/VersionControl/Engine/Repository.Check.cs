@@ -65,6 +65,7 @@ public sealed partial class Repository
     private FeatureCheckReport Check(Dictionary<string, HashSet<string>> sets, HashSet<string>? release, Snapshot combined)
     {
         var names = sets.Keys.ToList();
+        using var _ = KeepCode();
         // Only what a feature has itself was changed by it.
         var shared = SharedEdits(names.ToDictionary(n => n, n => Ancestry(Store.GetFeature(n)).SelectMany(f => f.Changes).ToHashSet()), combined);
         var parts = sets.Select(s => (Name: (string?)s.Key, Set: s.Value)).ToList();
@@ -82,7 +83,7 @@ public sealed partial class Repository
                 var all = group.Count == parts.Count ? combined : _materializer.Combine(group.SelectMany(p => p.Set).ToHashSet());
                 var snaps = group.Select(p => (p.Name, Snap: _materializer.Build(p.Set))).Prepend((Name: null, Snap: all)).ToList();
                 var differ = all.ChangeSet.Where(c => group.Any(p => !p.Set.Contains(c))).Select(Store.GetChange).ToList();
-                var views = CodeView.Read(snaps, Touched(differ, snaps.Select(s => s.Snap).ToList()), Languages, SnapshotCache.CodeOf(Store, Languages));
+                var views = CodeView.Read(snaps, Touched(differ, snaps.Select(s => s.Snap).ToList()), Languages, Code);
                 var found = new BreakFinder(Store, views[0], views.Skip(1).ToList()).Find();
                 Keep(group, found);
                 breaks.AddRange(found);
@@ -102,7 +103,7 @@ public sealed partial class Repository
 
     /// <summary>Names what a group of features was when it was checked: none of it can change without another name.</summary>
     private string CheckPath(List<(string? Name, HashSet<string> Set)> group)
-        => Path.Combine(Store.CacheDir, SnapshotCache.VersionOf(Languages), "checks", Hashing.Sha256(string.Join("\n", group.Select(p => p.Name + " " + SnapshotCache.KeyOf(p.Set)).Order(StringComparer.Ordinal).Concat(Store.Resolutions().Select(r => r.Id))))[..32] + ".json");
+        => Path.Combine(Store.CacheDir, SnapshotCache.VersionOf(Languages), "checks", Hashing.Sha256(string.Join("\n", group.Select(p => p.Name + " " + SnapshotCache.KeyOf(p.Set)).Order(StringComparer.Ordinal).Concat(Store.Resolutions().Select(r => r.Id)).Append(SnapshotCache.SeenOf(Store))))[..32] + ".json");
 
     private List<FeatureBreak>? Known(List<(string? Name, HashSet<string> Set)> group)
     {
@@ -140,7 +141,7 @@ public sealed partial class Repository
         var common = new HashSet<string>(parts[0].Set);
         foreach (var p in parts.Skip(1)) common.IntersectWith(p.Set);
         var before = _materializer.Build(common);
-        var cache = SnapshotCache.CodeOf(Store, Languages);
+        var cache = Code;
         var views = new[] { combined, before }.Select(s => CodeView.Outline(s, Languages, cache)).ToList();
 
         // A method that only got another body is to everyone else what it was.
@@ -280,16 +281,25 @@ internal sealed class CodeView
     public string? Name;
     public Snapshot Snap = null!;
     public CodeMap Map = null!;
-    public readonly Dictionary<string, List<(string Unit, int Line)>> Lines = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, List<(string Unit, int Line)>> _lines = new(StringComparer.Ordinal);
+
+    /// <summary>What each line of a file belongs to. Worked out when somebody asks: of most files nobody does.</summary>
+    public List<(string Unit, int Line)> LinesOf(string path)
+    {
+        if (_lines.TryGetValue(path, out var map)) return map;
+        _lines[path] = map = new List<(string, int)>();
+        if (Snap.Files.ContainsKey(path)) Snap.Render(path, map);
+        return map;
+    }
 
     public string? UnitAt(string path, int line)
-        => Lines.TryGetValue(path, out var map) && line >= 0 && line < map.Count ? map[line].Unit : null;
+        => LinesOf(path) is var map && line >= 0 && line < map.Count ? map[line].Unit : null;
 
     /// <summary>The unit that declares a symbol; for a file, the file.</summary>
     public string? UnitOf(Resolve.Symbol s) => s.IsFile ? Snap.Files.GetValueOrDefault(s.File) : UnitAt(s.File, s.Line);
 
     public string TextAt(string path, int line)
-        => UnitAt(path, line) is { } u && Lines[path][line].Line is var own && Own(u) is var text && own < text.Count ? text[own].Trim() : "";
+        => UnitAt(path, line) is { } u && LinesOf(path)[line].Line is var own && Own(u) is var text && own < text.Count ? text[own].Trim() : "";
 
     private Dictionary<ParsedUnit, string>? _fileOf;
 
@@ -310,13 +320,7 @@ internal sealed class CodeView
     {
         var view = new CodeView { Snap = snap };
         var files = snap.Files.Keys.OrderBy(p => p, StringComparer.Ordinal).AsParallel().AsOrdered().Select(p => CodeMap.Read(p, snap.Render(p), languages, cache)).ToList();
-        string? UnitOf(Resolve.Symbol s)
-        {
-            // Only looked at in the files that were changed.
-            if (!s.IsFile && !view.Lines.ContainsKey(s.File)) snap.Render(s.File, view.Lines[s.File] = new List<(string, int)>());
-            return view.UnitOf(s);
-        }
-        return (snap, CodeMap.Prepare(files, cache), UnitOf);
+        return (snap, CodeMap.Prepare(files, cache), view.UnitOf);
     }
 
     /// <summary>
@@ -328,21 +332,14 @@ internal sealed class CodeView
     public static List<CodeView> Read(List<(string? Name, Snapshot Snap)> versions, (HashSet<string> Units, HashSet<string> Files) touched, LanguageRegistry languages, CodeCache cache, bool loose = false)
     {
         var views = versions.Select(v => new CodeView { Name = v.Name, Snap = v.Snap }).ToList();
-        var texts = new List<List<(string Path, string Text)>>();
-        foreach (var v in views)
-        {
-            var files = new List<(string, string)>();
-            foreach (var path in v.Snap.Files.Keys.OrderBy(p => p, StringComparer.Ordinal))
-                files.Add((path, v.Snap.Render(path, v.Lines[path] = new List<(string, int)>())));
-            texts.Add(files);
-        }
+        var texts = views.Select(v => v.Snap.Files.Keys.OrderBy(p => p, StringComparer.Ordinal).AsParallel().AsOrdered().Select(path => (Path: path, Text: v.Snap.Render(path))).ToList()).ToList();
         var parsed = texts.SelectMany(t => t).Distinct().ToList().AsParallel().Select(f => (f, CodeMap.Read(f.Path, f.Text, languages, cache))).ToList().ToDictionary(x => x.f, x => x.Item2);
         var projects = new Project[views.Count];
-        Parallel.For(0, views.Count, i => projects[i] = CodeMap.Prepare(texts[i].Select(f => parsed[f]), i == 0 ? cache : null));
+        Parallel.For(0, views.Count, i => projects[i] = CodeMap.Prepare(texts[i].Select(f => parsed[f]), i == 0 ? cache : null, cache.Seen));
 
         // The same files in every version: what one of them would not say could not be told from what is gone.
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        for (var i = 0; i < views.Count; i++) names.UnionWith(projects[i].About(projects[i].Symbols.Where(s => views[i].UnitOf(s) is { } u && touched.Units.Contains(u))));
+        if (touched.Units.Count > 0) for (var i = 0; i < views.Count; i++) names.UnionWith(projects[i].About(projects[i].Symbols.Where(s => views[i].UnitOf(s) is { } u && touched.Units.Contains(u))));
         var wanted = new HashSet<string>(touched.Files, StringComparer.Ordinal);
         foreach (var p in projects) wanted.UnionWith(p.FilesSaying(names));
         // And what pages, scripts and style sheets say of each other: file names, classes, ids.

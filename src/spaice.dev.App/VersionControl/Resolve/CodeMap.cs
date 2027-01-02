@@ -273,7 +273,7 @@ public sealed class CodeMap
 
     /// <summary>Reads a file for the map.</summary>
     public static ParsedFile Read(string path, string text, LanguageRegistry registry, CodeCache? cache = null)
-        => registry.ForText(path, text) is { } language && cache?.Get(path, text, language) is { } known ? known : UnitExtractor.Parse(path, text, registry.ForText(path, text));
+        => registry.ForText(path, text) is var language && cache != null ? cache.Read(path, text, language, () => UnitExtractor.Parse(path, text, language)) : UnitExtractor.Parse(path, text, language);
 
     public static CodeMap Build(IEnumerable<ParsedFile> files, IReadOnlySet<string>? only = null, CodeCache? cache = null)
     {
@@ -283,10 +283,10 @@ public sealed class CodeMap
     }
 
     /// <summary>Everything but the links.</summary>
-    internal static Project Prepare(IEnumerable<ParsedFile> files, CodeCache? cache = null)
+    internal static Project Prepare(IEnumerable<ParsedFile> files, CodeCache? cache = null, SeenTypes? seen = null)
     {
         var all = files.ToList();
-        var project = new Project(all, cache);
+        var project = new Project(all, cache, seen);
         cache?.Save(all);
         project.Prepare();
         return project;

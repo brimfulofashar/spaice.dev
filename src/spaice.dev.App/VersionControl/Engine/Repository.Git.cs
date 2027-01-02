@@ -463,9 +463,10 @@ public sealed partial class Repository
     /// A git tree of a snapshot. What a unit does not say (whether a file can be run) is taken from the commits it is
     /// made of: the first, unless one of the others has it differently.
     /// </summary>
-    private string TreeOf(Snapshot snap, IReadOnlyList<string> madeOf)
+    private string TreeOf(Snapshot snap, IReadOnlyList<string> madeOf, IReadOnlyList<string>? without = null)
     {
         var files = FilesOf(snap, madeOf);
+        foreach (var path in without ?? []) files.Remove(path);
         var known = madeOf.Select(Git.FilesOf).SelectMany(f => f.Entries.Select(e => e.Value.Id)).ToHashSet(StringComparer.Ordinal);
         foreach (var (_, file) in files.Entries) if (file.Read != null && !known.Contains(file.Id)) Git.WriteBlob(file.Read());
         return Git.WriteTree(files);

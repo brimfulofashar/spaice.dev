@@ -1,0 +1,75 @@
+@inherits SpaiceComponent
+@inject CommandLog CommandLog
+@inject Conversation Conversation
+@inject Navigation Navigation
+@inject Places Where
+@inject TaskBook TaskBook
+@inject Tree Tree
+@inject Workers Workers
+@* What was said and done in the chat's place. It is always in a place, as a shell is in a folder: what happened there shows in full, what happened a level below
+   shows as prompts and answers, and anything deeper as a line (see Conversation.Chat). After it come the cards: what goes on, and what needs an answer.
+   With "only": "task" it shows only the picked task, not the features' or the project's work: the chat under the tasks. *@
+@{
+    var view = Conversation.Chat(TaskOnly);
+    _stamp = view.Stamp;
+    var N = Tree.Node(Data.U.Node);
+    var T = TaskBook.Task(Data.U.Task);
+}
+<ScrollViewer @ref="_messages">
+    <StackPanel Margin="@(new A.Thickness(10, 4))" Spacing="6">
+        @if (view.Earlier > 0)
+        {
+            <Button Classes="ghost" HorizontalAlignment="HorizontalAlignment.Left" OnClick="Conversation.ShowEarlier" ToolTip.Tip="Show more of what happened here before (/more)"><TextBlock Text="@($"{view.Earlier} earlier")" /></Button>
+        }
+        @if (T is null && (TaskOnly || !view.Blocks.Any(b => b.Task is not null)))
+        {
+            <TextBlock Classes="empty" Text="@(N is { IsTrunk: false } ? $"Type what needs doing, for example “Add a banner to the home page”. Sending it starts a task in {N.Name}, and {Workers.CurrentAgent.InText} makes the changes in the task's own folder. Mark the task as done to record them in the feature." : N is not null ? $"Ask {Workers.CurrentAgent.InText} about the project, for example “How do orders reach the kitchen?” or “Which features does it have?”. It reads the code and answers; nothing changes. /{N.Feature} holds the releases: pick a feature to start work in it." : "Pick a feature first, or type /cd to go to one. /help lists the commands.")" />
+        }
+        else if (T is { Messages.Count: 0 })
+        {
+            <TextBlock Classes="empty" Text="@($"No prompts yet. What you send goes to {Workers.CurrentAgent.InText}, which changes the solution's files for this task.")" />
+        }
+        @foreach (var block in view.Blocks)
+        {
+        if (block.Feature is { } place)
+        {
+            var node = block.Node;
+            <Button Classes="goto place" ToolTip.Tip="@($"Go to this feature (/cd {place})")" OnClick='() => { CommandLog.Echo("/cd " + place); Navigation.SelectNode(node); }'><TextBlock Text="@place" /></Button>
+        }
+        if (block.Depth > 0)
+        {
+            <ShortBlock Data="Data" Block="block" />
+            continue;
+        }
+            <Entries Data="Data" Block="block" />
+        }
+        <ComponentPlace Name="cards" Data="Data" />
+    </StackPanel>
+</ScrollViewer>
+
+@code {
+    Blazonia.Components.ScrollViewer? _messages;
+    AC.ScrollViewer? _followed;
+    (int, long, int) _stamp;
+    (Place, (int, long, int))? _shown;
+
+    bool TaskOnly => With.GetValueOrDefault("only") == "task";
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (_messages?.NativeControl is not { } sv) return;
+        // A longer prompt, its list of completions and the line about work elsewhere take their room from the messages: at the end, stay there.
+        if (sv != _followed) (_followed = sv).ScrollChanged += (_, e) =>
+        {
+            var wasAtEnd = sv.Offset.Y - e.OffsetDelta.Y + sv.Viewport.Height - e.ViewportDelta.Y >= sv.Extent.Height - e.ExtentDelta.Y - 8;
+            if (e.ViewportDelta.Y < 0 && wasAtEnd) GoToEnd(sv);
+        };
+        // Show the newest line in another place, and when something was added at the end. Cards add to the end, too.
+        var shown = (Where.Place, _stamp);
+        if (shown == _shown && sv.Offset.Y + sv.Viewport.Height < sv.Extent.Height - 8) return;
+        _shown = shown;
+        GoToEnd(sv);
+    }
+
+    static void GoToEnd(AC.ScrollViewer sv) => Avalonia.Threading.Dispatcher.UIThread.Post(sv.ScrollToEnd, Avalonia.Threading.DispatcherPriority.Background);
+}

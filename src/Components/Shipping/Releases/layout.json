@@ -1,0 +1,4 @@
+{
+  "Shipping.Ticked/buttons": [{ "component": "Shipping.Releases", "at": 20, "with": { "show": "button" } }],
+  "Shipping.Ticked/naming": [{ "component": "Shipping.Releases" }]
+}

@@ -1,0 +1,4 @@
+{
+  "dialogs": [{ "component": "Features.Role", "at": 20 }],
+  "Features.Menu/buttons": [{ "component": "Features.Role", "at": 20, "with": { "show": "button" } }]
+}

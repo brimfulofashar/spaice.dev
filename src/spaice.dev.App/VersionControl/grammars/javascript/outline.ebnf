@@ -85,15 +85,18 @@ declaration
 function_declaration
          ::= 'async'? 'function' '*'? binding_identifier formal_parameters function_body
 
-/** const Order = class { … }: the class has the variable's name.
+/** const Order = class { … }, const Paid = Base => class extends Base { … }: the class has the variable's name.
     @unit class @name binding_identifier @container */
 named_class_expression
-         ::= ( 'const' | 'let' | 'var' ) binding_identifier '=' 'class' class_name? class_heritage? class_body statement_end
+         ::= ( 'const' | 'let' | 'var' ) binding_identifier '=' class_maker* 'class' class_name? class_heritage? class_body statement_end
 
-/** module.exports = class Order { … }
+/** module.exports = class Order { … }, module.exports = Base => class Paid extends Base { … }
     @unit class @name binding_identifier @container */
 assigned_class
-         ::= ( identifier_name '.' )+ identifier_name '=' ( identifier_name ( '.' identifier_name )* '=' )* 'class' binding_identifier class_heritage? class_body ';'?
+         ::= ( identifier_name '.' )+ identifier_name '=' ( identifier_name ( '.' identifier_name )* '=' )* class_maker* 'class' binding_identifier class_heritage? class_body ';'?
+
+class_maker
+         ::= ( Identifier | formal_parameters ) '=>'
 
 class_name
          ::= Identifier - reserved_word

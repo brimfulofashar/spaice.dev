@@ -1,0 +1,16 @@
+@inherits SpaiceComponent
+@inject Blades Blades
+@inject CommandLog CommandLog
+@inject Navigation Navigation
+@inject Solutions Solutions
+@* The Features blade: a frame with places for its menu, tree and footer. What shows there is in layout.json, and what they tell each other doesn't concern it. *@
+<BladeFrame Data="Data" Title="Features" Sub="@(Solutions.Proj(Data.U.Project) is { } p ? "In " + p.Name : null)" Width="330" MinWidth="240" Fills="@(Blades.FillingBlade == Blade.Features)"
+            OnClose='() => { CommandLog.Echo("/close features"); Navigation.SelectProject(null); }'>
+    <Actions><ComponentPlace Of="Places" Name="menu" Data="Data" /></Actions>
+    <ChildContent>
+        <DockPanel>
+            <StackPanel DockPanel.Dock="@AC.Dock.Bottom"><ComponentPlace Of="Places" Name="footer" Data="Data" /></StackPanel>
+            <Border><ComponentPlace Of="Places" Name="tree" Data="Data" /></Border>
+        </DockPanel>
+    </ChildContent>
+</BladeFrame>

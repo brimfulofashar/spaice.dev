@@ -23,6 +23,11 @@
 <?resolve test is?>
 <?resolve hole ${ }?>
 <?resolve hole-name $?>
+<?resolve parts $1 $2 $3 $4 $5 $6?>
+<?resolve patterns typed?>
+<?resolve entry key value?>
+<?resolve written-functions Function?>
+<?resolve calls call?>
 <?resolve built-in ArgumentError AssertionError BigInt Comparable ConcurrentModificationError DateTime Deprecated Duration Enum Error Exception Expando FormatException?>
 <?resolve built-in Function Future Invocation Iterable Iterator List Map MapEntry Match NoSuchMethodError Null Object Pattern RangeError RegExp RegExpMatch RuneIterator?>
 <?resolve built-in Runes Set Sink StackTrace StateError Stopwatch Stream String StringBuffer StringSink Symbol Type TypeError UnimplementedError UnsupportedError Uri?>

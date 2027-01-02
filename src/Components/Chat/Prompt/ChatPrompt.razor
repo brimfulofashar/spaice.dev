@@ -1,0 +1,226 @@
+@using System.Collections.Immutable
+@inherits SpaiceComponent
+@inject Activity Activity
+@inject CommandList CommandList
+@inject Completion Completion
+@inject Drafts Drafts
+@inject Hooks Hooks
+@inject Places Where
+@inject PromptLine PromptLine
+@inject TaskBook TaskBook
+@inject Tree Tree
+@* The prompt. Plain text goes to the agent, /commands to spaice (or the agent's own), !commands run allowed commands. With a "name" it is another prompt than the Chat blade's, with a draft of its own. *@
+@{
+    Enter();
+    var N = Tree.Node(Data.U.Node);
+    var T = TaskBook.Task(Data.U.Task);
+    var canChat = PromptLine.PromptBlocked() is null;
+    var draft = Draft;
+    var command = draft.TrimStart().StartsWith('/') || draft.TrimStart().StartsWith('!');
+    var suggestions = Shown(draft);
+    var running = T is not null && Activity.IsRunning(T.Id);
+}
+<DockPanel>
+    @if (suggestions.Count > 0)
+    {
+        <Border DockPanel.Dock="@AC.Dock.Top" Classes="suggest">
+            <StackPanel Spacing="1">
+                @{ var first = Math.Max(0, Math.Min(_pick - (Rows - 1), suggestions.Count - Rows)); }
+                @for (var k = first; k < Math.Min(suggestions.Count, first + Rows); k++)
+                {
+                    var x = suggestions[k];
+                    @* Not focusable: a click takes the entry and the keyboard stays in the box. *@
+                    <Button Classes="@(k == _pick ? "sugg on" : "sugg")" Focusable="false" OnClick="() => Take(x)">
+                        <DockPanel>
+                            @if (x.From.Length > 0)
+                            {
+                                <Border DockPanel.Dock="@AC.Dock.Right" Classes="@("tag " + x.From)"><TextBlock Text="@x.From" /></Border>
+                            }
+                            <TextBlock Classes="mono" TextTrimming="TextTrimming.CharacterEllipsis"
+                                       Text="@(x.Help.Length > 0 ? $"{x.Label}   {x.Help}" : x.Label)" />
+                        </DockPanel>
+                    </Button>
+                }
+                <TextBlock Classes="meta" Text="@((suggestions.Count <= Rows ? "" : _pick >= 0 ? $"{_pick + 1} of {suggestions.Count} · " : $"{suggestions.Count} in all · ") + "↑ ↓ choose · Tab or Enter takes it · Esc hides the list")" />
+            </StackPanel>
+        </Border>
+    }
+    <TextBlock DockPanel.Dock="@AC.Dock.Top" Classes="ps" TextTrimming="TextTrimming.CharacterEllipsis"
+               Text="@(_search is not null ? $"search history: “{_search}”  (Ctrl+R for older, Esc to stop)" : PromptLine.PromptPath + " ›")" />
+    @if (running || Hooks.Of<IStops>().Any(x => x.IsShown))
+    {
+        <Button DockPanel.Dock="@AC.Dock.Right" Classes="send" ToolTip.Tip="Stop it (/stop or Esc). What the agent already changed stays in the folder" OnClick="Stop"><Icon Of="Icons.Dismiss" Text="Stop" /></Button>
+    }
+    else
+    {
+        <Button DockPanel.Dock="@AC.Dock.Right" Classes="send" ToolTip.Tip="Send (Enter): a prompt starts a task or adds to the picked one; /help lists the commands" IsEnabled="@(canChat || command)" OnClick="Send"><Icon Of="Icons.Send" Text="Send" /></Button>
+    }
+    <TextBox @ref="_input" Classes="chat-in" Text="@draft" TextChanged="Typed" AcceptsReturn="true" TextWrapping="TextWrapping.Wrap"
+             PlaceholderText="@Placeholder(N, T)" />
+</DockPanel>
+
+@code {
+    Blazonia.Components.TextBox? _input;
+    bool _keysHooked;
+    Place _place;
+    // Going through the history: the entry shown (-1: none), what was typed before, the Ctrl+R term, the text last put in the box.
+    int _hist = -1;
+    string? _stash, _search, _set;
+    // The completion list: the entry chosen with ↑ ↓ (-1: none), and the text it was hidden for with Esc.
+    int _pick = -1;
+    string? _hidden;
+    const int Rows = 8;
+
+    /// <summary>The completions shown for what's typed: none once Esc hid them, until the text changes.</summary>
+    List<Suggestion> Shown(string text) => text == _hidden ? [] : Completion.Suggest(text);
+
+    /// <summary>Puts a completion in the box (a click, or Tab or Enter on the chosen one); the keyboard stays there.</summary>
+    void Take(Suggestion x)
+    {
+        _pick = -1;
+        if (_input?.NativeControl is not AC.TextBox box) return;
+        Put(box, x.Insert);
+        box.Focus();
+    }
+
+    /// <summary>Which chat this is: each keeps what is typed in it. The Chat blade's own is the one the keyboard goes to.</summary>
+    string Name => With.GetValueOrDefault("name") ?? "Chat";
+
+    protected override void OnInitialized()
+    {
+        if (Name == "Chat") On(WindowMessages.FocusPrompt, _ => _input?.NativeControl?.Focus());
+    }
+
+    string Draft
+    {
+        get => Drafts.DraftOf(Name);
+        set => Drafts.KeepDraft(Name, value);
+    }
+
+    /// <summary>In another place the box holds that place's draft: going through the history or a list doesn't go on there.</summary>
+    void Enter()
+    {
+        if (_place == Where.Place) return;
+        _place = Where.Place;
+        _hist = _pick = -1;
+        _search = _stash = _hidden = null;
+    }
+
+    string Placeholder(FeatureNode? n, WorkTask? t)
+        => t is { Rejected: true } ? $"This {TaskBook.KindOf(t)} was rejected. Mark it as not done to go on with it."
+            : t is { Done: true } ? $"This {TaskBook.KindOf(t)} is done. Mark it as not done to add to it."
+            : Hooks.Asks(t) is { } asks ? asks
+            : t is { Queued: not null } ? (t.AskedBy is null ? "This task waits for its turn in the plan." : "This change hasn't been begun yet.")
+            : t is not null && TaskBook.IsHanding(t) ? "Waits for a change in another feature: see above."
+            : t is not null && Activity.IsRecording(t.Id) ? $"This {TaskBook.KindOf(t)} is being recorded…"
+            : t is not null && Activity.IsRunning(t.Id) ? (Activity.IsTesting(t.Id) ? "This task is being tested…" : "The agent is working on this task…")
+            : t is not null && TaskBook.IsQuestion(t) ? "Ask something else about the project… (Enter sends)"
+            : t is not null ? $"Add to this {TaskBook.KindOf(t)}… (Enter sends, Shift+Enter for a new line)"
+            : n is { IsTrunk: false } ? "Describe a new task…"
+            : n is not null ? "Ask about the project…" : "/help lists the commands; /cd goes to a feature";
+
+    void Typed(string? value)
+    {
+        Draft = value ?? "";
+        // Typing leaves the history; text the history put in the box doesn't.
+        if (value != _set) { _hist = -1; _search = null; _pick = -1; }
+    }
+
+    /// <summary>Puts text in the box, with the caret at its end.</summary>
+    void Put(AC.TextBox box, string text)
+    {
+        _set = text;
+        Draft = text;
+        box.Text = text;
+        box.CaretIndex = text.Length;
+        StateHasChanged();
+    }
+
+    void Send()
+    {
+        var text = Draft;
+        if (text.Trim().Length == 0) return;
+        _hist = -1;
+        _search = null;
+        // Cleared first: a command that finishes at once has already redrawn the page when Submit returns.
+        // A prompt that wasn't taken (the reason shows in the stream) goes back in the box.
+        Draft = "";
+        if (PromptLine.Submit(text) is null) Draft = text;
+        StateHasChanged();
+    }
+
+    void Stop() => CommandList.Click("/stop");
+
+    void Key(AC.TextBox box, AI.KeyEventArgs e)
+    {
+        var text = box.Text ?? "";
+        var mods = e.KeyModifiers;
+        var history = Data.U.History;
+        // While the completion list shows (and the box isn't going through the history), ↑ ↓ choose in it.
+        var list = _hist < 0 && _search is null ? Shown(text) : [];
+        var chosen = _pick >= 0 && _pick < list.Count ? list[_pick] : null;
+        switch (e.Key)
+        {
+            case AI.Key.Down when mods == AI.KeyModifiers.None && list.Count > 0:
+                e.Handled = true;
+                _pick = (_pick + 1) % list.Count;
+                StateHasChanged();
+                break;
+            case AI.Key.Up when mods == AI.KeyModifiers.None && list.Count > 0:
+                e.Handled = true;
+                _pick = _pick <= 0 ? list.Count - 1 : _pick - 1;
+                StateHasChanged();
+                break;
+            case AI.Key.Enter or AI.Key.Tab when mods == AI.KeyModifiers.None && chosen is not null:
+                e.Handled = true;
+                Take(chosen);
+                break;
+            case AI.Key.Escape when mods == AI.KeyModifiers.None && list.Count > 0:
+                e.Handled = true;
+                _hidden = text;
+                _pick = -1;
+                StateHasChanged();
+                break;
+            // Enter sends and Shift+Enter starts a new line: caught before the text box takes it.
+            case AI.Key.Enter when (mods & AI.KeyModifiers.Shift) == 0:
+                e.Handled = true;
+                Send();
+                break;
+            case AI.Key.Tab when mods == AI.KeyModifiers.None && text.StartsWith('/'):
+                e.Handled = true;
+                Put(box, Completion.Complete(text));
+                break;
+            case AI.Key.Up when mods == AI.KeyModifiers.None && !text.Contains('\n') && history.Count > 0:
+                e.Handled = true;
+                if (_hist < 0) { _stash = text; _hist = history.Count; }
+                if (_hist > 0) Put(box, history[--_hist]);
+                break;
+            case AI.Key.Down when mods == AI.KeyModifiers.None && _hist >= 0:
+                e.Handled = true;
+                if (++_hist >= history.Count) { _hist = -1; Put(box, _stash ?? ""); }
+                else Put(box, history[_hist]);
+                break;
+            case AI.Key.R when mods == AI.KeyModifiers.Control:
+                e.Handled = true;
+                _search ??= text;
+                var i = PromptLine.FindInHistory(_search, _hist < 0 ? history.Count : _hist);
+                if (i >= 0) { _hist = i; Put(box, history[i]); }
+                else StateHasChanged();
+                break;
+            case AI.Key.Escape when _search is not null:
+                e.Handled = true;
+                _search = null;
+                StateHasChanged();
+                break;
+        }
+    }
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (!_keysHooked && _input?.NativeControl is { } box)
+        {
+            _keysHooked = true;
+            box.AddHandler(AI.InputElement.KeyDownEvent, (_, e) => Key(box, e), Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        }
+    }
+}

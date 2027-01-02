@@ -1,0 +1,145 @@
+@using System.Collections.Immutable
+@inject Notices Notices
+@inject RoleDialogs RoleDialogs
+@inject Solutions Solutions
+@* A feature's role: who works in it, with which model and effort, what it is for, and notes from earlier work. What is left as it is
+   goes by the feature it is in, or the project. *@
+@{
+    var f = RoleDialogs.FeatureRoleForm!;
+    var p = Solutions.Proj(f.Project)!;
+    var above = Roles.AgentAbove(p, f.Feature);
+    var agent = f.Agent.Length > 0 ? AgentCatalog.Of(f.Agent) : above;
+    var setup = f.Setups.GetValueOrDefault(agent.Id) ?? new AgentSetup();
+    var usual = Roles.SetupOf(p, f.Feature.LastIndexOf('/') is var cut and > 0 ? f.Feature[..cut] : null, agent);
+    var agents = AgentOptions(above);
+    var models = ModelOptions(agent, setup.Model, usual.Model);
+    var efforts = EffortOptions(agent, usual.Effort);
+    var problem = Notices.Problem is { Good: false } pr ? pr : null;
+}
+<Border Classes="scrim">
+    <Border Classes="dialog wide">
+        <StackPanel Spacing="2">
+            <TextBlock Classes="title" Margin="@(new A.Thickness(0, 0, 0, 2))" Text="@($"Role for /{f.Feature}")" />
+            <TextBlock Classes="muted" TextWrapping="TextWrapping.Wrap" Text="Every new task in this feature starts with this, each in a conversation of its own. An agent from another feature that makes a change here gets the purpose and the notes." />
+            <Grid ColumnDefinitions="@("*,*,*")" ColumnSpacing="10" Margin="@(new A.Thickness(0, 10, 0, 0))">
+                <StackPanel Grid.Column="0" Spacing="2">
+                    <TextBlock Classes="label" Margin="@(new A.Thickness(0))" Text="Coding agent" />
+                    <ComboBox T="AgentOption" ItemsSource="@agents" SelectedIndex="@Math.Max(0, agents.FindIndex(o => o.Id == f.Agent))" HorizontalAlignment="HorizontalAlignment.Stretch"
+                              AutomationProperties.Name="Coding agent" OnSelectionChanged="PickAgent"
+                              ToolTip.Tip="Who works on new tasks in this feature (/feature agent). A task already started keeps the agent it began with." />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Spacing="2" @key="@("model " + agent.Id)">
+                    <TextBlock Classes="label" Margin="@(new A.Thickness(0))" Text="Model" />
+                    <ComboBox T="AgentOption" ItemsSource="@models" SelectedIndex="@(_otherModel ? models.Count - 1 : Math.Max(0, models.FindIndex(o => o.Id == (setup.Model ?? ""))))" HorizontalAlignment="HorizontalAlignment.Stretch"
+                              AutomationProperties.Name="Model" OnSelectionChanged="PickModel"
+                              ToolTip.Tip="@($"The model {(agent.Server is null ? $"{agent.Name} uses" : "that works")} in this feature (/feature model). Other… takes any name.")" />
+                </StackPanel>
+                <StackPanel Grid.Column="2" Spacing="2" @key="@("effort " + agent.Id)">
+                    <TextBlock Classes="label" Margin="@(new A.Thickness(0))" Text="Effort" />
+                    <ComboBox T="AgentOption" ItemsSource="@efforts" SelectedIndex="@Math.Max(0, efforts.FindIndex(o => o.Id == (setup.Effort ?? "")))" HorizontalAlignment="HorizontalAlignment.Stretch"
+                              AutomationProperties.Name="Effort" OnSelectionChanged="PickEffort"
+                              ToolTip.Tip="How hard it thinks in this feature (/feature effort): higher is slower and uses more of your allowance." />
+                </StackPanel>
+            </Grid>
+            @if (_otherModel)
+            {
+                <TextBox Classes="inline" Text="@(setup.Model ?? "")" TextChanged='v => Set(agent, x => x with { Model = string.IsNullOrWhiteSpace(v) ? null : v.Trim() })'
+                         AutomationProperties.Name="Model name" PlaceholderText="@($"The model's name, as {(agent.Server is null ? agent.Name : "Lemonade")} calls it")" Margin="@(new A.Thickness(0, 4, 0, 0))" />
+            }
+            @if (Missing(agent) is { } missing)
+            {
+                <TextBlock Classes="meta" TextWrapping="TextWrapping.Wrap" Margin="@(new A.Thickness(0, 3, 0, 0))" Text="@missing" />
+            }
+            <TextBlock Classes="label" Text="What it is for" />
+            <TextBox Classes="inline" Text="@f.Purpose" TextChanged='v => f.Purpose = v ?? ""' TextWrapping="TextWrapping.Wrap" MaxHeight="90" AutomationProperties.Name="What it is for"
+                     PlaceholderText="In a sentence, e.g. The basket: what is in it, and what it costs"
+                     ToolTip.Tip="Agents choose where work belongs by this, in this feature and in others (/feature purpose)" />
+            <TextBlock Classes="label" Text="Notes for whoever works here" />
+            <TextBox Classes="inline" Text="@f.Notes" TextChanged='v => f.Notes = v ?? ""' AcceptsReturn="true" TextWrapping="TextWrapping.Wrap" MinHeight="96" MaxHeight="220" AutomationProperties.Name="Notes"
+                     PlaceholderText="One per line, e.g. Prices are kept in pence, never as fractions"
+                     ToolTip.Tip="Goes with every task in this feature and those under it. When work is recorded, the agent adds what it found that the next one should know (/feature note)" />
+            @if (problem is not null)
+            {
+                <Border Classes="problem" Margin="@(new A.Thickness(0, 8, 0, 0))"><TextBlock Text="@problem.Text" TextWrapping="TextWrapping.Wrap" /></Border>
+            }
+            <StackPanel Orientation="Orientation.Horizontal" Spacing="6" HorizontalAlignment="HorizontalAlignment.Right" Margin="@(new A.Thickness(0, 14, 0, 0))">
+                <Button Classes="ghost" IsCancel="true" OnClick="RoleDialogs.CancelRole" ToolTip.Tip="Close without changing anything (Esc)"><Icon Of="Icons.Dismiss" Text="Cancel" /></Button>
+                <Button Classes="primary" OnClick="RoleDialogs.SaveRole" ToolTip.Tip="Keep the role"><Icon Of="Icons.Save" Text="Save" /></Button>
+            </StackPanel>
+        </StackPanel>
+    </Border>
+</Border>
+
+@code {
+    const string Other = "?";
+
+    [Parameter] public AppData Data { get; set; } = default!;
+
+    bool _otherModel;
+    (string Agent, string? Missing)? _looked;
+
+    // The lists are kept while their entries are the same: a new list makes a ComboBox pick again (as in Changes.Diff).
+    ImmutableList<AgentOption> _agents = [], _models = [], _efforts = [];
+
+    static ImmutableList<AgentOption> Kept(ref ImmutableList<AgentOption> had, IEnumerable<AgentOption> now)
+        => had.SequenceEqual(now) ? had : had = [.. now];
+
+    static AgentOption Usual(string? value) => new("", value is null ? "Its default" : $"As usual ({value})");
+
+    ImmutableList<AgentOption> AgentOptions(AgentInfo above)
+        => Kept(ref _agents, AgentCatalog.All.Select(a => new AgentOption(a.Id, a.Name)).Prepend(Usual(above.Name)).ToList());
+
+    ImmutableList<AgentOption> ModelOptions(AgentInfo agent, string? chosen, string? usual)
+    {
+        var names = agent.Models.ToList();
+        if (chosen is not null && !_otherModel && !names.Contains(chosen)) names.Add(chosen);
+        return Kept(ref _models, [Usual(usual), .. names.Select(m => new AgentOption(m, m)), new(Other, "Other…")]);
+    }
+
+    ImmutableList<AgentOption> EffortOptions(AgentInfo agent, string? usual)
+        => Kept(ref _efforts, [Usual(usual), .. agent.Efforts.Select(x => new AgentOption(x, x))]);
+
+    static AgentOption? Picked(AC.SelectionChangedEventArgs e) => e.AddedItems.Count > 0 ? e.AddedItems[0] as AgentOption : null;
+
+    AgentInfo? Now => RoleDialogs.FeatureRoleForm is { } f && Solutions.Proj(f.Project) is { } p ? f.Agent.Length > 0 ? AgentCatalog.Of(f.Agent) : Roles.AgentAbove(p, f.Feature) : null;
+
+    void Set(AgentInfo agent, Func<AgentSetup, AgentSetup> how)
+    {
+        if (RoleDialogs.FeatureRoleForm is { } f) f.Setups[agent.Id] = how(f.Setups.GetValueOrDefault(agent.Id) ?? new());
+    }
+
+    void PickAgent(AC.SelectionChangedEventArgs e)
+    {
+        if (RoleDialogs.FeatureRoleForm is not { } f || Picked(e) is not { } o || o.Id == f.Agent) return;
+        f.Agent = o.Id;
+        _otherModel = false;
+    }
+
+    void PickModel(AC.SelectionChangedEventArgs e)
+    {
+        if (Now is not { } agent || Picked(e) is not { } o) return;
+        _otherModel = o.Id == Other;
+        if (!_otherModel) Set(agent, x => x with { Model = o.Id.Length > 0 ? o.Id : null });
+    }
+
+    void PickEffort(AC.SelectionChangedEventArgs e)
+    {
+        if (Now is { } agent && Picked(e) is { } o) Set(agent, x => x with { Effort = o.Id.Length > 0 ? o.Id : null });
+    }
+
+    /// <summary>What to do when the agent's program isn't on this computer, or what was found on its server; looked up once for each agent picked.</summary>
+    string? Missing(AgentInfo agent)
+    {
+        if (_looked?.Agent == agent.Id) return _looked?.Missing;
+        _looked = (agent.Id, agent.Server is null ? agent.Missing : null);
+        if (agent.Server is { } server) _ = ShowModels(agent, server());
+        return _looked?.Missing;
+    }
+
+    async Task ShowModels(AgentInfo agent, Lemonade server)
+    {
+        await server.LookUp();
+        if (_looked?.Agent == agent.Id) _looked = (agent.Id, $"{server.Found} The project's settings have its address, {server.Shown}.");
+        await InvokeAsync(StateHasChanged);
+    }
+}

@@ -7,7 +7,7 @@ def make_order():
 
 
 def settle(order):
-    order.refund()  # => Order.refund?
+    order.refund()  # => Order.refund
 
 
 def run(everything: list[Order], book: Repository[Order]):
@@ -23,7 +23,7 @@ def run(everything: list[Order], book: Repository[Order]):
     for o in everything:
         o.refund()  # => Order.refund
     totals = [o.total for o in everything]  # => Order.total
-    sorted(everything, key=lambda o: o.total)  # => Order.total?
+    sorted(everything, key=lambda o: o.total)  # => Order.total
     print(f"total {a.total:>10}")  # => Order.total
     book.load(1).refund()  # => Repository.load, Order.refund
     Rush(Store()).refund()  # => Order.refund

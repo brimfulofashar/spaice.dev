@@ -577,8 +577,8 @@ public sealed class LocalAgentTests : IDisposable
         app.Store.AgentTurns.Runner = _ => new LocalAgent(_lemonade.Server);
         app.Store.Navigation.SelectNode(app.BannerNode);
         app.Store.Navigation.ClearTask();
-        _lemonade.Says("""{"name":"Blue banner","parts":[]}""")
-            .Uses("file_access_read", new { fileName = "css/banner.css" }).Uses("file_access_write", new { fileName = "css/banner.css", content = ".banner { background: blue; }\n", overwrite = true }).Says("It's blue.");
+        if (app.PlansTasks) _lemonade.Says("""{"name":"Blue banner","parts":[]}""");
+        _lemonade.Uses("file_access_read", new { fileName = "css/banner.css" }).Uses("file_access_write", new { fileName = "css/banner.css", content = ".banner { background: blue; }\n", overwrite = true }).Says("It's blue.");
         app.Wait(app.Store.Prompts.Send("Make it blue"));
         var task = app.Store.TaskBook.Task(app.Store.Data.U.Task)!;
         // The chat names the model that does the work, not the server that runs it.
@@ -588,7 +588,7 @@ public sealed class LocalAgentTests : IDisposable
         app.Pump();
         Assert.True(Shows(app, "Qwen4-Test used a tool"));
         Assert.Equal(("local", "It's blue."), (task.Agent, task.Messages.Last(m => m.Who == "claude").Text));
-        Assert.Equal(["css/banner.css"], app.Store.App.Get<spaice.dev.App.Changes.TaskChanges>().FilesOf(task).Select(f => f.Path));
+        Assert.Equal(["css/banner.css"], app.Store.App.Get<spaice.dev.Changes.TaskChanges>().FilesOf(task).Select(f => f.Path));
         Assert.True(File.Exists(Path.Combine(app.Store.Data.DataFolder, "conversations", task.Session + ".json")));
         app.Pump();
         app.Screenshot("agent-local-task");

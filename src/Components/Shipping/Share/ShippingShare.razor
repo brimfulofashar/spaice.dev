@@ -1,0 +1,11 @@
+@inherits SpaiceComponent
+@inject ChatSharing ChatSharing
+@inject CommandLog CommandLog
+@inject TaskBook TaskBook
+@* Lets the picked task's chat go to GitHub. *@
+@if (TaskBook.Task(Data.U.Task) is { } t && ChatSharing.CanShareChat(t))
+{
+    var id = t.Id;
+    <Button Classes="x" ToolTip.Tip="Share this chat: lets it go to GitHub with the next push, after asking. Chats stay on this computer otherwise (/share)" AutomationProperties.Name="Share this chat"
+            OnClick='() => { CommandLog.Echo("/share"); ChatSharing.AskShareChat(id); }'><Icon Of="Icons.Send" /></Button>
+}

@@ -1,0 +1,24 @@
+@inherits SpaiceComponent
+@inject AllWork AllWork
+@inject CommandList CommandList
+@* How much work there is, in the window's top bar: what agents are on, what waits, and what waits for the user. Opens the list of it. *@
+@if (AllWork.Work() is { Count: > 0 } work)
+{
+    var how = AllWork.WorkOpen ? "close" : "open";
+    var warned = work.FirstOrDefault(w => w.Warning is not null);
+    <Button Classes="crumb worktext" VerticalAlignment="VerticalAlignment.Center" AutomationProperties.Name="Work"
+            ToolTip.Tip="@((warned is null ? "" : $"“{warned.Task.Title}”: {warned.Warning}. ") + (AllWork.WorkOpen ? "Close the list of all work" : "List all work: what agents are on, what waits and for whom") + $" (/jobs {how})")" OnClick='() => CommandList.Click("/jobs " + how)'>
+        <StackPanel Orientation="Orientation.Horizontal" Spacing="5">
+            @foreach (var (kind, text) in AllWork.WorkCounts(work))
+            {
+                <WorkIcon Kind="kind" />
+                <TextBlock Text="@text" Margin="@(new A.Thickness(0, 0, 7, 0))" />
+            }
+            @if (warned is not null)
+            {
+                <WorkIcon />
+                <TextBlock Classes="warn" Text="@warned.Warning" />
+            }
+        </StackPanel>
+    </Button>
+}

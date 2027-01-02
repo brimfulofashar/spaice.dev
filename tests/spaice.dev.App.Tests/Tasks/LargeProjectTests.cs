@@ -1,7 +1,7 @@
 using spaice.dev.App.Agents;
 using spaice.dev.App.Base;
 using spaice.dev.App.Model;
-using spaice.dev.App.Tasks;
+using spaice.dev.Tasks;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Xunit;

@@ -44,13 +44,17 @@ Each feature becomes a branch with its name. A sub-feature's branch joins the na
 
 ![The release box: the name v1.1, built on v1.0, the message that it all fits together, the result of building it, and a folder for the release](images/release-box.png)
 
-In the chat: `/tick /Banner; /release v1.0`. This makes the release right away, without another question.
+In the chat: `/tick /Banner; /release v1.0`. This makes the release right away, unless the features failed when you built them together: then spaice asks first.
 
 A release is one commit on `main` with a tag of that name. If the project has a GitHub repository, it goes there too.
 
 ### What goes along
 
 You don't have to remember what belongs together. When you tick a feature, its parent and the features it uses come along. They show as half ticked, `[~]`, and are named under the tree.
+
+What only a feature's tests use doesn't come along. The release box tells you, since those tests can't be built without it.
+
+Add-ons don't come along either, because nothing in the release needs them. If you leave one out although everything it builds on is in the release, the box names it. Tick it if you want it.
 
 ### What is in it, and what isn't
 
@@ -84,7 +88,7 @@ spaice puts the ticked features and what they need into a separate folder, just 
 If you haven't set any, spaice uses those of the [commands the agent may run](Projects.md#decide-what-the-agent-may-run) that build or test, such as `dotnet build` or `npm test`. If you allow `npm install` or `dotnet restore`, that runs first. Others, such as `dotnet run`, are left out, since they might never end. If none is left, spaice tells you where to set them.
 
 - **If it passes,** the box says so. Press **Open** to look at the folder and try what was built.
-- **If it fails,** press **Show** to see the end of what the command said, and have it fixed as described below. You can still release: it's a warning.
+- **If it fails,** press **Show** to see the end of what the command said, and have it fixed as described below. You can still release them: spaice asks first.
 
 The result is for exactly those features as they were. Tick another one or record something new, and it's time to build again.
 

@@ -1,7 +1,6 @@
 <Styles xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:c="using:spaice.dev.App.Controls"
-        xmlns:p="using:spaice.dev.App.Changes"
         xmlns:mv="using:MarkView.Avalonia">
   <!-- Class names used by the Razor pages. Colours come from the Ws* brushes in App.axaml. -->
   <!-- The blades, their heads, folded strips and cards are drawn; what is inside them is drawn as text, as in a
@@ -622,6 +621,22 @@
   <Style Selector="TreeView.tree TreeViewItem.drop-after /template/ Border#PART_LayoutRoot">
     <Setter Property="BoxShadow" Value="{DynamicResource WsDropAfter}" />
   </Style>
+  <!-- Where a component isn't there, or has stopped. -->
+  <Style Selector=":is(Control).stopped">
+    <Setter Property="Margin" Value="10" />
+    <Setter Property="MaxWidth" Value="310" />
+    <Setter Property="HorizontalAlignment" Value="Left" />
+    <Setter Property="VerticalAlignment" Value="Top" />
+  </Style>
+  <!-- A dialog's is over the window, in the middle. -->
+  <Style Selector="Panel.window > Border.stopped">
+    <Setter Property="HorizontalAlignment" Value="Center" />
+    <Setter Property="Background" Value="{DynamicResource WsBox}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource WsLine}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="Padding" Value="10" />
+  </Style>
   <Style Selector="Border.legend">
     <Setter Property="BorderBrush" Value="{DynamicResource WsLine}" />
     <Setter Property="BorderThickness" Value="0,1,0,0" />
@@ -643,7 +658,7 @@
   <!-- The Diff card's heading: what is compared, then the lines added and removed, at the right. -->
   <Style Selector="Expander.diff">
     <Setter Property="HeaderTemplate">
-      <DataTemplate x:DataType="p:DiffHeading">
+      <DataTemplate x:DataType="c:DiffHeading">
         <DockPanel>
           <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="4" Margin="10,0,0,0">
             <TextBlock Classes="plus" Text="{Binding AddedText}" VerticalAlignment="Center" />

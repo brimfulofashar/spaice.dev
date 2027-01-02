@@ -49,6 +49,9 @@ public sealed record ReleaseReport(Release Release, Snapshot Snapshot, IReadOnly
 
     /// <summary>Changes that something builds on and that no feature has any more.</summary>
     internal IReadOnlyList<string> Loose { get; init; } = [];
+
+    /// <summary>Files of tests that use something it does not have: it can only be built without them.</summary>
+    public IReadOnlyList<string> Untested { get; init; } = [];
 }
 /// <param name="Later">How many recordings the feature has got after that one.</param>
 public sealed record PinnedWork(string Feature, string UpTo, string Intent, int Later);
@@ -105,7 +108,7 @@ public sealed partial class Repository
     }
 
     /// <summary>How files split into units, for a command that only looks at them; null when cg does not know the repository.</summary>
-    public static Resolve.CodeCache? CodeCacheOf(GitRepo git, LanguageRegistry languages) => Directory.Exists(git.DataDir) ? new(Path.Combine(git.DataDir, "cache", SnapshotCache.VersionOf(languages), "code")) : null;
+    public static Resolve.CodeCache? CodeCacheOf(GitRepo git, LanguageRegistry languages) => Directory.Exists(git.DataDir) ? new(Path.Combine(git.DataDir, "cache", SnapshotCache.VersionOf(languages), "code"), Path.Combine(git.DataDir, Resolve.SeenTypes.FileName)) : null;
 
     /// <summary>The code graph as it was last worked out, for the same.</summary>
     public static Resolve.CodeGraph? CodeGraphOf(GitRepo git, LanguageRegistry languages) => Directory.Exists(git.DataDir) ? new(Path.Combine(git.DataDir, "cache", SnapshotCache.VersionOf(languages), "graph")) : null;
@@ -258,7 +261,7 @@ public sealed partial class Repository
     {
         HashSet<string> set;
         if (f.Parent != null) set = FullSet(Store.GetFeature(f.Parent));
-        else set = f.BaseRelease != null ? Store.GetRelease(f.BaseRelease).ChangeSet.ToHashSet() : new HashSet<string>();
+        else set = f.BaseRelease != null ? ChangesIn(f.BaseRelease).ToHashSet() : new HashSet<string>();
         set.UnionWith(f.Changes);
         return set;
     }
@@ -433,7 +436,12 @@ public sealed partial class Repository
             throw;
         }
         finally { _changing = false; }
-        ShowHead();
+        try { ShowHead(); }
+        catch (Exception e) when (command == "record" && e is IOException or UnauthorizedAccessException)
+        {
+            // It is recorded by now: said otherwise, it would be recorded a second time.
+            Notes.Add($"not every file could be written ({e.Message}). It is recorded all the same, and the next command goes on writing them");
+        }
         return result;
     }
 
@@ -940,6 +948,7 @@ public sealed partial class Repository
     /// <param name="with">Releases beside the line, such as a hotfix for an older one: what they have on top of what they share with it.</param>
     public ReleaseReport TrialRelease(IReadOnlyList<string> features, string? on = null, IReadOnlyList<string>? changes = null, IReadOnlyList<string>? with = null)
     {
+        using var _ = KeepCode();
         var below = Store.GetRelease(on ?? LatestRelease());
         var had = below.ChangeSet.ToHashSet();
         var set = below.ChangeSet.ToHashSet();
@@ -1006,7 +1015,8 @@ public sealed partial class Repository
 
         // The release it builds on counts as well: a feature may be older than what that holds.
         var users = all.Keys.Concat(taken.Keys.Select(c => OwnerOf(c)).OfType<string>()).Distinct();
-        var check = Check(users.ToDictionary(n => n, n => AsWritten(Of(n), along.Needs.GetValueOrDefault(n))), had, report.Snapshot);
+        var check = Check(users.ToDictionary(n => n, n => AsWritten(Of(n), along.Needs.GetValueOrDefault(n)?.Select(along.Within).ToList())), had, report.Snapshot);
+        warnings.AddRange(along.UntestedNotes);
         warnings.AddRange(check.Breaks.Select(x => $"{x}  [{x.Id}]"));
         if (check.Accepted.Count > 0) warnings.Add($"{check.Accepted.Count} more that somebody has accepted: {string.Join(", ", check.Accepted.Take(5).Select(a => $"{a.Break.At} ({a.By.Author}: {a.By.Reason})"))}{(check.Accepted.Count > 5 ? ", ..." : "")}");
         foreach (var d in RulingsOn(report.Snapshot).Missing()) warnings.Add($"{d.FromName} needs {d.ToName}, which is not in it: {d.Author} decided so ({d.Reason})");
@@ -1016,11 +1026,12 @@ public sealed partial class Repository
         var waiting = WaitingFor(all.Where(f => f.Value.UpTo == null && f.Value.Changes == null).Select(f => f.Key));
         warnings.AddRange(waiting.Select(w => w.ToString()));
         if (check.Skipped != null) warnings.Add(check.Skipped);
+        warnings.AddRange(along.Doubts.Distinct());   // there can be many, and what is certain comes first
         var extra = along.Taken.ToHashSet();
         return report with
         {
             Warnings = warnings, Marked = Marked(along.Set.Except(had)).ToList(), Behind = below.Name == LatestRelease() ? BehindIn(report.Release.ChangeSet.ToHashSet(), pins.Keys) : [],
-            Pinned = pins.Values.Select(p => new PinnedWork(p.At.Name, p.Group, p.Intent, p.Later)).ToList(), Along = along.Features, Loose = along.Loose, LeftOut = left, Waiting = waiting,
+            Pinned = pins.Values.Select(p => new PinnedWork(p.At.Name, p.Group, p.Intent, p.Later)).ToList(), Along = along.Features, Loose = along.Loose, Untested = TestsWithout(along, report.Snapshot), LeftOut = left, Waiting = waiting,
             Updated = along.Features.Select(a => a.Name).Where(n => Store.GetFeature(n).Changes.Any(had.Contains)).ToList(),
             Without = below.Name == LatestRelease() ? [] : Lacks(Store.GetRelease(LatestRelease()).ChangeSet, report.Release.ChangeSet),
             Added = report.Release.ChangeSet.Where(c => !had.Contains(c)).Select(Store.GetChange).GroupBy(c => (Feature: OwnerOf(c.Id) ?? c.Origin, From: taken.GetValueOrDefault(c.Id)))
@@ -1109,21 +1120,27 @@ public sealed partial class Repository
             r.Created = time.ToUniversalTime();
             Store.SaveCommit(r.Commit, new KnownCommit { Base = name });
             Store.SaveRelease(r);
+            // What its features need was looked up again for it: others may have got what they use after they were recorded.
+            foreach (var f in r.Features.Where(f => f.Value.UpTo == null).Select(f => Store.GetFeature(f.Key)).Where(f => !f.Remote))
+                if (ReachOf(f).Needs is var now && Json.Serialize(now) != Json.Serialize(f.Needs)) { f.Needs = now; Store.SaveFeature(f); }
             return 0;
         });
         return report;
     }
 
-    /// <summary>A commit, on no branch, with just the files a release would have: to build and try it before it is made. The same files give the same commit.</summary>
+    /// <summary>
+    /// A commit, on no branch, with just the files a release would have, but for the tests that cannot be built with it: to
+    /// build and try it before it is made. The same files give the same commit.
+    /// </summary>
     public string TrialCommit(ReleaseReport report)
     {
         using var _ = Lock("release trial");
         var below = Store.GetRelease(report.Release.On!).Commit;
-        return Git.WriteCommit(TreeOf(report), [below], "Features together, to be built before they are released", Git.Commit(below));
+        return Git.WriteCommit(TreeOf(report, report.Untested), [below], "Features together, to be built before they are released", Git.Commit(below));
     }
 
-    private string TreeOf(ReleaseReport report)
-        => TreeOf(report.Snapshot, report.Release.Features.Values.Select(f => f.Commit).Where(c => c.Length > 0).Prepend(Store.GetRelease(report.Release.On!).Commit).ToList());
+    private string TreeOf(ReleaseReport report, IReadOnlyList<string>? without = null)
+        => TreeOf(report.Snapshot, report.Release.Features.Values.Select(f => f.Commit).Where(c => c.Length > 0).Prepend(Store.GetRelease(report.Release.On!).Commit).ToList(), without);
 
     /// <summary>Takes a release back that nobody has yet, and nothing here builds on. Its name is free again.</summary>
     public void ReleaseDelete(string name)

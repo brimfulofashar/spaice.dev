@@ -31,6 +31,8 @@ When the agent has finished, press **Test** above the tasks, or type `/test`. sp
 
 Testing is up to you. You can finish a task without it, or with tests that fail.
 
+In a Node project, tests also show spaice what your functions are given, so it knows better which features use which. Only kinds of values are noted, such as "text" or "a `Bill`", and only on this computer.
+
 ## Finish a task
 
 Click the box in front of it, press `Space`, or type `/done`. This:

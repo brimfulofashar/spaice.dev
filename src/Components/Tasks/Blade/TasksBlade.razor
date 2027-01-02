@@ -1,0 +1,39 @@
+@inherits SpaiceComponent
+@inject Blades Blades
+@inject CommandLog CommandLog
+@inject Navigation Navigation
+@inject Period Period
+@inject Tree Tree
+@* The Tasks blade: a frame with places for its menu, its tree, and the picked task's chat under it. *@
+@{
+    var N = Tree.Node(Data.U.Node);
+    var filtering = Period.Filtering;
+    // Folded, the blade's grid is gone: the next one needs rows of its own.
+    if (Blades.IsCollapsed("Tasks")) _rows = null;
+}
+<BladeFrame Data="Data" Title="Tasks" Width="370" MinWidth="280" Fills="@(Blades.FillingBlade == Blade.Tasks)" OnClose='() => { CommandLog.Echo("/close tasks"); Navigation.SelectNode(null); }'
+            Sub="@(N is null ? null : "In " + N.Name + (Tree.Kids(N.Id).Any() ? " and below" : "") + (filtering ? " · greyed: outside the period" : ""))">
+    <Actions><ComponentPlace Of="Places" Name="menu" Data="Data" /></Actions>
+    <ChildContent>
+        <Grid RowDefinitions="@Rows(Has("chat") && !Blades.IsCollapsed(Blades.TaskChat))">
+            <Border><ComponentPlace Of="Places" Name="tree" Data="Data" /></Border>
+            <Border Grid.Row="1"><ComponentPlace Of="Places" Name="chat" Data="Data" /></Border>
+        </Grid>
+    </ChildContent>
+</BladeFrame>
+
+@code {
+    AC.RowDefinitions? _rows;
+
+    /// <summary>
+    /// The tasks' and the chat's share of the height; folded, the chat's heading only. The same rows are changed rather
+    /// than replaced: Avalonia's Grid goes on measuring by a row's old type (Auto or *) when its rows are replaced.
+    /// </summary>
+    AC.RowDefinitions Rows(bool chatOpen)
+    {
+        _rows ??= new("3*,2*");
+        _rows[1].Height = chatOpen ? new AC.GridLength(2, AC.GridUnitType.Star) : AC.GridLength.Auto;
+        _rows[1].MinHeight = chatOpen ? 180 : 0;
+        return _rows;
+    }
+}

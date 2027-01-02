@@ -1,0 +1,36 @@
+@inherits SpaiceComponent
+@inject CommandLog CommandLog
+@inject Places Here
+@inject RoleDialogs RoleDialogs
+@inject Solutions Solutions
+@inject Tree Tree
+@* Shows the role of a feature when it is asked for; and, with "show": "button", the button that asks for it. *@
+@if (IsButton)
+{
+    @if (Tree.Node(Data.U.Node) is { Parent: not null } N)
+    {
+        var P = Solutions.Proj(N.Project);
+        <Button Classes="ghost" ToolTip.Tip="@($"Who works in /{N.Feature}, what it is for, and notes for them (/feature role). Now: {(P is null ? "" : Roles.RoleLine(P, N.Feature))}")" AutomationProperties.Name="Role" IsEnabled="@(Solutions.Sol(N.Project) is not null)"
+                OnClick='() => { CommandLog.Echo("/feature role"); Messages.Send(RoleMessages.Edit); }'><Icon Of="Icons.Edit" Text="Role…" /></Button>
+    }
+}
+else if (RoleDialogs.FeatureRoleForm is not null)
+{
+    <RoleDialog Data="Data" />
+}
+
+@code {
+    bool IsButton => With.GetValueOrDefault("show") == "button";
+
+    protected override void OnInitialized()
+    {
+        if (IsButton) return;
+        On(RoleMessages.Edit, _ => Open(Tree.Node(Data.U.Node)));
+        On(RoleMessages.EditTyped, _ => Open(Here.Here));
+    }
+
+    void Open(FeatureNode? n)
+    {
+        if (n is not null) RoleDialogs.BeginRole(n);
+    }
+}
