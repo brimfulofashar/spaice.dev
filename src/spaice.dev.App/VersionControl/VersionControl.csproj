@@ -14,6 +14,11 @@
     </EmbeddedResource>
   </ItemGroup>
 
+  <!-- Runs in Node beside a project's tests: see Resolve/Seen. -->
+  <ItemGroup>
+    <EmbeddedResource Include="Resolve/Seen/recorder.cjs" LogicalName="recorder.cjs" />
+  </ItemGroup>
+
   <ItemGroup>
     <InternalsVisibleTo Include="ChangeGraph.Tests" />
   </ItemGroup>

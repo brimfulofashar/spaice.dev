@@ -2,7 +2,7 @@ local Order = require("order")
 local ticket = require("ticket")
 
 local function settle(order)
-  order:refund() -- => Order.refund?
+  order:refund() -- => Order.refund
 end
 
 local function run(unknown)

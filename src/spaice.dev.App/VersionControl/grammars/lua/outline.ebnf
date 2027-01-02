@@ -17,6 +17,7 @@
 <?resolve wraps setmetatable?>
 <?resolve exports return?>
 <?resolve lines?>
+<?resolve from-one?>
 <?resolve built-in _G _ENV _VERSION arg assert bit bit32 collectgarbage coroutine debug dofile error getfenv getmetatable io ipairs jit load loadfile loadstring math?>
 <?resolve built-in module newproxy next os package pairs pcall print rawequal rawget rawlen rawset require select setfenv setmetatable string table tonumber tostring?>
 <?resolve built-in type unpack utf8 warn xpcall?>

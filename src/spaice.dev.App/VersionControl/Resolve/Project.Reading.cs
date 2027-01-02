@@ -65,7 +65,7 @@ internal sealed partial class Project
         f.ImportNames.Add((f.T[at].Line, name, null));
     }
 
-    private static string Unquote(string s)
+    internal static string Unquote(string s)
     {
         s = s.Trim();
         var q = s.IndexOfAny(new[] { '"', '\'', '`' });
@@ -376,7 +376,7 @@ internal sealed partial class Project
             if (x.Kind == TokKind.Punct && x.Text is "*" or "&" or "&&" or "?" or "..." or "~" or "\\" or "::" or "@" or "**" || x.Kind == TokKind.Punct && x.Text[0] == '\'') { i++; continue; }
             if (x.Kind == TokKind.String && x.Text[0] == '\'' && x.Text.Length > 1 && x.Text[^1] != '\'') { i++; continue; } // Rust lifetime
             if (r.LeadingDot && i > 0 && t[i - 1].Is("@") && x.Kind == TokKind.Word) { i = i + 1 < end && t[i + 1].Is("(") && t[i + 1].Adjacent && t[i + 1].Match > 0 ? t[i + 1].Match + 1 : i + 1; continue; } // @escaping, @convention(c)
-            if (x.Kind == TokKind.Word && TypeModifiers.Contains(x.Text) && i + 1 < end && (t[i + 1].Kind is TokKind.Word or TokKind.Open || t[i + 1].Text is "*" or "&") && !r.Self.Contains(x.Text)) { i++; continue; }
+            if (x.Kind == TokKind.Word && TypeModifiers.Contains(x.Text) && i + 1 < end && (t[i + 1].Kind is TokKind.Word or TokKind.Open || t[i + 1].Text is "*" or "&") && !r.Self.Contains(x.Text) && !(r.Typed == TypePlace.Space && x.Is("struct") && t[i + 1].Is("{"))) { i++; continue; }
             break;
         }
         if (i >= end) return null;
@@ -413,10 +413,20 @@ internal sealed partial class Project
                 var args = pair > 0 ? new[] { ReadTypeList(sc, t, i + 1, pair, depth).FirstOrDefault(), ReadTypeList(sc, t, pair + 1, m, depth).FirstOrDefault() } : ReadTypeList(sc, t, i + 1, m, depth);
                 i = m + 1;
                 if (r.TypeBrackets) return args.FirstOrDefault() ?? Ty.Outside;
-                type = Ty.Named("[]", args);
+                type = r.Family == "javascript" && args.Length > 1 && !t[i - 2].Is("...") && !Top(t, t[i - 1].Match + 1, i - 1).Any(k => t[k].Is("...")) ? Ty.Tuple(args, null) : Ty.Named("[]", args);
             }
             else if (tok.Text == "(")
             {
+                if (r.Entry.Count > 0 && r.Typed == TypePlace.Before && i + 1 < m && t[i + 1].Is("{") && t[i + 1].Match == m - 1)
+                {
+                    // Dart: ({Order order, Ticket slip})
+                    var held = new List<Ty?>();
+                    var called = new List<string?>();
+                    foreach (var (a, b) in SplitCommas(t, i + 2, m - 1)) { var k = a; held.Add(ReadType(sc, t, ref k, b, arrows, depth + 1)); called.Add(t[b - 1].Text); sc.Settle(t, b - 1); }
+                    i = m + 1;
+                    type = Ty.Tuple(held.ToArray(), called.ToArray());
+                    goto after;
+                }
                 var args = ReadTypeList(sc, t, i + 1, m, depth);
                 i = m + 1;
                 if (r.LeadingDot) { var k = i; while (k < end && t[k].Text is "throws" or "async" or "rethrows") k = k + 1 < end && t[k + 1].Is("(") && t[k + 1].Match > 0 ? t[k + 1].Match + 1 : k + 1; if (k < end && t[k].Is("->")) i = k; }
@@ -425,7 +435,7 @@ internal sealed partial class Project
                     i++;
                     return new Ty { Name = "()", Args = args, Result = ReadType(sc, t, ref i, end, arrows, depth + 1) };
                 }
-                var names = r.NamesParts && args.Length > 1 ? PartNames(t, i - 1 == m ? t[m].Match : m, args.Length, at => sc.Settle(t, at)) : null;
+                var names = (r.NamesParts || r.LeadingDot) && args.Length > 1 ? PartNames(t, i - 1 == m ? t[m].Match : m, args.Length, at => sc.Settle(t, at)) : null;
                 type = args.Length == 1 && args[0] != null ? args[0] : Ty.Tuple(args, names);
             }
             else { if (sc is Walker && r.Family == "javascript") TypesInside(sc, t, i + 1, m); type = ReferenceEquals(t, sc.File.T) && _literals.TryGetValue((sc.File, i), out var written) ? Ty.Is(written) : Ty.Outside; i = m + 1; }
@@ -461,12 +471,48 @@ internal sealed partial class Project
                 return new Ty { Name = "()", Args = args, Result = result };
             }
             else if (tok.Text == "chan" && r.Typed == TypePlace.Space) { i++; if (i < end && t[i].Is("<-")) i++; return Ty.Named("chan", ReadType(sc, t, ref i, end, arrows, depth + 1)); }
+            else if (tok.Text == "struct" && r.Typed == TypePlace.Space && i + 1 < end && t[i + 1].Is("{") && t[i + 1].Match is > 0 and var shut && shut < end)
+            {
+                // []struct{ Name string; Want *Order }{ … }
+                var held = new List<Ty?>();
+                var called = new List<string?>();
+                for (var k = i + 2; k < shut;)
+                {
+                    if (!t[k].Name) { k++; continue; }
+                    var names = new List<int> { k++ };
+                    while (k + 1 < shut && t[k].Is(",") && t[k + 1].Name) { names.Add(k + 1); k += 2; }
+                    var of = ReadType(sc, t, ref k, shut, arrows, depth + 1);
+                    foreach (var n in names) { held.Add(of); called.Add(t[n].Text); sc.Settle(t, n); }
+                    while (k < shut && t[k].Kind != TokKind.End && !t[k].NewLine) k++;
+                }
+                i = shut + 1;
+                return held.Count == 0 ? Ty.Outside : Ty.Tuple(held.ToArray(), called.ToArray());
+            }
             else type = ReadNamedType(sc, t, ref i, end, depth);
         }
         else return null;
 
+    after:
         while (i < end)
         {
+            if (t[i].Is("(") && i + 2 < end && IsPointerName(r, t, i + 2) && t[t[i].Match + 1].Match < end)
+            {
+                // struct bill *(*open)(struct order *order)
+                var open = t[i].Match + 1;
+                var takes = new List<Ty?>();
+                foreach (var (a, b) in SplitCommas(t, open + 1, t[open].Match)) { var k = a; takes.Add(ReadType(sc, t, ref k, b, arrows, depth + 1)); if (k < b && t[b - 1].Name) sc.Settle(t, b - 1); }
+                type = new Ty { Name = "()", Args = takes.ToArray(), Result = type ?? Ty.Outside };
+                i = t[open].Match + 1;
+                continue;
+            }
+            if (r.Typed == TypePlace.Before && r.WrittenFunctions.Contains(t[i].Text) && i + 1 < end && t[i + 1].Is("(") && t[i + 1].Match > 0 && t[i + 1].Match < end)
+            {
+                // Dart: Bill Function(Order)
+                var m = t[i + 1].Match;
+                type = new Ty { Name = "()", Args = ReadTypeList(sc, t, i + 2, m, depth), Result = type ?? Ty.Outside };
+                i = m + 1;
+                continue;
+            }
             if (t[i].Is("[") && t[i].Match > 0 && !t[i].NewLine && r.GenericOpen != "[")
             {
                 var m = t[i].Match;
@@ -476,7 +522,7 @@ internal sealed partial class Project
             }
             if (t[i].Text is "?" or "*" or "!" or "&&" or "&" or "..." && t[i].Kind == TokKind.Punct)
             {
-                if (t[i].Is("&") && r.Typed == TypePlace.After) break;
+                if (t[i].Is("&") && r.Typed == TypePlace.After || t[i].Is("&&") && r.Include.Count == 0) break; // x is Order && …
                 if (t[i].Is("?") && r.Typed == TypePlace.After && i + 1 < end && t[i + 1].Is(".")) break;
                 i++;
                 continue;
@@ -501,6 +547,13 @@ internal sealed partial class Project
         for (var n = 0; n < count; n++)
         {
             var (a, b) = parts[n];
+            if (a + 2 < b && t[a + 1].Is(":") && t[a].Kind == TokKind.Word)
+            {
+                // Swift: (order: Order, slip: Ticket)
+                (names ??= new string?[count])[n] = t[a].Text;
+                settle(a);
+                continue;
+            }
             if (b - a < 2 || t[b - 1].Kind != TokKind.Word || !(t[b - 2].Kind is TokKind.Word or TokKind.Close || t[b - 2].Text is "?" or ">")) continue;
             (names ??= new string?[count])[n] = t[b - 1].Text;
             settle(b - 1);
@@ -596,6 +649,7 @@ internal sealed partial class Project
                 Report(sc, found, line, t, before);
                 return new Ty { Of = found.Symbols.Where(s => s.Role == Role.Type).ToArray() };
             }
+            if (found?.Value?.Module != null) sc.Settle(t, before); // new bills.Order(): the module itself
             if (found is { Certain: true } || found == null && r.NamesParts && IsOutside(sc.File, t[before].Text)) sc.Settle(t, at);
             if (found == null || found.Outside) continue;
             if (found.Symbols.Count > 0)
@@ -610,6 +664,7 @@ internal sealed partial class Project
             found = new Found { Symbols = found.Symbols.Where(s => s.Kind != "object").ToList(), Sure = found.Sure, Why = found.Why, Value = found.Value }; // Scala: a companion object is not a type
         var types = found?.Symbols.Where(s => s.Role == Role.Type || s.Members != null).ToArray() ?? Array.Empty<Symbol>();
         var args = Array.Empty<Ty?>();
+        if (types.Length == 0 && Written(sc, t, ref i, end, name, depth) is { } written) return written;
         if (r.DocTypes && i + 1 < end && t[i].Is(".") && t[i + 1].Is("<")) i++; // Array.<Order>
         if (i < end && t[i].Is(r.GenericOpen) && !t[i].NewLine)
         {
@@ -635,9 +690,58 @@ internal sealed partial class Project
         if (found is { Outside: false }) Report(sc, found, line, t, at);
         if (types.Length == 0 && name == "ReturnType" && args is [{ Result: { } gives }]) return gives;
         if (types.Length == 0 && args.Length > 0 && r.Wrappers.Contains(name)) return args.Aggregate((Ty?)null, Ty.Merge);
+        if (types.Length == 0 && Shaped(r, name, args) is { } shaped) return shaped;
         if (types.Length == 0) return Ty.Named(reserved ? "?" + name : name, args) with { Foreign = found?.Certain ?? !reserved && r.BuiltIns.Contains(name) && !sc.IsTypeParameter(name) };
         // Optional[Order] and unions keep every alternative; a class that takes arguments keeps them for T.
         return new Ty { Of = types, Args = args, Soft = !found!.Sure };
+    }
+
+    /// <summary>Fn(Order) -> Bill, callable(Order): Bill, std::function&lt;Bill(Order)&gt;, array{order: Order, Ticket}: types of the library that are written out.</summary>
+    private Ty? Written(Scope sc, Tok[] t, ref int i, int end, string name, int depth)
+    {
+        var r = sc.File.Rules;
+        if (i >= end || t[i].Match is not (> 0 and var m) && !t[i].Is("<")) return null;
+        if (t[i].Is("{") && r.Sigil != null && name is "array" or "object" && t[i].Match is > 0 and var shut && shut <= end)
+        {
+            var parts = new List<Ty?>();
+            var names = new List<string?>();
+            foreach (var (a, b) in SplitCommas(t, i + 1, shut))
+            {
+                var colon = Top(t, a, b).FirstOrDefault(k => t[k].Is(":"), -1);
+                var k = colon > 0 ? colon + 1 : a;
+                parts.Add(ReadType(sc, t, ref k, b, true, depth + 1));
+                names.Add(colon > 0 ? Unquote(t[a].Text) : null);
+            }
+            i = shut + 1;
+            return parts.Count == 0 ? null : Ty.Tuple(parts.ToArray(), names.Any(n => n != null) ? names.ToArray() : null);
+        }
+        if (!r.WrittenFunctions.Contains(name)) return null;
+        Ty? result = Ty.Outside;
+        if (t[i].Is("<"))
+        {
+            var close = AngleEnd(t, i, end);
+            if (close < 0) return null;
+            var k = i + 1;
+            result = ReadType(sc, t, ref k, close, false, depth + 1);
+            var takes = k < close && t[k].Is("(") && t[k].Match > 0 ? ReadTypeList(sc, t, k + 1, t[k].Match, depth) : [];
+            i = close + 1;
+            return new Ty { Name = "()", Args = takes, Result = result ?? Ty.Outside };
+        }
+        if (!t[i].Is("(") || t[i].Match > end) return null;
+        var given = ReadTypeList(sc, t, i + 1, t[i].Match, depth);
+        i = t[i].Match + 1;
+        if (i < end && (t[i].Is("->") || t[i].Is(":") && r.Sigil != null)) { i++; result = ReadType(sc, t, ref i, end, true, depth + 1); }
+        return new Ty { Name = "()", Args = given, Result = result ?? Ty.Outside };
+    }
+
+    /// <summary>Pair&lt;Order, int&gt; is a tuple and Supplier&lt;Order&gt; a function that gives an order, whatever the language calls them.</summary>
+    private static Ty? Shaped(ResolveRules r, string name, Ty?[] args)
+    {
+        if (args.Length == 0) return null;
+        if (r.Tuples.Contains(name) && !(args.Length == 2 && args[1] == null && r.AssignDeclares)) return Ty.Tuple(args, null);
+        if (!r.FunctionTypes.TryGetValue(name, out var shape)) return null;
+        var takes = shape.Takes.SelectMany(c => c == '*' ? args[0]?.Args ?? [] : char.IsAsciiDigit(c) && c - '1' < args.Length ? [args[c - '1']] : Array.Empty<Ty?>()).ToArray();
+        return new Ty { Name = "()", Args = takes, Result = shape.Gives > 0 && shape.Gives <= args.Length && args[shape.Gives - 1] is { } gives ? gives : Ty.Outside };
     }
 
     private static void Report(Scope sc, Found found, int line, Tok[] t, int at)
@@ -756,6 +860,7 @@ internal sealed partial class Project
                         p.Label = t[first].Is("_") ? null : t[first].Text;
                     }
                     if (p.Name != null && r.Self.Contains(p.Name)) continue;
+                    if (colon >= stop && r.Functions.Contains("fn") && t[a].Is("pub") && a + 1 < stop) a = t[a + 1].Is("(") && t[a + 1].Match is > 0 and var seen && seen + 1 < stop ? seen + 1 : a + 1; // struct Wrapped(pub Order)
                     if (colon >= stop && r.Functions.Contains("fn")) { p.Name = null; p.TypeStart = a; p.TypeEnd = stop; }
                     break;
                 }
@@ -779,6 +884,7 @@ internal sealed partial class Project
                     if (t[k].Kind != TokKind.Word) break;
                     p.Name = t[k].Text;
                     p.NameAt = k;
+                    while (r.Sigil != null && a + 1 < k && t[a].Text is "public" or "private" or "protected" or "readonly") a++; // public ?Order $order
                     if (k > a && r.TypeBrackets)
                     {
                         if (t[k - 1].Is("]") && t[k - 1].Match >= a) { p.TypeStart = t[k - 1].Match; p.TypeEnd = k; }
@@ -834,9 +940,14 @@ internal sealed partial class Project
             // def [](key), def <=>(other): the name is an operator
             for (var i = start; i + 1 < end; i++)
                 if (t[i].Is("def")) { at = i + 1; while (at + 1 < end && !s.Name.StartsWith(t[at].Text, StringComparison.Ordinal)) at++; while (at + 1 < end && !t[at + 1].Is("(") && t[at + 1].Adjacent && t[at + 1].Kind != TokKind.Word) at++; break; }
+        // [PAID](bill) { … }: the name is a value
+        var computed = start;
+        while (r.Family == "javascript" && s.Role == Role.Callable && s.Owner != null && computed < end && (t[computed].Text is "async" or "*" or "static" or "get" or "set" || t[computed].Is("@"))) computed++;
+        if (computed + 1 < end && r.Family == "javascript" && s.Role == Role.Callable && s.Owner != null && t[computed].Is("[") && t[computed].Match is > 0 and var named && named + 1 < end && t[named + 1].Is("(")) at = named;
+        else computed = -1;
         s.NameAt = at;
         if (r.Family == "javascript" && s.Role == Role.Callable && s.Owner != null && at > start && at + 1 < end && t[at + 1].Is("(")) (s.Getter, s.Setter) = (t[at - 1].Is("get"), t[at - 1].Is("set"));
-        if (at >= 0) f.Declares.Add(at);
+        if (at >= 0 && computed < 0) f.Declares.Add(at);
         s.Line = at >= 0 ? t[at].Line : s.Line;
 
         if (r.Receiver.Contains("group") && s.Role == Role.Callable)
@@ -1084,6 +1195,10 @@ internal sealed partial class Project
         s.BodyAt = i;
     }
 
+    /// <summary>C: the name in int (*pay)(struct bill *bill), a pointer to a function.</summary>
+    private static bool IsPointerName(ResolveRules r, Tok[] t, int at)
+        => r.Include.Count > 0 && at > 1 && at + 2 < t.Length && t[at].Name && t[at - 1].Is("*") && t[at - 2].Is("(") && t[at - 2].Match == at + 1 && t[at + 2].Is("(") && t[at + 2].Match > 0;
+
     private static void BackType(ResolveRules r, Tok[] t, int start, int at, Symbol s)
     {
         var k = at - 1;
@@ -1225,6 +1340,7 @@ internal sealed partial class Project
             var m = AddSmall(f, unit, t[i].Text, s, Role.Value, i, "constant");
             m.Declared ??= Ty.Is(s);
             if (f.Rules.LeadingDot && i + 1 < end && t[i + 1].Is("(") && t[i + 1].Match > 0) m.Parameters ??= ReadPayload(f, t, i + 1);
+            if (f.Rules.Patterns == "bare" && !cases && i + 1 < end && t[i + 1].Kind == TokKind.Open && t[i + 1].Match > 0) m.Parameters ??= ReadParameters(f, t, i + 2, t[i + 1].Match); // Rust: Paid(Bill), Sent { to: Ticket }
             if (f.Rules.OpenEnums) { Put(FamilyOf(f).Top, m.Name, m); Put(f.Top, m.Name, m); }
             f.Declares.Add(i);
             expect = false;
@@ -1397,6 +1513,14 @@ internal sealed partial class Project
             if (a < b && t[a].Is("[") && t[a].Match > 0) a = t[a].Match + 1;
             else { a++; if (a < b && t[a].Is("(") && t[a].Match > 0) a = t[a].Match + 1; }
         }
+        for (var k = a; k < b && r.Include.Count > 0; k++)
+        {
+            if (!IsPointerName(r, t, k)) continue;
+            var m = AddSmall(f, unit, t[k].Text, s, Role.Value, k, "field");
+            f.Declares.Add(k);
+            (m.TypeStart, m.TypeEnd) = (a, t[k + 2].Match + 1);
+            return;
+        }
         // A name with a parameter list, or a name with a type.
         for (var k = a; k < b; k++)
         {
@@ -1425,7 +1549,7 @@ internal sealed partial class Project
                 var c = k + 1;
                 while (c < b && t[c].Text is "?" or "!") c++;
                 var typed = c < b && t[c].Is(":");
-                if (!typed && !(c < b && t[c].Is("=") && r.AssignDeclares)) return;
+                if (!typed && !(c < b && t[c].Is("=") && (r.AssignDeclares || r.Family == "javascript" && s.Role == Role.Type))) return;
                 var m = AddSmall(f, unit, t[k].Text, s, Role.Value, k, "field");
                 f.Declares.Add(k);
                 if (typed && m.TypeEnd == 0) { m.TypeStart = c + 1; m.TypeEnd = Until(t, c + 1, b); }
@@ -1441,6 +1565,16 @@ internal sealed partial class Project
                 var m = AddSmall(f, unit, t[k].Text, s, Role.Value, k, "field");
                 f.Declares.Add(k);
                 if (m.TypeEnd == 0) BackType(r, t, a, k, m);
+                // int high, *low;
+                for (; stop + 1 < b && t[stop].Is(","); stop++)
+                {
+                    while (stop + 2 < b && t[stop + 1].Is("*")) stop++;
+                    if (!t[++stop].Name) break;
+                    var twin = AddSmall(f, unit, t[stop].Text, s, Role.Value, stop, "field");
+                    f.Declares.Add(stop);
+                    (twin.TypeStart, twin.TypeEnd) = (m.TypeStart, m.TypeEnd);
+                    while (stop + 2 < b && t[stop + 1].Is("[") && t[stop + 1].Match > 0) stop = t[stop + 1].Match;
+                }
                 break;
             }
             case TypePlace.Space:
@@ -1515,6 +1649,7 @@ internal sealed partial class Project
                 while (open < b && !t[open].Is("(") && !t[open].Is("=>")) open++;
                 if (next == "(") open = a + 1;
                 if (open < b && t[open].Is("(") && t[open].Match > 0) { m.Parameters ??= ReadParameters(f, t, open + 1, t[open].Match); if (m.TypeEnd == 0) ReadReturn(m, f.Rules, t, t[open].Match + 1, b); }
+                else if (open < b && t[open].Is("=>") && t[open - 1].Name) m.Parameters ??= ReadParameters(f, t, open - 1, open);
             }
         }
     }
@@ -1572,6 +1707,9 @@ internal sealed partial class Project
             if (k >= t.Length || f.Page is { IsVue: true }) return;
             if (t[k].Is("{") && t[k].Match > 0) { ReadKeys(f, null, Home(k), k + 1, t[k].Match); return; }
             if (t[k].Is("async") && k + 1 < t.Length && t[k + 1].Is("function")) k++;
+            // module.exports = Base => class Timed extends Base { … }
+            var head = t[k].Is("(") && t[k].Match > k ? t[k].Match + 1 : k + 1;
+            if (head + 2 < t.Length && t[head].Is("=>") && t[head + 1].Is("class") && f.SymbolOf.TryGetValue(Home(head + 1), out var maker) && maker.Role == Role.Type) { f.Default = maker; return; }
             if (t[k].Name && k + 1 < t.Length && t[k + 1].Is("(") && t[k + 1].Match > 0 && t[k - 1].Is("default"))
             {
                 // export default memo(Card), connect(state)(Card): it is still Card. extend(load, 10) is a value of its own.
@@ -1584,17 +1722,19 @@ internal sealed partial class Project
                 var known = f.Stem[(f.Stem.LastIndexOf('/') + 1)..];
                 f.Default = held != null && (callee == null || char.IsUpper(held.Name[0])) ? held : callee == null || f.Top.ContainsKey(known) ? callee : AddSmall(f, Home(k), known, null, Role.Value, k, "variable");
             }
-            else if (t[k].Name) f.Default = Own(t[k].Text);
+            else if (t[k].Name && !(k + 1 < t.Length && t[k + 1].Is("=>"))) f.Default = Own(t[k].Text);
             else if (t[k].Is("new") && k + 1 < t.Length) return;
-            else if (t[k].Is("function") || t[k].Is("async") || t[k].Is("(") && t[k].Match > 0 && t[k].Match + 1 < t.Length && t[t[k].Match + 1].Is("=>"))
+            else if (t[k].Is("function") || t[k].Is("async") || t[k].Name || t[k].Is("(") && t[k].Match > 0 && t[k].Match + 1 < t.Length && t[t[k].Match + 1].Is("=>"))
             {
                 // module.exports = (text) => …: known by the file's name
-                while (!t[k].Is("(") && k + 1 < t.Length && !t[k].NewLine | t[k].Is("function")) { k++; if (t[k].Name && f.Default == null) f.Default = Own(t[k].Text); }
-                if (f.Default != null || !t[k].Is("(") || t[k].Match < 0) return;
+                if (t[k].Is("async") && t[k + 1].Name && k + 2 < t.Length && t[k + 2].Is("=>")) k++;
+                var bare = t[k].Name;
+                while (!bare && !t[k].Is("(") && k + 1 < t.Length && !t[k].NewLine | t[k].Is("function")) { k++; if (t[k].Name && f.Default == null) f.Default = Own(t[k].Text); }
+                if (f.Default != null || !bare && (!t[k].Is("(") || t[k].Match < 0)) return;
                 var stem = f.Stem[(f.Stem.LastIndexOf('/') + 1)..];
                 if (f.Top.ContainsKey(stem)) return;
                 var m = AddSmall(f, Home(k), stem, null, Role.Callable, k, "function");
-                m.Parameters = ReadParameters(f, t, k + 1, t[k].Match);
+                m.Parameters = bare ? ReadParameters(f, t, k, k + 1) : ReadParameters(f, t, k + 1, t[k].Match);
                 f.Default = m;
             }
             else if (f.SymbolOf.TryGetValue(Home(k), out var s)) f.Default = s;
@@ -1606,6 +1746,7 @@ internal sealed partial class Project
             var v = k + 2;
             if (t[v].Is("async")) v++;
             var fn = r.Functions.Contains(t[v].Text) || t[v].Is("(") && t[v].Match > 0 && t[v].Match + 1 < t.Length && t[t[v].Match + 1].Is("=>") || v + 1 < t.Length && t[v + 1].Is("=>");
+            if (owner == null) f.Declares.Add(k);
             if (owner == null && f.Top.TryGetValue(t[k].Text, out var has)) { given.Add(has[0]); return; }
             if (owner == null && t[v].Name && !fn && Own(t[v].Text) is { } same && same.Name == t[k].Text) return;
             var m = AddSmall(f, Home(k), t[k].Text, owner, fn ? Role.Callable : Role.Value, k, fn ? "method" : "field");
@@ -1616,6 +1757,7 @@ internal sealed partial class Project
             if (!fn) return;
             while (v < t.Length && !t[v].Is("(") && !t[v].Is("=>") && !t[v].Is("{")) v++;
             if (v < t.Length && t[v].Is("(") && t[v].Match > 0) { m.Parameters ??= ReadParameters(f, t, v + 1, t[v].Match); if (m.BodyAt < 0) ReadReturn(m, r, t, t[v].Match + 1, t.Length); }
+            else if (v < t.Length && t[v].Is("=>") && t[v - 1].Name) m.Parameters ??= ReadParameters(f, t, v - 1, v);
             if (owner != null && r.Prototype.Count > 0 && v < t.Length)
             {
                 var body = t[v].Match > 0 && t[v].Match + 1 < t.Length && t[t[v].Match + 1].Is("{") ? t[v].Match + 1 : -1;
@@ -1706,10 +1848,10 @@ internal sealed partial class Project
             var k = f.Ranges[s.Unit][0].Start;
             while (k < s.NameAt && !t[k].Is("typedef")) k++;
             k++;
-            if (k < s.NameAt) s.AliasOf = ReadType(sc, t, ref k, s.NameAt, true);
+            if (k < s.NameAt) s.AliasOf = ReadType(sc, t, ref k, IsPointerName(r, t, s.NameAt) ? s.RangeEnd : s.NameAt, true);
         }
         else if (r.Typed == TypePlace.Space) { j = s.NameAt + 1; s.AliasOf = ReadType(sc, t, ref j, s.RangeEnd, true); }
-        if (s.AliasOf is { } alias && (alias.Of.Contains(s) || alias.Of.Length == 0))
+        if (s.AliasOf is { } alias && (alias.Of.Contains(s) || alias.Of.Length == 0) && !(r.Include.Count > 0 && alias is { Name: "()", Result: not null }))
         {
             // typedef struct order order; the struct itself may be in another file.
             var tag = s.AliasOf!.Of.Length > 0 ? s.Name : alias.Name;
@@ -1757,6 +1899,15 @@ internal sealed partial class Project
                         foreach (var a in type.Args)
                             if (a is { Of.Length: 0, Args.Length: 0, Name: { } p } && char.IsUpper(p.TrimStart('_')[..1].FirstOrDefault('a')) && !(s.TypeParameters ??= new List<string>()).Contains(p)) s.TypeParameters.Add(p);
                     if (i == before) i++;
+                    // class Clock extends Timed(Base): it has what Timed adds, and all of Base
+                    if (r.Family == "javascript" && i < stop && t[i].Is("(") && t[i].Match > i)
+                        for (var k = i + 1; k < t[i].Match; k++)
+                            if (t[k].Name && !r.Member.Contains(t[k - 1].Text))
+                            {
+                                var at = k;
+                                if (ReadType(scope, t, ref at, t[i].Match) is { Of: [{ Role: Role.Type }, ..] } given && !given.Of.Contains(s)) s.Bases.Add(given);
+                                k = Math.Max(k, at - 1);
+                            }
                     // Base(arguments), then the next one
                     while (i < stop && !t[i].Is("{") && t[i].Kind != TokKind.End && !t[i].Is(",") && !t[i].Is("+") && !r.Inherit.Contains(t[i].Text)) { if (t[i].Is("where") || t[i].NewLine && r.Words.Contains("end")) break; i = t[i].Match > i ? t[i].Match + 1 : i + 1; }
                     if (i < stop && (t[i].Is(",") || t[i].Is("+"))) { i++; continue; }
@@ -1797,7 +1948,9 @@ internal sealed partial class Project
             if (!m.Success) continue;
             var tag = m.Groups[1].Value;
             var type = m.Groups[2].Value.Trim('{', '}', '[', ']').TrimEnd('=');
-            var words = m.Groups[3].Value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).ToList();
+            var rest = m.Groups[3].Value;
+            if (type.Length == 0 && s.Code.Rules.Sigil != null && TypeLength(rest) is > 0 and var length) (type, rest) = (rest[..length], rest[length..]); // @param array<string, Order> $orders
+            var words = rest.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).ToList();
             string? name = null;
             if (tag is "param" or "parameter" or "arg" or "field")
             {
@@ -1819,6 +1972,25 @@ internal sealed partial class Project
             else if (tag == "field") { if (s.Members != null && s.Members.TryGetValue(name!, out var fs)) fs[0].Declared ??= ty; }
             else if (s.Parameters?.FirstOrDefault(p => p.Name == name) is { } p && p.Declared is not { Useful: true } && !Plainly(sc, p.Declared)) p.Declared = ty;
         }
+    }
+
+    /// <summary>How much of a comment's line is a type: array&lt;string, Order&gt;, array{Order, int}, callable(): Order; 0 when a name comes first.</summary>
+    internal static int TypeLength(string text)
+    {
+        if (text.StartsWith('$')) return 0;
+        var depth = 0;
+        var k = 0;
+        for (; k < text.Length; k++)
+        {
+            if (text[k] is '<' or '{' or '(' or '[') depth++;
+            else if (text[k] is '>' or '}' or ')' or ']') depth--;
+            else if (char.IsWhiteSpace(text[k]) && depth == 0)
+            {
+                var next = text[k..].TrimStart();
+                if (!(k > 0 && text[k - 1] is ':' or '|' or '&') && !(next.Length > 0 && next[0] is '|' or '&')) break;
+            }
+        }
+        return depth == 0 ? k : 0;
     }
 
     /// <summary>What a doc comment says: types by parameter name, the result's type, and a value's type.</summary>

@@ -128,6 +128,9 @@ internal sealed class Parameter
     public Ty? Observed { get => Readers.Note(this, _observed); set => _observed = value; }
     private Ty? _observed;
     public Ty? Next;
+
+    /// <summary>Some call gives it something that is not known, or the function goes where it can be called with anything: as read last, and for good.</summary>
+    public bool Open, StaysOpen;
     public bool Optional;
     public bool Rest;
 
@@ -159,6 +162,9 @@ internal sealed record Ty
     /// <summary>All there is to say about the type is here: nothing was left out when it was read, and it was not guessed.</summary>
     public bool Exact { get; init; }
 
+    /// <summary>One of the files of a folder, loaded by a name made when the code runs: nothing is linked to them (Project.Folders.cs).</summary>
+    public bool Plug { get; init; }
+
     /// <summary>Written with a '*'.</summary>
     public bool Pointer { get; init; }
     public CodeFile[]? Module { get; init; }
@@ -167,7 +173,13 @@ internal sealed record Ty
     /// <summary>A function value's result.</summary>
     public Ty? Result { get; init; }
 
+    /// <summary>The name of a type of the language's own library of which no more is known.</summary>
+    public const string Library = "?library";
+
     public static readonly Ty Outside = new() { Name = "?" };
+
+    /// <summary>Learned for a parameter: not every call is known.</summary>
+    public static readonly Ty Unsaid = new() { Name = "?unsaid" };
     public static Ty Named(string name, params Ty?[] args) => new() { Name = name, Args = args };
     public static Ty Tuple(Ty?[] parts, string?[]? names) => new() { Name = "()", Args = parts, Names = names };
     public static Ty Is(Symbol s, bool isStatic = false) => new() { Of = new[] { s }, Static = isStatic, Exact = true };
@@ -180,10 +192,16 @@ internal sealed record Ty
     /// <summary>Which part of a tuple has that name, or -1: Item1 is the first.</summary>
     public int PartCalled(string name)
     {
-        if (Name != "()" || Result != null || Of.Length > 0 || Args.Length < 2) return -1;
+        if (!IsTuple || Args.Length < 2 && Names == null) return -1;
         if (Names != null && Array.IndexOf(Names, name) is >= 0 and var at) return at;
         return name.StartsWith("Item", StringComparison.Ordinal) && int.TryParse(name.AsSpan(4), out var n) && n >= 1 && n <= Args.Length ? n - 1 : -1;
     }
+
+    /// <summary>(Order, int), { first = …, second = … }: a value made of parts.</summary>
+    public bool IsTuple => Name == "()" && Result == null && Of.Length == 0 && Args.Length > 0;
+
+    /// <summary>An entry of a map, or a map, whose items are entries: it knows what its keys and its values are.</summary>
+    public bool IsEntry => IsMap || Args.Length == 2 && Of.Length == 0 && Result == null && Name is "Entry" or "MapEntry" or "KeyValuePair";
 
     public Ty Vague => Exact ? this with { Exact = false } : this;
 
@@ -207,6 +225,8 @@ internal sealed record Ty
 
     private Ty? ElementOf(int depth)
     {
+        if (Foreign && Of.Length == 0 && Name is Library or "?") return this; // what a value of the library holds is the library's too
+        if (IsTuple && Args.Length > 1) return Args.Aggregate((Ty?)null, Merge)?.Vague;
         if (Args.Length > 0) return Name is "Result" or "Either" && Args.Length == 2 ? (Name == "Result" ? Args[0] : Args[1]) : Args[^1];
         if (Of.Length == 0 || depth > 8) return null; // typedef struct item item: an alias can lead back to itself
         foreach (var s in Of)
@@ -245,7 +265,7 @@ internal sealed record Ty
     }
 
     private bool IsMap => Args.Length == 2 && Of.Length == 0 && Name != null
-        && (Name.Contains("Dictionary", StringComparison.Ordinal) || Name.EndsWith("Map", StringComparison.Ordinal) || Name.EndsWith("Lookup", StringComparison.Ordinal) || Name is "dict" or "Mapping");
+        && (Name.Contains("Dictionary", StringComparison.Ordinal) || Name.EndsWith("Map", StringComparison.Ordinal) || Name.EndsWith("Lookup", StringComparison.Ordinal) || Name.EndsWith("dict", StringComparison.OrdinalIgnoreCase) || Name.EndsWith("map", StringComparison.Ordinal) || Name is "Mapping" or "[]" or "array" or "iterable");
 
     /// <summary>What a loop or lambda over it gets: an item, or for a map an entry (which still knows both types).</summary>
     public Ty? Each => IsMap ? this with { Static = false, Exact = false } : Element;
@@ -253,7 +273,7 @@ internal sealed record Ty
     /// <summary>Whether two types say the same in every respect.</summary>
     public static bool Same(Ty? a, Ty? b, int depth = 0)
         => ReferenceEquals(a, b) || a != null && b != null && depth < 8 && a.Name == b.Name && a.Namespace == b.Namespace
-            && (a.Static, a.Soft, a.Own, a.Foreign, a.Exact, a.Pointer) == (b.Static, b.Soft, b.Own, b.Foreign, b.Exact, b.Pointer)
+            && (a.Static, a.Soft, a.Own, a.Foreign, a.Exact, a.Pointer, a.Plug) == (b.Static, b.Soft, b.Own, b.Foreign, b.Exact, b.Pointer, b.Plug)
             && a.Of.AsSpan().SequenceEqual(b.Of) && (ReferenceEquals(a.Module, b.Module) || a.Module != null && b.Module != null && a.Module.AsSpan().SequenceEqual(b.Module))
             && (ReferenceEquals(a.Names, b.Names) || a.Names != null && b.Names != null && a.Names.AsSpan().SequenceEqual(b.Names))
             && Same(a.Result, b.Result, depth + 1) && a.Args.Length == b.Args.Length && a.Args.Zip(b.Args).All(x => Same(x.First, x.Second, depth + 1));
@@ -265,10 +285,11 @@ internal sealed record Ty
     {
         if (a == null || ReferenceEquals(a, Outside) && b != null) return b;
         if (b == null || ReferenceEquals(a, b)) return a;
+        if (a.Plug != b.Plug && a.Useful && b.Useful) return a.Plug ? b : a;
         if (a.Of.Length > 0 && b.Of.Length > 0)
         {
             var all = a.Of.Union(b.Of).ToArray();
-            if (all.Length == a.Of.Length) return a.Soft && !b.Soft ? a with { Soft = false } : a;
+            if (all.Length == a.Of.Length) return a.Soft && !b.Soft && b.Of.Length == all.Length ? a with { Soft = false } : a; // a guess at two is not settled by one
             return all.Length > 4 ? a : a with { Of = all, Soft = a.Soft || b.Soft };
         }
         if (a.Useful) return a.Name == "()" && a.Of.Length == 0 && b is { Of.Length: > 0, Static: false } ? b : a; // an order, or a function: more likely used as the order

@@ -12,6 +12,9 @@ internal struct Tok
     public TokKind Kind;
     public int Line;
 
+    /// <summary>Where it begins in the file, when it was just read; -1 inside a string. It isn't kept in the cache.</summary>
+    public int Start;
+
     /// <summary>For an opening or closing bracket, the index of its partner, or -1.</summary>
     public int Match;
 
@@ -94,7 +97,7 @@ internal sealed class CodeTokens(ResolveRules rules, OutlineGrammar grammar)
                 continue;
             }
             var s = text[t.Start..t.End];
-            var tok = new Tok { Text = s, Line = line, Match = -1, NewLine = t.NewlineBefore, Adjacent = t.Start == previousEnd };
+            var tok = new Tok { Text = s, Line = line, Match = -1, NewLine = t.NewlineBefore, Adjacent = t.Start == previousEnd, Start = depth == 0 ? t.Start : -1 };
             previousEnd = t.End;
 
             if ((t.Kinds & _codeIn) != 0 && depth < 3)
@@ -129,6 +132,7 @@ internal sealed class CodeTokens(ResolveRules rules, OutlineGrammar grammar)
             {
                 tok.Kind = TokKind.Open;
                 tok.Text = s[^1..];
+                if (s == "@{") { into.Add(tok with { Text = "@", Kind = TokKind.Punct }); (tok.NewLine, tok.Adjacent) = (false, true); } // a table, and no block
                 into.Add(tok);
                 continue;
             }
@@ -151,7 +155,7 @@ internal sealed class CodeTokens(ResolveRules rules, OutlineGrammar grammar)
                 var end = Math.Min(text.Length, t.Start + 3);
                 foreach (var op in Operators)
                 {
-                    if (op.Length <= s.Length || t.Start + op.Length > end || string.CompareOrdinal(text, t.Start, op, 0, op.Length) != 0) continue;
+                    if (op.Length <= s.Length || t.Start + op.Length > end || string.CompareOrdinal(text, t.Start, op, 0, op.Length) != 0 || op == "?." && !rules.Member.Contains(op)) continue; // Rust: load()?.total
                     var stop = t.Start + op.Length;
                     var j = i;
                     while (j + 1 < lex.Tokens.Count && !lex.Tokens[j + 1].Virtual && lex.Tokens[j + 1].End <= stop) j++;
@@ -209,6 +213,7 @@ internal sealed class CodeTokens(ResolveRules rules, OutlineGrammar grammar)
             return;
         }
         else if (s.Length > 2 && s[0] == s[^1] && s[0] is '"' or '`' || s.Length > 2 && s[0] == '[' && s[^1] == ']') s = s[1..^1];
+        else if (s.Length > 1 && s[0] == '#' && rules.Family == "javascript") { } // #paid is another name than paid
         else if (s.Length > 1 && s[0] is '@' or '#') s = s[1..];
         else tok.Reserved = rules.Words.Contains(s);
         if (rules.Commands && rules.TypeBrackets && !tok.Var && tok.Adjacent && s.Contains('.') && into.Count > 0 && rules.Member.Contains(into[^1].Text))

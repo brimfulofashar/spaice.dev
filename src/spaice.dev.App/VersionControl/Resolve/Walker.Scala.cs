@@ -93,6 +93,25 @@ internal sealed partial class Walker
         return stop;
     }
 
+    /// <summary>(order, _) &lt;- pairs, val Bill(order, cents) = bill, and in the head of a for: text = pair._2. Returns where it ends, or -1.</summary>
+    private int ScalaBinding(int i, int end)
+    {
+        var k = i;
+        if (_t[k].Kind == TokKind.Word) { if (_t[k].Reserved) return -1; while (k + 2 < end && _t[k + 1].Is(".") && _t[k + 2].Kind == TokKind.Word) k += 2; k++; }
+        if (k == i + 1 && At(k, end, "=") && _t[i].Name && !_vars.ContainsKey(_t[i].Text) && Around(i) is > 0 and var open && _t[open - 1].Is("for"))
+        {
+            var past = Expression(k + 1, end, out var held);
+            Set(_t[i].Text, held);
+            return past;
+        }
+        if (!At(k, end, "(") || Close(k, end) is not (> 0 and var close) || close + 1 >= end) return -1;
+        var loop = _t[close + 1].Is("<-");
+        if (!loop && !(_t[close + 1].Is("=") && i > 0 && _r.Declare.Contains(_t[i - 1].Text))) return -1;
+        var next = Expression(close + 2, end, out var value);
+        MatchPattern(i, close + 1, loop ? value?.Each?.Instance : value?.Instance);
+        return next;
+    }
+
     /// <summary>Reads one pattern and what is joined to it by | or an operator; gives the type it matches, where it says so.</summary>
     private Ty? MatchPattern(int i, int end, Ty? of)
     {
@@ -104,7 +123,7 @@ internal sealed partial class Walker
             if (t.Is("(") && Close(i, end + 1) is > 0 and var close && close < end + 1)
             {
                 var parts = Project.SplitCommas(_t, i + 1, close);
-                for (var n = 0; n < parts.Count; n++) MatchPattern(parts[n].Start, parts[n].End, parts.Count == 1 ? of : of is { Name: "()" } && n < of.Args.Length ? of.Args[n]?.Instance : null);
+                for (var n = 0; n < parts.Count; n++) MatchPattern(parts[n].Start, parts[n].End, parts.Count == 1 ? of : PartsOf(of, parts.Count) is { } each ? each[n]?.Instance : null);
                 i = close + 1;
                 continue;
             }

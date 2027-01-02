@@ -70,6 +70,7 @@ internal sealed partial class Project
             Passed.AddRange(x.Passed);
             foreach (var (s, p, type) in x.Learned)
                 if (s != null) s.Next = Ty.Merge(s.Next, type);
+                else if (ReferenceEquals(type, Ty.Unsaid)) p!.Open = true;
                 else p!.Next = Ty.Merge(p.Next, type);
         }
     }
@@ -144,9 +145,11 @@ internal sealed partial class Project
     }
 
     /// <param name="cache">Is told the tokens of files that came without.</param>
-    public Project(List<ParsedFile> files, CodeCache? cache = null)
+    /// <param name="seen">What its tests showed.</param>
+    public Project(List<ParsedFile> files, CodeCache? cache = null, SeenTypes? seen = null)
     {
         Parsed = files;
+        _seen = (seen ?? cache?.Seen) is { IsEmpty: false } some ? some : null;
         var readers = new Dictionary<string, CodeTokens>(StringComparer.Ordinal);
         ResolveRules RulesOf(Language lang)
         {
@@ -231,6 +234,7 @@ internal sealed partial class Project
         foreach (var f in _files) _passes = Math.Max(_passes, f.Rules.Passes);
         // What an import stands for is worked out once; two at a time could take each other for a circle.
         foreach (var f in _files) foreach (var import in f.Imports.Values.Concat(f.Opened).Concat(f.ImportUses.Select(x => x.Import))) Resolve(f, import);
+        ReadSeen();
         var teaches = _teaches = Teachers();
         if (known != null)
         {
@@ -248,24 +252,55 @@ internal sealed partial class Project
     {
         var read = new System.Collections.Concurrent.ConcurrentDictionary<ParsedUnit, Reading>();
         var changed = new HashSet<object>(ReferenceEqualityComparer.Instance);
-        for (var pass = 0; pass < _passes && (pass == 0 || changed.Count > 0); pass++)
+        foreach (var s in Symbols) foreach (var p in s.Parameters ?? []) p.StaysOpen = false;
+        // First every call is taken to be known, so that code that calls itself does not stand in its own way. Then that
+        // is taken back where it is not so, until nothing more follows from it.
+        var (strict, since) = (false, 0);
+        for (var pass = 0; ; pass++)
         {
             Learn(read, changed, teaches);
             changed.Clear();
+            // Some never settle: each is what the other was a moment ago. They are all they have been, and a guess.
+            var late = strict && pass - since > 8;
             foreach (var s in Symbols)
             {
+                s.Next = WithSeen(s, s.Next);
+                if (late) s.Next = Halt(s.Observed, s.Next);
                 if (!Ty.Same(s.Observed, s.Next)) changed.Add(s);
                 s.Observed = s.Next;
                 s.Next = null;
                 if (s.Parameters != null)
                     foreach (var p in s.Parameters)
                     {
+                        if (WasShown(p)) (p.Next, p.Open) = (WithSeen(p, p.Next), false);
+                        if (strict) p.StaysOpen |= p.Open;
+                        if (late && !Ty.Same(p.Observed, p.Next?.Soft == p.StaysOpen ? p.Next : p.Next is { } n ? n with { Soft = p.StaysOpen } : null)) (p.Next, p.StaysOpen) = (Halt(p.Observed, p.Next), true);
+                        if (p.Next != null && p.Next.Soft != p.StaysOpen) p.Next = p.Next with { Soft = p.StaysOpen };
                         if (!Ty.Same(p.Observed, p.Next)) changed.Add(p);
                         p.Observed = p.Next;
                         p.Next = null;
                     }
             }
+            if (!strict && (changed.Count == 0 || pass >= _passes + 6))
+            {
+                (strict, since) = (true, pass);
+                foreach (var s in Symbols)
+                    foreach (var p in s.Parameters ?? [])
+                        if (p.Open && !p.StaysOpen)
+                        {
+                            p.StaysOpen = true;
+                            if (p.Observed == null || p.Observed.Soft) continue;
+                            p.Observed = p.Observed with { Soft = true };
+                            changed.Add(p);
+                        }
+            }
+            foreach (var s in Symbols) foreach (var p in s.Parameters ?? []) p.Open = false;
+            if (changed.Count == 0 || pass - since > 40) break;
         }
+
+        static Ty? Halt(Ty? was, Ty? now)
+            => Ty.Same(was, now) ? now : was == null || now == null ? (was ?? now)! with { Soft = true }
+                : Ty.Same(was with { Soft = true }, now with { Soft = true }) ? was with { Soft = true } : Ty.Merge(was, now)! with { Soft = true };
     }
 
     /// <summary>How many symbols the code declares. Files that something loads follow when the links are found.</summary>
@@ -497,18 +532,11 @@ internal sealed partial class Project
     public List<(string Namespace, string File, ParsedUnit Unit)> OpenedNamespaces(string path, ParsedUnit unit)
     {
         var result = new List<(string, string, ParsedUnit)>();
-        var f = FileAt(path);
+        var f = CodeAt(path);
         if (f == null) return result;
         foreach (var ns in f.ImportNames.Where(n => n.Namespace is { Length: > 0 } && f.UnitAt[Math.Min(n.Line, f.UnitAt.Length - 1)] == unit).Select(n => n.Namespace!).Distinct())
             if (HomeOf(f.Rules.Family, ns) is var (file, home)) result.Add((ns, file, home));
         return result;
-    }
-
-    private Dictionary<string, CodeFile>? _byPath;
-    private CodeFile? FileAt(string path)
-    {
-        if (_byPath == null) { _byPath = new(StringComparer.Ordinal); foreach (var f in _files) _byPath.TryAdd(f.Path, f); }
-        return _byPath.GetValueOrDefault(path);
     }
 
     private Dictionary<(string Family, string Namespace), (string File, ParsedUnit Unit)>? _homes;
@@ -535,7 +563,7 @@ internal sealed partial class Project
     public List<int> ImportLines(string path, ParsedUnit unit, ISet<string> namespaces)
     {
         var lines = new List<int>();
-        var f = FileAt(path);
+        var f = CodeAt(path);
         if (f == null || f.ImportNames.Count == 0 || !f.Ranges.TryGetValue(unit, out var ranges)) return lines;
         var words = new HashSet<string>(f.Rules.Comparer);
         foreach (var (start, end) in ranges) for (var i = start; i < end; i++) if (f.T[i].Kind == TokKind.Word) words.Add(f.T[i].Text);
@@ -591,13 +619,13 @@ internal sealed partial class Project
     internal static readonly HashSet<string> BuiltIn = new("string str String number int long float double bool boolean [] list dict set map slice".Split(' '), StringComparer.Ordinal);
 
     /// <summary>Whether a link to s leaves no doubt: in "public Color Color" the word could also be the type.</summary>
-    internal bool Settles(Symbol s) => s.Role == Role.Type || !NamesType(s.Code, s.Name);
+    internal bool Settles(Symbol s) => s.Role == Role.Type || s.Code.Rules is { Typed: TypePlace.None } or { AssignDeclares: true } || !NamesType(s.Code, s.Name);
 
     internal bool NamesType(CodeFile f, string name) => FamilyOf(f).Types.ContainsKey(name);
 
     /// <summary>A type nothing in the project is called: its members are not the project's either. "?" is not known.</summary>
     internal bool IsOutside(CodeFile f, string type)
-        => type.Length > 0 && (char.IsUpper(type[0]) || BuiltIn.Contains(type)) && !FamilyOf(f).Types.ContainsKey(type) && !FamilyOf(f).Top.ContainsKey(type) && !f.Imports.ContainsKey(type);
+        => type.Length > 0 && (char.IsUpper(type[0]) || BuiltIn.Contains(type) || f.Rules.Include.Count > 0 && char.IsLetter(type[0]) && type != "auto") && !FamilyOf(f).Types.ContainsKey(type) && !FamilyOf(f).Top.ContainsKey(type) && !f.Imports.ContainsKey(type);
 
     /// <summary>
     /// Names no sure link explains, with every symbol of the language called that. Code that must not lose a
@@ -653,7 +681,7 @@ internal sealed partial class Project
                         else if (!member && f.Rules.NamesParts && i > start && f.T[i - 1].Text is "{" or "," && i + 1 < end && f.T[i + 1].Is(":") && CommonNames.IsLibrary(t.Text)) means = all.Where(s => s.Owner != null && near.Contains(s.Owner));
                         // x.Count: far more often a library's than the project's, so only when the code is near such a type.
                         else if (member && CommonNames.IsLibrary(t.Text)) means = all.Where(s => s.Owner == null || near.Contains(s.Owner));
-                        var could = means.Where(s => s.Unit != unit && !s.Units.Contains(unit) && (!t.Var || s.Role == Role.Value && s.Owner == null)).ToList();
+                        var could = means.Where(s => s.Unit != unit && !s.Units.Contains(unit) && (!t.Var || s.Role == Role.Value && s.Owner == null) && (!f.Rules.Commands || f.Rules.TypeBrackets || s.Code == f || IsSourced(s))).ToList();
                         if (could.Count == 0) continue;
                         seen.Add(t.Text);
                         found.Loose.Add(new LooseName { From = unit, FromFile = f.Path, Line = t.Line, Name = t.Text, Candidates = could });
@@ -671,7 +699,7 @@ internal sealed partial class Project
         {
             var any = false;
             var all = true;
-            for (var i = from; i < to; i++) foreach (var import in uses[i]) { any = true; all &= Resolve(f, import) is { Certain: true } or { Symbols.Count: > 0 } && f.Rules.NamesParts; }
+            for (var i = from; i < to; i++) foreach (var import in uses[i]) { any = true; all &= Resolve(f, import) is { Certain: true } or { Symbols.Count: > 0 }; }
             if (!any && from + 1 < to) all = f.T[from + 1].Kind == TokKind.Word && f.Rules.Library.Contains(f.T[from + 1].Text) && !FamilyOf(f).Namespaces.Contains(f.T[from + 1].Text);
             // using Shop.Catalog; opens a namespace, which nothing in the project is besides that.
             all |= !any && f.Rules.GlobalNames && !f.Rules.Commands && f.Rules.Member.Contains(".") && !f.Rules.Member.Contains("->") && !Enumerable.Range(from, to - from).Any(i => f.T[i].Is("static") || f.T[i].Is("="));
@@ -1073,7 +1101,11 @@ internal sealed partial class Project
             if (into.Count > before) return true;
         }
         if (s.AliasOf is { } alias)
-            foreach (var a in alias.Of) if (Search(a, alias, name, into, seen)) return true;
+        {
+            var any = false; // type Step = Paid | Sent: step.kind is of both
+            foreach (var a in alias.Of) any |= Search(a, alias, name, into, seen);
+            if (any) return true;
+        }
         if (s.Offers != null)
             foreach (var at in s.Offers)
                 if (at < via.Args.Length && via.Args[at] is { } given)
@@ -1259,6 +1291,7 @@ internal sealed partial class Project
                 return new Found { Symbols = near, Why = r.FolderModules && ns.Length == 0 ? "declared in the same folder" : "declared in the same namespace" };
             }
         }
+        if (r.Commands && !r.TypeBrackets) list = list.Where(IsSourced).ToList();
         var unseen = false;
         foreach (var open in f.Opened)
             if (Resolve(f, open) is { Symbols.Count: > 0 } type && type.Symbols[0].Role == Role.Type)
@@ -1282,7 +1315,7 @@ internal sealed partial class Project
             unseen = r.OpensNames && !list.All(s => Within(ns, s.Namespace) > 0 || s.Code.Page != null && OpensAround(f, s.Namespace));
             if (unseen && SpaceNamed(family, ns, name) is { } first) return first;
             // A shell variable from a file that is not sourced here may just be another script's.
-            if (r.Commands && list.All(s => s.Role == Role.Value)) return list.Count == 1 ? new Found { Symbols = list, Sure = false, Why = "the project's only one with this name" } : null;
+            if (r.Commands && list.All(s => s.Role == Role.Value)) return list.Count == 1 ? new Found { Symbols = list, Sure = r.TypeBrackets, Why = "the project's only one with this name" } : null; // PowerShell has $env: for what comes from elsewhere
             if (r.GlobalNames && (places == 1 || list.All(s => s.Namespace.Length == 0) && list.Count <= 3)) return new Found { Symbols = list, Why = "the project's only one with this name", Sure = places == 1 && !unseen };
         }
         if (!unseen && SpaceNamed(family, ns, name) is { } space) return space;
@@ -1660,8 +1693,8 @@ internal static class CommonNames
         "toimmutablelist toimmutablearray filternotnull onEach include theninclude select! reject compactmap! view all ok each unique astuple plus minus subset tail defaultifempty").Split(' '), StringComparer.OrdinalIgnoreCase);
 
     private static readonly HashSet<string> One = new((
-        "first last head single singleordefault firstordefault lastordefault elementat get pop shift peek dequeue find findfirst findlast findany min max minby maxby next previous nextelement value result unwrap expect orelse orelsethrow orelseget " +
-        "unwrapor unwrapordefault unwraporelse getorelse getornull getordefault getvalueordefault getorthrow at sample random borrow borrowmut lock read write headoption lastoption firstornull lastornull singleornull removeat removefirst removelast popfirst poplast " +
+        "first last head single singleordefault firstordefault lastordefault elementat get pop shift peek dequeue find findfirst findlast findany min max minby maxby minbykey maxbykey next previous nextelement value result unwrap expect orelse orelsethrow orelseget " +
+        "unwrapor unwrapordefault unwraporelse getorelse getornull getordefault getvalueordefault getorthrow at sample random borrow borrowmut lock read write headoption lastoption firstornull lastornull minornull maxornull minbyornull maxbyornull singleornull removeat removefirst removelast popfirst poplast " +
         "getvalue await join block then readany deref lastorfirst elementatordefault detect fetch dig getorinsert getoradd entry orinsert orinsertwith load current item removelastornull firstorfail").Split(' '), StringComparer.Ordinal);
 
     private static readonly HashSet<string> Mapped = new("select map flatmap selectmany mapnotnull transform compactmap filtermap collect mapvalues let run with andthen thenapply thencompose mapindexed associatewith fold flatmaplatest pluck".Split(' '), StringComparer.Ordinal);
@@ -1704,6 +1737,9 @@ internal static class CommonNames
     public static bool TakesOne(string name) => One.Contains(Bare(Key(name)));
     public static bool Maps(string name) => Mapped.Contains(Bare(Key(name)));
     public static bool PassesThrough(string name) => Through.Contains(Key(name));
+
+    /// <summary>Some(order), Ok(order), Err(why): what a pattern takes out of the library's wrappers.</summary>
+    public static bool Holds(string name) => name is "Some" or "Ok" or "Err" or "Just" or "Box";
 
     public static bool IsTask(Ty type) => type is { Of.Length: 0, Name: "Task" or "ValueTask" };
 

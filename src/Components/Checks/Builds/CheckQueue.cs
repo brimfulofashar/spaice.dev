@@ -40,7 +40,7 @@ public sealed class CheckRun
 
 /// <summary>Runs a project's build and test commands, for whoever asks: on a feature, on a task's work, or on several features together. Each in a folder of its own, one after the other.</summary>
 [Part]
-public sealed partial class CheckQueue(AppData data, Tidier tidier, Solutions solutions) : IFollowsProjects, IStops
+public sealed partial class CheckQueue(AppData data, Tidier tidier, Solutions solutions, TestNotes notes) : IFollowsProjects, IStops
 {
     /// <summary>The checks, the one that is going on first: one at a time, since a build takes the computer's time.</summary>
     private readonly List<CheckRun> _checks = [];
@@ -165,7 +165,7 @@ public sealed partial class CheckQueue(AppData data, Tidier tidier, Solutions so
             if (cancel.IsCancellationRequested) return false;
             run.Command = command;
             data.Commit();
-            var (code, said) = await PlainCommand.Run(folder, command, cancel, unattended: true);
+            var (code, said) = await notes.Run(run, folder, command);
             if (cancel.IsCancellationRequested) return false;
             if (code == 0) continue;
             failed = (command, code, Plain(said, folder));

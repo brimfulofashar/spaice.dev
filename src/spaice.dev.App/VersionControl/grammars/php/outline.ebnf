@@ -28,6 +28,9 @@
 <?resolve plain-quotes '?>
 <?resolve gives?>
 <?resolve gives?>
+<?resolve entry 0 1?>
+<?resolve written-functions callable Closure?>
+<?resolve library PDO PDOStatement DateTime DateTimeImmutable DateTimeInterface DateTimeZone DateInterval DatePeriod DOMDocument DOMElement DOMNode DOMNodeList DOMXPath SimpleXMLElement XMLReader XMLWriter ZipArchive mysqli mysqli_result mysqli_stmt SplFileInfo SplFileObject DirectoryIterator RecursiveDirectoryIterator RecursiveIteratorIterator finfo CurlHandle NumberFormatter IntlDateFormatter Collator ReflectionClass ReflectionMethod ReflectionProperty ReflectionNamedType ReflectionFunction Redis Memcached?>
 <?resolve built-in abs addslashes array_change_key_case array_chunk array_column array_combine array_count_values array_diff array_diff_key array_fill array_fill_keys?>
 <?resolve built-in array_filter array_flip array_intersect array_intersect_key array_key_exists array_key_first array_key_last array_keys array_map array_merge?>
 <?resolve built-in array_merge_recursive array_pad array_pop array_product array_push array_reduce array_replace array_reverse array_search array_shift array_slice?>

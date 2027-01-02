@@ -44,6 +44,26 @@ public static partial class Tests
         Check.Equal("", string.Join(" ", map.Uses.Where(u => u.FromFile == "Use.cs" && u.To.File == "Alike.cs").Select(u => u.To.Name)), "and nothing is taken for the other's");
     }
 
+    /// <summary>
+    /// Each folder in SettledSamples is a small project in one language, with a file of names that nothing else means. Every
+    /// line says what it uses, as in ResolveSamples, and nothing may be left open: the code says all of it.
+    /// </summary>
+    public static void WhatTheCodeSaysIsNoGuessInAnyLanguage()
+    {
+        var only = Environment.GetEnvironmentVariable("CG_LANG");
+        var problems = new List<string>();
+        foreach (var dir in Directory.GetDirectories(Path.Combine(AppContext.BaseDirectory, "SettledSamples")).Order(StringComparer.Ordinal))
+        {
+            var language = Path.GetFileName(dir);
+            if (!string.IsNullOrEmpty(only) && !only.Split(',').Contains(language)) continue;
+            problems.AddRange(CheckSample(dir));
+            var map = CodeMap.Of(Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories).Select(f => KeyValuePair.Create(Path.GetRelativePath(dir, f).Replace('\\', '/'), File.ReadAllText(f))), LanguageRegistry.Default);
+            problems.AddRange(map.Loose.Select(l => $"{language}/{l.FromFile}:{l.Line + 1}: {l.Name} is left open"));
+            problems.AddRange(map.Uses.Where(u => u.To.File.Contains("like.") && !u.FromFile.Contains("like.")).Select(u => $"{language}/{u.FromFile}:{u.Line + 1}: {u.To.Label} is not meant"));
+        }
+        Check.True(problems.Count == 0, $"{problems.Count} differ\n      " + string.Join("\n      ", problems));
+    }
+
     public static void WhatNobodyCanKnowIsStillTold()
     {
         var map = MapOf(("Alike.cs", Alike), ("Use.cs", """

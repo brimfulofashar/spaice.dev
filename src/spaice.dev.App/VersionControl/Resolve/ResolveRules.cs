@@ -72,7 +72,7 @@ public enum TypePlace
 ///   &lt;?resolve open-enums?&gt;             an enum's constants are used without its name (C)
 ///   &lt;?resolve doc-types?&gt;               @typedef comments declare types
 ///   &lt;?resolve open-blocks?&gt;             a block can run with another object as self, so a bare name may be its member
-///   &lt;?resolve passes 6?&gt;                 go over the code this often to learn types (3 when not said)
+///   &lt;?resolve passes 6?&gt;                 go over the code this often to learn types (3 when not said), and on until it is settled what callers give
 ///   &lt;?resolve built-in print len?&gt;      names the language itself provides: without a declaration in sight they mean nothing of the project
 ///   &lt;?resolve library os java?&gt;         modules that come with the language (the first part of an import)
 ///   &lt;?resolve gives string.trim,lower=string open=file?&gt;  what library members and functions give back:
@@ -271,6 +271,30 @@ public sealed class ResolveRules
     /// <summary>(string Name, int Count): the parts of a tuple can have names. C#.</summary>
     public bool NamesParts => TypesByArity;
 
+    /// <summary>What the parts of a tuple are called: first, second; _1, _2.</summary>
+    public List<string> Parts { get; }
+
+    /// <summary>What an entry of a map calls its key and its value.</summary>
+    public List<string> Entry { get; }
+
+    /// <summary>Types of the library that are tuples: Pair, std::tuple.</summary>
+    public IReadOnlySet<string> Tuples { get; }
+
+    /// <summary>Types of the library that are functions: for each, which of its type arguments it takes ('*' for a list of them) and which it gives.</summary>
+    public IReadOnlyDictionary<string, (string Takes, int Gives)> FunctionTypes { get; }
+
+    /// <summary>callable(Order): Bill, Fn(Order) -> Bill: names of function types that are followed by what they take.</summary>
+    public IReadOnlySet<string> WrittenFunctions { get; }
+
+    /// <summary>Methods that call a function: owed.apply(bill).</summary>
+    public IReadOnlySet<string> Calls { get; }
+
+    /// <summary>How the parts of a value are named in a pattern, Paid(bill: …): bare (a plain name is bound), typed (Order found, var found), or null.</summary>
+    public string? Patterns { get; }
+
+    /// <summary>The first item of a list is number one.</summary>
+    public bool CountsFromOne { get; }
+
     /// <summary>An argument can be named by the start of its name: R.</summary>
     public bool PartialNames { get; }
 
@@ -300,6 +324,7 @@ public sealed class ResolveRules
         "test", "lines", "implicit-return", "commands", "deref", "type-brackets", "receiver", "hole", "hole-prefix",
         "hole-name", "code-in", "wraps", "attribute-suffix", "family", "platform", "words", "words-before",
         "exports", "prototype", "hoist", "plain-quotes", "wrappers", "open-enums", "doc-types", "passes", "open-blocks", "built-in", "library", "gives", "extra-arguments", "partial-names", "types-by-arity",
+        "parts", "entry", "tuples", "function-types", "written-functions", "calls", "from-one", "patterns",
         "any-type", "numbers", "reals", "chars", "bools", "texts", "fits", "same-type", "structural", "open-types", "narrows", "joins", "seals-basics", "number-enums", "implicits", "styles", "markup", "with",
     };
 
@@ -374,6 +399,10 @@ public sealed class ResolveRules
         Joins = Has("joins"); SealsBasics = Has("seals-basics");
         bool Single(string n) => Numbers.Contains(n) || Texts.Contains(n) || Chars.Contains(n) || Bools.Contains(n);
         Collections = Fits.Where(f => !Single(f.Key)).SelectMany(f => f.Value).Except(Fits.Where(f => Single(f.Key)).SelectMany(f => f.Value)).Except(AnyType).ToHashSet(StringComparer.Ordinal);
+        Parts = List("parts"); Entry = List("entry"); Tuples = Set("tuples"); WrittenFunctions = Set("written-functions"); Calls = Set("calls"); CountsFromOne = Has("from-one");
+        // Function=1:2 takes its first type argument and gives its second, Supplier=:1 takes nothing.
+        FunctionTypes = Pairs("function-types").ToDictionary(p => p.Name, p => (p.To[0].Split(':')[0], p.To[0].Split(':') is [_, { Length: > 0 } gives] ? int.Parse(gives, System.Globalization.CultureInfo.InvariantCulture) : 0), StringComparer.Ordinal);
+        Patterns = First("patterns");
         BuiltIns = Set("built-in"); Library = Set("library");
         var gives = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var g1 in List("gives"))

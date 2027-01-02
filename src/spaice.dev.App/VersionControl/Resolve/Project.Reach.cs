@@ -94,6 +94,7 @@ internal sealed partial class Project
         foreach (var f in t.Module ?? []) m.Add(f.Path);
         m.Add(t.Args.Length);
         foreach (var a in t.Args) Tell(ref m, a, depth + 1);
+        foreach (var n in t.Names ?? []) m.Add(n);
         Tell(ref m, t.Result, depth + 1);
     }
 

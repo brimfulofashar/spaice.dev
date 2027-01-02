@@ -1,0 +1,32 @@
+{"files": {
+ "lib/mod.mjs": {
+  "Slip.constructor": {"given":{"bill":[["C","lib/shop.js|Bill"]]},"fields":{}},
+  "default": {"given":{"bill":[["C","lib/shop.js|Bill"]]},"fields":{}},
+  "later": {"given":{"bill":[["C","lib/shop.js|Bill"]]},"fields":{}}
+ },
+ "lib/plain.ts": {
+  "exports.plain": {"given":{"bill":[["C","lib/shop.js|Bill"]]},"fields":{}}
+ },
+ "lib/shop.js": {
+  "Bill": {"given":{},"fields":{"order":[["C","lib/shop.js|Order"]]}},
+  "Bill.constructor": {"given":{"order":[["C","lib/shop.js|Order"]]},"fields":{}},
+  "Journal.log": {"given":{"bill":[["C","lib/shop.js|Bill"]],"n":["n"],"text":["s"]},"fields":{}},
+  "Old": {"given":{"order":[["C","lib/shop.js|Order"]]},"fields":{}},
+  "Old.prototype.pay": {"given":{"by":[["C","lib/shop.js|Bill"]]},"fields":{}},
+  "Order": {"given":{},"fields":{"total":["n"]}},
+  "held.told": {"given":{"bill":[["C","lib/shop.js|Bill"]],"n":["n"],"text":["s"]},"fields":{}},
+  "module.exports.each": {"given":{"list":[["A",[["C","lib/shop.js|Bill"]]]]},"fields":{}},
+  "module.exports.mix": {"given":{"a":["n"],"c":[["C","lib/shop.js|Bill"]],"more":[["S",{"d":["n"]}]]},"fields":{}},
+  "module.exports.pay": {"given":{"bill":[["C","lib/shop.js|Bill"]],"rest":[["A",["n"]]]},"fields":{}},
+  "module.exports.~68ab32c5": {"given":{"x":[["C","lib/shop.js|Bill"]]},"fields":{}}
+ },
+ "lib/typed.mts": {
+  "arrow": {"given":{"bill":[["C","lib/shop.js|Bill"]]},"fields":{}},
+  "typed": {"given":{"bill":[["C","lib/shop.js|Bill"]],"n":["n"]},"fields":{}}
+ },
+ "lib/use.js": {
+  "exports.gen": {"given":{"bill":[["C","lib/shop.js|Bill"]]},"fields":{}},
+  "exports.run": {"given":{"bill":[["C","lib/shop.js|Bill"]],"log":[["C","lib/shop.js|Journal"]]},"fields":{}},
+  "f": {"given":{"bill":[["C","lib/shop.js|Bill"]],"first":[["C","lib/shop.js|Order"]]},"fields":{}}
+ }
+}}

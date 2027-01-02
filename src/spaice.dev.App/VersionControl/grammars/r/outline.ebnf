@@ -19,6 +19,7 @@
 <?resolve in in?>
 <?resolve lines?>
 <?resolve implicit-return?>
+<?resolve from-one?>
 <?resolve words TRUE FALSE NULL NA Inf NaN if else repeat while function for next break in?>
 
 /**

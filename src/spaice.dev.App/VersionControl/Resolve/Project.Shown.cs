@@ -22,11 +22,8 @@ internal sealed partial class Project
     internal HashSet<string> SkippedPaths => _skippedPaths ??= Skipped.ToHashSet(StringComparer.Ordinal);
     private HashSet<string>? _skippedPaths;
 
-    internal CodeFile? CodeAt(string path)
-    {
-        if (_codeByPath == null) { _codeByPath = new(StringComparer.Ordinal); foreach (var f in _files) _codeByPath.TryAdd(f.Path, f); }
-        return _codeByPath.GetValueOrDefault(path);
-    }
+    /// <summary>Set once it is whole: files are read side by side, and another may ask meanwhile.</summary>
+    internal CodeFile? CodeAt(string path) => (_codeByPath ??= _files.DistinctBy(f => f.Path).ToDictionary(f => f.Path, StringComparer.Ordinal)).GetValueOrDefault(path);
 
     /// <summary>The code in a file: for a page, each language of it.</summary>
     internal IEnumerable<CodeFile> CodeIn(string path) => (_codeIn ??= _files.ToLookup(f => f.Path, StringComparer.Ordinal))[path];
@@ -42,6 +39,7 @@ internal sealed partial class Project
             var sb = new StringBuilder();
             foreach (var (family, names) in _open.OrderBy(o => o.Key, StringComparer.Ordinal)) sb.Append(family).Append(names == null ? " *" : " " + string.Join(' ', names.Order(StringComparer.Ordinal))).Append('\n');
             foreach (var (f, names) in _besides.OrderBy(b => b.Key.Path, StringComparer.Ordinal)) sb.Append(f.Path).Append(' ').AppendJoin(' ', names.Order(StringComparer.Ordinal)).Append('\n');
+            if (_sourced is { } shell) sb.Append("sourced ").AppendJoin(' ', shell.Files.Concat(shell.Exported).Append(shell.Any ? "$" : "-").Order(StringComparer.Ordinal)).Append(" *\n");
             return sb.ToString();
         }
     }

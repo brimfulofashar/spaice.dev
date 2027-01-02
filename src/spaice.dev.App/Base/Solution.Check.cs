@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using VersionControl.Engine;
 using VersionControl.Git;
+using VersionControl.Resolve;
 using VersionControl.Storage;
 using VersionControl.Text;
 
@@ -75,6 +76,12 @@ public sealed partial class Solution
         });
         if (clashes.Count == 0) Put(folder, commit, made);
         return (commit, clashes);
+    }
+
+    /// <summary>Takes in what the project's tests showed of its code, which the code map goes by from then on.</summary>
+    public void Learn(TestRecorder tests)
+    {
+        if (tests.Keep(_repo.Git)) Forget();
     }
 
     /// <summary>Has a folder hold the files of a commit. What builds left there that git ignores stays, but for <paramref name="made"/>.</summary>

@@ -25,6 +25,9 @@
 <?resolve hole { }?>
 <?resolve gives?>
 <?resolve gives?>
+<?resolve patterns bare?>
+<?resolve entry 0 1?>
+<?resolve written-functions Fn FnMut FnOnce?>
 <?resolve built-in std core alloc Box Clone Copy Debug Default DoubleEndedIterator Drop Eq Err ExactSizeIterator Extend Fn FnMut FnOnce From FromIterator Hash Into?>
 <?resolve built-in IntoIterator Iterator None Ok Option Ord PartialEq PartialOrd Result Send Sized Some String Sync ToOwned ToString TryFrom TryInto Unpin Vec bool char?>
 <?resolve built-in derive drop f32 f64 i128 i16 i32 i64 i8 isize str u128 u16 u32 u64 u8 usize assert assert_eq assert_ne cfg column concat dbg debug_assert?>

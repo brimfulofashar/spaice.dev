@@ -207,7 +207,7 @@ public sealed partial class Repository
         if (InForce().Any(d => d.Kind == DecisionKind.Needs)) return null;
         var from = near.Concat(WithNeeds(near.Select(o => o.Name).Concat(needs.Select(n => n.On)), f.Name)).Concat(Store.AllFeatures().Where(o => o.Pulls.Count > 0)).Concat(Ancestry(f))
             .DistinctBy(o => o.Name).OrderBy(o => o.Name, StringComparer.Ordinal).Select(o => o.Name + " " + SnapshotCache.KeyOf(FullSet(o)));
-        var key = string.Join('\n', from.Prepend(f.Name + " " + SnapshotCache.KeyOf(FullSet(f)))) + Json.Serialize(needs) + Json.Serialize(Store.GetDecisions().Known) + string.Join(' ', Store.Resolutions().Select(r => r.Id));
+        var key = string.Join('\n', from.Prepend(f.Name + " " + SnapshotCache.KeyOf(FullSet(f)))) + Json.Serialize(needs) + Json.Serialize(Store.GetDecisions().Known) + string.Join(' ', Store.Resolutions().Select(r => r.Id)) + SnapshotCache.SeenOf(Store);
         return Path.Combine(Store.CacheDir, SnapshotCache.VersionOf(Languages), "needs", Hashing.Sha256(key)[..32] + ".json");
     }
 

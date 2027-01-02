@@ -283,10 +283,10 @@ public sealed class CodeMap
     }
 
     /// <summary>Everything but the links.</summary>
-    internal static Project Prepare(IEnumerable<ParsedFile> files, CodeCache? cache = null)
+    internal static Project Prepare(IEnumerable<ParsedFile> files, CodeCache? cache = null, SeenTypes? seen = null)
     {
         var all = files.ToList();
-        var project = new Project(all, cache);
+        var project = new Project(all, cache, seen);
         cache?.Save(all);
         project.Prepare();
         return project;

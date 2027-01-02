@@ -4,3 +4,5 @@
 # Small example programs that ChangeGraph's tests read: not part of the repository's own code map.
 tests/ChangeGraph.Tests/Samples/** -cg-map
 tests/ChangeGraph.Tests/ResolveSamples/** -cg-map
+tests/ChangeGraph.Tests/SettledSamples/** -cg-map
+tests/ChangeGraph.Tests/RecordedSample/** -cg-map

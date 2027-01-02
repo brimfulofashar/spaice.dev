@@ -125,7 +125,8 @@ internal sealed partial class Walker
     /// <summary>What a value is taken apart into: the parts of a tuple, or what a record is made with.</summary>
     private static Ty?[]? PartsOf(Ty? value, int count)
     {
-        if (value is { Name: "()", Result: null, Of.Length: 0 } && value.Args.Length == count) return value.Args;
+        if (value is { Name: "()", Result: null, Of.Length: 0 } && value.Args.Length == count || value is { IsEntry: true } && count == 2) return value.Args;
+        if (value is { Foreign: true, Of.Length: 0, Name: Ty.Library or "?" }) return Enumerable.Repeat<Ty?>(value, count).ToArray();
         if (value is not { Of: [{ Parameters: { } takes, Role: Role.Type } made] } || takes.Count != count) return null;
         return takes.Select(p => Project.Substitute(p.Declared, made, value)?.Instance).ToArray();
     }

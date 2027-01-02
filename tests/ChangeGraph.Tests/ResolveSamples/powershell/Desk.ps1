@@ -1,7 +1,7 @@
 . ./Order.ps1
 
 function Invoke-Settle($order) {
-    $order.Refund() # => Order.Refund?
+    $order.Refund() # => Order.Refund
 }
 
 function Invoke-Desk {

@@ -17,12 +17,15 @@ namespace VersionControl.Resolve;
 /// <param name="folder">Belongs to one version of cg and its grammars.</param>
 public sealed class CodeGraph(string folder)
 {
-    private static readonly byte[] Magic = "CGGRAPH2"u8.ToArray();
+    private static readonly byte[] Magic = "CGGRAPH3"u8.ToArray();
 
     private sealed class Saved
     {
         public List<string> Names = new();
         public List<Entry> Files = new();
+
+        /// <summary>Which recording of the tests it was worked out with.</summary>
+        public string Seen = "";
 
         /// <summary>Which names teach types, and what was learned; null when this can only be used as it is.</summary>
         public string? Teachers;
@@ -83,7 +86,8 @@ public sealed class CodeGraph(string folder)
         var ids = paths.Select(p => idOf(p) ?? "").ToList();
         var path = Path.Combine(folder, name);
         (Why, WhyAgain, _tries) = ("", "", 0);
-        if (ids.All(i => i.Length > 0) && Load(path) is { } saved)
+        var recorded = cache?.Seen?.Version ?? "";
+        if (ids.All(i => i.Length > 0) && Load(path) is { } saved && saved.Seen == recorded)
         {
             var same = saved.Files.Select(f => f.Path).SequenceEqual(paths);
             var changed = same ? Enumerable.Range(0, paths.Count).Where(i => saved.Files[i].Id != ids[i]).ToList() : [];
@@ -92,6 +96,7 @@ public sealed class CodeGraph(string folder)
                 if (same && changed.Count == 0 && only == null && saved.Map != null) { How = "saved"; return Rebuild(saved, registry); }
                 if (saved.Teachers == null) Why = "types that cannot be written down";
                 else if (only == null && saved.Map == null || saved.Names.Count > saved.NamesAtFirst * 2 + 1000) Why = "it is time for a new one";
+                else if (cache?.Seen is { IsEmpty: false } seen && (same ? changed.Select(i => paths[i]) : paths.Where(p => saved.IdOf(p) != idOf(p)).Concat(saved.Files.Select(f => f.Path).Except(paths))).Any(seen.Classes.Contains)) Why = "a class that the tests showed in use";
                 else if (only != null && only.Any(p => registry.ForPath(p) is { Template: null } l && saved.Untold.Contains(l.Kin.Family ?? ""))) Why = "a file that is read as a whole";
                 else
                 {
@@ -105,6 +110,7 @@ public sealed class CodeGraph(string folder)
                     }
                     if (((only != null ? Follow(saved, paths, ids, files, registry, cache, only, read, brief: true) : null) ?? Follow(saved, paths, ids, files, registry, cache, only, read)) is var (followed, now))
                     {
+                        now.Seen = recorded;
                         Save(path, now);
                         How = "followed";
                         return followed;
@@ -120,7 +126,12 @@ public sealed class CodeGraph(string folder)
         var project = CodeMap.Prepare(parsed, cache);
         project.Finish(only);
         var map = CodeMap.Of(project);
-        if (ids.All(i => i.Length > 0)) Save(path, Keep(project, ids, only == null));
+        if (ids.All(i => i.Length > 0))
+        {
+            var now = Keep(project, ids, only == null);
+            now.Seen = recorded;
+            Save(path, now);
+        }
         return map;
     }
 
@@ -561,7 +572,7 @@ public sealed class CodeGraph(string folder)
                 if (t == null || depth > 12) { whole &= t == null; w.Write((byte)0); return; }
                 w.Write((byte)(ReferenceEquals(t, Ty.Outside) ? 2 : 1));
                 if (ReferenceEquals(t, Ty.Outside)) return;
-                w.Write((byte)((t.Static ? 1 : 0) | (t.Soft ? 2 : 0) | (t.Own ? 4 : 0) | (t.Foreign ? 8 : 0) | (t.Exact ? 16 : 0) | (t.Pointer ? 32 : 0)));
+                w.Write((byte)((t.Static ? 1 : 0) | (t.Soft ? 2 : 0) | (t.Own ? 4 : 0) | (t.Foreign ? 8 : 0) | (t.Exact ? 16 : 0) | (t.Pointer ? 32 : 0) | (t.Plug ? 64 : 0)));
                 w.Write7BitEncodedInt(t.Name == null ? 0 : strings[t.Name] + 1);
                 w.Write7BitEncodedInt(t.Namespace == null ? 0 : strings[t.Namespace] + 1);
                 w.Write7BitEncodedInt(t.Of.Length);
@@ -570,6 +581,8 @@ public sealed class CodeGraph(string folder)
                 foreach (var f in t.Module ?? []) w.Write7BitEncodedInt(strings[f.Path]);
                 w.Write7BitEncodedInt(t.Args.Length);
                 foreach (var a in t.Args) Type(a, depth + 1);
+                w.Write7BitEncodedInt(t.Names == null ? 0 : t.Names.Length + 1);
+                foreach (var n in t.Names ?? []) w.Write7BitEncodedInt(n == null ? 0 : strings[n] + 1);
                 Type(t.Result, depth + 1);
             }
             var known = project.Symbols.Where(s => project.KeepsLearned(s) && (s.Observed != null || s.Parameters?.Any(p => p.Observed != null) == true)).ToList();
@@ -613,10 +626,17 @@ public sealed class CodeGraph(string folder)
             }
             var args = new Ty?[r.Read7BitEncodedInt()];
             for (var i = 0; i < args.Length; i++) args[i] = Type();
+            var named = r.Read7BitEncodedInt();
+            string?[]? parts = null;
+            if (named > 0)
+            {
+                parts = new string?[named - 1];
+                for (var i = 0; i < parts.Length; i++) parts[i] = Name();
+            }
             return new Ty
             {
-                Static = (flags & 1) != 0, Soft = (flags & 2) != 0, Own = (flags & 4) != 0, Foreign = (flags & 8) != 0, Exact = (flags & 16) != 0, Pointer = (flags & 32) != 0,
-                Name = name, Namespace = ns, Of = of, Module = module, Args = args, Result = Type(),
+                Static = (flags & 1) != 0, Soft = (flags & 2) != 0, Own = (flags & 4) != 0, Foreign = (flags & 8) != 0, Exact = (flags & 16) != 0, Pointer = (flags & 32) != 0, Plug = (flags & 64) != 0,
+                Name = name, Namespace = ns, Of = of, Module = module, Args = args, Names = parts, Result = Type(),
             };
         }
         for (var n = r.Read7BitEncodedInt(); n > 0; n--)
@@ -821,7 +841,7 @@ public sealed class CodeGraph(string folder)
             if (bytes.Length < 48 || !bytes.AsSpan(0, 8).SequenceEqual(Magic) || !SHA256.HashData(bytes.AsSpan(0, bytes.Length - 32)).AsSpan().SequenceEqual(bytes.AsSpan(bytes.Length - 32))) return null;
             using var r = new BinaryReader(new MemoryStream(bytes, 8, bytes.Length - 40), Encoding.UTF8);
             byte[]? Bytes() => r.Read7BitEncodedInt() is > 0 and var n ? r.ReadBytes(n - 1) : null;
-            var saved = new Saved { Teachers = r.ReadBoolean() ? r.ReadString() : null, Symbols = r.ReadString(), Declared = r.Read7BitEncodedInt(), Learned = Bytes() ?? [], Map = Bytes(), NamesAtFirst = r.Read7BitEncodedInt() };
+            var saved = new Saved { Seen = r.ReadString(), Teachers = r.ReadBoolean() ? r.ReadString() : null, Symbols = r.ReadString(), Declared = r.Read7BitEncodedInt(), Learned = Bytes() ?? [], Map = Bytes(), NamesAtFirst = r.Read7BitEncodedInt() };
             saved.Names.Capacity = r.Read7BitEncodedInt();
             for (var n = saved.Names.Capacity; n > 0; n--) saved.Names.Add(string.Intern(r.ReadString()));
             for (var n = r.Read7BitEncodedInt(); n > 0; n--)
@@ -857,6 +877,7 @@ public sealed class CodeGraph(string folder)
         {
             void Bytes(byte[]? b) { w.Write7BitEncodedInt(b == null ? 0 : b.Length + 1); if (b != null) w.Write(b); }
             w.Write(Magic);
+            w.Write(saved.Seen);
             w.Write(saved.Teachers != null);
             if (saved.Teachers != null) w.Write(saved.Teachers);
             w.Write(saved.Symbols);

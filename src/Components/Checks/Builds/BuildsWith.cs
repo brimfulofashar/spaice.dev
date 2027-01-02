@@ -19,6 +19,9 @@ public static partial class BuildsWith
         "test", "tests", "pytest", "vitest", "jest", "check", "verify", "lint", "typecheck", "mypy", "vet", "clippy",
     };
 
+    /// <summary>Of these, the ones that run the project's own code to test it, with more that Node has.</summary>
+    private static readonly HashSet<string> Tests = new(StringComparer.OrdinalIgnoreCase) { "test", "tests", "vitest", "jest", "check", "verify", "mocha", "ava", "tap", "jasmine" };
+
     /// <summary>One of these says that it does something else, or doesn't end.</summary>
     private static readonly HashSet<string> Others = new(StringComparer.OrdinalIgnoreCase) { "watch", "add", "new", "install", "remove", "git" };
 
@@ -54,6 +57,10 @@ public static partial class BuildsWith
         => Commands(p).Count > 0 ? null
             : "There is nothing to build with yet: " + (p.Commands.Count > 0 ? $"none of the project's allowed commands ({string.Join(", ", p.Commands)}) is known to build or test it. Name" : "name")
               + " the commands in the project's settings, under “Build and test with”, or type /project check <command>, e.g. /project check dotnet build. /project check found takes those the project's files suggest";
+
+    /// <summary>Whether a command runs tests, also as an option: “node --test”.</summary>
+    public static bool DoesTest(string command)
+        => PlainCommand.Split(command) is var args && args.Exists(a => Word().Matches(a).Any(m => Tests.Contains(m.Value))) && !args.Exists(Others.Contains);
 
     private static bool DoesBuild(string command)
     {

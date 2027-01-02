@@ -98,6 +98,7 @@ declaration
            | type_alias_declaration
            | enum_declaration
            | namespace_declaration
+           | named_class_expression
            | variable_statement
 
 /** Functions, with or without a body (overloads and ambient declarations have none).
@@ -109,8 +110,16 @@ function_declaration
 class_declaration
          ::= decorator* ( 'export' 'default'? )? 'declare'? 'abstract'? 'class' binding_identifier type_parameters? ( 'extends' heritage_type )? ( 'implements' ( heritage_type ++ ',' ) )? class_body
 
+/** const Order = class { … }, const Paid = <T extends Maker>(Base: T) => class extends Base { … }: the class has the variable's name.
+    @unit class @name binding_identifier @container */
+named_class_expression
+         ::= ( 'const' | 'let' | 'var' ) binding_identifier '=' ( ( Identifier | type_parameters? parameters ) '=>' )* 'class' class_name? type_parameters? ( 'extends' heritage_type )? ( 'implements' ( heritage_type ++ ',' ) )? class_body statement_end
+
+class_name
+         ::= Identifier - reserved_word
+
 heritage_type
-         ::= qualified_name type_arguments?
+         ::= qualified_name type_arguments? parameters*
 
 class_body
          ::= '{' ( class_member | ';' | other )* '}'

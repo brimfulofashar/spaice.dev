@@ -42,6 +42,7 @@
 <?resolve bools Bool?>
 <?resolve any-type Any?>
 <?resolve open-types protocol?>
+<?resolve entry key value?>
 <?resolve fits Int=Any?>
 
 /**

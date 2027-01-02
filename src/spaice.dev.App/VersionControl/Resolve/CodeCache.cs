@@ -11,8 +11,26 @@ namespace VersionControl.Resolve;
 /// project, and all but a few of its files are the same as the last time.
 /// </summary>
 /// <param name="path">The file it is kept in, which belongs to one version of cg and its grammars.</param>
-public sealed class CodeCache(string path)
+/// <param name="seen">Where it is kept what the project's tests showed.</param>
+public sealed class CodeCache(string path, string? seen = null)
 {
+    private (DateTime Time, SeenTypes Types)? _seen;
+
+    /// <summary>What the project's tests showed, as it is now.</summary>
+    internal SeenTypes? Seen
+    {
+        get
+        {
+            if (seen == null) return null;
+            lock (_saving)
+            {
+                var time = File.GetLastWriteTimeUtc(seen);
+                if (_seen is not { } known || known.Time != time) _seen = known = (time, SeenTypes.Load(seen));
+                return known.Types;
+            }
+        }
+    }
+
     private static readonly byte[] Magic = "CGCODE01"u8.ToArray();
 
     /// <summary>What the file had when it was read: where in it each entry is.</summary>

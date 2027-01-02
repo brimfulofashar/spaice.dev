@@ -23,6 +23,7 @@
 <?resolve hole $( )?>
 <?resolve hole-name $?>
 <?resolve plain-quotes '?>
+<?resolve entry Key Value?>
 <?resolve words if else elseif foreach for while do switch return param begin process end try catch finally throw break continue in function filter class enum using static hidden trap exit data until default?>
 
 /**
@@ -143,7 +144,8 @@ Closer   ::= ')' | ']' | '}'
 Word     ::= [A-Za-z_] [A-Za-z0-9_]* ( ( '-' | ':' | '.' ) [A-Za-z0-9_] [A-Za-z0-9_]* )*
 
 /** $name, $script:name, ${any name}, $_, $$, $? and $^ */
-Variable ::= ( '$' | '@' ) ( [A-Za-z0-9_] [A-Za-z0-9_]* ( ':' [A-Za-z0-9_] [A-Za-z0-9_]* )? | '{' [^}]* '}' | '$' | '?' | '^' )
+Variable ::= '$' ( [A-Za-z0-9_] [A-Za-z0-9_]* ( ':' [A-Za-z0-9_] [A-Za-z0-9_]* )? | '{' [^}]* '}' | '$' | '?' | '^' )
+           | '@' [A-Za-z0-9_] [A-Za-z0-9_]* ( ':' [A-Za-z0-9_] [A-Za-z0-9_]* )?
 
 /** -Path, -eq, -and */
 Parameter

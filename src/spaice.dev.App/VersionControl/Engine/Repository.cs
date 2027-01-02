@@ -108,7 +108,7 @@ public sealed partial class Repository
     }
 
     /// <summary>How files split into units, for a command that only looks at them; null when cg does not know the repository.</summary>
-    public static Resolve.CodeCache? CodeCacheOf(GitRepo git, LanguageRegistry languages) => Directory.Exists(git.DataDir) ? new(Path.Combine(git.DataDir, "cache", SnapshotCache.VersionOf(languages), "code")) : null;
+    public static Resolve.CodeCache? CodeCacheOf(GitRepo git, LanguageRegistry languages) => Directory.Exists(git.DataDir) ? new(Path.Combine(git.DataDir, "cache", SnapshotCache.VersionOf(languages), "code"), Path.Combine(git.DataDir, Resolve.SeenTypes.FileName)) : null;
 
     /// <summary>The code graph as it was last worked out, for the same.</summary>
     public static Resolve.CodeGraph? CodeGraphOf(GitRepo git, LanguageRegistry languages) => Directory.Exists(git.DataDir) ? new(Path.Combine(git.DataDir, "cache", SnapshotCache.VersionOf(languages), "graph")) : null;

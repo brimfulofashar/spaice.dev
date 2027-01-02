@@ -20,6 +20,10 @@
 <?resolve for for?>
 <?resolve in :?>
 <?resolve test instanceof?>
+<?resolve patterns typed?>
+<?resolve entry getKey getValue?>
+<?resolve function-types Supplier=:1 Callable=:1 Function=1:2 BiFunction=12:3 UnaryOperator=1:1 BinaryOperator=11:1 Consumer=1: BiConsumer=12: Predicate=1: BiPredicate=12: Comparator=11: ToIntFunction=1: ToLongFunction=1: ToDoubleFunction=1: IntFunction=:1?>
+<?resolve calls get apply accept test call compare applyAsInt applyAsLong applyAsDouble?>
 <?resolve built-in java javax jdk Appendable ArithmeticException ArrayIndexOutOfBoundsException ArrayStoreException AssertionError AutoCloseable Boolean Byte?>
 <?resolve built-in CharSequence Character Class ClassCastException ClassLoader ClassNotFoundException CloneNotSupportedException Cloneable Comparable Deprecated Double?>
 <?resolve built-in Enum Error Exception ExceptionInInitializerError Float FunctionalInterface IllegalAccessException IllegalArgumentException?>

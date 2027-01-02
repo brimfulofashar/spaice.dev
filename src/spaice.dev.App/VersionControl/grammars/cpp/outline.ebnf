@@ -25,6 +25,10 @@
 <?resolve bools bool?>
 <?resolve chars char?>
 <?resolve number-enums?>
+<?resolve parts first second?>
+<?resolve entry first second?>
+<?resolve tuples pair tuple?>
+<?resolve written-functions function move_only_function?>
 <?resolve fits bool=int?>
 
 /**

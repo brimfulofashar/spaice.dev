@@ -8,7 +8,7 @@ public static class PlainCommand
 {
     private static readonly char[] ShellMeta = ['&', '|', ';', '<', '>', '^', '%', '$', '`', '\n', '\r'];
 
-    /// <summary>The most lines <see cref="Run(string,string,CancellationToken,bool)"/> keeps of what a command says: its last ones.</summary>
+    /// <summary>The most lines <see cref="Run(string,string,CancellationToken,bool,IReadOnlyDictionary{string,string})"/> keeps of what a command says: its last ones.</summary>
     private const int SaidMost = 200;
 
     /// <summary>Why a line isn't one plain command, or null when it is.</summary>
@@ -42,7 +42,8 @@ public static class PlainCommand
     /// couldn't be started: why is what it said then) and the end of what it said.
     /// </summary>
     /// <param name="unattended">Whether to tell it that nobody watches: test runners that would wait for changes run once then.</param>
-    public static async Task<(int? Code, List<string> Said)> Run(string folder, string line, CancellationToken cancel, bool unattended = false)
+    /// <param name="with">What it is told besides, as environment variables.</param>
+    public static async Task<(int? Code, List<string> Said)> Run(string folder, string line, CancellationToken cancel, bool unattended = false, IReadOnlyDictionary<string, string>? with = null)
     {
         var args = Split(line);
         if (args.Count == 0) return (null, ["there is no command."]);
@@ -54,13 +55,13 @@ public static class PlainCommand
                 said.Enqueue(l);
                 if (said.Count > SaidMost) said.Dequeue();
             }
-        }, cancel, unattended);
+        }, cancel, unattended, with);
         lock (said) return (code, why is null ? [.. said] : [why]);
     }
 
-    /// <summary>Runs a command as the other <see cref="Run(string,string,CancellationToken,bool)"/> does, telling each line it says, on any thread.</summary>
+    /// <summary>Runs a command as the other <see cref="Run(string,string,CancellationToken,bool,IReadOnlyDictionary{string,string})"/> does, telling each line it says, on any thread.</summary>
     /// <returns>What it ended with, or why it couldn't be started.</returns>
-    public static async Task<(int? Code, string? NotStarted)> Run(string folder, List<string> args, Action<string> says, CancellationToken cancel, bool unattended = false)
+    public static async Task<(int? Code, string? NotStarted)> Run(string folder, List<string> args, Action<string> says, CancellationToken cancel, bool unattended = false, IReadOnlyDictionary<string, string>? with = null)
     {
         var start = new ProcessStartInfo(LocateIn(folder, args[0])) { WorkingDirectory = folder, RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true, UseShellExecute = false, CreateNoWindow = true };
         foreach (var a in args.Skip(1)) start.ArgumentList.Add(a);
@@ -72,6 +73,7 @@ public static class PlainCommand
             // .NET builds leave helpers behind for the next one, which keep the folder from being removed.
             start.Environment["MSBUILDDISABLENODEREUSE"] = "1";
         }
+        foreach (var (name, value) in with ?? new Dictionary<string, string>()) start.Environment[name] = value;
         using var process = new Process { StartInfo = start, EnableRaisingEvents = true };
         var gone = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         void Said(object _, DataReceivedEventArgs e) { if (e.Data is not null) says(e.Data); }

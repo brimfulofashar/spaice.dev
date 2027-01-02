@@ -103,7 +103,7 @@ public sealed partial class Repository
 
     /// <summary>Names what a group of features was when it was checked: none of it can change without another name.</summary>
     private string CheckPath(List<(string? Name, HashSet<string> Set)> group)
-        => Path.Combine(Store.CacheDir, SnapshotCache.VersionOf(Languages), "checks", Hashing.Sha256(string.Join("\n", group.Select(p => p.Name + " " + SnapshotCache.KeyOf(p.Set)).Order(StringComparer.Ordinal).Concat(Store.Resolutions().Select(r => r.Id))))[..32] + ".json");
+        => Path.Combine(Store.CacheDir, SnapshotCache.VersionOf(Languages), "checks", Hashing.Sha256(string.Join("\n", group.Select(p => p.Name + " " + SnapshotCache.KeyOf(p.Set)).Order(StringComparer.Ordinal).Concat(Store.Resolutions().Select(r => r.Id)).Append(SnapshotCache.SeenOf(Store))))[..32] + ".json");
 
     private List<FeatureBreak>? Known(List<(string? Name, HashSet<string> Set)> group)
     {
@@ -335,7 +335,7 @@ internal sealed class CodeView
         var texts = views.Select(v => v.Snap.Files.Keys.OrderBy(p => p, StringComparer.Ordinal).AsParallel().AsOrdered().Select(path => (Path: path, Text: v.Snap.Render(path))).ToList()).ToList();
         var parsed = texts.SelectMany(t => t).Distinct().ToList().AsParallel().Select(f => (f, CodeMap.Read(f.Path, f.Text, languages, cache))).ToList().ToDictionary(x => x.f, x => x.Item2);
         var projects = new Project[views.Count];
-        Parallel.For(0, views.Count, i => projects[i] = CodeMap.Prepare(texts[i].Select(f => parsed[f]), i == 0 ? cache : null));
+        Parallel.For(0, views.Count, i => projects[i] = CodeMap.Prepare(texts[i].Select(f => parsed[f]), i == 0 ? cache : null, cache.Seen));
 
         // The same files in every version: what one of them would not say could not be told from what is gone.
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);

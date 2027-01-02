@@ -13,7 +13,7 @@ internal sealed partial class Walker : Scope
 {
     private readonly ResolveRules _r;
     private readonly Tok[] _t;
-    private readonly bool _emit;
+    private bool _emit;
     private readonly Findings _found;
     private readonly Dictionary<string, Local> _vars;
     private int _lambda;
@@ -88,12 +88,9 @@ internal sealed partial class Walker : Scope
             foreach (var p in Project.ReadParameters(File, _t, own.TypeStart + 1, _t[own.TypeStart].Match))
                 if (p.Name != null && p.TypeEnd > p.TypeStart) { var k = p.TypeStart; Set(p.Name, Project.ReadType(this, _t, ref k, p.TypeEnd, true), true); }
 
-        if ((_r.LeadingDot || _r.NamesParts) && own is { IsConstructor: false, Role: not Role.Type }) _result = own.Declared?.Instance;
-        if (_r.NamesParts)
-        {
-            foreach (var (start, end) in File.Ranges[Unit]) KnowLocalFunctions(start, end);
-            if (_emit && own?.Parameters != null) foreach (var p in own.Parameters) if (p.NameAt >= 0 && own.Code == File) File.Settled[p.NameAt] = true;
-        }
+        if (own is { IsConstructor: false, Role: not Role.Type }) _result = own.Declared?.Instance;
+        if (_r.NamesParts) foreach (var (start, end) in File.Ranges[Unit]) KnowLocalFunctions(start, end);
+        if (_emit && own?.Parameters != null) foreach (var p in own.Parameters) if (p.NameAt >= 0 && own.Code == File) File.Settled[p.NameAt] = true;
         foreach (var (start, end) in File.Ranges[Unit]) if (_r.Tables) SqlBlock(start, end); else Block(start, end);
         if (_r.ImplicitReturn && !_r.LeadingDot && Function is { Declared: null, IsConstructor: false }) Observe(Function, _last);
     }
@@ -116,16 +113,23 @@ internal sealed partial class Walker : Scope
     {
         if (p.Name != null)
         {
-            var seen = p.Observed is { } o ? o with { Soft = true } : null;
+            var seen = Seen(p);
             Set(p.Name, p.Declared ?? seen, p.Declared != null);
         }
-        else if (p.PatternStart < p.PatternEnd) Destructure(p.PatternStart, p.Declared ?? (p.Observed is { } o ? o with { Soft = true } : null));
+        else if (p.PatternStart < p.PatternEnd) { Destructure(p.PatternStart, p.Declared ?? Seen(p)); SeeParts(p); }
+    }
+
+    /// <summary>({ bill, order }) => …: what the tests showed of each.</summary>
+    private void SeeParts(Parameter p)
+    {
+        for (var i = p.PatternStart; i < p.PatternEnd; i++) if (_t[i].Kind == TokKind.Word && Project.SeenAt(File, i) is { } seen) Set(_t[i].Text, seen);
     }
 
     private void Set(string name, Ty? type, bool isFixed = false)
     {
         if (name is "_" or "") return;
         if (_emit) (File.Locals.TryGetValue(Unit, out var locals) ? locals : File.Locals[Unit] = new HashSet<string>(_r.Comparer)).Add(name);
+        if (_imported.Remove(name)) { _vars.Remove(name); return; }
         if (_nest == 0 && Function == null && _r.Exports.Count > 0 && Unit == File.Parsed.Root && File.Imports.ContainsKey(name)) return; // const pay = require('./pay')
         _vars[name] = new Local { Type = type?.Instance is { } i && type.Static && isFixed ? i : type, Fixed = isFixed, Depth = _nest };
     }
@@ -148,7 +152,7 @@ internal sealed partial class Walker : Scope
     public override void Use(Symbol s, int line, bool sure, string why, int at = -1)
     {
         if (_emit && sure && at >= 0 && (Project.Settles(s) || IsMemberOf(s, at))) File.Settled[at] = true;
-        if (!_emit || _quiet || s.Unit == Unit || s.Units.Contains(Unit) && !_r.Opens.Contains(Unit.Kind) || s.Kind == "outside") return;
+        if (!_emit || _quiet || ReferenceEquals(why, ByName) || s.Unit == Unit || s.Units.Contains(Unit) && !_r.Opens.Contains(Unit.Kind) || s.Kind == "outside") return;
         _found.Uses.Add(new CodeLink { From = Unit, FromFile = File.Path, To = s, Line = line, Sure = sure, Why = why });
         // #if … #define SEND … #else … #define SEND …: which one counts is up to the build, so it is all of them.
         if (_r.Include.Count > 0 && s.Owner == null && s.Code.Top.TryGetValue(s.Name, out var others) && others.Count > 1)
@@ -237,10 +241,11 @@ internal sealed partial class Walker : Scope
     /// <summary>Order order, Order? order, a.Order order, List&lt;Order&gt; order</summary>
     private bool NamesAfterType(int i, int end)
     {
-        if (i >= end || !_t[i].Name || _t[i].NewLine) return false;
+        if (i >= end || !_t[i].Name && !(_r.Patterns == "typed" && _t[i].Is("void")) || _t[i].NewLine) return false;
         for (i++; i + 1 < end && _t[i].Is(".") && _t[i + 1].Name; i += 2) { }
         if (i < end && _t[i].Is("<")) { var c = Project.AngleEnd(_t, i, end); if (c < 0) return false; i = c + 1; }
         while (i < end && (_t[i].Is("?") || _t[i].Is("[") && _t[i].Match == i + 1)) i = _t[i].Match > i ? _t[i].Match + 1 : i + 1;
+        i = PastFunctionType(i, end);
         return i < end && _t[i].Name && !_t[i].NewLine && !_t[i].Is("get") && !_t[i].Is("in");
     }
 
@@ -254,6 +259,11 @@ internal sealed partial class Walker : Scope
             if (_r.Matches) OpenValue(i, importEnd);
             return importEnd;
         }
+        if (_until.Count > 0) EndTests(i);
+        if (_r.Include.Count > 0 && t.Is("typedef") && PointerTypedef(i, end) is > 0 and var typedef) return typedef;
+        if (_r.Matches && ScalaBinding(i, end) is > 0 and var bound) return bound;
+        if (IsPowerShell && t.Kind == TokKind.Word && TakesNames.Contains(t.Text)) NameFunctions(i + 1, end);
+        if (t.Is("[") && ComputedName(i, end) is > 0 and var method) return method;
         if (t.Kind != TokKind.Word)
         {
             if (t.Kind == TokKind.Open && t.Text == "{") return i + 1;
@@ -264,6 +274,7 @@ internal sealed partial class Walker : Scope
         if (File.Keys.Contains(i)) return i + 1;
         if (File.Declares.Contains(i)) return AfterName(i, end);
         if (t.Is("default") && i + 1 < end && _t[i + 1].Is("{") && File.Page is { IsVue: true }) return Expression(i + 1, end, out _);
+        if (t.Is("default") && _r.Family == "javascript" && i > 0 && _t[i - 1].Is("export") && i + 1 < end && (_t[i + 1].Is("(") && At(_t[i + 1].Match + 1, end, "=>") || At(i + 2, end, "=>"))) return Expression(i + 1, end, out _); // export default (bill) => …
         var word = t.Text;
         if (t.Reserved && word == "namespace" && _r.Scopes.Contains(word) && Unit.Kind == word)
         {
@@ -275,16 +286,33 @@ internal sealed partial class Walker : Scope
         if (_r.Labels && File.Labels.Contains(i)) return i + 1;
         if (_r.NamesParts && t.Reserved && At(i + 1, end, "(") && _t[i + 1].Match > 0 && !At(_t[i + 1].Match + 1, end, "=>") && Project.IsTupleType(_t, i + 1)) return i + 1; // private static (Order One, int Count) Best()
         if (_r.NamesParts && t.Reserved && word is "switch" or "case" && SwitchStatement(i, end) is > 0 and var arm) return arm;
+        if (_r.Patterns == "bare" && t.NewLine && word is "match" or "case" && _r.AssignDeclares && MatchStatement(i, end) is > 0 and var inMatch) return inMatch;
+        if (Branching(i, end)) return Branches(i, end, out _last);
         if (_r.LeadingDot && word is "set" or "willSet" or "didSet" && At(i + 1, end, "{") && _result != null) { Set("newValue", _result, true); Set("oldValue", _result, true); }
         if (_r.Matches && t.Reserved && word == "case" && MatchCase(i, end) is > 0 and var matched) return matched;
         if (_r.LeadingDot && t.Reserved && word == "catch") { Set("error", Ty.Named("Error")); if (!At(i + 1, end, "{")) return Switch(i, end); }
         if (_r.LeadingDot && t.Reserved && word is "switch" or "case" && Switch(i, end) is > 0 and var past) return past;
         if (t.Reserved && word is "goto" or "break" or "continue" && i + 1 < end && _t[i + 1].Name && !_t[i + 1].NewLine) return i + 2; // a label
+        if (word == "catch" && _r.Typed == TypePlace.After && At(i + 1, end, "(") && i + 4 < end && _t[i + 2].Name && _t[i + 3].Is(":") && Close(i + 1, end) is > 0 and var caught)
+        {
+            var k = i + 4;
+            Set(_t[i + 2].Text, Project.ReadType(this, _t, ref k, caught)?.Instance, true); // catch (e: Failed)
+            return caught + 1;
+        }
+        if (word == "on" && _r.Patterns == "typed" && i + 1 < end && _t[i + 1].Kind == TokKind.Word && i > 0 && _t[i - 1].Is("}"))
+        {
+            // Dart: on Failed catch (e, trace)
+            var k = i + 1;
+            var failure = Project.ReadType(this, _t, ref k, end)?.Instance;
+            if (At(k, end, "catch") && At(k + 1, end, "(") && k + 2 < end && _t[k + 2].Name) { Set(_t[k + 2].Text, failure, true); if (At(k + 3, end, ",") && _t[k + 4].Name) Set(_t[k + 4].Text, Text); return Math.Max(k + 2, Close(k + 1, end) + 1); }
+            return k;
+        }
         if (t.Reserved && word == "catch" && _r.Typed is TypePlace.None or TypePlace.After && At(i + 1, end, "(") && i + 3 < end && _t[i + 2].Name && _t[i + 3].Is(")")) { Set(_t[i + 2].Text, null); return i + 4; }
         if (t.Reserved && Heading.Contains(word) && At(i + 1, end, "(") && !(_r.For.Contains(word) && ForLoop(i, end) is > 0)) return i + 2; // read inside the brackets as statements
         if (_r.For.Contains(word) && ForLoop(i, end) is > 0 and var loop) return loop;
         // final Order order = …: a type after the word, so it reads as any typed declaration.
         if (_r.Typed == TypePlace.Before && word is "final" or "late" or "const" or "static" && _r.Declare.Contains(word) && NamesAfterType(i + 1, end)) return i + 1;
+        if (_r.Commands && !_r.TypeBrackets && !t.Var && word is not ("export" or "readonly") && (_r.Declare.Contains(word) || word == "read") && CommandPosition(i)) return Names(i, end);
         if (_r.Declare.Contains(word) && i + 1 < end && !t.Var && (_t[i + 1].Kind == TokKind.Word || _t[i + 1].Text is "{" or "[" or "(" or "&" or "*") && !_t[i + 1].NewLine) return Declaration(i + 1, end);
         if (_r.Mixin.Contains(word) && i + 1 < end && _t[i + 1].Kind == TokKind.Word && Function == null)
         {
@@ -303,7 +331,7 @@ internal sealed partial class Walker : Scope
         {
             if (i + 1 >= end || _t[i + 1].NewLine && _r.LineEnds || _t[i + 1].Kind is TokKind.End or TokKind.Close) return i + 1;
             if (_lambda == 0) _want = _result;
-            var next = Expression(i + 1, end, out var type, _lambda == 0 && _r.NamesParts ? GivenTo(_result) : null);
+            var next = Expression(i + 1, end, out var type, _lambda == 0 ? GivenTo(_result) : null);
             if (next < end && _t[next].Is(",") && _r.Typed != TypePlace.Before)
             {
                 // return a, b
@@ -311,7 +339,11 @@ internal sealed partial class Walker : Scope
                 while (next < end && _t[next].Is(",")) { next = Math.Max(next + 1, Expression(next + 1, end, out var more)); all.Add(more); }
                 type = Ty.Named("()", all.ToArray());
             }
-            if (_lambda > 0 && _r.Family == "javascript") _given = Ty.Merge(_given, type);
+            if (_lambda > 0 && !_r.NamesParts)
+            {
+                _given = Ty.Merge(_given, type);
+                _unsaid |= type == null && !Literals.Contains(_t[i + 1].Text);
+            }
             if (_lambda == 0 && Function is { IsConstructor: false }) Observe(Function, type?.Instance is { } inst && type.Static && type.Of.Length > 0 ? type : type);
             _last = type;
             return next;
@@ -341,6 +373,7 @@ internal sealed partial class Walker : Scope
             var k = i + 1;
             while (k + 1 < end && _t[k].Is(",") && _t[k + 1].Kind == TokKind.Word && !_t[k + 1].Reserved) { names.Add(k + 1); k += 2; }
             if (k < end && _r.Assign.Contains(_t[k].Text)) return Assign(names, k + 1, end, _t[k].Text == ":=" || _r.AssignDeclares);
+            if (Bare && _r.AssignDeclares && Unpack(i, end) is > 0 and var unpacked) return unpacked;
         }
         // x = … where that declares x
         if (i + 1 < end && !t.Reserved && _r.Assign.Contains(_t[i + 1].Text) && (_t[i + 1].Is(":=") || _r.AssignDeclares && !_vars.ContainsKey(word) && !KnownHere(word, t.Var)))
@@ -428,7 +461,7 @@ internal sealed partial class Walker : Scope
                 Block(i + 1, s.BodyAt);
                 if (_t[s.BodyAt + 1].Is("{")) return s.BodyAt + 1;
                 if (Wants(s.BodyAt + 1, end)) _want = s.Declared?.Instance;
-                var after = Expression(s.BodyAt + 1, end, out var result, _r.NamesParts ? GivenTo(s.Declared) : null);
+                var after = Expression(s.BodyAt + 1, end, out var result, GivenTo(s.Declared));
                 _want = null;
                 Observe(s, result?.Instance);
                 return after;
@@ -463,7 +496,7 @@ internal sealed partial class Walker : Scope
         {
             if (_t[j + 1].Is("{") && s.Members != null && Close(j + 1, end) is > 0 and var c) { ObjectBody(j + 2, c, s); return c + 1; }
             if (_r.LeadingDot || Wants(j + 1, end)) _want = s.Declared?.Instance;
-            var next = Expression(j + 1, end, out var type, _r.NamesParts ? GivenTo(s.Declared) : null);
+            var next = Expression(j + 1, end, out var type, GivenTo(s.Declared));
             _want = null;
             Observe(s, type);
             return next;
@@ -483,12 +516,13 @@ internal sealed partial class Walker : Scope
     private int TypedDeclaration(int i, int end)
     {
         var t = _t[i];
-        if (t.Reserved && NotTypes.Contains(t.Text) || t.Var || _vars.ContainsKey(t.Text) && !(i + 1 < end && _t[i + 1].Name || _r.NamesParts && At(i + 1, end, "?") && i + 2 < end && _t[i + 2].Name && (i + 3 >= end || _t[i + 3].Text is "," or ")" or "=") && Project.NamesType(File, t.Text))) return -1;
+        if (t.Reserved && NotTypes.Contains(t.Text) && !(t.Is("void") && PastFunctionType(i + 1, end) > i + 1) || t.Var || _vars.ContainsKey(t.Text) && !(i + 1 < end && _t[i + 1].Name || _r.Include.Count > 0 && i > 0 && _t[i - 1].Text is "struct" or "union" or "enum" || _r.NamesParts && At(i + 1, end, "?") && i + 2 < end && _t[i + 2].Name && (i + 3 >= end || _t[i + 3].Text is "," or ")" or "=") && Project.NamesType(File, t.Text))) return -1;
         if (i > 0 && _r.Member.Contains(_t[i - 1].Text)) return -1;
         var j = i + 1;
         while (j + 1 < end && _t[j].Text is "." or "::" or "\\" && _t[j + 1].Kind == TokKind.Word) j += 2;
         var plain = true;
         if (At(j, end, "<")) { var close = Project.AngleEnd(_t, j, end); if (close < 0) return -1; j = close + 1; while (j + 1 < end && _t[j].Text is "." or "::" && _t[j + 1].Kind == TokKind.Word) j += 2; }
+        j = PastFunctionType(j, end);
         var refs = _r.Include.Count > 0; // order.Paid && Ship(…) declares nothing outside C++
         while (j < end && (_t[j].Kind == TokKind.Punct && (_t[j].Text is "?" or "*" || refs && _t[j].Text is "&" or "&&") || _t[j].Is("[") && _t[j].Match == j + 1 || _t[j].Is("[") && At(j + 1, end, ",") || _t[j].Is("const")))
         {
@@ -513,7 +547,7 @@ internal sealed partial class Walker : Scope
         var k = i;
         var type = Project.ReadType(this, _t, ref k, j)?.Instance;
         var name = _t[j].Text;
-        if (_r.NamesParts) Settle(_t, j);
+        Settle(_t, j);
         if (follow == "(")
         {
             if (_r.ConstructLiteral && Close(j + 1, end) is > 0 and var args)
@@ -540,13 +574,16 @@ internal sealed partial class Walker : Scope
         {
             // Order a, b;
             var c = j + 1;
+            while (_r.Include.Count > 0 && c + 2 < end && _t[c].Is(",") && _t[c + 1].Is("*") && _t[c + 2].Name) { Set(_t[c + 2].Text, type, true); c += 3; }
             while (c + 1 < end && _t[c].Is(",") && _t[c + 1].Name && c + 2 < end && _t[c + 2].Text is "," or ";" or "=") { Set(_t[c + 1].Text, type, true); c += 2; if (At(c, end, "=")) break; }
             if (c > j + 1 && At(c, end, "=")) return Expression(c + 1, end, out _);
             return c > j + 1 ? c : j + 1;
         }
         if (Wants(j + 2, end)) _want = type;
-        var after = Expression(j + 2, end, out _, _r.NamesParts ? GivenTo(type) : type?.Name == "()" || type?.Name is { } fn && FunctionTypes.Contains(fn) ? type!.Args.FirstOrDefault() : null);
-        while (after + 2 < end && _t[after].Is(",") && _t[after + 1].Name && _t[after + 2].Text is "=" or "," or ";")
+        int after;
+        if (_r.Include.Count > 0 && type is { Of.Length: > 0 } && At(j + 2, end, "{") && Close(j + 2, end) is > 0 and var filled) { ObjectBody(j + 3, filled, null, type); after = filled + 1; } // struct bill made = { .cents = 3 }
+        else after = Expression(j + 2, end, out _, GivenTo(type));
+        while (after + 2 < end && _t[after].Is(",") && (_t[after + 1].Name || _r.Include.Count > 0 && _t[after + 1].Is("*") && _t[after + 2].Name && ++after > 0) && _t[after + 2].Text is "=" or "," or ";")
         {
             Set(_t[after + 1].Text, type, true);
             after = _t[after + 2].Is("=") ? Expression(after + 3, end, out _) : after + 2;
@@ -567,7 +604,18 @@ internal sealed partial class Walker : Scope
         while (i + 1 < end && _t[i].Kind == TokKind.Word && _t[i].Text is "mut" or "ref" or "const" or "lazy" or "case" or "rec" or "implicit" && (_t[i + 1].Kind == TokKind.Word || _t[i + 1].Is("("))) i++;
         while (i < end && _t[i].Text is "&" or "*" or "&&" && _t[i].Kind == TokKind.Punct) i++;
         if (i >= end) return i;
-        if (File.Declares.Contains(i)) return i;
+        if (File.Declares.Contains(i))
+        {
+            // const pay: (order: Order) => void = order => …
+            if (!_r.NamesParts && _r.Typed == TypePlace.After && At(i + 1, end, ":"))
+            {
+                var past = i + 2;
+                if (Project.ReadType(this, _t, ref past, end, true) is { Name: "()", Result: not null } told && At(past, end, "=")) return Expression(past + 1, end, out _, GivenTo(told));
+            }
+            return i;
+        }
+        if (_r.Matches && ScalaBinding(i, end) is > 0 and var bound) return bound;
+        if (_r.Patterns != null && !_r.AssignDeclares && PatternDeclaration(i, end) is > 0 and var matched) return matched;
         if (_t[i].Kind == TokKind.Open)
         {
             var close = Close(i, end);
@@ -586,7 +634,7 @@ internal sealed partial class Walker : Scope
             if (k < end && _r.In.Contains(_t[k].Text))
             {
                 var rhs = Expression(k + 1, end, out var value);
-                Destructure(i, value?.Element ?? value?.Vague);
+                Destructure(i, (_r.NamesParts ? value?.Element : value?.Each) ?? value?.Vague);
                 return rhs;
             }
             Destructure(i, type);
@@ -633,6 +681,9 @@ internal sealed partial class Walker : Scope
     [GeneratedRegex(@"@(?:type|var)\s*\{?([\w\\.\[\]<>|, ]+)\}?")]
     private static partial Regex InlineType();
 
+    [GeneratedRegex(@"@var\s+([^*]+)")]
+    private static partial Regex InlineTag();
+
     /// <summary>/** @type {Order} */ or /** @var Order $order */ on the line above or the same line.</summary>
     private Ty? CommentType(int line)
     {
@@ -641,6 +692,8 @@ internal sealed partial class Walker : Scope
         {
             if (l >= File.Parsed.Lines.Count || !File.Parsed.Lines[l].Contains('@')) continue;
             var m = InlineType().Match(File.Parsed.Lines[l]);
+            if (_r.Sigil != null && InlineTag().Match(File.Parsed.Lines[l]) is { Success: true } tag && Project.TypeLength(tag.Groups[1].Value) is > 0 and var length)
+                return Project.ReadTypeText(this, tag.Groups[1].Value[..length], l) is { Useful: true } said ? said : null;
             if (m.Success) return Project.ReadTypeText(this, m.Groups[1].Value.Trim(), l) is { Useful: true } ty ? ty : null;
         }
         return null;
@@ -661,6 +714,7 @@ internal sealed partial class Walker : Scope
         {
             Ty? type;
             if (range) type = k == names.Count - 1 ? (names.Count > 1 || first?.Name == "chan" ? first?.Element : null) : null;
+            else if (types.Count == 1 && names.Count > 1 && (_r.AssignDeclares || _r.TypeBrackets) && first is { Of.Length: 0, Name: not ("()" or "tuple" or "Tuple"), Element: { } item }) type = k == names.Count - 1 && _r.TypeBrackets || names[k] > 0 && _t[names[k] - 1].Is("*") ? first : item.Vague;
             else if (types.Count == 1 && names.Count > 1) type = first is { Name: "()" or "tuple" or "Tuple" } ? (k < first.Args.Length ? first.Args[k] : null) : k == 0 ? first?.Vague : first == null ? null : Ty.Outside;
             else type = k < types.Count ? types[k] : null;
             if (names.Count == 1 && first is { Name: "()", Args.Length: > 1, Result: null } && _r.Typed == TypePlace.Space) type = first.Args[0];
@@ -688,8 +742,21 @@ internal sealed partial class Walker : Scope
             var (a, b) = parts[n];
             while (a < b && (_t[a].Text is "..." or "&" or "*" or ".." || _t[a].Reserved)) a++;
             if (a >= b) continue;
+            if (_r.In.Contains("as"))
+            {
+                // PHP: ['order' => $order, 'slip' => [$a, $b]]
+                var arrow = Project.Top(_t, a, b).FirstOrDefault(k => _t[k].Is("=>"), -1);
+                var into = arrow > 0 ? arrow + 1 : a;
+                var part = arrow > 0 ? value is { IsTuple: true } && arrow == a + 1 ? PartAt(value, a - 1, arrow) : value?.Element
+                    : PartsOf(value, parts.Count) is { } held ? held[n] : value is { IsTuple: true } ? value.Args.ElementAtOrDefault(n) : value?.Element;
+                if (arrow > 0) Expression(a, arrow, out _);
+                if (_t[into].Is("[") && _t[into].Match > 0) Destructure(into, part?.Instance);
+                else if (_t[into].Var && into + 1 == b) Set(_t[into].Text, part?.Instance);
+                else Expression(into, b, out _);
+                continue;
+            }
             if (_t[open].Is("{") && a > 0 && _t[a - 1].Is("...") && _t[a].Kind == TokKind.Word && _r.Family == "javascript") { Set(_t[a].Text, value?.Vague); continue; } // { users, ...rest }
-            if (_t[a].Kind == TokKind.Open) { Destructure(a, null); continue; }
+            if (_t[a].Kind == TokKind.Open) { Destructure(a, PartsOf(value, parts.Count) is { } inner ? inner[n]?.Instance : value is { IsTuple: true } ? n < value.Args.Length ? value.Args[n]?.Instance : null : value?.Element?.Vague); continue; }
             if (_t[a].Kind != TokKind.Word) continue;
             Ty? type = null;
             var name = _t[a].Text;
@@ -697,6 +764,7 @@ internal sealed partial class Walker : Scope
             if (_t[open].Is("{"))
             {
                 var found = value?.InProject == true ? Find(value, name) : null;
+                if (found is null or { Count: 0 } && value is { IsTuple: true } && PartOf(value, name, out var part)) type = part;
                 if (found != null)
                 {
                     foreach (var (s, _) in found) Use(s, _t[a].Line, !value!.Soft, value.Soft ? "worked out from callers" : "taken out of a value of its type", a);
@@ -708,7 +776,7 @@ internal sealed partial class Walker : Scope
                     name = _t[a + 2].Text;
                 }
             }
-            else if (_r.NamesParts && PartsOf(value, parts.Count) is { } each) type = each[n];
+            else if ((PartsOf(value, parts.Count) ?? (_r.Include.Count > 0 && value is { Of.Length: > 0 } ? Fields(null, value, parts.Count) : null)) is { } each && n < each.Length) type = each[n];
             else type = single || parts.Count == 1 ? value?.Vague : value is { Name: "()" or "tuple" or "Tuple" } ? (n < value.Args.Length ? value.Args[n] : null) : value is { Args.Length: 2 } ? value.Args[n < 2 ? n : 1] : value?.Element?.Vague;
             if (a + 1 < b && _t[a + 1].Is(":") && !_t[open].Is("{")) { var k = a + 2; type = Project.ReadType(this, _t, ref k, b); }
             if (Unit == File.Parsed.Root && File.Small.TryGetValue(_t[open].Is("{") && a + 2 < b && _t[a + 1].Is(":") ? a + 2 : a, out var shared) && shared.Owner == null) { Observe(shared, type); continue; }
@@ -721,19 +789,24 @@ internal sealed partial class Walker : Scope
     private int ForLoop(int i, int end)
     {
         var j = i + 1;
-        if (At(j, end, "await")) j++;
+        if (At(j, end, "await") || At(j, end, "async")) j++;
         var stop = end;
-        if (At(j, end, "(") && Close(j, end) is > 0 and var close) { j++; stop = close; }
+        if (Bare && At(j, end, "(") && LoopPattern(j, end) is > 0 and var first) return first; // for (order, ticket) in &pairs
+        if (At(j, end, "(") && Close(j, end) is > 0 and var close && !(close + 1 < end && _r.In.Contains(_t[close + 1].Text))) { j++; stop = close; }
         if (j >= stop) return -1;
         if (_r.In.Contains("as"))
         {
             var after = Expression(j, stop, out var value);
             if (!At(after, stop, "as")) { Block(after, stop); return stop < end ? stop + 1 : stop; }
-            var names = Enumerable.Range(after + 1, stop - after - 1).Where(k => _t[k].Var).ToList();
-            for (var k = 0; k < names.Count; k++) Set(_t[names[k]].Text, k == names.Count - 1 ? value?.Element : null);
+            var tops = Project.Top(_t, after + 1, stop).ToList();
+            var names = tops.Where(k => _t[k].Var).ToList();
+            foreach (var k in tops)
+                if (_t[k].Is("[") && _t[k].Match > 0) Destructure(k, value?.Element?.Instance);
+                else if (_t[k].Var) Set(_t[k].Text, k != names[^1] || k + 1 < stop && _t[k + 1].Is("=>") ? value is { IsEntry: true } ? value.Args[0]?.Instance : null : value?.Element?.Instance);
             if (CommentType(_t[i].Line) is { } noted && names.Count > 0) Set(_t[names[^1]].Text, noted, true);
             return stop < end ? stop + 1 : stop;
         }
+        if (LoopPattern(j, stop) is > 0 and var matched) return matched;
         var k0 = j;
         if (_r.Declare.Contains(_t[k0].Text) || _t[k0].Is("case")) k0++;
         if (k0 >= stop) return -1;
@@ -773,7 +846,7 @@ internal sealed partial class Walker : Scope
     {
         var t = _t[i];
         if (t.Kind is TokKind.String or TokKind.Number or TokKind.Open) return true;
-        if (t.Kind == TokKind.Word) return !t.Reserved || t.Text == "typeof" && _r.Typed == TypePlace.Before || _r.Self.Contains(t.Text) || _r.Super.Contains(t.Text) || _r.New.Contains(t.Text) || _r.Functions.Contains(t.Text) || Literals.Contains(t.Text) || _r.Require.Contains(t.Text)
+        if (t.Kind == TokKind.Word) return !t.Reserved || Branching(i, _t.Length) || t.Text == "typeof" && _r.Typed == TypePlace.Before || _r.Self.Contains(t.Text) || _r.Super.Contains(t.Text) || _r.New.Contains(t.Text) || _r.Functions.Contains(t.Text) || Literals.Contains(t.Text) || _r.Require.Contains(t.Text)
             || i + 1 < _t.Length && (_t[i + 1].Is(".") || _t[i + 1].Is("(")) && !Prefix.Contains(t.Text) && !NotCalls.Contains(t.Text);
         return t.Is("<") && File.Elements.ContainsKey(i) || t.Is("|") && _r.Lambda.Contains("pipes") || t.Is("||") && _r.Lambda.Contains("pipes") || t.Is("::") || t.Is("\\") || t.Is(".") && _r.Lambda.Contains("braces");
     }
@@ -797,12 +870,13 @@ internal sealed partial class Walker : Scope
         {
             var awaits = false;
             var range = false;
+            if (_r.Typed == TypePlace.Space && _t[i].Is("<-") && i + 1 < end) { awaits = true; i++; }
             while (i < end && (_t[i].Kind is TokKind.Punct or TokKind.Word) && Prefix.Contains(_t[i].Text) && !(_t[i].Is("typeof") && _r.Typed == TypePlace.Before && At(i + 1, end, "(")) && !(_t[i].Kind == TokKind.Word && (!_t[i].Reserved && _t[i].Text is not ("await" or "async" or "yield") || i + 1 < end && _r.Member.Contains(_t[i + 1].Text))) && !(_t[i].Is("|")))
             {
                 if (_t[i].Is("await") || _t[i].Is("yield")) awaits |= _t[i].Is("await");
                 if (_t[i].Text is not ("-" or "+")) plain = false;
                 if (_t[i].Text is "!" or "not") hard = true;
-                else if (_t[i].Text is not ("-" or "+" or "await" or "in" or "ref")) { altered = true; replaced |= _t[i].Kind == TokKind.Word; }
+                else if (_t[i].Text is not ("-" or "+" or "await" or "in" or "ref") && !(_t[i].Is("@") && IsPowerShell)) { altered = true; replaced |= _t[i].Kind == TokKind.Word; }
                 if (i > start && _t[i].NewLine && _r.LineEnds) break;
                 i++;
             }
@@ -818,6 +892,14 @@ internal sealed partial class Walker : Scope
             parts.Add(one);
             i = next;
             if (i >= end) break;
+            if (_t[i].Is("to") && _t[i].Kind == TokKind.Word && _r.Tuples.Contains("Pair") && i + 1 < end && !_t[i].NewLine && one is not { Of.Length: > 0 } | one == null | Find(one ?? Ty.Outside, "to").Count == 0)
+            {
+                // Kotlin: order to ticket
+                Settle(_t, i);
+                i = Expression(i + 1, end, out var second);
+                parts[^1] = Pair(one, second);
+                break;
+            }
             while (_r.Infix && InfixCall(i, end, one, out var joined) is > 0 and var past)
             {
                 one = joined;
@@ -831,6 +913,14 @@ internal sealed partial class Walker : Scope
             if (i >= end) break;
             if (_r.Matches && _t[i].Is("match") && _t[i].Reserved && At(i + 1, end, "{") && _t[i + 1].Match > 0) { _switches.Push((_t[i + 1].Match, one?.Instance)); break; }
             var op = _t[i];
+            if (op.Is("|") && IsPowerShell && !op.NewLine)
+            {
+                i = Pipe(i + 1, end, one, out var piped);
+                while (i < end && _t[i].Is("|")) i = Pipe(i + 1, end, piped, out piped);
+                parts[^1] = piped;
+                if (i >= end) break;
+                op = _t[i];
+            }
             if (op.Kind is TokKind.End or TokKind.Close or TokKind.Open or TokKind.String or TokKind.Number) break;
             if (op.NewLine && _r.LineEnds && !(op.Kind == TokKind.Punct && op.Text is "&&" or "||" or "??" or "?:" or "?" or ":" or "+" or "|>" or "==")) break;
             if (op.Kind == TokKind.Punct && (_r.Assign.Contains(op.Text) || op.Text is "??=" or "||=" or "&&="))
@@ -844,7 +934,7 @@ internal sealed partial class Walker : Scope
                     return i;
                 }
                 if (_r.LeadingDot || Wants(i + 1, end)) _want = one?.Instance ?? (target.Local != null && _vars.TryGetValue(target.Local, out var into) ? into.Type : target.Symbols?.FirstOrDefault()?.Type)?.Instance;
-                i = Expression(i + 1, end, out var value, _r.NamesParts ? GivenTo(one ?? (target.Local != null && _vars.TryGetValue(target.Local, out var fn) ? fn.Type : target.Symbols?.FirstOrDefault()?.Type)) : null);
+                i = Expression(i + 1, end, out var value, GivenTo(one ?? (target.Local != null && _vars.TryGetValue(target.Local, out var fn) ? fn.Type : target.Symbols?.FirstOrDefault()?.Type)));
                 _want = null;
                 Teach(target, value);
                 type = value;
@@ -856,7 +946,8 @@ internal sealed partial class Walker : Scope
             {
                 questions++;
                 i++;
-                if (_r.NamesParts) { parts.Clear(); (hard, plain) = (false, false); } // what was asked says nothing about the two answers
+                parts.Clear();
+                (hard, plain) = (false, false); // what was asked says nothing about the two answers
                 continue;
             }
             if (op.Is(":") && questions > 0) { questions--; i++; continue; }
@@ -927,7 +1018,7 @@ internal sealed partial class Walker : Scope
     }
 
     /// <summary>Order order = new() { … }: the type is the one expected there.</summary>
-    private bool Wants(int i, int end) => MadeOf(i, end) || _r.NamesParts && At(i, end, "[");
+    private bool Wants(int i, int end) => MadeOf(i, end) || At(i, end, "[");
     private bool MadeOf(int i, int end) => i + 1 < end && _r.Typed == TypePlace.Before && _t[i + 1].Is("(") && _r.New.Contains(_t[i].Text) && _t[i].Kind == TokKind.Word;
 
     /// <summary>One operand and everything attached to it: calls, members, indexes, casts.</summary>
@@ -938,6 +1029,8 @@ internal sealed partial class Walker : Scope
         _target = default;
         var want = _want;
         _want = null;
+        if (_r.Matches && t.Kind == TokKind.Word && i + 1 < end && HeadingType(i, out type) is > 0 and var typed0) return typed0;
+        if (hint == null && !_r.NamesParts && i > 1 && _t[i - 1].Is("=") && Function == null && _nest == 0) hint = Told(i);
         switch (t.Kind)
         {
             case TokKind.String:
@@ -975,6 +1068,7 @@ internal sealed partial class Walker : Scope
                     if (At(j, end, "->")) { j++; Project.ReadType(this, _t, ref j, end); }
                     return LambdaBody(j, end, saved, out type);
                 }
+                if (t.Is("\\") && _r.Functions.Contains("\\") && At(i + 1, end, "(")) return FunctionLiteral(i, end, hint, out type); // R: \(order) order$total
                 if (t.Text is "::" or "\\") return i + 1 < end && _t[i + 1].Kind == TokKind.Word ? Primary(i + 1, end, out type, hint) : i + 1;
                 if (t.Text == "." && i + 1 < end && _t[i + 1].Kind == TokKind.Word)
                 {
@@ -1006,13 +1100,28 @@ internal sealed partial class Walker : Scope
             return Postfix(named + 1, end, ref type, null, true);
         }
         if (_r.Functions.Contains(word) && !(i + 1 < end && _r.Member.Contains(_t[i + 1].Text))) return FunctionLiteral(i, end, hint, out type);
+        if ((_r.Require.Contains(word) || word == "import") && At(i + 1, end, "(") && Close(i + 1, end) is > 0 and var loads && Loaded(i + 1, loads) is { } plugs)
+        {
+            Block(i + 2, loads);
+            type = plugs;
+            return Postfix(loads + 1, end, ref type, null, true);
+        }
         if (_r.Require.Contains(word) && i + 1 < end)
         {
             var s = _t[i + 1].Is("(") ? i + 2 : i + 1;
             if (s < end && _t[s].Kind == TokKind.String)
             {
                 type = Project.Required(File, _t[s].Text);
+                if (Function != null || _nest > 0) Imported(i, Project.Unquote(_t[s].Text));
                 var j = _t[i + 1].Is("(") && Close(i + 1, end) is > 0 and var c ? c + 1 : s + 1;
+                if (_r.Family == "javascript" && At(j, end, "(") && Close(j, end) is > 0 and var calls && Project.Given(File, _t[s].Text) is { Role: Role.Callable } main)
+                {
+                    // require('./routes')(app)
+                    Use(main, t.Line, true, "imported");
+                    Learn(main, Arguments(j + 1, calls, [(main, null)], null), null);
+                    type = main.Type;
+                    j = calls + 1;
+                }
                 return Postfix(j, end, ref type, null, true);
             }
         }
@@ -1034,7 +1143,7 @@ internal sealed partial class Walker : Scope
                 if (c > 0)
                 {
                     var args = Arguments(i + 2, c, null, null);
-                    if (type!.Of.Length > 0 && !At(c + 1, end, ".")) Construct(type.Of.ToList(), args, t.Line, emitType: false, With(Shape(i + 2, c, false), args));
+                    if (type!.Of.Length > 0 && !At(c + 1, end, ".")) Construct(type, args, t.Line, With(Shape(i + 2, c, false), args));
                     return Postfix(c + 1, end, ref type, null, true);
                 }
             }
@@ -1042,6 +1151,7 @@ internal sealed partial class Walker : Scope
             if (_emit && Function != null && Self is { OutsideBase: true } && i + 2 < end && _r.Member.Contains(_t[i + 1].Text) && _t[i + 2].Kind == TokKind.Word && (type!.Of.Length == 0 || Find(type, _t[i + 2].Text).Count == 0)) File.Settled[i + 2] = true;
             return Postfix(i + 1, end, ref type, null, true);
         }
+        if (Branching(i, end)) { var past = Branches(i, end, out type); return Postfix(past, end, ref type, null, type != null); }
         if (t.Reserved)
         {
             if (_r.Tables) { type = Ty.Outside; return i + 1; } // EXISTS (SELECT …) is not a call
@@ -1052,7 +1162,8 @@ internal sealed partial class Walker : Scope
         if (i + 1 < end && _t[i + 1].Text is "=>" or "->" && _r.Lambda.Contains(_t[i + 1].Text) && !_r.Member.Contains(_t[i + 1].Text))
         {
             var saved = Save();
-            Set(word, hint);
+            Meet(i, [(word, i, false)]);
+            Set(word, hint ?? Given(i, word, i));
             return LambdaBody(i + 2, end, saved, out type);
         }
         return Name(i, end, out type);
@@ -1080,8 +1191,17 @@ internal sealed partial class Walker : Scope
         if (_r.Commands && !t.Var)
         {
             var bracket = i > 0 && _t[i - 1].Is("[") && _r.TypeBrackets;
+            if (!bracket && !_r.TypeBrackets && !CommandPosition(i) && IsWordOfProgram(i)) Settle(_t, i);
             if (!bracket && !CommandPosition(i)) { type = Ty.Outside; return i + 1; }
         }
+        if (_r.Typed == TypePlace.Space && word is "make" or "new" && At(i + 1, end, "(") && Close(i + 1, end) is > 0 and var makes && Project.Lookup(File, Unit, Self, word, false) is null or { Symbols.Count: 0 })
+        {
+            var k = i + 2;
+            type = Project.ReadType(this, _t, ref k, makes)?.Instance;
+            if (k < makes) Block(k, makes);
+            return Postfix(makes + 1, end, ref type, null, true);
+        }
+        if (t.Var && _flow != null && IsPowerShell && word is "_" or "PSItem") { type = _flow; return Postfix(i + 1, end, ref type, null, true); }
         if (_r.It.Contains(word)) { type = _it; return Postfix(i + 1, end, ref type, null, false); }
 
         // import a.b, then a.b.c
@@ -1112,6 +1232,7 @@ internal sealed partial class Walker : Scope
                 if (!File.IsSetup && (File.Imports.ContainsKey(word) || File.Top.ContainsKey(word))) found = null;
             }
         }
+        else if (_within is { Of.Length: > 0 } inside && Find(inside, word) is { Count: > 0 } held) return Postfix(i + 1, end, ref type, held, true, i, !inside.Soft, "member of what the block is for"); // order.apply { refund() }
         else found = Project.Lookup(File, Unit, Self, word, false);
         if (t.Var && found != null && (!_r.Commands || found.Symbols.All(x => x.Role != Role.Value))) found = null; // $x never means a function or class
         if (_r.AttributeSuffix != null && Project.IsAttributeName(_t, i, end)) found = Project.AttributeNamed(File, Unit, Self, word, found);
@@ -1123,6 +1244,13 @@ internal sealed partial class Walker : Scope
         {
             if (t.Var) return AfterUnknown(i, end, ref type, word);
             // Not a name of the project: from a library, or a local the walker did not see declared.
+            if (_r.Family == "javascript" && GivenOut(i, end) is > 0 and var name)
+            {
+                // exports.pay = …: a name this file gives out, whatever others call theirs
+                if (_emit) File.Settled[name] = true;
+                if (File.Small.TryGetValue(name, out var given)) _target = new Target { Symbols = [given] };
+                return name + 1;
+            }
             if (_r.Exports.Contains(word) && File.Top.Count > 0 && i + 2 < end && !File.Imports.ContainsKey(_t[i + 2].Text) && _r.Member.Contains(_t[i + 1].Text) && !(i + 3 < end && _r.Assign.Contains(_t[i + 3].Text)))
             {
                 // exports.pay(…): what this file gives out
@@ -1139,7 +1267,7 @@ internal sealed partial class Walker : Scope
 
                 bool IsStep(int at, int stop) => at + 2 < stop && _r.Member.Contains(_t[at + 1].Text) && _t[at + 2].Kind == TokKind.Word;
             }
-            if (_r.NamesParts && char.IsUpper(word[0]) && At(i + 1, end, ".") && Project.IsOutside(File, word))
+            if (char.IsUpper(word[0]) && At(i + 1, end, ".") && _r.Member.Contains(".") && Project.IsOutside(File, word))
             {
                 // Avalonia.Input.Key.Enter: nothing below a name that isn't the project's is
                 var k = i;
@@ -1151,13 +1279,35 @@ internal sealed partial class Walker : Scope
             type = own ? new Ty { Name = word, Foreign = true, Static = true } : char.IsUpper(word[0]) || At(i + 1, end, "(") ? Ty.Outside with { Name = word } : null;
             if (At(i + 1, end, "(") && Close(i + 1, end) is > 0 and var close)
             {
+                _folds = AddsUp(word);
+                _both = !_folds && word.Contains("sort", StringComparison.Ordinal);
+                var tried = word == "pcall" && _r.CountsFromOne ? Tried(i + 2, close) : null; // pcall(pay, bill) calls pay(bill)
                 var args = Arguments(i + 2, close, null, null);
+                _both = _folds = false;
+                _passedOn = -1;
+                if (_r.Test.Contains(word) && args.Count == 2) Tested(i, close, args[1].Type);
+                if (tried != null) Learn(tried, args.Skip(1).ToList(), null);
+                Called(word, args);
                 if (_emit && _r.Test.Contains(word) && args.Count > 1) // isinstance(x, (Order, Ticket))
                     foreach (var tested in args[1].Type is { Name: "()" } several ? several.Args : new[] { args[1].Type }) if (tested is { Of.Length: > 0 }) _tested.Add(tested.Instance);
-                type = _r.Wraps.Contains(word) && args.Count > 0 ? args[^1].Type?.Instance
+                var made4 = word == "new" && _r.CountsFromOne && _t[i + 2].Kind == TokKind.String && Project.Lookup(File, Unit, Self, Project.Unquote(_t[i + 2].Text), true) is { Outside: false, Symbols: [{ Role: Role.Type } s4] } ? s4 : null;
+                if (made4 != null) Use(made4, _t[i + 2].Line, true, "constructed", i + 2); // R: new("Bill", cents = 1)
+                type = made4 != null ? Ty.Is(made4) : _r.Wraps.Contains(word) && args.Count > 0 ? args[^1].Type?.Instance
+                    : tried != null && TypeOf(tried, null) is { } gives ? Ty.Tuple([Ty.Named("boolean"), .. gives.IsTuple && gives.Names == null ? gives.Args : [gives]], null)
                     : own && Project.Given(File, null, word) is { } result ? result
+                    : Made(word, args) is { } made ? made
                     : CommonNames.PassesThrough(word) ? args.FirstOrDefault(a => a.Type is { Useful: true }).Type ?? Ty.Outside
-                    : word is "defaultdict" or "dict" ? Ty.Outside : Ty.Outside;
+                    : !Hands.Contains(word) && OfLibrary(Ty.Named(word) with { Foreign = true }, word, args) is { } library ? library
+                    : Ty.Outside;
+                if (_r.TrailingBlock && At(close + 1, end, "{") && !_t[close + 1].NewLine && !Heads(close + 1))
+                {
+                    // with(order) { refund() }, runBlocking(scope) { … }
+                    var within = _within;
+                    if (word == "with") _within = args.FirstOrDefault().Type?.Instance;
+                    close = BraceLambda(close + 1, end, word == "with" ? null : args.FirstOrDefault(a => a.Type is not { Name: "()" }).Type?.Each, out var fn) - 1;
+                    _within = within;
+                    type = word == "Dictionary" && args is [{ Name: "grouping", Type: { } all }, ..] ? Ty.Named("Dictionary", fn?.Result, List(all.Each)) : fn?.Result ?? Ty.Outside;
+                }
                 return Postfix(close + 1, end, ref type, null, true);
             }
             return AfterUnknown(i, end, ref type, word);
@@ -1276,6 +1426,19 @@ internal sealed partial class Walker : Scope
             type = Ty.Outside;
             return close + 1;
         }
+        if (_r.Typed == TypePlace.After && HeadingType(i, out type) is > 0 and var typed0) return typed0;
+        if (t.Is("[") && _r.Include.Count > 0 && close + 1 < end && _t[close + 1].Text is "(" or "{" && !(i > 0 && _t[i - 1].Kind is TokKind.Word or TokKind.Close))
+        {
+            // C++: [&](const Bill& bill) { … }
+            Block(i + 1, close);
+            var saved = Save();
+            var body = close + 1;
+            if (At(body, end, "(") && Close(body, end) is > 0 and var takes) { BindLambda(body + 1, takes, hint); body = takes + 1; }
+            while (body < end && !_t[body].Is("{") && _t[body].Kind != TokKind.End) body = _t[body].Match > body ? _t[body].Match + 1 : body + 1;
+            if (!At(body, end, "{")) { Restore(saved); return body; }
+            var past = LambdaBody(body, end, saved, out type);
+            return Postfix(past, end, ref type, null, true);
+        }
         if (t.Is("("))
         {
             // (a, b) => …
@@ -1289,7 +1452,7 @@ internal sealed partial class Walker : Scope
                 return LambdaBody(_t[k].Is("{") ? k : k + 1, end, saved, out type);
             }
             // (Order)x
-            var tuple = _r.NamesParts && Project.IsTupleType(_t, i);
+            var tuple = _r.NamesParts && Project.IsTupleType(_t, i) || _r.Patterns == "typed" && _r.Parts.Count > 0 && k < end && File.Declares.Contains(At(k, end, "?") ? k + 1 : k); // Dart: (Order, Ticket) both()
             if (!tuple && _r.Typed == TypePlace.Before && !_r.TypeBrackets && k < end && !_t[k].NewLine && close > i + 1 && _t[i + 1].Kind == TokKind.Word && !_vars.ContainsKey(_t[i + 1].Text)
                 && (_t[k].Kind is TokKind.Word && (!_t[k].Reserved || _r.Self.Contains(_t[k].Text) || _r.New.Contains(_t[k].Text)) || _t[k].Kind is TokKind.String or TokKind.Number || _t[k].Is("(") || _t[k].Is("&") && _r.ConstructLiteral)
                 && Enumerable.Range(i + 1, close - i - 1).All(x => _t[x].Kind == TokKind.Word || _t[x].Text is "." or "<" or ">" or "," or "?" or "*" or "[" or "]" or "::" or "\\" or "&"))
@@ -1341,12 +1504,25 @@ internal sealed partial class Walker : Scope
         }
         if (t.Is("["))
         {
+            if (_r.In.Contains("as") && At(close + 1, end, "=") && close > i + 1)
+            {
+                // [$order, $ticket] = …
+                var rhs = Expression(close + 2, end, out type);
+                Destructure(i, type);
+                return rhs;
+            }
             if (_r.TypeBrackets && i + 1 < close && _t[i + 1].Kind == TokKind.Word)
             {
                 // [Order]::new(), [Order]$x
                 var j = i;
                 var named = Project.ReadType(this, _t, ref j, close + 1);
                 if (close + 1 < end && _r.Member.Contains(_t[close + 1].Text)) { type = named == null ? null : named with { Static = true }; return Postfix(close + 1, end, ref type, null, true); }
+                if (named is { Of.Length: 0 } && At(close + 1, end, "@") && At(close + 2, end, "{") && Close(close + 2, end) is > 0 and var table)
+                {
+                    // [PSCustomObject]@{ First = 1 }
+                    type = Entries(close + 3, table) ?? named.Instance;
+                    return Postfix(table + 1, end, ref type, null, true);
+                }
                 if (close + 1 < end && Operand(close + 1) && !_t[close + 1].NewLine)
                 {
                     if (_t[close + 1].Var && close + 2 < end && _r.Assign.Contains(_t[close + 2].Text) && !File.Declares.Contains(close + 1))
@@ -1365,6 +1541,14 @@ internal sealed partial class Walker : Scope
                 return close + 1;
             }
             // []*Order{…}, [3]int{…}
+            if (_r.Typed == TypePlace.Space && At(close + 1, end, "struct") && At(close + 2, end, "{") && Close(close + 2, end) is > 0 and var parts0)
+            {
+                // []struct{ Name string; Want *Order }{{"a", nil}}
+                var j = i;
+                type = Project.ReadType(this, _t, ref j, end);
+                if (At(parts0 + 1, end, "{") && Close(parts0 + 1, end) is > 0 and var rows) { Rows(parts0 + 2, rows, type?.Element); j = rows + 1; }
+                return At(j, end, "{") ? j : Postfix(Math.Max(j, parts0 + 1), end, ref type, null, true);
+            }
             if (_r.Typed == TypePlace.Space && close + 1 < end && !_t[close + 1].NewLine && (_t[close + 1].Kind == TokKind.Word || _t[close + 1].Text is "*" or "["))
             {
                 var j = i;
@@ -1373,7 +1557,8 @@ internal sealed partial class Walker : Scope
             }
             if (HasFor(i + 1, close) is > 0 and var loop) { type = Ty.Named("[]", Comprehension(i + 1, close, loop)); return Postfix(close + 1, end, ref type, null, true); }
             Ty? item = null;
-            var each = _r.LeadingDot || _r.NamesParts ? ItemWanted(want) : null;
+            var each = ItemWanted(want);
+            var row = _r.Family == "javascript" ? new List<Ty?>() : null;
             foreach (var (a, b) in Project.SplitCommas(_t, i + 1, close))
             {
                 _want = want?.Args.Length == 2 ? want.Args[0]?.Instance : each;
@@ -1383,13 +1568,14 @@ internal sealed partial class Walker : Scope
                 _want = null;
                 if (n < b) Block(n, b);
                 item = Ty.Merge(item, one);
+                row?.Add(_t[a].Is("...") ? null : one?.Instance);
             }
-            type = Ty.Named("[]", item?.Instance ?? (_r.NamesParts ? each : null));
+            type = row is { Count: > 1 and < 8 } && row.All(x => x != null) && row.Any(x => x!.Useful) && row.Any(x => !x!.Of.SequenceEqual(row[0]!.Of)) ? Ty.Tuple(row.ToArray(), null) : Ty.Named("[]", item?.Instance ?? each);
             return Postfix(close + 1, end, ref type, null, true);
         }
         if (_r.Lambda.Contains("braces")) { var n = BraceLambda(i, end, hint, out type); return Postfix(n, end, ref type, null, true); }
-        if (HasFor(i + 1, close) is > 0 and var inner) type = Ty.Named("{}", Comprehension(i + 1, close, inner));
-        else type = ObjectBody(i + 1, close, null) ?? Ty.Outside;
+        if (HasFor(i + 1, close) is > 0 and var inner) { var value = Comprehension(i + 1, close, inner, out var key); type = key != null ? Ty.Named("dict", key, value) : Ty.Named("{}", value); }
+        else type = (IsPowerShell && i > 0 && _t[i - 1].Is("@") ? Entries(i + 1, close) : ObjectBody(i + 1, close, null)) ?? Ty.Outside;
         return Postfix(close + 1, end, ref type, null, true);
     }
 
@@ -1545,8 +1731,11 @@ internal sealed partial class Walker : Scope
     }
 
     /// <summary>[f(x) for x in xs if g(x)]: the loops first, then the value they make.</summary>
-    private Ty? Comprehension(int i, int close, int loop)
+    private Ty? Comprehension(int i, int close, int loop) => Comprehension(i, close, loop, out _);
+
+    private Ty? Comprehension(int i, int close, int loop, out Ty? key)
     {
+        key = null;
         var k = loop;
         if (k > i && _t[k - 1].Is("async")) loop--;
         while (k < close)
@@ -1555,7 +1744,7 @@ internal sealed partial class Walker : Scope
             k = next > k ? next : k + 1;
         }
         var n = Expression(i, loop, out var type);
-        if (n < loop && _t[n].Is(":")) n = Expression(n + 1, loop, out type);
+        if (n < loop && _t[n].Is(":")) { key = type?.Instance ?? Ty.Outside; n = Expression(n + 1, loop, out type); }
         if (n < loop) Block(n, loop);
         return type?.Instance;
     }
@@ -1568,10 +1757,12 @@ internal sealed partial class Walker : Scope
         var made = target == null && type == null && File.Made.TryGetValue(i - 1, out var object1) ? target = object1 : null;
         var self = target != null && Project.ThisIn.TryGetValue(target, out var other) ? other : target;
         var store = File.Stores.TryGetValue(i - 1, out var stored) ? stored : null;
+        var (held, names) = (new List<Ty?>(), new List<string?>()); // what { order: a, slip: b } is made of, where no type says it
+        var loose = target == null && type == null && (_r.Family == "javascript" || _r.CountsFromOne);
         foreach (var (a0, b) in Project.SplitCommas(_t, i, close))
         {
             var a = a0;
-            while (a < b && _t[a].Is("async")) a++;
+            while (a < b && (_t[a].Is("async") || _r.Include.Count > 0 && _t[a].Is("."))) a++;
             if (a >= b) continue;
             if (a + 1 < b && _t[a].Kind is TokKind.Word or TokKind.String && _t[a + 1].Text is ":" or "=" or "=>")
             {
@@ -1581,10 +1772,10 @@ internal sealed partial class Walker : Scope
                 if (type is { Of.Length: > 0 })
                     foreach (var (s, _) in Fitting(Find(type, key), -1)) { Use(s, _t[a].Line, !type.Soft, "set in a new value of its type", a); if (s.Role == Role.Value) member ??= s; }
                 else if (_t[a].Kind == TokKind.Word && _t[a + 1].Is("=>")) Expression(a, a + 1, out _);
-                var given = key == "next" && target == null ? _next : _r.NamesParts ? GivenTo(member?.Declared) : null; // subscribe({ next: order => … })
+                var given = key == "next" && target == null ? _next : GivenTo(member?.Declared); // subscribe({ next: order => … })
                 if (Wants(a + 2, b)) _want = member?.Declared?.Instance;
                 if (given != null) _next = null;
-                var n = _t[a + 2 < b ? a + 2 : a + 1].Is("{") && member?.Members != null && _t[a + 2].Match > 0 ? Nested(a + 2, member) : Expression(a + 2, b, out var value, given) is var x && Seen(member, value) ? x : x;
+                var n = _t[a + 2 < b ? a + 2 : a + 1].Is("{") && member?.Members != null && _t[a + 2].Match > 0 ? Nested(a + 2, member) : Expression(a + 2, b, out var value, given) is var x && Seen(member, value) && Kept(Project.Unquote(key), value) ? x : x;
                 _want = null;
                 if (n < b) Block(n, b);
                 continue;
@@ -1621,13 +1812,16 @@ internal sealed partial class Walker : Scope
             if (next < b) Block(next, b);
             if (_t[a].Is("...") && _r.Family == "javascript") { if (one is { Of.Length: > 0 }) spread = Ty.Merge(spread, one.Instance.Vague); continue; }
             if (target != null && a + 1 == b && target.Members != null && target.Members.TryGetValue(_t[a].Text, out var brief)) Observe(brief[0], one);
+            if (loose && a + 1 == b && _t[a].Kind == TokKind.Word) Kept(_t[a].Text, one);
             item = Ty.Merge(item, one);
         }
         if (made != null || store != null) return Ty.Merge(Ty.Is(made ?? store!), spread);
         if (spread != null) return spread;
+        if (names.Count > 0 && names.Count == Project.SplitCommas(_t, i, close).Count && held.Any(h => h is { Useful: true })) return Ty.Tuple(held.ToArray(), names.ToArray());
         return item is { Useful: true } ? Ty.Named("[]", item.Instance) : null;
 
         int Nested(int open, Symbol m) { ObjectBody(open + 1, _t[open].Match, m); return _t[open].Match + 1; }
+        bool Kept(string name, Ty? value) { if (loose) { held.Add(value?.Instance); names.Add(name); } return true; }
         bool Seen(Symbol? m, Ty? value) { if (m != null) Observe(m, value); return true; }
     }
 
@@ -1667,20 +1861,41 @@ internal sealed partial class Walker : Scope
 
     private void BindLambda(int i, int end, Ty? hint)
     {
+        if (Bare && !_r.AssignDeclares)
+        {
+            // Rust: |(order, ticket)|, |&order|, |order: &Order|
+            var written = Project.SplitCommas(_t, i, end);
+            var spread = _both ? null : Spread(hint is { Result: null } ? null : hint, written.Count);
+            for (var n = 0; n < written.Count; n++)
+            {
+                var (a, b) = written[n];
+                var colon = Until(a, b, x => x.Is(":"));
+                Ty? said = null;
+                if (colon < b) { var k = colon + 1; said = Project.ReadType(this, _t, ref k, b, true); }
+                ReadPattern(a, colon, said ?? (spread != null ? n < spread.Length ? spread[n] : null : hint is { Name: "()", Result: not null } ? hint.Args.FirstOrDefault() : n == 0 || _both ? hint : null), true, out _);
+            }
+            _both = false;
+            return;
+        }
         var ps = Project.ReadParameters(File, _t, i, end);
+        Meet(i, ps.Select(p => (p.Name, p.NameAt, p.Rest)));
         var doc = ps.Count > 0 && _r.DocTypes ? Project.DocAbove(File, i > 0 ? _t[i - 1].Line : 0) : null;
         for (var n = 0; n < ps.Count; n++)
         {
             var p = ps[n];
             Ty? declared = null;
             if (p.TypeEnd > p.TypeStart) { var k = p.TypeStart; declared = Project.ReadType(this, _t, ref k, p.TypeEnd, true); }
+            if (_r.Include.Count > 0 && Enumerable.Range(p.TypeStart, Math.Max(0, p.TypeEnd - p.TypeStart)).Any(x => _t[x].Is("auto"))) declared = null; // [](const auto& order) { … }
             Ty? given = null;
             if (p.DefaultEnd > p.DefaultStart) Expression(p.DefaultStart, p.DefaultEnd, out given);
             if (declared == null && p.Name != null && doc != null && doc.Params.TryGetValue(p.Name, out var said) && Project.ReadTypeText(this, said, _t[i].Line) is { Useful: true } documented) declared = documented;
             // A tuple-like hint gives each parameter its part; otherwise the first (or both, when comparing) gets it.
-            var type = declared ?? (hint is { Name: "()" } && !(_r.NamesParts && hint.Result == null) ? (ps.Count > 1 ? n < hint.Args.Length ? hint.Args[n] : null : hint.Args.FirstOrDefault()) : n == 0 && hint != null || _both ? hint : given is { Useful: true } ? given : null);
+            var type = declared ?? (Spread(_both ? null : hint, ps.Count) is { } each ? n < each.Length ? each[n] : null : hint is { Name: "()", Result: not null } ? hint.Args.FirstOrDefault() : n == 0 && hint != null || _both ? hint : given is { Useful: true } ? given : null);
+            if (IsAny(declared) && Project.SeenAt(File, p.NameAt) != null) declared = null;
+            if (declared == null && hint == null) type = Given(i, p.Name, p.NameAt) ?? type;
+            else if (declared == null && !IsKnown(type)) type = Project.SeenAt(File, p.NameAt) ?? type;
             if (p.Name != null) Set(p.Name, type?.Instance, declared != null);
-            else if (p.PatternStart < p.PatternEnd) Destructure(p.PatternStart, type);
+            else if (p.PatternStart < p.PatternEnd) { Destructure(p.PatternStart, type); SeeParts(p); }
         }
         _both = false;
     }
@@ -1693,6 +1908,9 @@ internal sealed partial class Walker : Scope
     /// <summary>What the return statements of the function expression at hand give.</summary>
     private Ty? _given;
 
+    /// <summary>It also gives back something that is not known.</summary>
+    private bool _unsaid;
+
     private int LambdaBody(int j, int end, Dictionary<string, Local> saved, out Ty? type)
     {
         type = null;
@@ -1701,11 +1919,11 @@ internal sealed partial class Walker : Scope
         if (At(j, end, "{") && Close(j, end) is > 0 and var close)
         {
             _last = null;
-            var outer = _given;
-            _given = null;
+            var (outer, unsaid) = (_given, _unsaid);
+            (_given, _unsaid) = (null, false);
             Block(j + 1, close);
-            result = _r.ImplicitReturn || _r.Deref ? _last : _given;
-            _given = outer;
+            result = _r.ImplicitReturn || _r.Deref ? _last : _unsaid && _given != null ? Guessed(_given, 0) : _given;
+            (_given, _unsaid) = (outer, unsaid);
             j = close + 1;
         }
         else j = Expression(j, end, out result);
@@ -1727,9 +1945,12 @@ internal sealed partial class Walker : Scope
             var colon = j;
             while (colon < end && !_t[colon].Is(":")) colon = _t[colon].Match > colon ? _t[colon].Match + 1 : colon + 1;
             var saved = Save();
-            var part = hint;
-            foreach (var (a, b) in Project.SplitCommas(_t, j, colon))
-                for (var k = a; k < b; k++) if (_t[k].Name) { Set(_t[k].Text, part); part = null; if (k + 2 < b && _t[k + 1].Is("=")) Expression(k + 2, b, out _); break; }
+            var ps = Project.SplitCommas(_t, j, colon);
+            var spread = _both ? null : Spread(hint, ps.Count);
+            var nth = 0;
+            Meet(j, ps.Select(p => (_t[p.Item1].Name ? _t[p.Item1].Text : null, p.Item1, false)));
+            foreach (var (a, b) in ps)
+                for (var k = a; k < b; k++) if (_t[k].Name) { Set(_t[k].Text, hint == null && k == a && Given(j, _t[k].Text, k) is { } told ? told : spread != null ? nth < spread.Length ? spread[nth] : null : hint is { Name: "()", Result: not null } ? hint.Args.FirstOrDefault() : nth == 0 || _both ? hint : null); nth++; if (k + 2 < b && _t[k + 1].Is("=")) Expression(k + 2, b, out _); break; }
             return LambdaBody(colon + 1, end, saved, out type);
         }
         string? name = null;
@@ -1751,14 +1972,18 @@ internal sealed partial class Walker : Scope
         if (j < end && _r.Returns.Contains(_t[j].Text)) { j++; declared = Project.ReadType(this, _t, ref j, end); }
         else if (_r.Typed == TypePlace.Space && j < end && !_t[j].Is("{") && !_t[j].NewLine && _t[j].Kind != TokKind.End && _t[j].Kind != TokKind.Close && !_t[j].Is(",")) declared = Project.ReadType(this, _t, ref j, end);
         if (At(j, end, ":") && At(j + 1, end, "{")) j++;
+        else if (At(j, end, ":") && At(j + 1, end, ";") && At(j + 2, end, "{")) j += 2; // Python: the block on the lines below
         int next;
         if (_r.Words.Contains("end") && !At(j, end, "{"))
         {
             // Lua: function (…) … end
             next = EndWord(j, end);
-            Inside(null, null, () => Block(j, next));
+            var said = _unsaid;
+            Ty? gives = null;
+            Inside(null, null, () => { (_given, _unsaid) = (null, false); Block(j, next); gives = _unsaid && _given != null ? Guessed(_given, 0) : _given; });
+            _unsaid = said;
             Restore(before);
-            type = new Ty { Name = "()", Result = declared };
+            type = new Ty { Name = "()", Result = declared ?? gives };
             if (next < end) next++;
         }
         else
@@ -1809,13 +2034,23 @@ internal sealed partial class Walker : Scope
             while (k < close && k < j + 60 && !(_t[k].Text is "->" or "=>" or "in" && _t[k].Kind is TokKind.Punct or TokKind.Word) && (_t[k].Kind is TokKind.Word && (!_t[k].Reserved || _t[k].Is("case") || _t[k].Is("_")) || _t[k].Text is "," or ":" or "." or "?" or "<" or ">" or "[" or "(" or "@" || _t[k].Is("]"))) k = _t[k].Match > k ? _t[k].Match + 1 : k + 1;
             // (a: T) -> R in
             if (At(k, close, "->") && !_r.Lambda.Contains("->")) { var q = k + 1; Project.ReadType(this, _t, ref q, close); if (At(q, close, "in")) { BindSwift(j, k, hint); j = q + 1; goto body; } }
-            if (k < close && (_t[k].Text is "->" or "=>" && _r.Lambda.Contains(_t[k].Text) || _t[k].Is("in") && !_r.Lambda.Contains("->") && !_r.Lambda.Contains("=>")))
+            if (_r.Matches && At(j, close, "case")) { } // a function made of cases: each says what it takes apart
+            else if (k < close && (_t[k].Text is "->" or "=>" && _r.Lambda.Contains(_t[k].Text) || _t[k].Is("in") && !_r.Lambda.Contains("->") && !_r.Lambda.Contains("=>")))
             {
                 if (_t[j].Is("case")) j++;
                 BindSwift(j, k, hint);
                 j = k + 1;
             }
-            else foreach (var it in _r.It) Set(it, hint);
+            else if (_r.It.Contains("$0"))
+            {
+                // Swift: $0 and $1
+                var two = Enumerable.Range(j, close - j).Any(x => _t[x].Is("$1"));
+                var each = two && !_both ? Spread(hint, 2) : null;
+                Set("$0", each != null ? each[0]?.Instance : hint is { Name: "()", Result: not null } ? hint.Args.FirstOrDefault()?.Instance : hint);
+                if (two) Set("$1", each is { Length: > 1 } ? each[1]?.Instance : _both ? hint : null);
+            }
+            else foreach (var it in _r.It) Set(it, hint is { Name: "()", Result: not null } ? hint.Args.LastOrDefault()?.Instance : hint);
+            _both = false;
         }
     body:
         if (_r.Matches && At(j, close, "case")) _switches.Push((close, hint?.Instance));
@@ -1832,7 +2067,8 @@ internal sealed partial class Walker : Scope
 
         void BindSwift(int a, int b, Ty? h)
         {
-            if (_t[a].Is("(") && _t[a].Match > a && _t[a].Match < b + 1 && _t[a].Match >= b - 1) BindLambda(a + 1, _t[a].Match, h);
+            if (_r.Patterns == "tests" && _t[a].Is("(") && _t[a].Match == b - 1) Destructure(a, h?.Instance); // Kotlin: { (order, ticket) -> … }
+            else if (_t[a].Is("(") && _t[a].Match > a && _t[a].Match < b + 1 && _t[a].Match >= b - 1) BindLambda(a + 1, _t[a].Match, h);
             else BindLambda(a, b, h);
         }
     }
@@ -1859,11 +2095,12 @@ internal sealed partial class Walker : Scope
             if (pending != null)
             {
                 var fits = Fitting(Sized(pending, typeArgs.Length), argc);
+                if (argc < 0 && nameAt != _passedOn && !(nameAt >= 0 && At(nameAt + 1, end, "="))) foreach (var (s, _) in fits) if (s.Role == Role.Callable && !s.Getter && !IsExported(nameAt)) Open(s);
                 foreach (var (s, _) in fits) Use(s, line, sure, why, nameAt);
                 if (_emit && !_quiet && sure && argc < 0 && !_r.Commands && !_r.ExtraArguments && fits.Count == 1 && fits[0].Symbol is { Role: Role.Callable, IsConstructor: false, Parameters: not null } passed && passed.Unit != Unit)
                     _found.Passed.Add(new Passed(Unit, File.Path, line, passed));
                 Ty? value = null;
-                foreach (var (s, via) in fits) value = Ty.Merge(value, s.Getter ? OnReceiver(s, TypeOf(s, via, typeArgs), recv) : s.Setter ? s.Parameters is [var set, ..] ? set.Declared : null : s.Role == Role.Callable && argc < 0 && !_r.Commands && (_r.Typed != TypePlace.Before || _r.NamesParts) ? new Ty { Name = "()", Result = TypeOf(s, via, typeArgs) } : s.Role == Role.Callable && argc < 0 && !_r.Commands ? OnReceiver(s, TypeOf(s, via, typeArgs), recv)?.Vague : OnReceiver(s, TypeOf(s, via, typeArgs), recv));
+                foreach (var (s, via) in fits) value = Ty.Merge(value, s.Getter ? OnReceiver(s, TypeOf(s, via, typeArgs), recv) : s.Setter ? s.Parameters is [var set, ..] ? set.Declared : null : s.Role == Role.Callable && argc < 0 && !_r.Commands && (_r.Typed != TypePlace.Before || _r.Sigil == null) ? new Ty { Name = "()", Result = TypeOf(s, via, typeArgs) } : s.Role == Role.Callable && argc < 0 && !_r.Commands ? OnReceiver(s, TypeOf(s, via, typeArgs), recv)?.Vague : OnReceiver(s, TypeOf(s, via, typeArgs), recv));
                 ty = value == null ? null : !sure && !value.Soft ? value with { Soft = true } : value;
                 _target = new Target { Symbols = fits.Select(f => f.Symbol).ToList() };
                 pending = null;
@@ -1881,7 +2118,16 @@ internal sealed partial class Walker : Scope
         {
             var t = _t[j];
             if (t.Hole) { Settle(-1, ref type); return j; }
-            if (t.NewLine && _r.LineEnds && !_r.Member.Contains(t.Text) && !(t.Is("{") && false)) break;
+            if (t.NewLine && _r.LineEnds && !_r.Member.Contains(t.Text)) break;
+            if (t.Is(".") && j + 1 < end && _t[j + 1].Kind == TokKind.Number && _t[j + 1].Adjacent && _r.Typed == TypePlace.After)
+            {
+                Settle(-1, ref type);
+                type = Numbered(type, _t[j + 1].Text);
+                _target = default;
+                chain++;
+                j += 2;
+                continue;
+            }
             // members
             if (_r.Member.Contains(t.Text) && t.Kind == TokKind.Punct && j + 1 < end && (_t[j + 1].Kind == TokKind.Word || _t[j + 1].Is("<") && t.Is("::") || _t[j + 1].Is("{") && t.Is("::") || _t[j + 1].Is("(") && _r.Typed != TypePlace.None))
             {
@@ -1896,7 +2142,14 @@ internal sealed partial class Walker : Scope
                 nameAt = j + 1;
                 j += 2;
                 typeArgs = Array.Empty<Ty?>();
+                var on = type;
                 Step(name, ref type);
+                if (t.Is("::") && _r.Calls.Contains("apply") && !At(j, end, "("))
+                {
+                    // Bill::order, Order::new, this::pay: a function
+                    Settle(-1, ref type);
+                    if (type is { Of.Length: > 0 } or { Result: null }) type = new Ty { Name = "()", Args = on is { Static: true } ? [on.Instance] : [], Result = type };
+                }
                 continue;
             }
             // Rust macros: name!(…)
@@ -1961,6 +2214,7 @@ internal sealed partial class Walker : Scope
                 var whole = _target.Symbols != null ? _target : localAt >= 0 && chain == 0 && _t[localAt].Kind == TokKind.Word ? new Target { Local = _t[localAt].Text } : default;
                 Block(j + 1, c);
                 var indexed = Unref(type);
+                if (indexed is { IsTuple: true }) { type = PartAt(indexed, j, c); j = c + 1; chain++; _target = default; continue; }
                 type = indexed?.Element ?? (indexed == null ? null : Ty.Outside);
                 // orders[1...]: a part of it is still orders
                 if (Project.Top(_t, j + 1, c).Any(k => _t[k].Kind == TokKind.Punct && (_t[k].Text.StartsWith("..", StringComparison.Ordinal) || _t[k].Is(":") && (_r.Typed == TypePlace.Space || _r.AssignDeclares)))) type = indexed;
@@ -2011,7 +2265,7 @@ internal sealed partial class Walker : Scope
                         continue;
                     }
                 }
-                if (_r.TrailingBlock && (pending != null || method != null) && !t.NewLine && !Heads(j)) { Trailing(j, ref type, ref j); continue; }
+                if (_r.TrailingBlock && (pending != null || method != null || type is { Name: "()", Result: not null, Of.Length: 0 }) && !t.NewLine && !Heads(j)) { Trailing(j, ref type, ref j); continue; }
                 break;
             }
             if (t.Kind == TokKind.Word && _r.Cast.Contains(t.Text) && j + 1 < end && !t.NewLine)
@@ -2026,9 +2280,34 @@ internal sealed partial class Walker : Scope
                 j = Math.Max(k, j + 1);
                 continue;
             }
+            if (t.Is("!") && j + 2 < end && _t[j + 1].Kind == TokKind.Word && _t[j + 1].Adjacent && _r.Test.Contains(_t[j + 1].Text) || _r.Test.Contains(t.Text) && t.Kind == TokKind.Word && At(j + 1, end, "!") && j + 2 < end && _t[j + 2].Kind == TokKind.Word)
+            {
+                // if (found !is Order) return: from there on it is one.
+                Settle(-1, ref type);
+                var k = j + 2;
+                var not = Project.ReadType(this, _t, ref k, end)?.Instance;
+                if (not is { Of.Length: > 0 } && localAt >= 0 && chain == 0 && Leaves(k, localAt)) Set(_t[localAt].Text, not.Vague);
+                type = Ty.Outside;
+                j = k;
+                break;
+            }
             if (_r.Test.Contains(t.Text) && t.Kind == TokKind.Word && j + 1 < end)
             {
                 Settle(-1, ref type);
+                if (_r.Patterns is { } how && how != "tests" && !_r.AssignDeclares && !_t[j + 1].Is("!"))
+                {
+                    var only = (Ty?)null;
+                    var a = j + 1;
+                    if (_t[a].Is("final")) a++;
+                    var made = a;
+                    while (made < end && (_t[made].Kind == TokKind.Word || _r.Member.Contains(_t[made].Text))) made++;
+                    if (At(made, end, "(")) j = ReadPattern(a, end, type?.Instance, false, out only);
+                    else goto plain;
+                    if (only is { Of.Length: > 0 } && localAt >= 0 && chain == 0) Set(_t[localAt].Text, only.Vague);
+                    type = Ty.Outside;
+                    break;
+                }
+            plain:
                 if (_r.NamesParts)
                 {
                     j = TakePattern(j + 1, end, type?.Instance, out var tested);
@@ -2118,6 +2397,12 @@ internal sealed partial class Walker : Scope
             pending = null;
             _target = default;
             if (ty != null && _r.Prototype.Contains(name) && ty.Of.Length > 0) { ty = ty.Instance; return; }
+            if (name == "constructor" && _r.Family == "javascript" && ty is not { IsTuple: true })
+            {
+                if (_emit) File.Settled[nameAt] = true; // every object has one: its class
+                ty = ty is { Static: false, Of.Length: > 0 } && ty.Of.All(o => o.Role == Role.Type) ? ty with { Static = true } : ty is { Foreign: true } ? ty : null;
+                return;
+            }
             if (name == "required" && Project.HasAngular && ty is { Of.Length: 0, Name: { } maker } && maker[(maker.LastIndexOf('.') + 1)..] is "input" or "model" or "viewChild" or "contentChild") return; // input.required<Order>()
             if (ty != null && _r.Family == "javascript" && Project.HasVue)
             {
@@ -2126,6 +2411,23 @@ internal sealed partial class Walker : Scope
                 else if (name == "value" && ty is { Of.Length: > 0, Static: false } && Find(ty, name).Count == 0) return;
             }
             if (name == "await" && ty is { Args.Length: > 0, Of.Length: 0 }) { ty = ty.Element; return; }
+            if (name[0] == '#' && name.Length > 1 && _r.Family == "javascript")
+            {
+                // x.#paid: only the code of the class itself can say it
+                if (Hidden(name) is { } hidden) (pending, sure, why) = ([(hidden, null)], true, "a member of its type");
+                else { method = name; if (_emit) File.Settled[nameAt] = true; }
+                ty = null;
+                return;
+            }
+            if (ty is { Plug: true })
+            {
+                if (_emit) File.Settled[nameAt] = true;
+                if (name == "default") return; // (await import(…)).default
+                if (Find(ty, name) is { Count: > 0 } any) (pending, sure, why) = (any, !ty.Soft, ByName); else method = name;
+                ty = null;
+                return;
+            }
+            if (ty is null or { Soft: true } or { Of.Length: 0, Foreign: false, Args.Length: 0, Module: null, Namespace: null }) Doubt(name);
             if (_r.ConstructMethods.Contains(name) && ty is { Of.Length: > 0 } && (Find(ty, name).Count == 0 || _r.Commands || _r.Labels))
             {
                 // Order.new(…), [Order]::new(…), Order$new()
@@ -2144,10 +2446,26 @@ internal sealed partial class Walker : Scope
                 if (pending != null) { sure = false; why = "the project's only member with this name"; if (pending.Count > 1) why = $"one of {pending.Count} members with this name"; }
                 return;
             }
-            if (ty.PartCalled(name) is >= 0 and var part)
+            // { a: 1 } that has got more since: what a name stands for is not known here
+            if (ty is { IsTuple: true, Names: not null } && (_r.Family == "javascript" || _r.CountsFromOne || IsPowerShell) && !PartOf(ty, name, out _))
+            {
+                ty = null;
+                if (pending == null && Guess(name, line, At(j, end, "(") ? CountArguments(j) : -1) is { } some) { pending = some; sure = false; why = "the project's only member with this name"; if (some.Count > 1) why = $"one of {some.Count} members with this name"; }
+                else method = name;
+                return;
+            }
+            if (PartOf(ty, name, out var part))
             {
                 if (_emit) File.Settled[nameAt] = true;
-                ty = ty.Args[part]?.Instance;
+                ty = part;
+                if (name.StartsWith("get", StringComparison.Ordinal) && At(j, end, "(") && Close(j, end) == j + 1) j += 2; // entry.getValue()
+                return;
+            }
+            if (_r.NamesParts && name == "Value" && ty is { IsTuple: true, Names: not null }) { if (_emit) File.Settled[nameAt] = true; return; } // (Bill Bill, int At)? found: found.Value.Bill
+            // owed.apply(bill), where owed is a function
+            if (ty is { Name: "()", Result: not null, Of.Length: 0 } && _r.Calls.Contains(name) && At(j, end, "("))
+            {
+                if (_emit) File.Settled[nameAt] = true;
                 return;
             }
             if (ty.InProject)
@@ -2181,7 +2499,7 @@ internal sealed partial class Walker : Scope
             // A subclass of an outside collection, or an outside type.
             method = name;
             Missing(ty, name, line);
-            if (_emit && _r.NamesParts && ty is { Of: [{ OutsideBase: true }], Soft: false }) File.Settled[nameAt] = true; // ex.Message of an exception of the project
+            if (_emit && ty is { Of: [{ OutsideBase: true }], Soft: false } && (_r.NamesParts || !ty.Own)) File.Settled[nameAt] = true; // ex.Message of an exception of the project
             if (_emit && ty.Of.Length == 0 && ty.Name != null && !IsTypeParameter(ty.Name) && !((_r.SeesThrough || !CommonNames.OfCollections(name)) && ty.Args.Any(x => x is { Of.Length: > 0 } && Find(x, name).Count > 0)) && (ty.Foreign || Project.IsOutside(File, ty.Name)) && !_tested.Any(x => Find(x, name).Count > 0)) File.Settled[nameAt] = true;
         }
 
@@ -2189,22 +2507,62 @@ internal sealed partial class Walker : Scope
         {
             var made = construct;
             construct = null;
+            if (!_r.NamesParts && pending == null && method == null && ty is { Static: false }) ty = Meaning(ty);
+            if (method == "get" && _r.Include.Count > 0 && a > 3 && _t[a - 2].Is(">") && _t[a - 3].Kind == TokKind.Number)
+            {
+                // std::get<1>(pair)
+                ty = Numbered(Arguments(a, c, null, null).FirstOrDefault().Type, _t[a - 3].Text);
+                (method, at, _target, typeArgs) = (null, c + 1, default, Array.Empty<Ty?>());
+                chain++;
+                return;
+            }
             if (_r.Labels && pending is { Count: > 0 } && Labelled(pending, a, c, At(c + 1, end, "{")) is var named && named.Count < pending.Count)
             {
                 if (sure && named.Count == 0 && pending.All(p => p.Symbol.Role == Role.Callable)) Check(pending.Select(p => p.Symbol), Shape(a, c, recv is { Static: true }) with { Types = null }, line);
                 pending = named.Count > 0 ? named : null;
                 if (pending == null) method = _t[nameAt].Text;
             }
-            var hintFor = pending != null ? null : method != null && recv != null ? (CommonNames.GivesItself(method) && recv.Of.Length > 0 ? recv.Instance : recv.Each) : null;
-            _folds = _r.NamesParts && method == "Aggregate";
+            var hintFor = pending != null ? null : method != null && recv != null ? (CommonNames.GivesItself(method) && recv.Of.Length > 0 ? recv.Instance : Wraps(recv, method) ? recv.Instance : method is "computeIfAbsent" && recv.IsEntry ? recv.Args[0] : Nth(method, recv.Each)) : null;
+            _folds = pending == null && AddsUp(method);
             _both = method != null && (method.Contains("ort", StringComparison.Ordinal) || method is "reduce" or "max" or "min" or "fold");
+            // reduce(f, orders), imported from the library: the name is all there is to go by
+            var free = method == null && pending == null && made == null && a > 1 && _t[a - 2].Kind == TokKind.Word && recv == null && ty is not ({ Of.Length: > 0 } or { Name: "()" }) ? _t[a - 2].Text : null;
+            if (free != null && AddsUp(free)) _folds = true;
+            else if (free != null && free.Contains("sort", StringComparison.Ordinal)) _both = true;
             var shape = Shape(a, c, recv is { Static: true });
-var called = sure && made == null && pending is { Count: > 0 } && pending.All(p => p.Symbol.Role == Role.Callable && !p.Symbol.IsConstructor) ? pending : null;
+            var called = sure && made == null && pending is { Count: > 0 } && pending.All(p => p.Symbol.Role == Role.Callable && !p.Symbol.IsConstructor) ? pending : null;
             if (method == "pipe" && pending == null && Held(recv) is { } flowing && _r.Family == "javascript" && Project.HasRx) { ty = Flow(a, c, flowing); method = null; chain++; at = c + 1; typeArgs = Array.Empty<Ty?>(); _target = default; return; }
             if (method is "asObservable" or "asReadonly" && a == c && recv is { Of.Length: 0, Args.Length: > 0 }) { ty = method == "asReadonly" ? recv : Ty.Named("Observable", recv.Args); method = null; chain++; at = c + 1; _target = default; return; }
             if (method == "subscribe") _next = Held(recv);
+            var flow = _flow;
+            if (IsPowerShell && recv != null && method is not null && (method.Equals("Where", StringComparison.OrdinalIgnoreCase) || method.Equals("ForEach", StringComparison.OrdinalIgnoreCase))) _flow = recv.Each?.Instance;
+            var (around, takes) = (_around, _takes);
+            if (method != null && _around != null && recv is { Of.Length: 0, Name: { } helper } && helper[(helper.LastIndexOf('.') + 1)..] is "Comparator" or "Collectors") { hintFor = _around; _both = _folds = false; }
+            else if (method != null && recv is not { Static: true }) _around = recv?.Each;
+            _takes = pending == null && method == null && ty is { Name: "()", Result: not null, Of.Length: 0 } ? ty.Args : null;
             var args = Arguments(a, c, pending ?? (_r.Labels && (made ?? (ty is { Static: true, Of.Length: > 0 } ? ty : null)) is { } maker ? maker.Of.Select(s => (s, (Ty?)null)).ToList() : null), hintFor);
+            if (localAt >= 0 && chain == 0 && pending == null && method == null) Called(_t[localAt].Text, args);
             _both = false;
+            _flow = flow;
+            (_around, _takes) = (around, takes);
+            var past = c + 1;
+            if (_r.TrailingBlock && past < end && _t[past].Is("{") && !_t[past].NewLine && !Heads(past) && (pending == null || pending.All(p => p.Symbol.Role == Role.Callable)))
+            {
+                // orders.fold(0) { sum, o -> … }: the block is one more argument
+                var block = pending is { Count: > 0 } ? GivenTo(Meaning(Declared(pending, null, Math.Max(args.Count, (pending[0].Symbol.Parameters?.Count ?? 1) - 1))))
+                    : ty is { Name: "()", Result: not null, Of.Length: 0 } && method == null ? GivenTo(Meaning(ty.Args.LastOrDefault()))
+                    : AddsUp(method) && args.Count > 0 ? new Ty { Name = "()", Args = [args[0].Type?.Instance, hintFor], Result = Ty.Outside }
+                    : hintFor ?? (args.Count > 0 ? args[^1].Type?.Each : null);
+                past = BraceLambda(past, end, block, out var fn);
+                args.Add(new Argument(null, fn));
+                shape = shape with { Types = null };
+            }
+            if (_r.Matches && pending == null && AddsUp(method) && At(past, end, "(") && Close(past, end) is > 0 and var second)
+            {
+                args.AddRange(Arguments(past + 1, second, null, new Ty { Name = "()", Args = [args.FirstOrDefault().Type?.Instance, hintFor], Result = Ty.Outside }));
+                shape = shape with { Types = null };
+                past = second + 1;
+            }
             if (_emit && method != null && pending == null && made == null && File.Settled[nameAt] && !_r.Labels) foreach (var x in args) if (x.At >= 0) File.Settled[x.At] = true; // the names of a library's parameters
             shape = With(shape, args);
             var elsewhere = false;
@@ -2214,7 +2572,7 @@ var called = sure && made == null && pending is { Count: > 0 } && pending.All(p 
                 elsewhere = recv == null && _r.BuiltIns.Contains(called[0].Symbol.Name) || recv is null or { Of.Length: 0 } && called.Any(p => p.Symbol.ExtensionOf != null || Dotted(p.Symbol));
                 Check(called.Select(p => p.Symbol), elsewhere ? shape with { Types = null } : shape, line, called[0].Via);
             }
-            if (made != null) { Construct(made.Of.ToList(), args, line, emitType: false, shape); ty = made; }
+            if (made != null) { Construct(made, args, line, shape); ty = made; }
             else if (pending != null)
             {
                 var fits = Fitting(Sized(pending, typeArgs.Length), args.Count);
@@ -2222,8 +2580,12 @@ var called = sure && made == null && pending is { Count: > 0 } && pending.All(p 
                 if (types.Count > 0 && types.Count == fits.Count)
                 {
                     foreach (var (s, _) in fits) Use(s, line, sure, why, nameAt);
-                    Construct(types.Select(x => x.Symbol).ToList(), args, line, emitType: false, sure && (_r.New.Count == 0 || _r.ConstructCall) ? shape : null);
-                    ty = new Ty { Exact = sure && types.Count == 1, Of = types.Select(x => x.Symbol).ToArray(), Args = typeArgs.Length > 0 ? typeArgs : Infer(types[0].Symbol, args), Soft = !sure };
+                    if (types.All(x => MakesClass(x.Symbol))) ty = ClassOf(types.Select(x => x.Symbol), args, !sure);
+                    else
+                    {
+                        Construct(types.Select(x => x.Symbol).ToList(), args, line, emitType: false, sure && (_r.New.Count == 0 || _r.ConstructCall) ? shape : null);
+                        ty = new Ty { Exact = sure && types.Count == 1, Of = types.Select(x => x.Symbol).ToArray(), Args = typeArgs.Length > 0 ? typeArgs : Infer(types[0].Symbol, args), Soft = !sure };
+                    }
                 }
                 else
                 {
@@ -2232,8 +2594,10 @@ var called = sure && made == null && pending is { Count: > 0 } && pending.All(p 
                     {
                         Use(s, line, sure, why, nameAt);
                         if (s.Role == Role.Callable) Learn(s, args, via);
+                        if (!sure) Doubt(s.Name);
+                        if (_r.CountsFromOne && s is { Role: Role.Value, Owner: null } && s.Code.Top.TryGetValue(s.Name, out var twins)) foreach (var twin in twins) if (twin.Role == Role.Callable) Learn(twin, args, null); // local pay; pay = function(bill) … end
                         var own = typeArgs.Length > 0 ? typeArgs : s.TypeParameters != null ? InferOwn(s, args) : typeArgs;
-                        var result = s.Role == Role.Callable ? OnReceiver(s, TypeOf(s, via, own), recv) : s.Role == Role.Type ? Ty.Is(s) : s.Parameters != null && s.Owner is { IsEnum: true } ? TypeOf(s, via) : TypeOf(s, via) is { } held ? held is { Of.Length: 0, Args.Length: > 0, Name: { } signal } && SignalTypes.Contains(signal) ? held.Args[0]?.Instance : held.Result ?? (held.Of.Length > 0 && _r.Member.Contains("->") ? null : held.Name != null && FunctionTypes.Contains(held.Name) ? held.Args.LastOrDefault() : null) : null;
+                        var result = s.Role == Role.Callable ? OnReceiver(s, TypeOf(s, via, own), recv) : s.Role == Role.Type ? Ty.Is(s) : s.Parameters != null && s.Owner is { IsEnum: true } ? TypeOf(s, via) : (_r.NamesParts ? TypeOf(s, via) : Meaning(TypeOf(s, via))) is { } held ? held is { Of.Length: 0, Args.Length: > 0, Name: { } signal } && SignalTypes.Contains(signal) ? held.Args[0]?.Instance : held.Result ?? (held.Of.Length > 0 && (_r.Member.Contains("->") || s.Owner?.Kind == "record") ? s.Owner?.Kind == "record" ? held : null : held.Name != null && FunctionTypes.Contains(held.Name) ? held.Args.LastOrDefault() : null) : null;
                         value = Ty.Merge(value, result);
                     }
                     ty = value == null ? (fits.Any(f => f.Symbol.Declared != null) ? Ty.Outside : null) : !sure && !value.Soft ? value with { Soft = true } : value;
@@ -2254,14 +2618,16 @@ var called = sure && made == null && pending is { Count: > 0 } && pending.All(p 
             {
                 if (Adds.Contains(method) && args.Count > 0 && (holder.Local != null || holder.Symbols != null) && recv is null or { Of.Length: 0, Module: null, Namespace: null })
                     Teach(holder with { Item = true }, args[^1].Type);
-                ty = Outside(recv, method, args);
+                ty = recv == null && _r.Include.Count > 0 && a > 3 && _t[a - 3].Is("::") && Made(method, args) is { } algorithm ? algorithm : Outside(recv, method, args); // std::find_if(…)
                 method = null;
             }
             else if (ty is { Result: not null }) ty = ty.Result;
+            else if (!_r.NamesParts && free != null && Made(free, args) is { } shaped) ty = shaped;
             else if (_r.NamesParts && ty is { Of.Length: 0, Name: "Func", Args.Length: > 0 }) ty = ty.Args[^1]?.Instance;
             else if (ty is { Of.Length: 0, Module: null, Name: { } angular } && _r.Family == "javascript" && (Project.HasAngular || Project.HasRx) && AngularGives(angular[(angular.LastIndexOf('.') + 1)..], args, typeArgs.Length > 0 ? typeArgs : ty.Args) is { } held1) ty = held1;
             else if (ty is { Of.Length: 0, Module: null, Name: { } vue } && _r.Family == "javascript" && Project.HasVue && VueGives(vue[(vue.LastIndexOf('.') + 1)..], args, typeArgs.Length > 0 ? typeArgs : ty.Args) is { } reactive) ty = reactive;
-            else if (ty is { Static: true, Of.Length: > 0 }) { Construct(ty.Of.ToList(), args, line, emitType: false, ty.Soft ? null : shape); ty = ty.Instance; }
+            else if (ty is { Static: true, Of.Length: > 0 } && ty.Of.All(MakesClass)) ty = ClassOf(ty.Of, args, ty.Soft);
+            else if (ty is { Static: true, Of.Length: > 0 }) { Construct(ty, args, line, ty.Soft ? null : shape); ty = ty.Plug && ty.Of.Any(s => s.Role == Role.Callable) ? null : ty.Instance; }
             else if (ty is { Foreign: true, Static: true, Name: { } called1 } && Project.Given(File, null, called1) is { } given) ty = given;
             else if (ty is { Foreign: true, Static: true, Args.Length: 0 } && typeArgs.Length == 0 && _r.ConstructCall && char.IsUpper(ty.Name![0]) && args.All(x => x.Type is not { Useful: true })) ty = ty.Instance; // Path("a")
             else if (ty is { Name: not null } && (typeArgs.Length > 0 || ty.Args.Length > 0))
@@ -2274,7 +2640,7 @@ var called = sure && made == null && pending is { Count: > 0 } && pending.All(p 
             typeArgs = Array.Empty<Ty?>();
             _target = default;
             chain++;
-            at = c + 1;
+            at = past;
         }
 
         // Pay $order -Total 3
@@ -2307,14 +2673,18 @@ var called = sure && made == null && pending is { Count: > 0 } && pending.All(p 
                 pending = named.Count > 0 ? named : null;
                 if (pending == null) method = _t[nameAt].Text;
             }
-            var hintFor = method != null && recv != null ? (CommonNames.GivesItself(method) && recv.Of.Length > 0 ? recv.Instance : recv.Each) : null;
+            var hintFor = method != null && recv != null ? (CommonNames.GivesItself(method) && recv.Of.Length > 0 ? recv.Instance : Wraps(recv, method) ? recv.Instance : Nth(method, recv.Each)) : null;
             if (pending is { Count: > 0 } && pending[0].Symbol.Parameters is { Count: > 0 } ps && (ps[^1].Declared is { Of: [{ AliasOf: { } meaning }] } ? meaning : ps[^1].Declared) is { Name: "()" } block)
-                hintFor = Project.Substitute(block.Args.FirstOrDefault(), pending[0].Symbol.Owner, pending[0].Via);
-            _both = false;
+                hintFor = Project.Substitute(GivenTo(block), pending[0].Symbol.Owner, pending[0].Via);
+            else if (pending == null && method == null && ty is { Name: "()", Result: not null, Of.Length: 0 }) hintFor = GivenTo(Meaning(ty.Args.LastOrDefault()));
+            _both = method != null && _r.LeadingDot && (method.Contains("ort", StringComparison.Ordinal) || method is "max" or "min");
+            var within = _within;
+            if (_r.Patterns == "tests" && method is "apply" or "run") _within = recv?.Instance;
             var next = BraceLambda(a, end, hintFor, out var fn);
+            _within = within;
             if (method != null) { ty = Outside(recv, method, new List<Argument> { new(null, fn) }); method = null; }
             else if (pending != null) Settle(-1, ref ty);
-            if (ty is { Name: "()", Result: not null } && ty.Args.Length == 0) ty = ty.Result;
+            if (ty is { Name: "()", Result: not null } && (ty.Args.Length == 0 || hintFor != null && ty.Of.Length == 0)) ty = ty.Result;
             at = Math.Max(next, a + 1);
         }
 
@@ -2395,7 +2765,7 @@ var called = sure && made == null && pending is { Count: > 0 } && pending.All(p 
 
     // ---- calls ---------------------------------------------------------------------------------------------------
 
-    private readonly record struct Argument(string? Name, Ty? Type, int At = -1);
+    private readonly record struct Argument(string? Name, Ty? Type, int At = -1, bool Spread = false);
 
     /// <summary>How the call from token a up to its closing bracket c is written.</summary>
     private CallShape Shape(int a, int c, bool onType)
@@ -2506,16 +2876,23 @@ var called = sure && made == null && pending is { Count: > 0 } && pending.All(p 
 
     private List<Argument> Arguments(int i, int end, List<(Symbol Symbol, Ty? Via)>? callee, Ty? hint)
     {
-        var both = _both;
+        var both = _both && !_folds;
         // orders.Aggregate(seed, (sum, o) => …): what came of it so far, and one of them.
-        var each = _folds ? hint : null;
+        var (folds, takes) = (_folds, _takes);
+        var each = folds ? hint : null;
         _folds = false;
-        if (each != null) hint = new Ty { Name = "()", Args = [each, each], Result = Ty.Outside };
+        _takes = null;
+        var written = Project.SplitCommas(_t, i, end);
+        if (_r.Lambda.Contains("pipes")) Join(written, "|");
+        else if (_r.Functions.Contains("lambda")) Join(written, "lambda");
+        if (folds) hint = Folding(written, each, callee == null);
+        else if (callee == null && hint == null && takes == null && written.Count > 1 && IsFunction(written[0].Start, written[0].End) && !IsFunction(written[1].Start, written[1].End))
+            hint = Peek(written[1].Start, written[1].End) is { Of.Length: 0, Result: null, Static: false } xs ? xs.Each : null; // array_map(fn($b) => …, $bills)
         var list = new List<Argument>();
         if (_r.Tables && i < end && Queries.Contains(_t[i].Text)) { SqlBlock(i, end); return list; }
         if (HasFor(i, end) is > 0 and var loop) { list.Add(new Argument(null, Ty.Named("[]", Comprehension(i, end, loop)))); return list; }
         var n = 0;
-        foreach (var (a0, b) in Project.SplitCommas(_t, i, end))
+        foreach (var (a0, b) in written)
         {
             var a = a0;
             if (a >= b) continue;
@@ -2539,7 +2916,7 @@ var called = sure && made == null && pending is { Count: > 0 } && pending.All(p 
             var given = false;
             while (a < b && _t[a].Kind == TokKind.Word && _t[a].Text is "out" or "ref" or "in" && _t[a].Reserved) { given = true; a++; }
             var type = (Ty?)null;
-            var declared = Declared(callee, name, n);
+            var declared = Declared(callee, name, n) ?? (takes != null && name == null && n < takes.Length ? takes[n] : null);
             if (given && declared == null && hint is { Of.Length: 0, Args.Length: 2 }) hint = hint.Args[1]; // prices.TryGetValue(order, out var price)
             if (given && a + 1 < b && _t[a].Kind == TokKind.Word && _t[a + 1].Name)
             {
@@ -2550,23 +2927,23 @@ var called = sure && made == null && pending is { Count: > 0 } && pending.All(p 
                 continue;
             }
             var shorthand = _t[a].Is(".") && _r.Lambda.Contains("braces"); // Swift: pay(with: .card)
-            if (declared is { Of: [{ AliasOf: { Name: "()" } meaning }] }) declared = meaning;
+            declared = Meaning(declared);
             var wants = shorthand ? declared : declared != null && (declared.Name == "()" || declared.Name != null && FunctionTypes.Contains(declared.Name)) ? (declared.Args.Length > 1 && declared.Name == "()" ? declared : declared.Args.FirstOrDefault()) : hint;
             _both = both;
             var outer = _it;
             if (wants != null) _it = wants;
-            if (_r.NamesParts && declared != null) wants = GivenTo(declared);
-            if (_r.LeadingDot || Wants(a, b)) _want = (declared ?? (_r.NamesParts ? hint : null))?.Instance;
+            if (!shorthand && declared != null) wants = GivenTo(declared);
+            if (_r.LeadingDot || Wants(a, b)) _want = (declared ?? hint)?.Instance;
             var next = Expression(a, b, out type, wants);
             _want = null;
             if (next < b) { Block(next, b); type = type?.Vague; }
             if (_it != outer && type is { Name: not "()" } && _r.It.Contains("_") && _t[a].Is("_")) type = new Ty { Name = "()", Result = type };
             _it = outer;
-            list.Add(new Argument(name, type, name != null ? named : -1));
+            list.Add(new Argument(name, type, name != null ? named : -1, _t[a0].Text is "*" or "**" or "..."));
             n++;
-            if (each != null && n == 1) hint = new Ty { Name = "()", Args = [type?.Instance, each], Result = Ty.Outside };
+            if (folds && hint is { Name: "()" } && n == 1 && each != null && type is not { Name: "()", Result: not null }) hint = new Ty { Name = "()", Args = [type?.Instance, each], Result = Ty.Outside };
             // Assert.All(orders, o => …), Array.Find(orders, o => …): o is one of them.
-            if (callee == null && hint == null && _r.NamesParts && type is { Of.Length: 0, Result: null, Static: false, Name: not "()" } && type.Each is { } one) hint = one;
+            if (callee == null && takes == null && (hint == null || folds && each == null) && type is { Of.Length: 0, Result: null, Static: false, Name: not "()" } && type.Each is { } one) { hint = folds ? Folding(written, each = one, false) : one; }
         }
         _both = false;
         return list;
@@ -2662,11 +3039,21 @@ var called = sure && made == null && pending is { Count: > 0 } && pending.All(p 
     private void Learn(Symbol s, List<Argument> args, Ty? via)
     {
         if (s.Parameters == null) return;
+        // constructor (...given) { super(...given) }: what it is given goes on as it is
+        if (!_r.NamesParts && args is [{ Spread: true, Type: { Name: "[]", Of.Length: 0, Args: [{ Of.Length: > 0 } one] } all }] && s.Parameters is [{ Declared: null, Rest: false } only])
+        {
+            if (all.Soft || !IsKnown(one)) Open(s);
+            _found.Learned.Add((null, only, all.Soft ? Guessed(one, 0) : one));
+            return;
+        }
+        if (args.Any(a => a.Spread)) Open(s);
         var shift = s.ExtensionOf != null && s.Code.Rules.Receiver.Contains("this") ? 1 : 0;
         for (var k = 0; k < args.Count; k++)
         {
             var p = args[k].Name is { } name ? s.Parameters.FirstOrDefault(x => s.Code.Rules.Comparer.Equals(x.Name, name)) : k + shift < s.Parameters.Count ? s.Parameters[k + shift] : null;
-            if (p == null || p.Declared != null || args[k].Type is not { Useful: true } type) continue;
+            if (p == null || p.Declared != null) continue;
+            if (!_r.NamesParts && !IsKnown(args[k].Type)) _found.Learned.Add((null, p, Ty.Unsaid));
+            if (args[k].Type is not { Useful: true } type) continue;
             if (type.Own) type = type with { Own = false };
             _found.Learned.Add((null, p, p.Rest ? Ty.Named("[]", type) : type));
         }
@@ -2766,6 +3153,12 @@ var called = sure && made == null && pending is { Count: > 0 } && pending.All(p 
             type = held.Type?.Instance;
             j++;
         }
+        else if (ClassEnd(j, end) is > 0 and var made)
+        {
+            Expression(j, made, out type);
+            type = type is { Static: true } ? type.Instance : null;
+            j = made;
+        }
         else
         {
             var before = j;
@@ -2774,6 +3167,8 @@ var called = sure && made == null && pending is { Count: > 0 } && pending.All(p 
             type = Project.ReadType(this, _t, ref j, NewTypeEnd(j, end));
             if (j == before) return j + 1;
             type = type?.Instance;
+            // const Late = Timed(Clock); new Late()
+            if (type is not { Of.Length: > 0 } && _r.Family == "javascript" && j == before + 1 && File.Top.TryGetValue(_t[before].Text, out var late) && late[0].Role == Role.Value && late[0].Observed is { Static: true, Of.Length: > 0 } holds) type = holds.Instance;
         }
         if (At(j, end, "[") && Close(j, end) is > 0 and var size)
         {
@@ -2787,12 +3182,13 @@ var called = sure && made == null && pending is { Count: > 0 } && pending.All(p 
             var args = Arguments(j + 1, close, type?.Of.Length > 0 ? type.Of.Select(s => (s, (Ty?)null)).ToList() : null, null);
             if (type?.Of.Length > 0)
             {
-                Construct(type.Of.ToList(), args, line, emitType: false, With(Shape(j + 1, close, false), args));
+                Construct(type, args, line, With(Shape(j + 1, close, false), args));
                 if (type.Args.Length == 0) type = type with { Args = Infer(type.Of[0], args) };
             }
+            else if (!_r.NamesParts) type = Filled(type, args);
             j = close + 1;
         }
-        else if (type?.Of.Length > 0) Construct(type.Of.ToList(), new List<Argument>(), line, emitType: false);
+        else if (type?.Of.Length > 0) Construct(type, new List<Argument>(), line, null);
         if (At(j, end, "{") && Close(j, end) is > 0 and var body && _r.Typed == TypePlace.Before)
         {
             // new Order { Total = 1 }, new List<Order> { … }; Java's anonymous class has statements instead.
@@ -2869,6 +3265,8 @@ var called = sure && made == null && pending is { Count: > 0 } && pending.All(p 
         if (type.Module != null || type.Namespace != null)
             return Project.InModule(type, name, File)?.Symbols.Select(s => (s, (Ty?)null)).ToList() ?? new List<(Symbol, Ty?)>();
         var hits = Project.FindMembers(type, name).Select(m => (m.Symbol, (Ty?)m.Via)).ToList();
+        // static name = 'x' beside get name () {…}: the class has the one, its objects the other
+        if (hits.Count > 1 && type.Of.Length == 1 && _r.Family == "javascript" && hits.Where(h => IsOfClass(h.Symbol) == type.Static).ToList() is { Count: > 0 } meant) hits = meant;
         if (hits.Count > 0 && hits.All(h => h.Symbol.Inner) && Self != hits[0].Symbol.Owner && Unit != hits[0].Symbol.Unit)
             return hits.SelectMany(h => h.Symbol.Owner!.Bases).Where(b => b.Of.Length > 0 && !b.Of.Contains(hits[0].Symbol.Owner!)).SelectMany(b => Find(b, name)).Distinct().ToList();
         return hits;
@@ -2909,13 +3307,18 @@ var called = sure && made == null && pending is { Count: > 0 } && pending.All(p 
 
     /// <summary>What an outside method gives back, from its name: orders.First() is one of them, orders.Where(…) is still orders.</summary>
     private Ty? Outside(Ty? receiver, string method, List<Argument>? args)
-        => Project.Given(File, receiver ?? Ty.Outside, method) is { } known ? known.Vague : OutsideCore(receiver, method, args) is { } type ? ReferenceEquals(type, Ty.Outside) ? type : type.Vague : null;
+        => Given(receiver, method, args) is { } type ? ReferenceEquals(type, Ty.Outside) && OfLibrary(receiver, method, args) is { } library ? library : type : null;
+
+    private Ty? Given(Ty? receiver, string method, List<Argument>? args)
+        => receiver is { Of.Length: 0, Name: { Length: > 0 } on } && (receiver.Static || char.IsUpper(on[0]) && receiver.Args.Length == 0) && args != null && (Made(on + "." + method, args) ?? (char.IsLower(on[0]) ? Made(method, args) : null)) is { } shaped ? shaped
+            : Project.Given(File, receiver ?? Ty.Outside, method) is { } known ? known.Vague : OutsideCore(receiver, method, args) is { } type ? ReferenceEquals(type, Ty.Outside) ? type : type.Vague : null;
 
     private Ty? OutsideCore(Ty? receiver, string method, List<Argument>? args)
     {
         if (receiver == null || receiver is { Foreign: true, Static: true, Name: { } on } && _r.BuiltIns.Contains(on) && !char.IsUpper(on[0])) return null;
         var given = args?.Select(a => a.Type).FirstOrDefault(t => t is { Name: "()", Result: not null })?.Result;
         if (method is "reduce" or "fold" or "foldLeft" or "Aggregate" && args is { Count: > 0 } && args.Select(a => a.Type).FirstOrDefault(t => t is { Useful: true, Name: not "()" }) is { } start) return start.Instance;
+        if (!_r.NamesParts && receiver.Of.Length == 0 && receiver.Args.Length > 0 && MadeOfMany(receiver, method, args) is { } many) return many;
         if (CommonNames.Maps(method) && given != null) return given.Element != null && (method.Contains("lat", StringComparison.Ordinal) || method == "SelectMany") ? given : CommonNames.GivesItself(method) ? given : Ty.Named(receiver.Name ?? "[]", given.Instance);
         if (_r.NamesParts && receiver.Of.Length == 0 && receiver.Args.Length == 0 && args is [{ Type: { } first }, ..])
         {
@@ -2923,12 +3326,16 @@ var called = sure && made == null && pending is { Count: > 0 } && pending.All(p 
             if (receiver.Name == "Task" && method is "Run" or "FromResult") return first.Name == "()" && first.Result != null ? CommonNames.IsTask(first.Result) ? first.Result : Ty.Named("Task", first.Result.Instance) : Ty.Named("Task", first.Instance);
         }
         if (_r.NamesParts && method == "Invoke" && receiver is { Of.Length: 0, Name: "Func", Args.Length: > 0 }) return receiver.Args[^1]?.Instance;
+        // bills.iter().next().unwrap(): what the wrapper held is known already.
+        if (!_r.NamesParts && _r.Typed != TypePlace.None && _r.Family != "javascript" && receiver.IsTuple && receiver.Args.Length > 1 && CommonNames.TakesOne(method)) return receiver;
+        if (!_r.NamesParts && _r.Typed != TypePlace.None && receiver is { Of.Length: > 0, Static: false } && receiver.Element == null && !receiver.Of.Any(o => o.OutsideBase) && (CommonNames.TakesOne(method) || CommonNames.KeepsType(method))) return receiver;
         if (receiver.Element is not { } element) return CommonNames.GivesItself(method) && receiver.Of.Length > 0 && method is "also" or "apply" or "tap" ? receiver : Ty.Outside;
         if (method is "Key" or "key" or "getKey" && receiver.Args.Length == 2) return receiver.Args[0];
         if (receiver.Args.Length == 2 && method is "Values" or "values" or "valueSequence") return Ty.Named("[]", element);
         if (receiver.Args.Length == 2 && method is "Keys" or "keys" or "keySet") return Ty.Named("[]", receiver.Args[0]);
         if (_r.NamesParts && Linq(receiver, element, method, args) is { } made) return made;
         if (CommonNames.TakesOne(method)) return element;
+        if (receiver.IsTuple && receiver.Args.Length > 1 && CommonNames.KeepsType(method)) return Ty.Named("[]", element);
         if (CommonNames.KeepsType(method) || method is "items" or "entries" or "entrySet" or "iteritems") return receiver with { Static = false };
         return Ty.Outside;
     }
