@@ -8,11 +8,12 @@
 @* The buttons for the picked feature, with places for those of others: "project" for what concerns the whole project, on main, and "buttons" for the picked feature. What the tree does is asked for with a message. *@
 @if (Tree.Node(Data.U.Node) is { } N)
 {
-    @if (N.IsTrunk)
+    var has = Ways.Of(Solutions.Proj(N.Project)).HasFeatures;
+    @if (N.IsTrunk && has)
     {
         <ComponentPlace Of="Places" Name="project" Data="Data" />
     }
-    <Button Classes="ghost" ToolTip.Tip="Add a sub-feature to the picked feature, built on it" IsEnabled="@(Solutions.Sol(N.Project) is not null)" OnClick="() => Messages.Send(FeatureMessages.AddSubfeature)"><Icon Of="Icons.Add" Text="Sub-feature" /></Button>
+    <Button Classes="ghost" ToolTip.Tip="@(has ? "Add a sub-feature to the picked feature, built on it" : Ways.NoFeatures)" IsEnabled="@(has && Solutions.Sol(N.Project) is not null)" OnClick="() => Messages.Send(FeatureMessages.AddSubfeature)"><Icon Of="Icons.Add" Text="Sub-feature" /></Button>
     @if (Solutions.Sol(N.Project) is { } shown && shown.Head != N.Feature)
     {
         var node = N;

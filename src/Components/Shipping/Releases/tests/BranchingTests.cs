@@ -1,3 +1,4 @@
+using spaice.dev.App.Model;
 using spaice.dev.App.Base;
 using spaice.dev.App.Frame;
 using Avalonia.Automation;
@@ -291,6 +292,7 @@ public class BranchingTests
         store.ProjectForms.BeginProjectForm("open");
         store.ProjectForms.PForm!.Folder = folder;
         store.ProjectForms.SaveProjectForm();
+        store.ProjectForms.ChooseWay(Ways.NewFeatures);
         Assert.Null(store.ProjectForms.PForm);
         var pay = Assert.Single(store.Data.D.Tasks, t => t.Title == "Pay by card");
         Assert.True(pay.Done && pay.Recordings.All(r => r.Pushed));

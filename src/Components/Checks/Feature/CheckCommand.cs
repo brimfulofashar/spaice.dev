@@ -1,5 +1,6 @@
 using spaice.dev.App.Base;
 using spaice.dev.App.Frame;
+using spaice.dev.App.Model;
 
 namespace spaice.dev.Checks;
 
@@ -18,7 +19,7 @@ public sealed class CheckCommand(AppData data, Solutions solutions, Places place
     private async Task CmdCheck(string args)
     {
         if (solutions.Proj(data.U.Project) is not { } p || places.Here is not { } n) { log.Err("Pick a feature first: /cd <feature>"); return; }
-        if (n.IsTrunk) { log.Err($"/{n.Feature} holds the releases. Pick a feature to check: /cd <feature>"); return; }
+        if (n.IsTrunk && Ways.Of(p).HasFeatures) { log.Err($"/{n.Feature} holds the releases. Pick a feature to check: /cd <feature>"); return; }
         if (BuildsWith.Problem(p) is { } nothing) { log.Err(nothing); return; }
         switch (args.Trim().ToLowerInvariant())
         {

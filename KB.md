@@ -31,7 +31,8 @@ A desktop app for building software feature by feature with a coding agent (Clau
 | **Recording** | What a task changed, saved in its feature when the task is marked as done. A reopened task can have several |
 | **Release** | One tagged commit on `main`, holding the picked features and what they build on |
 | **`r0`** | The project's original code, from before any feature. Every top-level feature starts there. It is `r1`, `r2`… once features were moved on to a newer `main` |
-| **`main`** | Holds releases and nothing else. It is the root of the feature tree. It takes no work, only questions about the project |
+| **`main`** | Holds releases and nothing else. It is the root of the feature tree. It takes no work, only questions about the project. In a project that carries on as it is, it takes the work, and there are no features |
+| **Way** | How a project is worked on: as it is, with features for new work, or the way spaice is built |
 | **Blade** | A panel of the window. Each one is in the context of the blade to its left |
 | **Brief** | What spaice tells the agent about the feature and the work already done in it |
 | **ChangeGraph** | The part of spaice that records changes by feature on top of git. `cg` is its own command-line program, which spaice doesn't need |
@@ -64,6 +65,8 @@ What each release brought is in the [notes of the releases](https://github.com/b
 |---|---|---|
 | New project | Makes a new folder from a name and a place, then goes on to describing the project. Back or Cancel removes the folder while it is still empty | `/project new <name> [in <folder>]` |
 | Open a folder | Adds a folder on this computer. An existing git repository starts from its `main` (or `master`) as it is | `/project open <folder>` |
+| Choose how to work on it | Asked of every project that is there already, opened or cloned. **Carry on as it is**: no feature branches, tasks go straight on the project's own branch. **Feature branches for new work**: the code stays, new work goes into features. **Rebuild it the way spaice is built**: a folder and a branch for each feature, loosely coupled, with KISS, DRY, SOLID and YAGNI. Kept with the project, told to the agent with every request, and changed in the settings. New projects have the last | `/project way <as-is, new or spaice>` |
+| Move the code into feature folders | For a project that is to be built the way spaice is: an agent moves the code there in one task on `main`, and the features start from the result. Or the code is left where it is. Until one of them, features take no work | `/arrange now`, `/arrange not` |
 | Suggest how to build and test | Finds .NET solutions and projects, `package.json` and `Cargo.toml` in the project, and suggests the commands for each, with its subfolder. Shown when opening a folder and in the settings of a project without any; set and told in the chat for a clone. Nothing runs by it | `/project check found` |
 | Clone | Clones a shared project from GitHub. Its tasks come along | `/project clone <url> <folder>` |
 | Describe it, get features | Shown for every project without features. The agent gets the list of files and types, changes nothing, and proposes in one run a tree of features with purposes, files and links. You untick, rearrange, go back or ask again before anything is made | `/project describe <text>`, `suggest`, `keep`, `drop`, `move`, `create`, `back`, `cancel` |
@@ -72,7 +75,7 @@ What each release brought is in the [notes of the releases](https://github.com/b
 | Ask about the project | A prompt on `main` is a question: the agent only reads. Its answer can lead on to **Plan features…** | type it on `main` |
 | Start from a newer `main` | When `main` has moved on and no feature has work, all of them can start from there. Otherwise spaice only says so | `/project start [main]` |
 | Create without features | Starts with only `main` | `/project create bare` |
-| Settings | Name, GitHub repository, agent with model and effort, the allowed commands, and what each task's folder needs beyond what is recorded: ignored files to copy in, commands to run in a new one; and the commands that build and test the project | `/project settings`, `rename`, `remote <url or none>`, `copy [not] <file>`, `prepare [not] <command>`, `check [not] <command>` |
+| Settings | Name, GitHub repository, how it is worked on, agent with model and effort, the allowed commands, and what each task's folder needs beyond what is recorded: ignored files to copy in, commands to run in a new one; and the commands that build and test the project | `/project settings`, `rename`, `remote <url or none>`, `copy [not] <file>`, `prepare [not] <command>`, `check [not] <command>` |
 | Remove | Takes the project off the list and leaves the folder alone. Opening it again brings its recorded tasks back | `/project remove` |
 
 Folder names are checked against Windows' rules by spaice itself, because .NET's own list lets `:` through.
@@ -279,7 +282,7 @@ The sections have no screenshots but pieces of the app that work, all with the s
 | 3 | The solution folder holds one feature at a time, and is the user's: agents work in folders of their own | Owner | Tasks have to run side by side. A finished task's feature is put there when nothing else is going on |
 | 4 | Feature names follow ChangeGraph's rule, checked while typing | Owner | Names become branch names |
 | 5 | The tree's root is `main` | Owner | The root was briefly named after the project |
-| 6 | Feature names aren't folder names: files go where the code's own layout puts them | Agreed | The agent had copied the feature path into folders |
+| 6 | In existing code, feature names aren't folder names: files go where the code's own layout puts them. In a project built the way spaice is, each feature has a folder | Agreed | The agent had copied the feature path into folders. See decision 160 for the second part |
 | 7 | A feature's branch holds only its own work | Owner | A published branch used to hold everything the feature needed. A top-level feature's branch is `r0` plus its own work; a sub-feature's also has its parent's |
 | 8 | Replace ChangeGraph completely with its new version, which works inside the git repository | Owner | The old one kept its own `.cg` folder and needed git installed |
 | 9 | Every top-level feature branches off `main` at `r0`, whatever has been released since. A sub-feature branches off its parent. While no feature has work, `r0` can give way to `main` as it is now (`r1`, `r2`…) | Owner | ChangeGraph's default is the latest release, which would bring in other features' code. The start can move because features made from an old `r0` lacked everything committed since |
@@ -296,6 +299,10 @@ The sections have no screenshots but pieces of the app that work, all with the s
 | 20 | Sub-features before new top-level ones; two levels, a third only where parts are really separate; at most eight at the top | Agreed | Proposals came out flat |
 | 21 | A proposed feature can be dragged anywhere. One that is made only changes its order | Agreed | Moving one that has work to another parent means moving its work too. That is for later |
 | 22 | Questions on `main` are allowed, and only read | Agreed | `main` used to refuse every prompt, so there was nowhere to ask about the project |
+| 159 | The user chooses what becomes of a project that is there already: it carries on as it is, has feature branches for new work, or is rebuilt the way spaice is built | Owner | Every project used to get features, whether its owner wanted them or not. The choice holds for every prompt |
+| 160 | New projects, and existing ones that choose spaice's way, follow KISS, DRY, SOLID, YAGNI and loose coupling, with one folder for each feature | Owner | Features whose code is spread over shared files can't be changed or released one at a time |
+| 161 | Existing code is moved into feature folders in one task on `main`, before any feature has work. The user starts it, tests it and marks it as done | Agent | Moving it feature by feature would have each branch move the same files. Once a feature has work, the code all features start from can't change |
+| 162 | Without feature branches, tasks go on the branch the project's folder is on. That isn't offered once `main` holds a release | Agent | A release replaces what `main` holds, so work put there directly would be lost |
 
 ### 4.2 Tasks
 

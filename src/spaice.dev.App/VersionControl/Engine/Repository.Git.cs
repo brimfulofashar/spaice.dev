@@ -704,7 +704,7 @@ public sealed partial class Repository
     private const string NotYet = "cg-init";
 
     /// <summary>What a new repository leaves out until somebody says otherwise.</summary>
-    private const string FirstIgnores = "bin/\nobj/\nnode_modules/\n.vs/\n.idea/\n";
+    public const string FirstIgnores = "bin/\nobj/\nnode_modules/\n.venv/\nvenv/\n__pycache__/\n.vs/\n.idea/\n";
 
     /// <summary>
     /// Starts ChangeGraph's history in a git repository, which is made if there is none: the commit it starts at becomes

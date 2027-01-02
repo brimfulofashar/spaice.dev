@@ -39,6 +39,8 @@ public class TeammatesTests
 
         public void Push(params string[] features) => _s.Push(features);
 
+        public void GetMain() => _s.Get(trunk: true);
+
         public void Release(string name, params string[] features)
         {
             _s.Release(name, features);
@@ -281,6 +283,42 @@ public class TeammatesTests
         Assert.Equal(main, There(app, "rev-parse", "main"));
         Assert.StartsWith("v1 wasn't released: v9 by Ada came first.", Problem(app));
         Assert.Equal("v9", app.Store.Releases.RForm!.On);
+    }
+
+    [AvaloniaFact]
+    public void Two_people_work_on_main_of_a_project_that_carries_on_as_it_is()
+    {
+        using var app = new AppHarness(seed: false, remote: true);
+        var forms = app.Store.ProjectForms;
+        forms.BeginProjectForm("open");
+        (forms.PForm!.Folder, forms.PForm.Remote) = (app.Folder, app.Remote!);
+        forms.SaveProjectForm();
+        app.Wait(forms.ChooseWay(Model.Ways.AsItIs));
+        void Work(string title, string path)
+        {
+            app.Store.Navigation.ClearTask();
+            app.Prompt(title, () => app.Write(path, $"<p>{title}</p>\n"));
+            app.Done(app.Store.Data.U.Task!);
+            app.Wait(app.Store.Publishing.PushTask(app.Store.Data.U.Task!));
+            Assert.Contains(app.Store.TaskBook.Task(app.Store.Data.U.Task)!.Messages, m => m.Text.StartsWith("Pushed to", StringComparison.Ordinal));
+        }
+        Work("Add opening hours", "hours.html");
+        Assert.Contains("hours.html", There(app, "ls-tree", "-r", "--name-only", "main"));
+
+        // Ada goes on with main, and so does this one before hearing of it: the push brings both together.
+        var ada = new Ada(app);
+        ada.Record("main", "Show the reviews", "reviews.html", "<p>Lovely bread</p>\n");
+        ada.Push("main");
+        Work("Say where we are", "place.html");
+        var files = There(app, "ls-tree", "-r", "--name-only", "main");
+        foreach (var file in new[] { "hours.html", "reviews.html", "place.html" }) Assert.Contains(file, files);
+        Assert.Contains(app.Store.Data.D.Tasks, t => t is { Title: "Show the reviews", Done: true } && !app.Store.TaskBook.IsQuestion(t));
+
+        ada.Record("main", "Add cakes", "cakes.html", "<p>Cakes</p>\n");
+        ada.GetMain();
+        ada.Push("main");
+        Get(app);
+        Assert.Contains("cakes.html", app.Store.Solutions.Sol(app.Project.Id)!.FilesOf("main"));
     }
 
     [AvaloniaFact]

@@ -877,7 +877,7 @@ cg push --all                                   # share the release, and every f
 **Starting.** `cg init` makes the commit that is checked out the first release, `r0`, and marks it with a tag. If other
 branches split off a little earlier (up to 200 commits), it starts there instead, so that they are features as well.
 `--from <commit>` says where. The tag tells everyone else where the history starts: `cg push` sends it along. In a folder
-without git, `cg init` makes the repository, with a `.gitignore` for `bin`, `obj` and the like.
+without git, `cg init` makes the repository, with a `.gitignore` for `bin`, `obj`, `node_modules`, `.venv` and the like.
 
 **Everyone reads the same.** Ids of changes and units are worked out from the commit: who made it, when, its message and
 what it does and builds on. Two computers that read the same commit get the same changes, so nothing has to be sent besides the

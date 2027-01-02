@@ -176,7 +176,7 @@ public class LargeProjectTests
         var brief = app.Store.Briefs.Brief(app.Banner).ReplaceLineEndings("\n");
 
         Assert.InRange(brief.Length, Briefs.BriefLimit * 3 / 4, Briefs.BriefLimit);
-        Assert.Contains("Feature names are not folder names", brief);
+        Assert.Contains("You are working on the task “Add a banner to the home page”", brief);
         Assert.Contains("Keep replies short", brief);
         Assert.Contains("\n- css/banner.css: What css/banner.css is for.\n", brief);
         // The newest in full, then titles only, then how many there is no room for.

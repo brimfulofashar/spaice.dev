@@ -74,7 +74,7 @@ public sealed class RoleTests
         Assert.DoesNotContain("Banner", app.Project.Roles.Keys);
         Type(app, "/cd /");
         Type(app, "/feature agent codex");
-        Assert.Contains("holds the releases", Said(app));
+        Assert.Contains("is the whole project", Said(app));
     }
 
     [AvaloniaFact]

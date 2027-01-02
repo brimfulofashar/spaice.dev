@@ -66,13 +66,16 @@ public sealed class TaskBook(AppData data, Solutions solutions)
         return t;
     }
 
-    /// <summary>Whether a task is a question asked on main, not work.</summary>
     public string KindOf(WorkTask t) => IsQuestion(t) ? "question" : t.Parent is not null ? "sub-task" : "task";
 
     /// <summary>Whether a task has recordings that are not on GitHub yet.</summary>
     public bool NotPushed(WorkTask t) => solutions.Proj(t.Project)?.Remote is not null && t.Recordings.Any(r => !r.Pushed);
 
-    public bool IsQuestion(WorkTask t) => solutions.Sol(t.Project) is { } s && s.IsTrunk(t.Feature);
+    /// <summary>Whether a task is a question asked on main, not work.</summary>
+    public bool IsQuestion(WorkTask t) => !t.Works && solutions.Sol(t.Project) is { } s && s.IsTrunk(t.Feature);
+
+    /// <summary>Whether what is typed there is a question about the project: main takes no work, unless the project carries on without features.</summary>
+    public bool TakesQuestions(FeatureNode n) => n.IsTrunk && Ways.Of(solutions.Proj(n.Project)).HasFeatures;
 
     /// <summary>The rejected parts of a plan that a part of it was to build on; all of them for the task itself, which comes last.</summary>
     public List<WorkTask> DoesWithout(WorkTask t)

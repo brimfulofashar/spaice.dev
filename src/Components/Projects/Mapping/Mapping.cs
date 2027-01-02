@@ -45,7 +45,7 @@ public sealed class Mapping(AppData data, Activity activity, Notices notices, So
             var there = Existing(f);
             var asked = book.Task(f.Asked) is { Session: { } session } q && workers.AgentOf(q).Id == agent.Id ? session : null;
             var request = new AgentRequest(f.Folder, FeaturePlans.PlanPrompt(description, f.Code, there, copy), asked, [], AgentMode.ReadOnly, Fork: asked is not null,
-                Schema: FeaturePlans.PlanSchema, Model: f.Setup.Model, Effort: f.Setup.Effort, Read: copy, Home: data.DataFolder);
+                Schema: FeaturePlans.PlanSchema, Model: f.Setup.Model, Effort: f.Setup.Effort, Read: copy, Home: data.DataFolder, Rules: f.Way?.Rules);
             var result = await agents.Runner(agent).RunAsync(request, _ => { }, cancel.Token);
             plan = result.Error is null ? FeaturePlans.ParsePlan(result.Reply) : null;
             error = result.Error;

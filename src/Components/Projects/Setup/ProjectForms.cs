@@ -46,6 +46,7 @@ public sealed class ProjectForms(AppData data, Activity activity, Notices notice
         var p = mode is "settings" or "plan" ? solutions.Proj(data.U.Project) : null;
         var s = mode == "plan" ? solutions.Sol(p?.Id) : null;
         if (mode == "plan" && (p is null || s is null)) { notices.Fail(p is null ? "Pick a project first." : solutions.ProjectProblem(p.Id) ?? "The project can't be opened."); return; }
+        if (mode == "plan" && !Ways.Of(p).HasFeatures) { notices.Fail(Ways.NoFeatures); return; }
         PForm = new ProjectForm
         {
             Mode = mode,
@@ -61,6 +62,7 @@ public sealed class ProjectForms(AppData data, Activity activity, Notices notice
             Agent = AgentCatalog.Of(p?.Agent).Id,
             Setups = new(p?.AgentSetups ?? []),
             Step = mode == "plan" ? "describe" : "details",
+            Way = mode switch { "new" => Ways.LikeSpaice, "open" or "clone" => null, _ => Ways.Of(p) },
             Opened = s,
             Description = s is null ? "" : p!.Purposes.GetValueOrDefault(s.Trunk, ""),
             Asked = s is not null && book.Task(data.U.Task) is { } asked && s.IsTrunk(asked.Feature) ? asked.Id : null,
@@ -174,12 +176,14 @@ public sealed class ProjectForms(AppData data, Activity activity, Notices notice
     private void SaveSettings(ProjectForm f)
     {
         if (solutions.Proj(f.ProjectId) is not { } p) return;
+        if (f.Way is { } way && way != Ways.Of(p) && CantBe(way, solutions.Sol(p.Id)) is { } not) { notices.Fail(not); return; }
         var prepare = CommandCatalog.Lines(f.Prepare).Distinct().ToList();
         if (prepare.Find(c => PlainCommand.Problem(c) is not null) is { } bad) { notices.Fail($"“{bad}” can't be run in new task folders: {PlainCommand.Problem(bad)}"); return; }
         p.Commands = CommandsOf(f);
         checks.SetChecks(p, ChecksOf(f));
         p.Copies = CommandCatalog.Lines(f.Copies).Distinct().ToList();
         p.Prepare = prepare;
+        p.Way = f.Way?.Id;
         UseAgent(p, f);
         if (f.Name.Trim() is { Length: > 0 } name) p.Name = name;
         var remote = f.Remote.Trim();
@@ -266,7 +270,10 @@ public sealed class ProjectForms(AppData data, Activity activity, Notices notice
         notices.Background(() => Solution.Clone(remote, folder), s =>
         {
             notices.Busy = null;
-            Opened(f, folder, name, s);
+            // Closed meanwhile: how to work on it is still the user's to say.
+            PForm ??= f;
+            if (PForm == f) AskWay(f, folder, name, s);
+            else AddProject(name, folder, remote, CommandsOf(f), s, f);
         });
     }
 
@@ -278,25 +285,44 @@ public sealed class ProjectForms(AppData data, Activity activity, Notices notice
             notices.Fail($"{folder} is inside the git repository {top}, and a project needs one of its own. Open that folder instead.");
             return;
         }
-        if (!Solution.IsRepository(folder) && !Solution.IsStartedElsewhere(folder)) { Describe(f, folder, name, null); return; }
-        try { Opened(f, folder, name, Solution.IsRepository(folder) ? Solution.Open(folder) : Solution.Init(folder)); }
+        if (!Solution.IsRepository(folder) && !Solution.IsStartedElsewhere(folder)) { AskWay(f, folder, name, null); return; }
+        try { AskWay(f, folder, name, Solution.IsRepository(folder) ? Solution.Open(folder) : Solution.Init(folder)); }
         catch (Exception ex) when (ex is CgException or IOException) { notices.Fail(ex.Message); }
     }
 
-    /// <summary>A repository with features is added as it is; one with nothing in it yet is described like a new one.</summary>
-    private void Opened(ProjectForm f, string folder, string name, Solution s)
+    /// <summary>On to how the project is to be worked on: what is there already is the user's, so they say what becomes of it.</summary>
+    private void AskWay(ProjectForm f, string folder, string name, Solution? opened) => GoOn(f, "way", folder, name, opened);
+
+    /// <summary>
+    /// Goes on with how the user wants to work on the project. Without features there is nothing more to ask; a repository
+    /// with features is added as it is; one with nothing in it yet is described like a new one.
+    /// </summary>
+    public Task ChooseWay(WayOfWork way)
     {
-        if (PForm == f && s.WorkFeatures().Count == 0) Describe(f, folder, name, s);
-        else AddProject(name, folder, f.Remote.Trim(), CommandsOf(f), s, f);
+        if (PForm is not { Step: "way" } f || activity.MakesFeatures) return Done;
+        if (CantBe(way, f.Opened) is { } not) { notices.Fail(not); return Done; }
+        f.Way = way;
+        if (!way.HasFeatures) return CreateProject(withPlan: false);
+        if (f.Opened is { } s && s.WorkFeatures().Count > 0) AddProject(f.Name, f.Folder, f.Remote.Trim(), CommandsOf(f), s, f);
+        else Describe(f, f.Folder, f.Name, f.Opened);
+        return Done;
     }
 
+    /// <summary>Why a project can't be worked on that way, or null when it can.</summary>
+    public static string? CantBe(WayOfWork way, Solution? s)
+        => !way.HasFeatures && s is not null && Safely(() => s.Releases().Find(x => !s.IsStart(x)), null) is { } latest
+            ? $"/{s.Trunk} holds the release {latest.Name}, made of features. Work straight on it would be lost with the next release, so this project goes on with features."
+            : null;
+
     /// <summary>On to describing the project, so that the agent can plan its first features (or that can be skipped).</summary>
-    private void Describe(ProjectForm f, string folder, string name, Solution? opened)
+    private void Describe(ProjectForm f, string folder, string name, Solution? opened) => GoOn(f, "describe", folder, name, opened);
+
+    private void GoOn(ProjectForm f, string step, string folder, string name, Solution? opened)
     {
         f.Folder = folder;
         f.Name = name;
         f.Opened = opened;
-        f.Step = "describe";
+        f.Step = step;
         notices.Problem = null;
         data.Commit();
     }
@@ -310,7 +336,7 @@ public sealed class ProjectForms(AppData data, Activity activity, Notices notice
 
     public Project AddProject(string name, string folder, string remote, List<string> commands, Solution s, ProjectForm f)
     {
-        var p = new Project { Id = NewId("p-"), Name = name, Folder = folder, Commands = commands, Checks = ChecksOf(f) };
+        var p = new Project { Id = NewId("p-"), Name = name, Folder = folder, Commands = commands, Checks = ChecksOf(f), Way = f.Way?.Id, Arranged = f.Mode == "new" ? "done" : null };
         UseAgent(p, f);
         if (remote.Length > 0)
         {
@@ -337,22 +363,28 @@ public sealed class ProjectForms(AppData data, Activity activity, Notices notice
     /// <summary>What the main of the project being added has that its features wouldn't start with.</summary>
     public TrunkAhead? AheadOfForm => PForm?.Opened is { } s ? Safely(() => s.Ahead, null) : null;
 
-    /// <summary>Back from describing the project to its folder, name and commands.</summary>
-    public void BackToDetails()
-    {
-        // A cloned folder has its files now, and a project that is there has its settings elsewhere: neither goes back.
-        if (activity.MakesFeatures || PForm is not { Mode: "new" or "open" } f) return;
-        f.Opened = null;
-        UnmakeFolder(f);
-        f.Step = "details";
-        data.Refresh();
-    }
+    /// <summary>Whether there is a page before the one the dialog shows.</summary>
+    public bool CanGoBack => PForm is { } f && PageBefore(f) is not null;
 
-    /// <summary>Back from the review to the description, to change it and ask again.</summary>
-    public void BackToDescription()
+    /// <summary>A cloned folder has its files now, and a project that is there has its settings elsewhere: neither goes back to its details.</summary>
+    private static string? PageBefore(ProjectForm f) => (f.Step, f.Mode) switch
     {
-        if (activity.MakesFeatures || PForm is not { } f) return;
-        f.Step = "describe";
+        ("review", _) => "describe",
+        ("describe", "open" or "clone") => "way",
+        ("describe", "new") or ("way", "open") => "details",
+        _ => null,
+    };
+
+    /// <summary>Back to the page before: from the review to the description, to change it and ask again, and so on.</summary>
+    public void Back()
+    {
+        if (activity.MakesFeatures || PForm is not { } f || PageBefore(f) is not { } before) return;
+        f.Step = before;
+        if (before == "details")
+        {
+            f.Opened = null;
+            UnmakeFolder(f);
+        }
         data.Refresh();
     }
 
@@ -364,7 +396,7 @@ public sealed class ProjectForms(AppData data, Activity activity, Notices notice
     /// </summary>
     public async Task CreateProject(bool withPlan)
     {
-        if (PForm is not { Step: "describe" or "review" } f || activity.PlansFeatures || activity.MakesFeatures || notices.Busy is not null) return;
+        if (PForm is not { } f || f.Step is not ("describe" or "review") && f is not { Step: "way", Way.HasFeatures: false } || activity.PlansFeatures || activity.MakesFeatures || notices.Busy is not null) return;
         if (f.ProjectId is { } id && workers.InUse(id) is { } use) { notices.Fail(use); return; }
         var commands = CommandsOf(f);
         var plan = withPlan ? f.Plan.Where(x => x.Keep).ToList() : [];
@@ -384,7 +416,7 @@ public sealed class ProjectForms(AppData data, Activity activity, Notices notice
             s = await Task.Run(() =>
             {
                 var s = f.Opened ?? Solution.Init(folder);
-                if (f.FromMain && s.Ahead is { CanMove: true }) start = s.StartFromTrunk();
+                if (f.FromMain && f.Way is not { HasFeatures: false } && s.Ahead is { CanMove: true }) start = s.StartFromTrunk();
                 foreach (var path in missing)
                 {
                     Now($"Making the features…  {made.Count + 1}/{missing.Count}");
@@ -412,6 +444,8 @@ public sealed class ProjectForms(AppData data, Activity activity, Notices notice
         map.ForgetOwners(p);
         tree.ForgetTree();
         PForm = null;
+        // Work goes on where the user left off.
+        if (!Ways.Of(p).HasFeatures && tree.Node(Tree.NodeId(p.Id, Safely(() => s.Head, ""))) is { } on) go.SelectNode(on.Id);
         if (failed is not null) notices.Problem = new Problem(failed);
         else if (made.Count > 0)
             notices.Problem = new Problem((isNew ? $"Created the project with {Plural(made.Count, "feature")}." : $"Added {Plural(made.Count, "feature")}.")

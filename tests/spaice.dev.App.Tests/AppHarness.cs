@@ -203,6 +203,7 @@ public sealed class AppHarness : IDisposable
         if (Remote is not null) Store.ProjectForms.PForm.Remote = Remote;
         Store.ProjectForms.PForm.Commands = "dotnet run\nnpm start";
         Store.ProjectForms.SaveProjectForm();
+        Store.ProjectForms.ChooseWay(Ways.NewFeatures);
         Wait(Store.ProjectForms.CreateProject(withPlan: false));
     }
 

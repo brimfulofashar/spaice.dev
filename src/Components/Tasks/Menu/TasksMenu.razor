@@ -10,7 +10,8 @@
 }
 @if (N is not null)
 {
-    <Button Classes="ghost" ToolTip.Tip="@(N.IsTrunk ? "Ask something new: clears the picked question (/new)" : "Start a new task: clears the picked task, so your next prompt starts one (/new)")" IsEnabled="@(T is not null)" OnClick='() => { CommandLog.Echo(T?.Node == N.Id ? "/new" : "/cd /" + N.Feature); Navigation.ClearTask(); }'><Icon Of="Icons.Add" Text="@(N.IsTrunk ? "Question" : "Task")" /></Button>
+    var asks = TaskBook.TakesQuestions(N);
+    <Button Classes="ghost" ToolTip.Tip="@(asks ? "Ask something new: clears the picked question (/new)" : "Start a new task: clears the picked task, so your next prompt starts one (/new)")" IsEnabled="@(T is not null)" OnClick='() => { CommandLog.Echo(T?.Node == N.Id ? "/new" : "/cd /" + N.Feature); Navigation.ClearTask(); }'><Icon Of="Icons.Add" Text="@(asks ? "Question" : "Task")" /></Button>
     @if (T is not null)
     {
         var tid = T.Id;

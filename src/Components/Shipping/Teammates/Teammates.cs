@@ -42,7 +42,7 @@ public sealed class Teammates(AppData data, Notices notices, Solutions solutions
             _looked[p.Id] = Environment.TickCount64;
             var got = await Task.Run(() =>
             {
-                var it = s.Get(progress);
+                var it = s.Get(progress, trunk: !Ways.Of(p).HasFeatures);
                 // Reading a large project takes a while: better here than on the window's thread.
                 Safely(() => s.AllChanges().Count + s.Notes().Tasks.Count, 0);
                 return it;

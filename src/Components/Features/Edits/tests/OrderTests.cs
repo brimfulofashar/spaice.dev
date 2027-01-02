@@ -1,3 +1,4 @@
+using spaice.dev.App.Model;
 using spaice.dev.App.Base;
 using spaice.dev.App.Frame;
 using spaice.dev.Projects;
@@ -34,6 +35,7 @@ public sealed class OrderTests
         app.Store.ProjectForms.BeginProjectForm("open");
         app.Store.ProjectForms.PickedFolder(app.Folder);
         app.Store.ProjectForms.SaveProjectForm();
+        app.Store.ProjectForms.ChooseWay(Ways.NewFeatures);
         app.Store.ProjectForms.PForm!.Description = "A bakery.";
         app.Wait(app.Store.Mapping.PlanFeatures());
         app.Pump();

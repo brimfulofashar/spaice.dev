@@ -1,0 +1,26 @@
+@inherits SpaiceComponent
+@inject Arranging Arranging
+@inject CommandLog CommandLog
+@inject Solutions Solutions
+@inject TaskBook TaskBook
+@inject Tree Tree
+@inject Workers Workers
+@* On main of a project that is to be built the way spaice is: whether its code is moved into a folder for each feature. *@
+@if (TaskBook.Task(Data.U.Task) is null && Tree.Node(Data.U.Node) is { IsTrunk: true } N && Solutions.Proj(N.Project) is { } p && Arranging.StateOf(p) == Arranged.Open)
+{
+    var agent = Workers.CurrentAgent;
+    <Border Classes="planstatus">
+        <StackPanel Spacing="6">
+            <TextBlock TextWrapping="TextWrapping.Wrap" Text="@Arranging.OpenText(p, agent.Name)" />
+            <WrapPanel>
+                @if (Arranging.IsMapped(p))
+                {
+                    <Button Classes="primary" OnClick='() => { CommandLog.Echo("/arrange now"); return Arranging.Begin(p) ?? Done; }'
+                            ToolTip.Tip="@($"{agent.Name} moves the code in a task on main; nothing counts until you mark it as done (/arrange now)")"><Icon Of="Icons.Send" Text="Move the code" /></Button>
+                }
+                <Button Classes="ghost" OnClick='() => { CommandLog.Echo("/arrange not"); Arranging.Leave(p); }'
+                        ToolTip.Tip="Leave the code there as it is laid out, and have only new work built the way spaice is (/arrange not)"><TextBlock Text="Leave it where it is" /></Button>
+            </WrapPanel>
+        </StackPanel>
+    </Border>
+}

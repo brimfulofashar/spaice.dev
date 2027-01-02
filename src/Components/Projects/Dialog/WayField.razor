@@ -1,0 +1,19 @@
+@using System.Collections.Immutable
+@* How the project is worked on, in its settings. *@
+<StackPanel Spacing="2" Margin="@(new A.Thickness(0, 6, 0, 0))">
+    <TextBlock Classes="label" Margin="@(new A.Thickness(0))" Text="How it is worked on" />
+    <ComboBox T="AgentOption" ItemsSource="@Options" SelectedIndex="@Options.FindIndex(o => o.Id == Form.Way?.Id)" HorizontalAlignment="HorizontalAlignment.Stretch"
+              AutomationProperties.Name="How it is worked on" OnSelectionChanged="Pick" ToolTip.Tip="Agents are told with every prompt (/project way)" />
+    <TextBlock Classes="meta" TextWrapping="TextWrapping.Wrap" Text="@Form.Way?.About" />
+</StackPanel>
+
+@code {
+    [Parameter] public ProjectForm Form { get; set; } = default!;
+
+    static readonly ImmutableList<AgentOption> Options = [.. Ways.All.Select(x => new AgentOption(x.Id, x.Name))];
+
+    void Pick(AC.SelectionChangedEventArgs e)
+    {
+        if (e.AddedItems is [AgentOption o]) Form.Way = Ways.Find(o.Id);
+    }
+}

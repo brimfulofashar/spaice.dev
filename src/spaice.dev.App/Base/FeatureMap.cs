@@ -60,13 +60,18 @@ public sealed class FeatureMap(AppData data, Notices notices, Solutions solution
 
     /// <summary>
     /// The files of a feature and those under it: the ones of the original code that belong to them, and the ones their own
-    /// work touched. For main, the files that belong to no feature.
+    /// work touched. For main, the files that belong to no feature; all it has, where the project has no features.
     /// </summary>
     public List<OwnedFile> FilesUnder(FeatureNode n) => Safely(() => ReadFilesUnder(n), []);
 
     private List<OwnedFile> ReadFilesUnder(FeatureNode n)
     {
         if (solutions.Sol(n.Project) is not { } s) return [];
+        if (n.IsTrunk && !Ways.Of(solutions.Proj(n.Project)).HasFeatures)
+        {
+            var own = s.OwnFiles(n.Feature);
+            return s.FilesOf(n.Feature).Select(f => new OwnedFile(f, n.Feature, own.GetValueOrDefault(f))).ToList();
+        }
         var owners = OwnersOf(n.Project);
         if (n.IsTrunk) return s.StartFiles().Where(f => !owners.ContainsKey(f)).Select(f => new OwnedFile(f, n.Feature, null)).ToList();
         var under = tree.Subtree(n.Id).Select(id => tree.Node(id)!.Feature).ToHashSet(StringComparer.Ordinal);
@@ -194,7 +199,7 @@ public sealed class FeatureMap(AppData data, Notices notices, Solutions solution
     // ---------- where features start ----------
 
     /// <summary>What main has that the project's features don't start with, if anything.</summary>
-    public TrunkAhead? AheadOf(string? projectId) => solutions.Sol(projectId) is { } s ? Safely(() => s.Ahead, null) : null;
+    public TrunkAhead? AheadOf(string? projectId) => Ways.Of(solutions.Proj(projectId)).HasFeatures && solutions.Sol(projectId) is { } s ? Safely(() => s.Ahead, null) : null;
 
     /// <summary>What to say about main being newer than where features start.</summary>
     public static string AheadText(TrunkAhead a, string trunk)

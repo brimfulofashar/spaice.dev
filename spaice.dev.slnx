@@ -56,6 +56,7 @@
     <Project Path="src/Components/Features/Tree/spaice.dev.Features.Tree.csproj" />
   </Folder>
   <Folder Name="/src/Components/Projects/">
+    <Project Path="src/Components/Projects/Arranging/spaice.dev.Projects.Arranging.csproj" />
     <Project Path="src/Components/Projects/Blade/spaice.dev.Projects.Blade.csproj" />
     <Project Path="src/Components/Projects/Dialog/spaice.dev.Projects.Dialog.csproj" />
     <Project Path="src/Components/Projects/List/spaice.dev.Projects.List.csproj" />

@@ -18,6 +18,9 @@
             <TextBlock Classes="title" Margin="@(new A.Thickness(0, 0, 0, 6))" Text="@Title(f)" />
             @switch (f.Step)
             {
+                case "way":
+                    <WayPage Form="@f" />
+                    break;
                 case "describe":
                     @Describe(f)
                     break;
@@ -49,6 +52,7 @@
 
     static string Title(ProjectForm f) => f.Step switch
     {
+        "way" => $"How do you want to work on {f.Name}?",
         "describe" => f.Mode == "plan" ? $"Plan features for {f.Name}" : "Describe the project",
         "review" => "Proposed features",
         _ => f.Mode switch { "new" => "New project", "open" => "Open a solution folder", "clone" => "Clone from GitHub", _ => "Project settings" },
@@ -169,6 +173,10 @@
                 </StackPanel>
             </Grid>
         }
+        @if (f.Mode == "settings")
+        {
+            <WayField Form="@f" />
+        }
         @if (f.Mode is "settings" or "open")
         {
             <StackPanel Spacing="2" Margin="@(new A.Thickness(0, 6, 0, 0))">
@@ -196,7 +204,7 @@
             : f.Opened is not null
             ? $"ChangeGraph has been started in {f.Folder} before, and there are no features yet. Each feature you make branches off the original code; main holds the releases."
             : f.Mode == "new"
-            ? $"{f.Name} starts in {f.Folder}, with a git repository that ChangeGraph records its features in. Each feature branches off the project as it starts; main holds its releases."
+            ? $"{f.Name} starts in {f.Folder}, with a git repository that ChangeGraph records its features in. Each feature branches off the project as it starts; main holds its releases. Agents build it the way spaice is built: each feature in a folder of its own that depends on the others as little as it can, kept simple (KISS, DRY, SOLID, YAGNI). Its settings can change that."
             : $"ChangeGraph hasn't been started in {f.Folder} yet. Creating the project starts it in the folder's git repository (made if there is none): the code there now becomes release r0, which every feature branches off, and main holds the releases." + (Solution.HasEarlierData(f.Folder) ? " The .cg folder of an earlier ChangeGraph isn't read; it is left as it is." : ""))" />
         <TextBlock Classes="muted" TextWrapping="TextWrapping.Wrap" Margin="@(new A.Thickness(0, 6, 0, 0))"
                    Text="@($"Describe what the project is and what it should do, or name a file that says it (README.md). {f.Worker.Name} reads the folder (changing nothing) and proposes {(f.Mode == "plan" ? "features" : "its first features")}, for you to review.")" />
@@ -216,9 +224,9 @@
             <TextBlock Classes="muted" Margin="@(new A.Thickness(0, 8, 0, 0))" Text="@(Activity.MakesFeatures ? Notices.Busy : Mapping.PlanningNow)" />
         }
         <DockPanel Margin="@(new A.Thickness(0, 14, 0, 0))">
-            @if (f.Mode is "new" or "open")
+            @if (ProjectForms.CanGoBack)
             {
-                <Button DockPanel.Dock="@AC.Dock.Left" Classes="ghost" IsEnabled="@(!planning)" OnClick='() => { CommandLog.Echo("/project back"); ProjectForms.BackToDetails(); }' ToolTip.Tip="Back to the folder, name and commands"><TextBlock Text="Back" /></Button>
+                <Button DockPanel.Dock="@AC.Dock.Left" Classes="ghost" IsEnabled="@(!planning)" OnClick='() => { CommandLog.Echo("/project back"); ProjectForms.Back(); }' ToolTip.Tip="@(f.Mode == "new" ? "Back to the name, place and commands" : "Back to how it is worked on")"><TextBlock Text="Back" /></Button>
             }
             <StackPanel Orientation="Orientation.Horizontal" Spacing="6" HorizontalAlignment="HorizontalAlignment.Right">
                 <Button Classes="ghost" IsCancel="true" IsEnabled="@(!Activity.MakesFeatures)" OnClick='() => { CommandLog.Echo("/project cancel"); ProjectForms.CancelProjectForm(); }' ToolTip.Tip="Close without creating anything (Esc)"><Icon Of="Icons.Dismiss" Text="Cancel" /></Button>
@@ -248,14 +256,14 @@
         {
             var free = code.Files.Where(x => !_owners.ContainsKey(x)).ToList();
             <TextBlock Classes="meta" TextWrapping="TextWrapping.Wrap" Margin="@(new A.Thickness(0, 6, 0, 0))" ToolTip.Tip="@(free.Count == 0 ? null : string.Join("\n", free.Take(20)) + (free.Count > 20 ? $"\nand {free.Count - 20} more" : ""))"
-                       Text="@($"{Plural(_owners.Count, "file")} of {code.Files.Count} {(_owners.Count == 1 ? "belongs" : "belong")} to a feature; the others are listed under main. This is only a label: every feature starts with all the code there is.")" />
+                       Text="@($"{Plural(_owners.Count, "file")} of {code.Files.Count} {(_owners.Count == 1 ? "belongs" : "belong")} to a feature; the others are listed under main. {(f.Way == Ways.LikeSpaice ? "The code stays where it is for now: once the features are made, you can have it moved into a folder for each." : "This is only a label: every feature starts with all the code there is.")}")" />
         }
         @if (planning)
         {
             <TextBlock Classes="muted" Margin="@(new A.Thickness(0, 8, 0, 0))" Text="@(Activity.MakesFeatures ? Notices.Busy : Mapping.PlanningNow)" />
         }
         <DockPanel Margin="@(new A.Thickness(0, 14, 0, 0))">
-            <Button DockPanel.Dock="@AC.Dock.Left" Classes="ghost" IsEnabled="@(!planning)" OnClick='() => { CommandLog.Echo("/project back"); ProjectForms.BackToDescription(); }' ToolTip.Tip="Change the description, then ask again"><TextBlock Text="Back" /></Button>
+            <Button DockPanel.Dock="@AC.Dock.Left" Classes="ghost" IsEnabled="@(!planning)" OnClick='() => { CommandLog.Echo("/project back"); ProjectForms.Back(); }' ToolTip.Tip="Change the description, then ask again"><TextBlock Text="Back" /></Button>
             <StackPanel Orientation="Orientation.Horizontal" Spacing="6" HorizontalAlignment="HorizontalAlignment.Right">
                 <Button Classes="ghost" IsCancel="true" IsEnabled="@(!Activity.MakesFeatures)" OnClick='() => { CommandLog.Echo("/project cancel"); ProjectForms.CancelProjectForm(); }' ToolTip.Tip="Close without creating anything (Esc)"><Icon Of="Icons.Dismiss" Text="Cancel" /></Button>
                 <Button Classes="ghost" IsEnabled="@(!planning)" OnClick='() => { CommandLog.Echo("/project suggest"); return Mapping.PlanFeatures(); }' ToolTip.Tip="Ask the agent for another proposal from the same description"><Icon Of="Icons.Reset" Text="Suggest again" /></Button>

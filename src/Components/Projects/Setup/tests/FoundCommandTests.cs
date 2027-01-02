@@ -1,3 +1,4 @@
+using spaice.dev.App.Model;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Xunit;
@@ -112,6 +113,7 @@ public sealed class FoundCommandTests : IDisposable
         app.Pump();
         Assert.Empty(app.Texts("Suggested from the project's files. Nothing runs until you ask."));
         app.Store.ProjectForms.SaveProjectForm();
+        app.Store.ProjectForms.ChooseWay(Ways.NewFeatures);
         app.Wait(app.Store.ProjectForms.CreateProject(withPlan: false));
         Assert.Equal(["dotnet test"], app.Project.Checks);
         Assert.Empty(app.Store.Activity.Running);
@@ -135,6 +137,7 @@ public sealed class FoundCommandTests : IDisposable
         forms.PForm.Checks = "";
         app.Pump();
         forms.SaveProjectForm();
+        forms.ChooseWay(Ways.NewFeatures);
         app.Wait(forms.CreateProject(withPlan: false));
         app.Wait(app.Store.CommandFinder.Finding);
         Assert.Empty(app.Project.Checks);
@@ -146,6 +149,7 @@ public sealed class FoundCommandTests : IDisposable
         using var app = new AppHarness(seed: false);
         Put(app.Folder, "Cargo.toml");
         app.Wait(app.Store.PromptLine.Submit("/project open " + app.Folder));
+        app.Wait(app.Store.PromptLine.Submit("/project way new"));
         app.Wait(app.Store.PromptLine.Submit("/project create bare"));
         app.Wait(app.Store.CommandFinder.Finding);
         Assert.Equal(["cargo build", "cargo test"], app.Project.Checks);

@@ -55,6 +55,7 @@ public sealed class NameTests
         other.ProjectForms.SaveProjectForm();
         var until = DateTime.UtcNow.AddSeconds(60);
         while (other.Notices.Busy is not null && DateTime.UtcNow < until) { app.Pump(); Thread.Sleep(10); }
+        other.ProjectForms.ChooseWay(Ways.NewFeatures);
         Assert.Null(other.Notices.Problem);
         return other;
     }

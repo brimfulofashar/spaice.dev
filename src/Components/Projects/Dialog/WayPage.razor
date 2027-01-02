@@ -1,0 +1,46 @@
+@inject Activity Activity
+@inject CommandLog CommandLog
+@inject Notices Notices
+@inject ProjectForms ProjectForms
+@* The page of the project dialog that asks how a project that is there already is to be worked on. Nothing is picked beforehand: it is the user's code. *@
+@{
+    var working = Activity.MakesFeatures || Notices.Busy is not null;
+}
+<TextBlock TextWrapping="TextWrapping.Wrap" Text="@($"{Form.Folder} has code already. Choose what becomes of it. Agents are told your choice with every prompt, and you can change it later in the project's settings.")" />
+<StackPanel Spacing="8" Margin="@(new A.Thickness(0, 10, 0, 0))">
+    @foreach (var way in Ways.All)
+    {
+        var not = ProjectForms.CantBe(way, Form.Opened);
+        <StackPanel @key="way.Id" Spacing="2">
+            <Button Classes="@(Form.Way == way ? "ver on" : "ver")" IsEnabled="@(!working && not is null)" AutomationProperties.Name="@way.Name" OnClick="() => Form.Way = way" ToolTip.Tip="@($"/project way {way.Id}")">
+                <TextBlock Text="@way.Name" FontWeight="FontWeight.SemiBold" />
+            </Button>
+            <TextBlock Classes="meta" TextWrapping="TextWrapping.Wrap" Margin="@(new A.Thickness(30, 0, 0, 0))" Text="@(not ?? way.About)" />
+        </StackPanel>
+    }
+</StackPanel>
+@if (working)
+{
+    <TextBlock Classes="muted" Margin="@(new A.Thickness(0, 8, 0, 0))" Text="@Notices.Busy" />
+}
+<DockPanel Margin="@(new A.Thickness(0, 14, 0, 0))">
+    @if (ProjectForms.CanGoBack)
+    {
+        <Button DockPanel.Dock="@AC.Dock.Left" Classes="ghost" IsEnabled="@(!working)" OnClick='() => { CommandLog.Echo("/project back"); ProjectForms.Back(); }' ToolTip.Tip="Back to the folder, name and commands"><TextBlock Text="Back" /></Button>
+    }
+    <StackPanel Orientation="Orientation.Horizontal" Spacing="6" HorizontalAlignment="HorizontalAlignment.Right">
+        <Button Classes="ghost" IsCancel="true" IsEnabled="@(!Activity.MakesFeatures)" OnClick='() => { CommandLog.Echo("/project cancel"); ProjectForms.CancelProjectForm(); }' ToolTip.Tip="Close without adding the project (Esc)"><Icon Of="Icons.Dismiss" Text="Cancel" /></Button>
+        <Button Classes="primary" IsEnabled="@(!working && Form.Way is not null)" OnClick="Next" ToolTip.Tip="@(Form.Way is { } picked ? $"/project way {picked.Id}" : "Choose one first")"><Icon Of="Icons.Save" Text="@(Form.Way is { HasFeatures: false } ? "Open" : "Next")" /></Button>
+    </StackPanel>
+</DockPanel>
+
+@code {
+    [Parameter] public ProjectForm Form { get; set; } = default!;
+
+    Task Next()
+    {
+        if (Form.Way is not { } way) return Done;
+        CommandLog.Echo("/project way " + way.Id);
+        return ProjectForms.ChooseWay(way);
+    }
+}

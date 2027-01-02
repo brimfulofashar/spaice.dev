@@ -13,8 +13,33 @@ A project is a folder with your code. It needs a git repository of its own. If t
 | A project on GitHub | **Clone** | `/project clone https://github.com/owner/bakery.git D:\Projects\Bakery` |
 
 - **New** makes a folder named after the project.
-- **Open** starts from the code on the folder's `main` branch (or `master`). That code becomes `r0`, the starting point of all your features. If `main` moves on before you begin, they can [start from the newer code](#when-main-has-moved-on). The folder has to be the top folder of its repository, not one inside it.
-- **Clone** needs a new or empty folder. If the project was made with spaice, its features and finished tasks come along.
+- **Open** first asks [how you want to work on it](#choose-how-to-work-on-existing-code). It starts from the code on the folder's `main` branch (or `master`). That code becomes `r0`, the starting point of all your features. If `main` moves on before you begin, they can [start from the newer code](#when-main-has-moved-on). The folder has to be the top folder of its repository, not one inside it.
+- **Clone** needs a new or empty folder. If the project was made with spaice, its features and finished tasks come along. You are asked how you want to work on it, too.
+
+## Choose how to work on existing code
+
+When you open or clone a project, its code is there already. You say what becomes of it:
+
+| Choice | What happens | Or type |
+|---|---|---|
+| **Carry on as it is** | There are no feature branches. Your tasks are recorded straight on the branch the project is on, and agents keep to the code as it is laid out. You can't plan, publish or release features | `/project way as-is` |
+| **Feature branches for new work** | The code stays where it is. What you build from now on goes into features, each on a branch of its own | `/project way new` |
+| **Rebuild it the way spaice is built** | Each feature gets a folder and a branch of its own, and depends on the others as little as it can. An agent first [moves the code](#move-the-code-into-feature-folders) there into those folders | `/project way spaice` |
+
+spaice tells the agent your choice with every prompt. You can change it later in the project's settings. The first one isn't possible once the project has a release.
+
+A new project isn't asked: it is built the way spaice is. Agents keep each feature in a folder of its own and the code simple (KISS, DRY, SOLID and YAGNI).
+
+## Move the code into feature folders
+
+This is for a project you chose to rebuild the way spaice is built.
+
+1. [Get its first features](#get-the-first-features), so that spaice knows which files belong to which.
+2. Click `main`, then press **Move the code** in the chat, or type `/arrange now`. The agent moves the code in one task. What your program does should stay the same.
+3. Look at the result and press **Test**. Not right yet? Say so in the same task.
+4. Mark the task as done. All features now start from the code in its new places.
+
+Until then, your features take no work, since it would be in the way. Would you rather leave the code where it is? Press **Leave it where it is**, or type `/arrange not`. Only what you build from then on gets its own folders.
 
 ## Get the first features
 
@@ -65,6 +90,7 @@ Pick the project, then press **Settings** or type `/project settings`.
 |---|---|---|
 | Name | What the project is called in spaice. The folder keeps its name | `/project rename Bakery` |
 | GitHub repository | Where your work is pushed and released to. Leave it empty to keep everything on your computer | `/project remote https://github.com/owner/bakery.git` |
+| How it is worked on | What you chose [when you opened it](#choose-how-to-work-on-existing-code) | `/project way new` |
 | Coding agent, Model, Effort | Who does the work, and how hard it thinks. See [Choosing an agent](Choosing-an-agent.md) | `/project agent codex` |
 | Commands the agent may run | One per line. See below | `/project allow npm test` |
 | Copy into each task's folder | Files that git ignores and the agent needs, such as `.env`. See below | `/project copy .env` |

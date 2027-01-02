@@ -49,6 +49,7 @@ dotnet publish src/spaice.dev -c Release -o <a new folder>
 |---|---|
 | `src/spaice.dev.App/Model/Workspace.cs` | What the app saves: projects, tasks, messages, recordings |
 | `src/spaice.dev.App` | The core: what every feature stands on, and nothing of any one of them. The rows below are its folders |
+| `src/spaice.dev.App/Model/Ways.cs` | The three ways to work on a project, with what agents are told of each. `AgentTurns.Ask` adds it to every request |
 | `src/spaice.dev.App/Spaice.cs` | An open workspace: finds the parts of the core and of all features and gives them to each other. `MainPage.razor` is the window: the top bar, the message bar, the question before something is deleted, and the places the blades show in |
 | `src/spaice.dev` | The program: it starts the window and takes in the core and every feature. No code of the app goes there |
 | `src/Components` | The features of spaice, a folder each, in one for each blade or subject. See "Features" below |
@@ -72,7 +73,7 @@ spaice is built the way it asks of the projects made with it: **one feature, one
 | Folder in `src/Components` | Features (those in italics show nothing and work for others) |
 |---|---|
 | `Chat` | `Blade`, `Path` (where the chat is), `Box` with `Conversation`, `Jobs` (work elsewhere) and `Prompt`, and `Running` (a `!` command). The box shows in the Chat blade and under the tasks |
-| `Projects` | `Blade`, `Menu`, `List`, `Dialog`, `Plan` (to propose features from a question), *`Setup`* (the form, and the commands found for a project), *`Mapping`* (the features an agent proposes) |
+| `Projects` | `Blade`, `Menu`, `List`, `Dialog`, `Plan` (to propose features from a question), *`Setup`* (the form, and the commands found for a project), *`Mapping`* (the features an agent proposes), `Arranging` (moving existing code into a folder for each feature) |
 | `Features` | `Blade`, `Menu`, `Tree`, `Period`, `Role` (a dialog), *`Edits`* (making, naming, moving and deleting one), *`Picks`* (what is ticked), *`Brief`* (what an agent is told of one) |
 | `Tasks` | `Blade`, `Menu`, `Tree`, `Chat` (the heading over the chat box), `Counts` (in the top bar), `Work` (the drawer with all work), `Rejecting`, the cards `Working`, `Plan`, `HandOver` and `Strays`, *`Jobs`* (what is going on, and how each task is doing), *`Runs`* (an agent's run, from the prompt to what follows), *`Recording`* (marking as done, and opening again), *`Notes`* (what goes with the repository) |
 | `Changes` | `Blade`, `Menu`, `Files`, and for the picked file `History`, `Diff` and `Notes` (why it changed, and what it is for), *`Folders`* (the folders tasks work in), *`Versions`* (what each task changed), *`Overlaps`* (tasks that change the same places) |
@@ -89,7 +90,7 @@ spaice is built the way it asks of the projects made with it: **one feature, one
   - `ICommands`: its slash commands. `ITyped`: a line that begins with a sign of its own, such as `!`.
   - `IBriefs`: its section of what the agent is told.
   - `IKnowsTasks`: how a task is doing, and notes on it. `IKnowsFeatures`: the same for a feature in the tree.
-  - `IStartsTasks`: a say in a new task before its agent begins. `ISplitsWork`: other tasks do part of a task's work.
+  - `IStartsTasks`: a say in a new task before its agent begins. `ISplitsWork`: other tasks do part of a task's work. `IHoldsWork`: why no prompt can be sent in a project for now.
   - `IBeforeRecording`: a say in whether a task may be recorded now.
   - `IFollowsTasks`: what a run, an edit, a recording, a rejection or a deletion leads to. `IFollowsProjects`, `IFollowsUser`: the same for a project, and for where the user goes.
   - `IStops`: what it has running that can be stopped. `IEscapes`: what Esc does.
@@ -119,7 +120,9 @@ These are about the app and the projects people make with it, not about this rep
 - **ChangeGraph is the source of truth** for features, recordings, tasks, replies and file descriptions. The app's own file holds only what ChangeGraph has no place for.
 - **A top-level feature branches off `main` as the project started (`r0`)**, whatever has been released since. When `main` has moved on by commits of its own and no feature has work yet, the user can have them start from there: a tag `r1`, `r2`… on that commit (`Solution.Start.cs`). Ask `StartName` or `StartCommit`, never for `r0` by name. A sub-feature branches off its parent. A feature's branch holds only its own work.
 - **`main` holds only releases.** A release holds the ticked features and what they build on, and nothing from earlier releases unless the user picks one to build on. What only a feature's tests use (`TestCode`) doesn't come along, and the release box says so. It also names features that are left out although all they build on is in it (`FeatureMap.LeftOut`).
-- **`main` takes questions, not work.** The agent only reads there. A question is kept as a task on `main`, and records nothing.
+- **`main` takes questions, not work.** The agent only reads there. A question is kept as a task on `main`, and records nothing. There are two exceptions, whose tasks on `main` have `Works` set: a project that carries on as it is, and the one task that moves a project's code into feature folders (`Projects/Arranging`). Ask `TaskBook.IsQuestion` of a task and `TaskBook.TakesQuestions` of a place, not `IsTrunk`.
+- **What becomes of a project that is there already is the user's to say** (`Project.Way`, `Model/Ways.cs`): it carries on as it is, without feature branches; or has features for new work; or is rebuilt the way spaice is built. Nothing is picked for them, and a new project has the last. Ask `Ways.Of(project).HasFeatures` before you make, plan, publish or release features.
+- **Every request to an agent says how the project is worked on** (`AgentRequest.Rules`), also one in a session that carries on. Requests go through `AgentTurns.Ask`; one that can't has to set `Rules` itself, as `Projects/Mapping` does. Rules on how the code is laid out belong in `Ways.cs` and nowhere else, since they differ from way to way.
 - **Which files belong to a feature is a label** (`Project.Files`, `FileOwners`). It tells the agent and the user where to look, and gives the links between features that are shown. It never changes a branch, and those links never bring a feature along in a release.
 - **A feature that is made stays under its parent.** Dragging changes only the order shown. Before it is made, it can go anywhere.
 - **Each task works in a folder of its own** (`TaskFolder`), so tasks run side by side. Only between a task and those above or below it does one at a time work or have edits not recorded yet (`BusyInChain`). So a sub-task can't be added or reopened while a task above it has them. A task begun before there were such folders (`Own` is false) goes on in the solution folder.

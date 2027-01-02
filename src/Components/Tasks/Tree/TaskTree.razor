@@ -65,7 +65,7 @@ else
         _folded = Data.U.TaskFolded.ToHashSet();
         _picked = Data.U.Task;
         _empty = tasks.Count > 0 ? ""
-            : Node.IsTrunk ? $"/{Node.Feature} holds the releases, not work: {string.Join(", ", Solutions.Sol(Node.Project)?.Releases().Select(r => r.Name) ?? [])}. Pick a feature to work in, or ask about the project in the chat: the questions are listed here."
+            : TaskBook.TakesQuestions(Node) ? $"/{Node.Feature} holds the releases, not work: {string.Join(", ", Solutions.Sol(Node.Project)?.Releases().Select(r => r.Name) ?? [])}. Pick a feature to work in, or ask about the project in the chat: the questions are listed here."
             : $"No tasks yet. Describe one in the chat to start it: {Workers.CurrentAgent.InText} works on it in the task's own folder.";
         _tree.Update(_kids[null].SelectMany(Items).ToImmutableList());
         _changed = !ReferenceEquals(roots, _tree.Roots) || picked != _picked || empty != _empty || !folded.SetEquals(_folded)

@@ -1,3 +1,4 @@
+using spaice.dev.App.Model;
 using spaice.dev.App.Agents;
 using spaice.dev.App.Base;
 using spaice.dev.Projects;
@@ -33,6 +34,7 @@ public sealed class MapTests
         app.Store.ProjectForms.BeginProjectForm("open");
         app.Store.ProjectForms.PickedFolder(app.Folder);
         app.Store.ProjectForms.SaveProjectForm();
+        app.Store.ProjectForms.ChooseWay(Ways.NewFeatures);
         app.Store.ProjectForms.PForm!.Description = "A bakery's shop and site.";
         app.Wait(app.Store.Mapping.PlanFeatures());
         Assert.True(app.Store.ProjectForms.PForm is { Step: "review" }, app.Store.Notices.Problem?.Text);
@@ -133,7 +135,11 @@ public sealed class MapTests
         AppHarness.Git(app.Folder, "-c", "user.name=Me", "-c", "user.email=me@example.invalid", "commit", "--quiet", "-m", "Add an about page");
         var f = Review(app);
         Assert.NotNull(f.Opened);
-        app.Store.ProjectForms.BackToDetails();
+        app.Store.ProjectForms.Back();
+        Assert.Equal("describe", app.Store.ProjectForms.PForm!.Step);
+        app.Store.ProjectForms.Back();
+        Assert.Equal("way", app.Store.ProjectForms.PForm!.Step);
+        app.Store.ProjectForms.Back();
         Assert.Equal("details", app.Store.ProjectForms.PForm!.Step);
         f = Review(app);
         Assert.Contains("about.html", app.Agent.Requests[^1].Prompt);   // main as it is now, which they are to start from

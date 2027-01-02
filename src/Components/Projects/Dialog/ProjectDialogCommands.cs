@@ -26,6 +26,7 @@ public sealed class ProjectDialogCommands(AppData data, Notices notices, Solutio
             case "new": New(rest); break;
             case "open": Open(rest); break;
             case "clone": Clone(rest); break;
+            case "way" when forms.PForm is { Step: "way" }: return Way(rest);
             case "plan": return Plan(rest);
             case "describe": return Describe(rest);
             case "suggest": return Suggest();
@@ -40,6 +41,27 @@ public sealed class ProjectDialogCommands(AppData data, Notices notices, Solutio
             default: return null;
         }
         return Done;
+    }
+
+    /// <summary>/project way, while a project that is there is being added: goes on with it.</summary>
+    private async Task Way(string rest)
+    {
+        if (Ways.Find(rest) is not { } way) { log.Out(WayList("How do you want to work on it?")); return; }
+        await forms.ChooseWay(way);
+        SayDescribe();
+    }
+
+    /// <summary>The ways to work on a project, each with what it means.</summary>
+    /// <param name="now">The one it has, if it has one.</param>
+    public static string WayList(string title, WayOfWork? now = null)
+        => title + "\n" + string.Join("\n", Ways.All.Select(x => $"  {(x == now ? "(•) " : "")}{x.Id}: {x.Name}. {x.About}")) + $"\n/project way <{string.Join(" | ", Ways.All.Select(x => x.Id))}>";
+
+    /// <summary>What to do next, once a folder is ready to be described.</summary>
+    private void SayDescribe()
+    {
+        if (forms.PForm is { Step: "describe" } now)
+            log.Out((now.Opened is null ? "ChangeGraph hasn't started in it yet. " : "It has no features yet. ") + "Describe it: /project describe <what it is and does>, or /project create bare."
+                + (forms.AheadOfForm is { CanMove: true } newer ? $"\n{FeatureMap.AheadText(newer, now.Opened!.Trunk)} They will, unless you say /project start {newer.Start}." : ""));
     }
 
     private void New(string rest)
@@ -60,9 +82,7 @@ public sealed class ProjectDialogCommands(AppData data, Notices notices, Solutio
         if (rest.Length == 0) { log.Out("Choose the folder in the dialog, or: /project open <folder>"); return; }
         forms.PickedFolder(Unquote(rest));
         forms.SaveProjectForm();
-        if (forms.PForm is { Step: "describe" } now)
-            log.Out((now.Opened is null ? "ChangeGraph hasn't started in it yet. " : "It has no features yet. ") + "Describe it: /project describe <what it is and does>, or /project create bare."
-                + (forms.AheadOfForm is { CanMove: true } newer ? $"\n{FeatureMap.AheadText(newer, now.Opened!.Trunk)} They will, unless you say /project start {newer.Start}." : ""));
+        if (forms.PForm is { Step: "way" } now) log.Out(WayList($"{now.Name} is there already. How do you want to work on it?"));
     }
 
     private void Clone(string rest)
@@ -148,8 +168,7 @@ public sealed class ProjectDialogCommands(AppData data, Notices notices, Solutio
     private void Back()
     {
         if (forms.PForm is not { } f) log.Err("No project dialog is open.");
-        else if (f.Step == "review") forms.BackToDescription();
-        else if (f.Step == "describe") forms.BackToDetails();
+        else if (forms.CanGoBack) forms.Back();
         else forms.CancelProjectForm();
     }
 
@@ -169,6 +188,7 @@ public sealed class ProjectDialogCommands(AppData data, Notices notices, Solutio
             case "settings" when solutions.Proj(f.ProjectId) is { } p:
                 if (name.Length > 0 && name != p.Name) log.Add("cmd", "/project rename " + name);
                 if ((p.Remote ?? "") != remote) log.Add("cmd", "/project remote " + (remote.Length > 0 ? remote : "none"));
+                if (f.Way is { } way && way != Ways.Of(p)) log.Add("cmd", "/project way " + way.Id);
                 if (f.Agent != Roles.AgentOf(p).Id) log.Add("cmd", "/project agent " + f.Agent);
                 if (f.Agent == AgentCatalog.Local.Id && f.Server.Trim() != Lemonade.Here.Shown) log.Add("cmd", "/project server " + (LocalServer.IsUsual(f.Server) ? "usual" : f.Server.Trim()));
                 var was = p.AgentSetups.GetValueOrDefault(f.Agent) ?? new AgentSetup();
@@ -189,6 +209,7 @@ public sealed class ProjectDialogCommands(AppData data, Notices notices, Solutio
 
     public static string Status(ProjectForm f) => f.Step switch
     {
+        "way" => WayList($"Setting up {f.Folder}. How do you want to work on it?"),
         "describe" => $"Setting up {f.Folder}: /project describe <text>, or /project create bare.",
         "review" => PlanList(f),
         _ => $"The {f.Mode} project dialog is open: /project cancel closes it.",

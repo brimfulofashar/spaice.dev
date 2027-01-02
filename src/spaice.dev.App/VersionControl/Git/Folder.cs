@@ -5,7 +5,7 @@ namespace VersionControl.Git;
 /// <summary>The files of a folder that is no git repository.</summary>
 public static class Folder
 {
-    private static readonly HashSet<string> Skipped = new(StringComparer.Ordinal) { ".git", "bin", "obj", "node_modules", ".vs", ".idea" };
+    private static readonly HashSet<string> Skipped = new(StringComparer.Ordinal) { ".git", "bin", "obj", "node_modules", ".venv", "venv", "__pycache__", ".vs", ".idea" };
 
     public static GitFiles Read(string root)
     {

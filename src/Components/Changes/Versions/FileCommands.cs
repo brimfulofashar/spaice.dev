@@ -1,5 +1,6 @@
 using spaice.dev.App.Base;
 using spaice.dev.App.Frame;
+using spaice.dev.App.Model;
 using static spaice.dev.App.Base.Words;
 
 namespace spaice.dev.Changes;
@@ -96,9 +97,10 @@ public sealed class FileCommands(AppData data, Solutions solutions, Tree tree, T
         if (args.Trim().Length == 0 && book.Task(data.U.Task) is null && tree.Node(data.U.Node) is { } n)
         {
             var files = map.FilesUnder(n);
+            var unowned = n.IsTrunk && Ways.Of(solutions.Proj(n.Project)).HasFeatures;
             _listedFiles = files.Select(f => f.Path).ToList();
-            log.Out(files.Count == 0 ? (n.IsTrunk ? "Every file belongs to a feature." : $"No files belong to /{n.Feature} yet.")
-                : (n.IsTrunk ? "Files that belong to no feature:\n" : "")
+            log.Out(files.Count == 0 ? (unowned ? "Every file belongs to a feature." : $"No files belong to /{n.Feature} yet.")
+                : (unowned ? "Files that belong to no feature:\n" : "")
                   + string.Join("\n", files.Take(200).Select((f, i) => $"{i + 1,3} {f.Act ?? " "} {f.Path}" + (f.Feature != n.Feature ? $"   /{f.Feature}" : "")))
                   + (files.Count > 200 ? $"\nand {files.Count - 200} more" : ""));
             return Done;

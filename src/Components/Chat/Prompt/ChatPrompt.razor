@@ -116,7 +116,7 @@
             : t is not null && Activity.IsRunning(t.Id) ? (Activity.IsTesting(t.Id) ? "This task is being tested…" : "The agent is working on this task…")
             : t is not null && TaskBook.IsQuestion(t) ? "Ask something else about the project… (Enter sends)"
             : t is not null ? $"Add to this {TaskBook.KindOf(t)}… (Enter sends, Shift+Enter for a new line)"
-            : n is { IsTrunk: false } ? "Describe a new task…"
+            : n is not null && !TaskBook.TakesQuestions(n) ? "Describe a new task…"
             : n is not null ? "Ask about the project…" : "/help lists the commands; /cd goes to a feature";
 
     void Typed(string? value)

@@ -61,10 +61,17 @@ public sealed partial class Solution
             var had = r.Git.History(start.Commit).ToHashSet(StringComparer.Ordinal);
             return r.Git.History(tip).Count(c => !had.Contains(c));
         });
+        return new TrunkAhead(start.Name, commits, ReadWorking(r));
+    }
+
+    /// <summary>The features with work in them, or whose work is in a release: while there are any, the code features start from stays as it is.</summary>
+    public List<string> Working => Cached("working", ReadWorking);
+
+    private List<string> ReadWorking(Repository r)
+    {
         var working = r.Store.AllFeatures().Where(f => !IsTrunk(f.Name) && f.Changes.Count > 0).Select(f => f.Name).Order(StringComparer.Ordinal).ToList();
         // A release's work is on the trunk, below its newer commits, even when the features it was made of are gone.
-        if (working.Count == 0) working = releases.Where(x => !IsStart(x)).SelectMany(x => x.Features.Keys).Distinct().Order(StringComparer.Ordinal).ToList();
-        return new TrunkAhead(start.Name, commits, working);
+        return working.Count > 0 ? working : r.Store.AllReleases().Where(x => !IsStart(x)).SelectMany(x => x.Features.Keys).Distinct().Order(StringComparer.Ordinal).ToList();
     }
 
     /// <summary>

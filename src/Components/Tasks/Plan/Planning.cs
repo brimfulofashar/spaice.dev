@@ -22,8 +22,9 @@ namespace spaice.dev.Tasks;
 public sealed class Planning(AppData data, Activity activity, Notices notices, Solutions solutions, Tree tree, TaskBook book, Workers workers, AgentTurns agents,
     FeatureMap map, TaskFolders folders, JobList jobs, Navigation go, Runs runs, Removing removing, Plans plans) : IStartsTasks
 {
-    /// <summary>Plans a new task, then starts it in its feature, or leaves the plan for approval when it spreads.</summary>
-    public Task<bool> Starts(WorkTask t, Project p, Solution s, string prompt, CancellationTokenSource cancel) => PlanThenRun(t, p, s, prompt, cancel);
+    /// <summary>Plans a new task, then starts it in its feature, or leaves the plan for approval when it spreads. Without features there is nothing to plan.</summary>
+    public Task<bool>? Starts(WorkTask t, Project p, Solution s, string prompt, CancellationTokenSource cancel)
+        => Ways.Of(p).HasFeatures ? PlanThenRun(t, p, s, prompt, cancel) : null;
 
     public string? Asks(WorkTask t) => t.Plan is null ? null : "Review the plan first: /plan go, /plan here or /plan cancel.";
 
@@ -125,7 +126,6 @@ public sealed class Planning(AppData data, Activity activity, Notices notices, S
             .AppendLine($"- If all the work fits /{feature}, reply with that one part and nothing in \"uses\".")
             .AppendLine("- \"work\" says what to build in that feature, in a few sentences, for someone who hasn't seen the task.")
             .AppendLine("- \"name\" is what the task is called, and in each part what that part is called: " + TaskNames.Rule + ".")
-            .AppendLine("- " + Rules.LayoutRule)
             .Append("""Reply with JSON only, features as full paths: {"name":"...","parts":[{"feature":"/Components/CallToAction","new":false,"purpose":"","name":"...","work":"...","uses":[]},""")
             .Append($$"""{"feature":"/{{feature}}","new":false,"purpose":"","name":"...","work":"...","uses":["/Components/CallToAction"]}]}""");
         return sb.ToString();

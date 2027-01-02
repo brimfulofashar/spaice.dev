@@ -38,8 +38,9 @@ public sealed class Prompts(AppData data, Activity activity, Notices notices, So
         if (task is not null && (activity.IsRecording(task.Id) || activity.IsClosing(task.Id))) { notices.Fail(workers.AtWork(p.Id, x => x == task)!); return null; }
         if (task is not null && activity.IsRunning(task.Id)) { notices.Fail($"{workers.AgentOf(task).Name} is already working on this task. Wait for it to finish, or stop it."); return null; }
         if (activity.Shaping(p.Id) is { } shaping) { notices.Fail(shaping); return null; }
-        // main takes no work: what is typed there is a question about the project.
-        if (task is not null ? book.IsQuestion(task) : n.IsTrunk) return questions.Question(task, n, p, s, text);
+        // main takes no work where there are features: what is typed there is a question about the project.
+        if (task is not null ? book.IsQuestion(task) : book.TakesQuestions(n)) return questions.Question(task, n, p, s, text);
+        if (hooks.Of<IHoldsWork>().Select(x => x.Holds(p, task)).OfType<Problem>().FirstOrDefault() is { } held) { notices.Fail(held.Text, held.ActionLabel, held.Action); return null; }
         if (task is not null && book.InPlace(task)) return runs.StartInPlace(task, p, s, text);
         if (task is not null && runs.BusyInChain(task)) return null;
 
@@ -48,7 +49,7 @@ public sealed class Prompts(AppData data, Activity activity, Notices notices, So
         var isNew = task is null;
         if (task is null)
         {
-            data.D.Tasks.Add(task = new WorkTask { Id = NewId("t-"), Node = n.Id, Title = TitleOf(text), Unnamed = true, Time = Now });
+            data.D.Tasks.Add(task = new WorkTask { Id = NewId("t-"), Node = n.Id, Title = TitleOf(text), Unnamed = true, Time = Now, Works = n.IsTrunk });
             data.U.Task = task.Id;
             data.U.File = data.U.Version = data.U.Compare = null;
         }

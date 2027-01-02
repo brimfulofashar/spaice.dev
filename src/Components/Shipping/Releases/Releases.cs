@@ -55,6 +55,11 @@ public sealed class Releases(AppData data, Notices notices, Solutions solutions,
     public void BeginRelease(string? on)
     {
         if (data.U.Project is not { } pid || solutions.Sol(pid) is not { } s || picks.Selection(pid).Checked.Count == 0) return;
+        if (!Ways.Of(solutions.Proj(pid)).HasFeatures)
+        {
+            notices.Fail($"This project carries on as it is: its work goes straight on /{s.Trunk}, which a release would replace. To release features, change how it is worked on in its settings (/project way).");
+            return;
+        }
         PutTogether(new ReleaseDraft(pid, "") { On = on, Latest = LatestOf(s) });
     }
 

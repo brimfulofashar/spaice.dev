@@ -98,6 +98,7 @@ public class NotesTests
         other.ProjectForms.SaveProjectForm();
         var until = DateTime.UtcNow.AddSeconds(60);
         while (other.Notices.Busy is not null && DateTime.UtcNow < until) { app.Pump(); Thread.Sleep(10); }
+        other.ProjectForms.ChooseWay(Ways.NewFeatures);
         Assert.Null(other.Notices.Problem);
         var banner = Assert.Single(other.Data.D.Tasks, t => t.Title == "Add a banner to the home page");
         var close = Assert.Single(other.Data.D.Tasks, t => t.Title == "Let visitors close the banner");
@@ -129,6 +130,7 @@ public class NotesTests
         app.Store.ProjectForms.BeginProjectForm("open");
         app.Store.ProjectForms.PForm!.Folder = app.Folder;
         app.Store.ProjectForms.SaveProjectForm();
+        app.Store.ProjectForms.ChooseWay(Ways.NewFeatures);
         Assert.Equal(2, app.Store.Data.D.Tasks.Count);
         Assert.Equal(said, app.Banner.Messages.Where(m => m.Who != "note").Select(m => (m.Who, m.Text, m.Time)));
         Assert.Equal(chat, app.Banner.CgChat);

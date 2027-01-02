@@ -147,7 +147,8 @@ public sealed partial class Solution
     /// went on with gets the work of both, unless they changed the same places (<see cref="Got.Clashes"/>). main moves on
     /// to their releases. Nothing is sent. Others can go on with the repository while it is on its way.
     /// </summary>
-    public Got Get(Action<long>? progress = null)
+    /// <param name="trunk">Whether main takes work, as in a project without features: then it gets what others did there, like any feature.</param>
+    public Got Get(Action<long>? progress = null, bool trunk = false)
     {
         var had = Releases().Select(x => x.Name).ToHashSet(StringComparer.Ordinal);
         var git = GitRepo.Open(Folder);
@@ -163,7 +164,7 @@ public sealed partial class Solution
 
             var moved = there.Moved.Where(m => m is { IsTag: false, No: null, To: not null }).Select(m => (Branch: m.Name[(m.Name.IndexOf('/') + 1)..], New: m.From is null)).ToDictionary(m => m.Branch, m => m.New, StringComparer.Ordinal);
             var (joined, clashes, held) = (new HashSet<string>(StringComparer.Ordinal), new List<Clash>(), new List<string>());
-            foreach (var (f, tip, _) in r.Behind(Origin).Where(b => !IsTrunk(b.Feature.Name)).ToList())
+            foreach (var (f, tip, _) in r.Behind(Origin).Where(b => trunk || !IsTrunk(b.Feature.Name)).ToList())
                 try
                 {
                     if (r.Join(f.Name, tip, "GitHub", clean: true) is not { } result) continue;
@@ -171,10 +172,10 @@ public sealed partial class Solution
                     else joined.Add(f.Name);
                 }
                 catch (CgException e) { held.Add($"/{f.Name}: {e.Message}"); }
-            FollowTrunk(r);
+            if (!trunk) FollowTrunk(r);
 
             // By branch, as GitHub has them: only what is a feature here counts.
-            var features = r.Store.AllFeatures().Where(f => !IsTrunk(f.Name) && f.Tip is not null)
+            var features = r.Store.AllFeatures().Where(f => (trunk || !IsTrunk(f.Name)) && f.Tip is not null)
                 .Select(f => (f.Name, f.Remote, Branch: f.Remote ? f.Branch[(f.Branch.IndexOf('/') + 1)..] : f.Branch)).ToList();
             return new Got(
                 features.Where(f => f.Remote && moved.GetValueOrDefault(f.Branch)).Select(f => f.Name).Order(StringComparer.Ordinal).ToList(),

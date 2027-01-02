@@ -42,6 +42,8 @@ In the lists below, `< >` is something you fill in, `[ ]` is optional, and `|` m
 | `/project new <name> [in <folder>]` | Starts a new project |
 | `/project open <folder>` | Adds a folder you already have |
 | `/project clone <address> <folder>` | Gets a project from GitHub |
+| `/project way [<as-is \| new \| spaice>]` | Says [how the project is worked on](Projects.md#choose-how-to-work-on-existing-code), or changes it |
+| `/arrange [now \| not]` | [Moves existing code into a folder for each feature](Projects.md#move-the-code-into-feature-folders), or leaves it where it is |
 | `/project plan [<text>]` | Plans more features for the picked project |
 | `/project start [main]` | Says which code features start from. With `main`, they start from `main` as it is now, if none has work yet |
 | `/project describe <text>` | Asks for features for the project you're adding or planning |

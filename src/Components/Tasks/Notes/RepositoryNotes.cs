@@ -16,10 +16,11 @@ public sealed class RepositoryNotes(AppData data, Activity activity, Solutions s
     /// any other. Those that ChangeGraph has a task for go together in one, with its name, the replies and, when it was
     /// shared or kept here, the chat. Each is adopted once: a task deleted afterwards doesn't come back. The original files
     /// that started the repository are not adopted (History shows them as "the original file"), nor what a release put
-    /// together. Returns whether anything changed.
+    /// together, nor what is on main, unless the project works there. Returns whether anything changed.
     /// </summary>
     public bool Opened(Project p, Solution s)
     {
+        bool Takes(string feature) => !s.IsTrunk(feature) || !Ways.Of(p).HasFeatures;
         var owned = data.D.Tasks.Where(t => t.Project == p.Id).SelectMany(t => t.Recordings).Select(r => r.Group).ToHashSet(StringComparer.Ordinal);
         owned.UnionWith(p.Adopted);
         var features = s.Features();
@@ -35,7 +36,7 @@ public sealed class RepositoryNotes(AppData data, Activity activity, Solutions s
             // The feature it was recorded in or, if that's gone, one that has it now; none: it's only in a release.
             var feature = names.Contains(first.Origin) ? first.Origin
                 : features.FirstOrDefault(f => changes.Any(c => f.Changes.Contains(c.Id)))?.Name;
-            if (feature is null || s.IsTrunk(feature)) continue;
+            if (feature is null || !Takes(feature)) continue;
             var time = first.Time.ToUnixTimeMilliseconds();
             var files = changes.SelectMany(s.PathsOf).Distinct().ToList();
             var said = told.Descriptions.GetValueOrDefault(g.Key);
@@ -67,6 +68,7 @@ public sealed class RepositoryNotes(AppData data, Activity activity, Solutions s
                     Title = task?.Title ?? (first.Intent is { Length: > 0 } intent ? intent : first.Summary),
                     Time = time,
                     Done = true,
+                    Works = s.IsTrunk(feature),
                     Reply = recording.Reply,
                     Cg = task is null ? null : said!.Task,
                     CgTitle = task?.Title,
@@ -76,7 +78,7 @@ public sealed class RepositoryNotes(AppData data, Activity activity, Solutions s
             p.Adopted.Add(g.Key);
             added = true;
         }
-        added |= Log(p, told, names.Where(n => !s.IsTrunk(n)).ToHashSet(StringComparer.Ordinal));
+        added |= Log(p, s, told, names.Where(Takes).ToHashSet(StringComparer.Ordinal));
         return Learn(p, s) || added;
     }
 
@@ -84,7 +86,7 @@ public sealed class RepositoryNotes(AppData data, Activity activity, Solutions s
     /// Rejected tasks that aren't here become rejected tasks: they are a log of what was tried and turned down. One that
     /// was only known from there and has been taken up again goes from the list; what is recorded for it brings it back.
     /// </summary>
-    private bool Log(Project p, ToldNotes told, HashSet<string> features)
+    private bool Log(Project p, Solution s, ToldNotes told, HashSet<string> features)
     {
         var known = data.D.Tasks.Where(t => t.Project == p.Id).Select(t => t.Cg).OfType<string>().Union(p.Adopted).ToHashSet(StringComparer.Ordinal);
         var news = told.Tasks.Where(x => x.Value.RejectedIn is { } feature && features.Contains(feature) && !known.Contains(x.Key)).ToList();
@@ -93,7 +95,7 @@ public sealed class RepositoryNotes(AppData data, Activity activity, Solutions s
             var time = note.Time.ToUnixTimeMilliseconds();
             data.D.Tasks.Add(new WorkTask
             {
-                Id = NewId("t-"), Node = Tree.NodeId(p.Id, note.RejectedIn!), Title = note.Title, Time = time, Done = true, Rejected = true, Cg = id, CgTitle = note.Title,
+                Id = NewId("t-"), Node = Tree.NodeId(p.Id, note.RejectedIn!), Title = note.Title, Time = time, Done = true, Rejected = true, Works = s.IsTrunk(note.RejectedIn!), Cg = id, CgTitle = note.Title,
                 Messages = [new Message { Who = "note", Time = time, Text = $"Rejected{(note.Author is { Length: > 0 } a ? " by " + a : "")}. Nothing of it was recorded." }],
             });
         }

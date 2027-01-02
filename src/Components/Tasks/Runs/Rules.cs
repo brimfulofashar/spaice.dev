@@ -30,10 +30,6 @@ public static class Rules
     public static string HandingText(WorkTask waited)
         => $"This task waits for a change in /{waited.Feature}. /handover says how far it is; /handover drop goes on without it.";
 
-    /// <summary>The one line of the brief and the plan that keeps files out of folders named after features.</summary>
-    public const string LayoutRule =
-        "Feature names are not folder names: put files where the solution's own layout and conventions say (for example a components folder), " +
-        "never in folders named after features.";
 
     /// <summary>What a run that the user stopped says.</summary>
     public const string StoppedText = "Stopped.";

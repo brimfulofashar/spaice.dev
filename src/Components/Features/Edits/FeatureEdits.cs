@@ -34,10 +34,12 @@ public sealed class FeatureEdits(AppData data, Notices notices, Solutions soluti
         else RenameFeature(edit.Id, name);
     }
 
+
     /// <summary>Creates a feature: under main it branches off the project's original code (r0), else off its parent.</summary>
     public void NewFeature(string? parentNode, string name)
     {
         if (tree.Node(parentNode) is not { } parent || solutions.Sol(parent.Project) is not { } s) { data.Refresh(); return; }
+        if (!Ways.Of(solutions.Proj(parent.Project)).HasFeatures) { notices.Fail(Ways.NoFeatures); return; }
         var path = parent.IsTrunk ? name : parent.Feature + "/" + name;
         try
         {

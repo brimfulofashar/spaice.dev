@@ -22,10 +22,14 @@ public enum AgentMode { Edit, ReadOnly }
 /// <param name="Beside">One more folder it may read, which its prompt tells it of.</param>
 /// <param name="Keep">Keep the session of a run that only reads, so that a later one can continue it; one that edits is always kept.</param>
 /// <param name="Home">The app's own data folder, for an agent whose sessions nobody else keeps.</param>
+/// <param name="Rules">How the project is worked on (see <see cref="Model.Ways"/>): told with every prompt, also of a session that carries on.</param>
 public sealed record AgentRequest(string Folder, string Prompt, string? Session, IReadOnlyList<string> Commands, AgentMode Mode,
     string? System = null, bool Fork = false, string? Schema = null, string? Model = null, string? Effort = null, string? Read = null, bool Keep = false, string? Also = null,
-    string? Beside = null, string? Home = null)
+    string? Beside = null, string? Home = null, string? Rules = null)
 {
+    /// <summary>All it is told beside the prompt; null when there is nothing.</summary>
+    public string? Told => string.Join("\n\n", new[] { System, Rules }.Where(x => !string.IsNullOrWhiteSpace(x))) is { Length: > 0 } told ? told : null;
+
     /// <summary>The folders besides its own that it is told of: those to read, and the one it may change too.</summary>
     public IReadOnlyList<string> Others => new[] { Read, Beside, Mode == AgentMode.Edit ? Also : null }.Where(x => x is { Length: > 0 }).ToList()!;
 }
@@ -294,13 +298,15 @@ public abstract class CliAgent : IAgent
         => Environment.GetFolderPath(folder) is { Length: > 0 } root ? Path.Combine([root, .. parts]) : null;
 
     /// <summary>
-    /// The prompt for an agent that takes no system prompt: a new session starts with what it should know. A session
-    /// that carries on has been told already.
+    /// The prompt for an agent that takes no system prompt: a new session starts with what it should know. One that
+    /// carries on has been told already, and hears again only how the project is worked on: that may have changed since,
+    /// and counts for every prompt. An agent's own command is left as it is.
     /// </summary>
     protected static string WithBrief(AgentRequest request, bool fresh, string? more = null)
     {
-        var brief = string.Join("\n\n", new[] { request.System, more }.Where(x => !string.IsNullOrWhiteSpace(x)));
-        return fresh && brief.Length > 0 ? $"{brief}\n\n---\n\n{request.Prompt}" : request.Prompt;
+        var brief = string.Join("\n\n", new[] { request.Told, more }.Where(x => !string.IsNullOrWhiteSpace(x)));
+        if (fresh) return brief.Length > 0 ? $"{brief}\n\n---\n\n{request.Prompt}" : request.Prompt;
+        return request.Rules is { Length: > 0 } rules && !request.Prompt.StartsWith('/') ? $"{request.Prompt}\n\n---\n\n{rules}" : request.Prompt;
     }
 
     /// <summary>A line of output as JSON; null when it isn't an object.</summary>

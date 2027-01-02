@@ -189,8 +189,7 @@ public class TaskPlanTests
         Assert.Contains($"A copy of the solution with all of it is in {heroRead}", heroBrief);
         Assert.Null(Prompts()[0].Read);   // the icon uses nothing
         Assert.Contains("- /Components/CallToAction: “Build a reusable call-to-action button component”", heroBrief);
-        Assert.All(Prompts(), r => Assert.Contains("Feature names are not folder names", r.System));
-        Assert.Contains("Feature names are not folder names", app.Agent.Requests.Last(r => r.Schema == TaskPlans.TaskPlanSchema).Prompt);
+        Assert.All(app.Agent.Requests, r => Assert.Contains("Feature names are not folder names", r.Rules));
     }
 
     [AvaloniaFact]

@@ -124,6 +124,14 @@ public interface IStartsTasks : IHook
     string? Asks(WorkTask t);
 }
 
+/// <summary>Keeps work from beginning in a project for now.</summary>
+public interface IHoldsWork : IHook
+{
+    /// <summary>Why a prompt can't be sent, or null when nothing here is against it.</summary>
+    /// <param name="t">The task it is for; null for a new one.</param>
+    Problem? Holds(Project p, WorkTask? t);
+}
+
 /// <summary>Something to say of how a feature is doing.</summary>
 /// <param name="Short">In a word or two, beside its name.</param>
 /// <param name="Text">In a sentence.</param>

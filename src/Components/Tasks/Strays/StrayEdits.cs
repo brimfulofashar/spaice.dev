@@ -49,7 +49,8 @@ public sealed class StrayEdits(AppData data, Activity activity, Notices notices,
     {
         var feature = t.Feature;
         var owners = map.OwnersOf(t.Project);
-        if (owners.Count == 0) return [];
+        // Work on main is for all of them.
+        if (t.Works || owners.Count == 0) return [];
         return Safely(() =>
         {
             var found = folder.DirtyFiles().Where(f => owners.TryGetValue(f, out var o) && o != feature && s.HasFeature(o)

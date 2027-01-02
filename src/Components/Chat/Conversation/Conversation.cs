@@ -27,8 +27,8 @@ public sealed class Conversation(AppData data, Solutions solutions, Tree tree, T
         if (tree.Node(data.U.Node) is not { } n) return "Commands work anywhere: /help lists them";
         var under = tree.Subtree(n.Id).ToHashSet(StringComparer.Ordinal);
         var tasks = data.D.Tasks.Where(x => under.Contains(x.Node)).ToList();
-        var asked = n.IsTrunk ? tasks.Count(x => x.Node == n.Id) : 0;
-        var (work, open) = (tasks.Count - asked, tasks.Count(x => !x.Done && !(n.IsTrunk && x.Node == n.Id)));
+        var asked = tasks.Count(book.IsQuestion);
+        var (work, open) = (tasks.Count - asked, tasks.Count(x => !x.Done && !book.IsQuestion(x)));
         var rejected = tasks.Count(x => x.Rejected);
         return (work == 0 ? "No tasks yet" : $"{Plural(work, "task")}, {(open > 0 ? open + " open" : rejected > 0 ? "none open" : "all done")}{(rejected > 0 ? $", {rejected} rejected" : "")}")
                + (asked > 0 ? $" · {Plural(asked, "question")}" : "")

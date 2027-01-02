@@ -137,7 +137,7 @@ public sealed class AntigravityAgent : CliAgent
             ["event"] = "user",
             ["message"] = new JsonObject
             {
-                ["content"] = fresh && command && request.System is { Length: > 0 } brief ? $"{request.Prompt}\n\n---\n\n{brief}" : WithBrief(request, fresh),
+                ["content"] = fresh && command && request.Told is { Length: > 0 } brief ? $"{request.Prompt}\n\n---\n\n{brief}" : WithBrief(request, fresh),
             },
         }.ToJsonString() + "\n";
     }

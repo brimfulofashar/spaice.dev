@@ -90,8 +90,9 @@ public sealed class PlaceCommands(AppData data, Activity activity, Solutions sol
             var mark = t.Rejected ? "×" : t.Done ? "✔" : activity.IsRunning(t.Id) || activity.IsPlanning(t.Id) ? "●" : "○";
             sb.AppendLine($"{i + 1,3} {mark} {(t.Parent is not null ? "↳ " : "")}{t.Title}{(t.Rejected ? "   (rejected)" : "")}{(t.Id == data.U.Task ? "   ← open" : "")}");
         }
-        if (n.IsTrunk && solutions.Sol(n.Project) is { } sol) sb.AppendLine("Releases: " + string.Join(", ", Safely(sol.Releases, []).Select(r => r.Name)));
-        if (tasks.Count == 0) sb.AppendLine(n.IsTrunk ? "No questions asked here yet: type one about the project. Work goes in features." : "No tasks here yet: type a prompt to start one.");
+        var asks = book.TakesQuestions(n);
+        if (asks && solutions.Sol(n.Project) is { } sol) sb.AppendLine("Releases: " + string.Join(", ", Safely(sol.Releases, []).Select(r => r.Name)));
+        if (tasks.Count == 0) sb.AppendLine(asks ? "No questions asked here yet: type one about the project. Work goes in features." : "No tasks here yet: type a prompt to start one.");
         log.Out(sb.ToString().TrimEnd());
         return Done;
     }

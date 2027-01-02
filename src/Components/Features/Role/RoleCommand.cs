@@ -22,7 +22,7 @@ public sealed class RoleCommand(Solutions solutions, Tree tree, Places places, C
     /// <summary>/feature role, agent, model, effort, purpose and note, for the feature the prompt is in.</summary>
     private async Task CmdRole(string verb, string rest)
     {
-        if (places.Here is not { IsTrunk: false } n || solutions.Proj(n.Project) is not { } p) { log.Err(places.Here is null ? "Pick a feature first: /cd <feature>" : "It holds the releases, and nobody works there: pick a feature."); return; }
+        if (places.Here is not { IsTrunk: false } n || solutions.Proj(n.Project) is not { } p) { log.Err(places.Here is null ? "Pick a feature first: /cd <feature>" : "It is the whole project, whose agent is in its settings (/project agent): pick a feature."); return; }
         var feature = n.Feature;
         var agent = Roles.AgentOf(p, feature);
         switch (verb)

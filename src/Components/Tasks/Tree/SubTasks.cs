@@ -39,7 +39,7 @@ public sealed class SubTasks(AppData data, Activity activity, Notices notices, S
         if (book.Task(parentId) is not { } parent || completing.SubTaskRefused(parent, "adding a sub-task")) return null;
         period.StretchPeriodToNow();
         var tid = NewId("t-");
-        data.D.Tasks.Add(new WorkTask { Id = tid, Node = parent.Node, Parent = parent.Id, Title = title, Time = Now });
+        data.D.Tasks.Add(new WorkTask { Id = tid, Node = parent.Node, Parent = parent.Id, Title = title, Time = Now, Works = parent.Works });
         go.SelectTask(tid);
         return tid;
     }

@@ -120,7 +120,7 @@ public sealed partial class Solution : IWorkFolder
         if (had is not null && had.Split('\n').Any(l => l.Trim() is ".cg" or ".cg/" or "/.cg" or "/.cg/")) return;
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);
         // ChangeGraph writes a first .gitignore only where there is none, so its lines go along.
-        if (had is null && git is null) had = "bin/\nobj/\nnode_modules/\n.vs/\n.idea/\n";
+        if (had is null && git is null) had = Repository.FirstIgnores;
         File.WriteAllText(file, had + (had is { Length: > 0 } && !had.EndsWith('\n') ? "\n" : "") + EarlierFolder + "/\n");
     }
 

@@ -3,6 +3,7 @@
 @inject CommandLog CommandLog
 @inject FeatureMap FeatureMap
 @inject Navigation Navigation
+@inject Solutions Solutions
 @inject TaskBook TaskBook
 @inject TaskChanges TaskChanges
 @inject Tree Tree
@@ -14,7 +15,7 @@
     var file = TaskChanges.History() is null ? null : Data.U.File;
 }
 <BladeFrame Data="Data" Title="Changes" MinWidth="760" Fills="@(Blades.FillingBlade == Blade.Changes)" OnClose='() => { CommandLog.Echo("/close changes"); if (Data.U.Task is null) Navigation.SelectFile(null); else Navigation.SelectTask(null); }'
-            Sub="@(T is null ? N is null ? null : (N.IsTrunk ? "Files that belong to no feature" : "Files of " + N.Name + (Tree.Kids(N.Id).Any() ? " and below" : "")) + (file is not null ? " · " + file : "") : "Changed by " + T.Title + (TaskBook.TaskSubtree(T.Id).Count > 1 ? " and its sub-tasks" : "") + (file is not null ? " · " + file : ""))">
+            Sub="@(T is null ? N is null ? null : (N.IsTrunk && Ways.Of(Solutions.Proj(N.Project)).HasFeatures ? "Files that belong to no feature" : "Files of " + N.Name + (Tree.Kids(N.Id).Any() ? " and below" : "")) + (file is not null ? " · " + file : "") : "Changed by " + T.Title + (TaskBook.TaskSubtree(T.Id).Count > 1 ? " and its sub-tasks" : "") + (file is not null ? " · " + file : ""))">
     <Actions><ComponentPlace Of="Places" Name="menu" Data="Data" /></Actions>
     <ChildContent>
         @if (T is null && N is null)

@@ -10,7 +10,7 @@ namespace spaice.dev.Tasks;
 /// exploring the solution again. The parts of spaice each tell what they know: see <see cref="IBriefs"/>.
 /// </summary>
 [Part]
-public sealed class Briefs(TaskBook book, Hooks hooks) : IBriefs
+public sealed class Briefs(TaskBook book, Solutions solutions, Hooks hooks) : IBriefs
 {
     /// <summary>How long a brief may be: some agents get it on their command line.</summary>
     public const int BriefLimit = 16_000;
@@ -42,7 +42,7 @@ public sealed class Briefs(TaskBook book, Hooks hooks) : IBriefs
     IEnumerable<BriefSection> IBriefs.Brief(WorkTask t, string? copy)
     {
         var (about, name) = (About(t), t.Unnamed ? TaskNames.Ask : null);
-        return [new(0, _ => about), new(1, _ => name), new(10, _ => Rules.LayoutRule), new(20, _ => "Keep replies short: a sentence or two on what you changed, or one short question if you need an answer. " +
+        return [new(0, _ => about), new(1, _ => name), new(20, _ => "Keep replies short: a sentence or two on what you changed, or one short question if you need an answer. " +
                                                                                     "Don't narrate what you are about to do or what you read, and don't repeat the request."), new(21, _ => Testing)];
     }
 
@@ -54,7 +54,9 @@ public sealed class Briefs(TaskBook book, Hooks hooks) : IBriefs
     private string About(WorkTask t)
     {
         var top = new StringBuilder();
-        top.AppendLine($"You are working on the task “{t.Title}” in the feature /{t.Feature} of this solution. The folder holds that feature's own files, on the solution's original code."
+        top.AppendLine((t.Works || !Ways.Of(solutions.Proj(t.Project)).HasFeatures
+                           ? $"You are working on the task “{t.Title}” of this solution, on its branch {t.Feature}. The folder holds the files of that branch."
+                           : $"You are working on the task “{t.Title}” in the feature /{t.Feature} of this solution. The folder holds that feature's own files, on the solution's original code.")
                        + (t.Own ? " It is a copy for this task alone: work only in it. Other tasks may be at work in copies of their own, and what each did is put together when it is recorded." : ""));
         if (t.Parent is not null && book.Task(t.Parent) is { } parent) top.AppendLine($"It is a sub-task of “{parent.Title}”.");
         return top.ToString();

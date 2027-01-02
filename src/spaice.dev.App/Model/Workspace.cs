@@ -24,6 +24,10 @@ public sealed class Project
     [JsonPropertyName("folder")] public string Folder { get; set; } = "";
     /// <summary>The GitHub (or other git) repository the solution is shared through, as ChangeGraph's remote "origin".</summary>
     [JsonPropertyName("remote")] public string? Remote { get; set; }
+    /// <summary>How it is worked on, by the id of one of <see cref="Ways"/>; null for a project opened before there was a choice.</summary>
+    [JsonPropertyName("way")] public string? Way { get; set; }
+    /// <summary>The task that moves its code into a folder for each feature, or "done" once there is nothing to move; null when that wasn't decided (see the feature Projects.Arranging).</summary>
+    [JsonPropertyName("arranged")] public string? Arranged { get; set; }
     /// <summary>Shell commands the agent may run in this solution, such as "dotnet build" (each allows that command with any arguments).</summary>
     [JsonPropertyName("cmds")] public List<string> Commands { get; set; } = [];
     /// <summary>Files and folders git ignores that each task's folder gets a copy of, such as ".env": a new folder has only what is recorded.</summary>
@@ -216,6 +220,8 @@ public sealed class WorkTask
     /// an agent finds a conversation again only in the folder it was held in.
     /// </summary>
     [JsonPropertyName("own")] public bool Own { get; set; }
+    /// <summary>For a task on the trunk: whether it changes the code there. Without, it is a question.</summary>
+    [JsonPropertyName("works")] public bool Works { get; set; }
     /// <summary>The commit of its feature that its folder's edits are made on; null while it has no folder.</summary>
     [JsonPropertyName("base")] public string? Base { get; set; }
     /// <summary>Whether its folder had edits not recorded yet when it was last looked at.</summary>

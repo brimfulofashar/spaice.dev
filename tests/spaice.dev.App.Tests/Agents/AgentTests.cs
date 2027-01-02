@@ -44,6 +44,10 @@ public class AgentTests
             CodexAgent.InputFor(Edit(null, "You are working on…", "dotnet build", " npm test ", "")));
         Assert.Contains("Run no commands other than those that only read files.", CodexAgent.InputFor(Edit()));
         Assert.Equal("Add a banner", CodexAgent.InputFor(Edit("t-1", "You are working on…", "dotnet build")));
+        // How the project is worked on is said with every prompt: it may have changed since. An agent's own command stays one.
+        Assert.Equal("Add a banner\n\n---\n\nKeep it simple.", CodexAgent.InputFor(Edit("t-1", "You are working on…", "dotnet build") with { Rules = "Keep it simple." }));
+        Assert.Equal("/status", CodexAgent.InputFor(Edit("t-1") with { Prompt = "/status", Rules = "Keep it simple." }));
+        Assert.StartsWith("You are working on…\n\nKeep it simple.\n\n", CodexAgent.InputFor(Edit(null, "You are working on…", "dotnet build") with { Rules = "Keep it simple." }));
     }
 
     [Fact]

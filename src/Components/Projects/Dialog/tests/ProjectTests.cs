@@ -1,3 +1,4 @@
+using spaice.dev.App.Model;
 using spaice.dev.App.Agents;
 using spaice.dev.App.Base;
 using spaice.dev.Projects;
@@ -48,7 +49,7 @@ public class ProjectTests
         Assert.True(Directory.Exists(folder));
         Assert.False(Directory.Exists(Path.Combine(folder, ".git")));
         app.Pump();
-        Assert.NotEmpty(app.Texts($"Bakery starts in {folder}, with a git repository that ChangeGraph records its features in. Each feature branches off the project as it starts; main holds its releases."));
+        Assert.NotEmpty(app.Texts($"Bakery starts in {folder}, with a git repository that ChangeGraph records its features in. Each feature branches off the project as it starts; main holds its releases. Agents build it the way spaice is built: each feature in a folder of its own that depends on the others as little as it can, kept simple (KISS, DRY, SOLID, YAGNI). Its settings can change that."));
         app.Click(app.ButtonWithText("Back"));
         Assert.False(Directory.Exists(folder));
 
@@ -60,7 +61,7 @@ public class ProjectTests
         Assert.Equal(folder, app.Agent.Requests.Last().Folder);   // it planned in the new folder
         app.Wait(app.Store.ProjectForms.CreateProject(withPlan: true));
         var p = Assert.Single(app.Store.Data.D.Projects);
-        Assert.Equal(("Bakery", folder), (p.Name, p.Folder));
+        Assert.Equal(("Bakery", folder, Ways.LikeSpaice), (p.Name, p.Folder, Ways.Of(p)));   // a new project isn't asked about
         Assert.True(Directory.Exists(Path.Combine(folder, ".git", "cg")));
         Assert.Contains("main", app.Store.Solutions.Sol(p.Id)!.Features().Select(x => x.Name));
         Assert.True(app.Store.Notices.Problem is { Good: true }, app.Store.Notices.Problem?.Text);
@@ -94,6 +95,16 @@ public class ProjectTests
         app.Store.ProjectForms.PickedFolder(app.Folder);
         app.Click(dialog.GetVisualDescendants().OfType<Button>().First(b => b.Classes.Contains("primary")));   // the dialog's Open
 
+        // What becomes of the code there is the user's to say: nothing is picked for them.
+        Assert.Equal(("way", null), (app.Store.ProjectForms.PForm?.Step, app.Store.ProjectForms.PForm?.Way));
+        app.Pump();
+        Assert.NotEmpty(app.Texts("How do you want to work on site?"));
+        Assert.False(app.ButtonWithText("Next").IsEnabled);
+        app.Screenshot("00-way");
+        app.Click(app.Named("Feature branches for new work"));
+        app.Pump();
+        app.Click(app.ButtonWithText("Next"));
+
         // No repository yet: describe the project, or create it without features. Nothing is created until then.
         Assert.Equal("describe", app.Store.ProjectForms.PForm?.Step);
         Assert.False(Directory.Exists(Path.Combine(app.Folder, ".git")));
@@ -105,7 +116,7 @@ public class ProjectTests
         Assert.Null(app.Store.ProjectForms.PForm);
         Assert.True(Directory.Exists(Path.Combine(app.Folder, ".git", "cg")));
         var p = app.Store.Data.D.Projects.Single();
-        Assert.Equal("site", p.Name);
+        Assert.Equal(("site", "new"), (p.Name, p.Way));
         Assert.Equal(p.Id, app.Store.Data.U.Project);
         // main, which holds the releases, is the root of the tree.
         Assert.Equal(["main"], app.Store.Solutions.Sol(p.Id)!.Features().Select(f => f.Name));
@@ -130,6 +141,7 @@ public class ProjectTests
         app.Store.ProjectForms.BeginProjectForm("open");
         app.Store.ProjectForms.PickedFolder(app.Folder);
         app.Store.ProjectForms.SaveProjectForm();
+        app.Store.ProjectForms.ChooseWay(Ways.NewFeatures);
         app.Store.ProjectForms.PForm!.Description = "An online bakery: customers order breads and cakes and pay by card.";
         app.Pump();
         app.Screenshot("14-describe");
@@ -190,6 +202,7 @@ public class ProjectTests
         app.Store.ProjectForms.BeginProjectForm("open");
         app.Store.ProjectForms.PickedFolder(app.Folder);
         app.Store.ProjectForms.SaveProjectForm();
+        app.Store.ProjectForms.ChooseWay(Ways.NewFeatures);
         app.Store.ProjectForms.PForm!.Description = "A shop.";
         app.Wait(app.Store.Mapping.PlanFeatures());
 

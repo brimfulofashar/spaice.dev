@@ -84,6 +84,7 @@ public sealed class FeatureCommands(AppData data, Notices notices, Solutions sol
     private Task CmdAssign(string args)
     {
         if (data.U.Project is not { } pid || solutions.Sol(pid) is not { } s) { log.Err("Pick a project first: /cd <project>:"); return Done; }
+        if (!Ways.Of(solutions.Proj(pid)).HasFeatures) { log.Err(Ways.NoFeatures); return Done; }
         var words = PlainCommand.Split(args);
         if (words.Count == 0)
         {

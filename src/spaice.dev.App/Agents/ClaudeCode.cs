@@ -72,7 +72,7 @@ public sealed class ClaudeCodeAgent : CliAgent
         if (request.Others.Count > 0) args.AddRange(["--add-dir", .. request.Others]);
         if (request.Model is { Length: > 0 } model) args.AddRange(["--model", model]);
         if (request.Effort is { Length: > 0 } effort) args.AddRange(["--effort", effort]);
-        if (request.System is { Length: > 0 } system) args.AddRange(["--append-system-prompt", system]);
+        if (request.Told is { Length: > 0 } system) args.AddRange(["--append-system-prompt", system]);
         if (request.Schema is { Length: > 0 } schema) args.AddRange(["--json-schema", schema]);
         if (request.Session is { Length: > 0 } session)
         {

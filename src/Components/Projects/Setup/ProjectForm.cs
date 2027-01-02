@@ -53,10 +53,13 @@ public sealed class ProjectForm
     public Lemonade LookedAt { get; set; } = Lemonade.Here;
 
     /// <summary>
-    /// "details" (folder, name, repository, agent, commands); for a project with no features yet, or to plan more,
-    /// "describe" (what the project is, to plan its features) and then "review" (the agent's proposed features).
+    /// "details" (folder, name, repository, agent, commands); for a project that is there already, "way" (how it is to be
+    /// worked on); for one with no features yet, or to plan more, "describe" (what the project is, to plan its features) and
+    /// then "review" (the agent's proposed features).
     /// </summary>
     public string Step { get; set; } = "details";
+    /// <summary>How the project is to be worked on; null until the user has chosen.</summary>
+    public WayOfWork? Way { get; set; }
     /// <summary>What the user says the project is, for the agent to plan its first features.</summary>
     public string Description { get; set; } = "";
     /// <summary>The features the agent proposed, in tree order.</summary>

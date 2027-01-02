@@ -17,14 +17,14 @@ public sealed class ProjectCommands(AppData data, Solutions solutions, CommandLo
 {
     public IEnumerable<SpaiceCommand> Commands =>
     [
-        new(120, "project", "[<what> …]", "Show the project. new <name> [in <folder>], open <folder>, clone <url> <folder>, settings, rename <name>, remote <url | none>, agent <claude | codex | antigravity | local>, model <name | default>, effort <level | default>, server <address | usual> (where Lemonade runs local models, for all projects), allow|deny <command>, copy [not] <file> (into each task's folder, for one git ignores), prepare [not] <command> (run in each new one), check [not] <command> (what /test, /check and /build run; found takes those the project's files suggest), plan [<text>] (plan features for it), start [main] (where features start), remove; while adding or planning: describe <text>, suggest, keep|drop <feature>, move <feature> under|before|after <feature>, create [bare], back, cancel", CmdProject, Options),
+        new(120, "project", "[<what> …]", "Show the project. new <name> [in <folder>], open <folder>, clone <url> <folder>, settings, rename <name>, remote <url | none>, agent <claude | codex | antigravity | local>, model <name | default>, effort <level | default>, way <as-is | new | spaice> (how it is worked on: as it is without feature branches, with features for new work, or the way spaice is built), server <address | usual> (where Lemonade runs local models, for all projects), allow|deny <command>, copy [not] <file> (into each task's folder, for one git ignores), prepare [not] <command> (run in each new one), check [not] <command> (what /test, /check and /build run; found takes those the project's files suggest), plan [<text>] (plan features for it), start [main] (where features start), remove; while adding or planning: describe <text>, suggest, keep|drop <feature>, move <feature> under|before|after <feature>, create [bare], back, cancel", CmdProject, Options),
     ];
 
     /// <summary>What can follow /project.</summary>
     private IEnumerable<string> Options(string typed)
     {
         var agent = Roles.AgentOf(solutions.Proj(data.U.Project));
-        return ["new ", "open ", "clone ", "settings", "rename ", "remote ", .. AgentCatalog.All.Select(a => "agent " + a.Id), "model default", .. agent.Models.Select(m => "model " + m), "server ", "server usual",
+        return ["new ", "open ", "clone ", "settings", "rename ", "remote ", .. AgentCatalog.All.Select(a => "agent " + a.Id), "model default", .. agent.Models.Select(m => "model " + m), .. Ways.All.Select(x => "way " + x.Id), "server ", "server usual",
             "effort default", .. agent.Efforts.Select(x => "effort " + x), "allow ", "deny ", "copy ", "copy not ", "prepare ", "prepare not ", "check ", "check found", "check not ", "remove", "plan", "start", "start main",
             "describe ", "suggest", .. dialog.Planned(typed), "create", "create bare", "back", "cancel"];
     }
@@ -42,8 +42,8 @@ public sealed class ProjectCommands(AppData data, Solutions solutions, CommandLo
         }
         else if (verb == "") Show(p);
         else if (verb == "start") Start(rest);
-        else if (verb is not ("settings" or "rename" or "remote" or "agent" or "model" or "effort" or "allow" or "deny" or "copy" or "prepare" or "check" or "remove"))
-            log.Err("/project [new | open | clone | settings | rename | remote | agent | model | effort | server | allow | deny | remove | plan | start | describe | suggest | keep | drop | move | create | back | cancel]");
+        else if (verb is not ("settings" or "rename" or "remote" or "way" or "agent" or "model" or "effort" or "allow" or "deny" or "copy" or "prepare" or "check" or "remove"))
+            log.Err("/project [new | open | clone | settings | rename | remote | way | agent | model | effort | server | allow | deny | remove | plan | start | describe | suggest | keep | drop | move | create | back | cancel]");
         else if (p is null) log.Err("Pick a project first.");
         else if (verb == "check" && rest.Equals("found", StringComparison.OrdinalIgnoreCase)) return CheckFound(p);
         else Change(p, verb, rest);
@@ -64,6 +64,9 @@ public sealed class ProjectCommands(AppData data, Solutions solutions, CommandLo
             case "remote":
                 Remote(p, rest);
                 return;
+            case "way":
+                Way(p, rest);
+                return;
             case "allow" or "deny":
                 Allow(p, verb, rest);
                 return;
@@ -81,7 +84,7 @@ public sealed class ProjectCommands(AppData data, Solutions solutions, CommandLo
     {
         if (forms.PForm is { } open) { log.Out(ProjectDialogCommands.Status(open)); return; }
         if (p is null) { log.Out(data.D.Projects.Count == 0 ? "No projects yet: /project new <name>, /project open <folder> or /project clone <url> <folder>." : "No project is picked: /cd <project>:"); return; }
-        log.Out($"{p.Name}:  {p.Folder}\nGitHub: {p.Remote ?? "none (/project remote <url>)"}\nAgent: {Roles.AgentLine(p)}{(Roles.AgentOf(p).Server is null ? "" : $"\nLocal model's address: {Lemonade.Here.Shown}")}\nAllowed commands: " + (p.Commands.Count > 0 ? string.Join(", ", p.Commands) : "none (/project allow <command>)")
+        log.Out($"{p.Name}:  {p.Folder}\nGitHub: {p.Remote ?? "none (/project remote <url>)"}\nAgent: {Roles.AgentLine(p)}{(Roles.AgentOf(p).Server is null ? "" : $"\nLocal model's address: {Lemonade.Here.Shown}")}\nWorked on: {Ways.Of(p).Name} (/project way)\nAllowed commands: " + (p.Commands.Count > 0 ? string.Join(", ", p.Commands) : "none (/project allow <command>)")
             + (p.Copies.Count > 0 ? "\nCopied to each task's folder: " + string.Join(", ", p.Copies) : "") + (p.Prepare.Count > 0 ? "\nRun in each task's new folder: " + string.Join(", ", p.Prepare) : "")
             + (p.Checks.Count > 0 ? "\nBuilt and tested with: " + string.Join(", ", p.Checks) : ""));
     }
@@ -94,6 +97,18 @@ public sealed class ProjectCommands(AppData data, Solutions solutions, CommandLo
         catch (CgException ex) { log.Err(ex.Message); return; }
         p.Remote = url.Length > 0 ? url : null;
         log.Out(p.Remote is null ? "No GitHub repository now." : $"GitHub: {p.Remote}");
+    }
+
+    /// <summary>/project way: how it is worked on from now on. In the open settings, once they are saved.</summary>
+    private void Way(Project p, string rest)
+    {
+        var form = forms.PForm;
+        if (form is { Mode: not "settings" }) { log.Err("A project dialog is open: finish it first, or close it with /project cancel."); return; }
+        if (Ways.Find(rest) is not { } way) { log.Out(ProjectDialogCommands.WayList("How this project is worked on:", form?.Way ?? Ways.Of(p))); return; }
+        if (ProjectForms.CantBe(way, solutions.Sol(p.Id)) is { } not) { log.Err(not); return; }
+        if (form is not null) form.Way = way;
+        else p.Way = way.Id;
+        log.Out($"{way.Name}. {way.About}{(form is null ? " Agents are told with every prompt from now on." : "\nIt counts once the settings are saved.")}");
     }
 
     /// <summary>/project agent. While the dialog is open, it is the one being set up.</summary>
@@ -189,6 +204,7 @@ public sealed class ProjectCommands(AppData data, Solutions solutions, CommandLo
     {
         var form = forms.PForm is { Opened: not null } f ? f : null;
         if ((form?.Opened ?? solutions.Sol(data.U.Project)) is not { } s) { log.Err("Pick a project first."); return; }
+        if (form is null && !Ways.Of(solutions.Proj(data.U.Project)).HasFeatures) { log.Err(Ways.NoFeatures); return; }
         var ahead = Safely(() => s.Ahead, null);
         if (where.Length == 0)
         {

@@ -191,7 +191,7 @@ public sealed partial class LocalAgent(Lemonade server) : IAgent
         foreach (var (name, changes) in files.Others)
             sb.Append($"\n- {name}/ is another folder with a version of the files, {(changes ? "in which you make the change that was asked for elsewhere, when you are told to" : "only to be read")}. Its paths start with {name}/.");
         if (RulesOf(request.Folder) is { } rules) sb.Append("\n\nThe project's own rules for agents:\n\n").Append(rules);
-        if (request.System is { Length: > 0 } brief) sb.Append("\n\n").Append(files.Named(brief));
+        if (request.Told is { Length: > 0 } brief) sb.Append("\n\n").Append(files.Named(brief));
         return sb.ToString();
     }
 

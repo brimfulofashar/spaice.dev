@@ -12,11 +12,11 @@ public sealed class AgentTurns(AppData data, TaskBook book)
     /// <summary>What runs an agent's prompts.</summary>
     public Func<AgentInfo, IAgent> Runner { get; set; } = a => a.Create();
 
-    /// <summary>Asks an agent something in a project, with the model and effort chosen for it there, or in the feature it works in.</summary>
+    /// <summary>Asks an agent something in a project, with the model and effort chosen for it there, or in the feature it works in. It is told each time how the project is worked on.</summary>
     public Task<AgentResult> Ask(AgentInfo agent, Project p, AgentRequest request, Action<AgentEvent> onEvent, CancellationToken cancel, string? feature = null)
     {
         var setup = Roles.SetupOf(p, feature, agent);
-        return Runner(agent).RunAsync(request with { Model = setup.Model, Effort = setup.Effort, Home = data.DataFolder }, onEvent, cancel);
+        return Runner(agent).RunAsync(request with { Model = setup.Model, Effort = setup.Effort, Home = data.DataFolder, Rules = Ways.Of(p).Rules }, onEvent, cancel);
     }
 
     /// <summary>What an agent says and does while it works on a task: shown in its chat as it comes.</summary>

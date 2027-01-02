@@ -137,7 +137,7 @@ public sealed partial class HandOvers(AppData data, Activity activity, Notices n
                 "If it isn't needed or shouldn't be done that way, change nothing and say why. Your reply goes to whoever works there: say the names to use, and how." + Beside(InTheWay(t));
             yield return new(2, _ => asked, GoesOn: true);
         }
-        if (!t.Own || solutions.Proj(t.Project) is not { } p || solutions.Sol(p.Id) is not { } s) yield break;
+        if (!t.Own || t.Works || solutions.Proj(t.Project) is not { } p || !Ways.Of(p).HasFeatures || solutions.Sol(p.Id) is not { } s) yield break;
         var (feature, purposes, files) = (t.Feature, new Dictionary<string, string>(p.Purposes), p.Files.ToDictionary(x => x.Key, x => x.Value.ToList()));
         yield return new(70, _ => Safely(() => OthersFor(s, feature, purposes, files), null));
     }
