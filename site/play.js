@@ -330,6 +330,8 @@ window.plays = {};
     };
     const what = () => all.filter(f => s.ticked.has(f) || along().includes(f));
     const held = (base = s.base) => base ? all.filter(f => what().includes(f) || s.releases.find(r => r.name === base).has.includes(f)) : what();
+    /** Features that could be in it and aren't: all they build on is. */
+    const left = has => { const out = all.filter(f => { const on = [...usedBy(f, owner), above(f)].filter(Boolean); return on.length && !has.includes(f) && on.every(x => has.includes(x)); }); return out.length ? `Left out, though all ${out.length === 1 ? 'it builds' : 'they build'} on is in it: ${list(out)}.` : ''; };
     const problem = name => !name ? '' : /[^\w.-]/.test(name) ? 'Use letters, digits, - _ or .' : s.releases.some(r => r.name === name) ? `There is a release ${name} already.` : '';
     /** What a build was of. With anything else ticked or built on, it has to be built again. */
     const mix = base => held(base).join() + ' on ' + base;
@@ -344,7 +346,7 @@ window.plays = {};
       return `<div class="ship">${top}<form><input type="text" data-input="name" aria-label="Release name" placeholder="Release name, for example v2" maxlength="24" autocomplete="off" spellcheck="false" value="${esc(s.name)}">
         <label class="put">Build on <select data-input="base" aria-label="Build on"><option value="">r0, the original code</option>${s.releases.map(r => `<option value="${esc(r.name)}"${r.name === s.base ? ' selected' : ''}>${esc(r.name)}</option>`).join('')}</select></label>
         ${s.base ? `<p class="meta">Keeps everything in ${esc(s.base)}, ticked or not: ${list(s.releases.find(r => r.name === s.base).has)}.</p>` : ''}
-        <p class="meta${bad ? ' warn' : ''}">${bad || `${many(files, 'file')}, and it all fits together.`}</p>${build()}
+        <p class="meta${bad ? ' warn' : ''}">${bad || `${many(files, 'file')}, and it all fits together.`}</p>${!bad && left(held()) ? `<p class="meta">${left(held())}</p>` : ''}${build()}
         <input type="text" data-input="to" aria-label="Folder for releases" placeholder="Also into a folder (optional)" maxlength="60" autocomplete="off" spellcheck="false" value="${esc(s.to)}">
         <div class="bs">${btn('Release', `/release ${s.name}${s.base ? ' on ' + s.base : ''}${s.to ? ' to ' + s.to : ''}`, { main: true, off: !s.name || !!bad })}${btn('Cancel', '/no')}</div></form></div>`;
     };
@@ -379,7 +381,7 @@ window.plays = {};
           s.base = base ?? '';
           if (folder) s.to = folder === 'none' ? '' : folder;
           const has = held(); s.releases.push({ name, has }); s.naming = false; s.base = ''; s.name = 'v' + (s.releases.length + 1);
-          return `Released ${esc(name)}: ${list(what())} on ${base ? `${esc(base)}, with everything ${esc(base)} has.` : 'the original code. Nothing else from earlier releases is in it.'}${s.to ? ` Its files are in the folder ${esc(name)} in ${esc(s.to)}.` : ''}`;
+          return `Released ${esc(name)}: ${list(what())} on ${base ? `${esc(base)}, with everything ${esc(base)} has.` : 'the original code. Nothing else from earlier releases is in it.'}${s.to ? ` Its files are in the folder ${esc(name)} in ${esc(s.to)}.` : ''} ${left(has)}`.trim();
         }, () => ['v' + (s.releases.length + 1)]],
       },
     };

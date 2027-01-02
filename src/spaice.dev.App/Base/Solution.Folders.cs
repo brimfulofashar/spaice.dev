@@ -47,14 +47,23 @@ public sealed partial class Solution
             try { id = Named(r, task); }
             catch (CgException) { /* only the notes */ }
             var done = r.RecordElsewhere("/" + task.Feature, folder.Commit, tree, task.Title, about: Fitting(reply), task: id, by: task.By);
-            // It goes on from what the feature has now.
-            folder.Combine(done.Made, done.Together ?? done.Tip, done.Tip);
-            if (follow && done.Recorded is { Changes.Count: > 0 } && r.Store.HasHead && r.Head != task.Feature && r.DirtyFiles().Count == 0) r.Switch("/" + task.Feature);
-            return new Recorded(files, done.Recorded ?? NothingRecorded, id) { Clashing = done.Clashing };
+            var result = done.Recorded ?? NothingRecorded;
+            if (r.Store.UnfinishedWorkdir != null) result.Drift.Add(StillOpen);
+            try
+            {
+                // It goes on from what the feature has now.
+                folder.Combine(done.Made, done.Together ?? done.Tip, done.Tip);
+                if (follow && result.Changes.Count > 0 && r.Store.HasHead && r.Head != task.Feature && r.DirtyFiles().Count == 0) r.Switch("/" + task.Feature);
+            }
+            // It is recorded by now: said otherwise, it would be recorded a second time.
+            catch (Exception e) when (result.Changes.Count > 0 && e is IOException or UnauthorizedAccessException) { result.Drift.Add(StillOpen); }
+            return new Recorded(files, result, id) { Clashing = done.Clashing };
         }));
     }
 
-    private static readonly Repository.RecordResult NothingRecorded = new([], [], [], [], null, []);
+    private static Repository.RecordResult NothingRecorded => new([], [], [], [], null, []);
+
+    private const string StillOpen = "Another program has a file open, so not every file could be written yet. That goes on with the next change.";
 
     /// <summary>
     /// Moves the solution folder's edits into a task's new folder, when that has the same files to begin with. Returns the

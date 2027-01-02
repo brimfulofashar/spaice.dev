@@ -121,7 +121,7 @@ public class TogetherTests
     }
 
     [AvaloniaFact]
-    public void A_build_that_does_not_pass_does_not_stop_a_release()
+    public void A_release_that_did_not_pass_its_build_asks_first_and_can_be_made_all_the_same()
     {
         using var app = Shop();
         app.Store.Picks.ToggleCheck(app.BannerNode);
@@ -129,6 +129,21 @@ public class TogetherTests
         Says(app, "/build");
         Assert.Equal(CheckState.Failed, State(app));
         Says(app, "/release v1.0");
+        Assert.Contains($"“{Command}” doesn't pass with these features together", app.Store.Notices.Confirm!.Text);
+        Assert.Equal(["r0"], Tags(app));
+        app.Pump();
+        app.Screenshot("90-release-anyway");
+
+        // No keeps the box as it was, and the button there asks as well.
+        app.Store.Notices.Answer(false);
+        Assert.Equal("v1.0", app.Store.Releases.RForm!.Name);
+        app.Pump();
+        app.Click(app.ButtonWithText("Release"));
+        app.Pump();
+        Assert.Equal("Release anyway", app.Store.Notices.Confirm!.Verb);
+        app.Store.Notices.Answer(true);
+        app.Wait(Task.Run(() => { while (app.Store.Notices.Problem is null) Thread.Sleep(5); }));
+        app.WaitIdle();
         Assert.True(app.Store.Notices.Problem is { Good: true }, app.Store.Notices.Problem?.Text);
         Assert.Equal(["r0", "v1.0"], Tags(app).Order());
     }

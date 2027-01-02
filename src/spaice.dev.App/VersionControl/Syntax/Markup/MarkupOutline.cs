@@ -27,7 +27,9 @@ public static class MarkupOutline
         var root = new ParsedUnit { TempId = "root", Kind = "file", Name = path, StartLine = 0, EndLine = lines.Count - 1 };
         var identifiers = new List<IdentifierToken>();
         var byName = language.Embedded.Values.Distinct().ToDictionary(l => l.Name, StringComparer.Ordinal);
-        foreach (var p in file.Pieces.Where(p => p.Kind is PieceKind.Whole or PieceKind.Members && p.Text.Length > 0))
+        // Of the members the text without the markup in it, which is no code.
+        var parts = file.Pieces.Where(p => p.Kind == PieceKind.Whole).Concat(Embedded("code") is { } code ? file.Members.Select(m => new Piece(code.Name, PieceKind.Members, m.Start, m.Text)) : []);
+        foreach (var p in parts.Where(p => p.Text.Length > 0).OrderBy(p => p.Start))
         {
             if (!byName.TryGetValue(p.Language, out var inner) || !inner.HasGrammar) continue;
             var first = file.LineOf(p.Start);

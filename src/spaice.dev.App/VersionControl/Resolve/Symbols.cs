@@ -142,6 +142,9 @@ internal sealed record Ty
     public string? Name { get; init; }
     public Ty?[] Args { get; init; } = Array.Empty<Ty?>();
 
+    /// <summary>What the parts of a tuple are called, one for each of <see cref="Args"/>: null for one without a name.</summary>
+    public string?[]? Names { get; init; }
+
     /// <summary>The type itself (Order.Create), not a value of it.</summary>
     public bool Static { get; init; }
 
@@ -166,12 +169,21 @@ internal sealed record Ty
 
     public static readonly Ty Outside = new() { Name = "?" };
     public static Ty Named(string name, params Ty?[] args) => new() { Name = name, Args = args };
+    public static Ty Tuple(Ty?[] parts, string?[]? names) => new() { Name = "()", Args = parts, Names = names };
     public static Ty Is(Symbol s, bool isStatic = false) => new() { Of = new[] { s }, Static = isStatic, Exact = true };
 
     public bool InProject => Of.Length > 0 || Module != null || Namespace != null;
 
     /// <summary>Says something the resolver can follow.</summary>
     public bool Useful => InProject || Args.Any(a => a != null && a.Useful) || Result is { Useful: true };
+
+    /// <summary>Which part of a tuple has that name, or -1: Item1 is the first.</summary>
+    public int PartCalled(string name)
+    {
+        if (Name != "()" || Result != null || Of.Length > 0 || Args.Length < 2) return -1;
+        if (Names != null && Array.IndexOf(Names, name) is >= 0 and var at) return at;
+        return name.StartsWith("Item", StringComparison.Ordinal) && int.TryParse(name.AsSpan(4), out var n) && n >= 1 && n <= Args.Length ? n - 1 : -1;
+    }
 
     public Ty Vague => Exact ? this with { Exact = false } : this;
 
@@ -243,6 +255,7 @@ internal sealed record Ty
         => ReferenceEquals(a, b) || a != null && b != null && depth < 8 && a.Name == b.Name && a.Namespace == b.Namespace
             && (a.Static, a.Soft, a.Own, a.Foreign, a.Exact, a.Pointer) == (b.Static, b.Soft, b.Own, b.Foreign, b.Exact, b.Pointer)
             && a.Of.AsSpan().SequenceEqual(b.Of) && (ReferenceEquals(a.Module, b.Module) || a.Module != null && b.Module != null && a.Module.AsSpan().SequenceEqual(b.Module))
+            && (ReferenceEquals(a.Names, b.Names) || a.Names != null && b.Names != null && a.Names.AsSpan().SequenceEqual(b.Names))
             && Same(a.Result, b.Result, depth + 1) && a.Args.Length == b.Args.Length && a.Args.Zip(b.Args).All(x => Same(x.First, x.Second, depth + 1));
 
     public static Ty? Merge(Ty? a, Ty? b)

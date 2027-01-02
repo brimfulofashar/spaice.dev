@@ -102,7 +102,7 @@ Needs only the .NET 10 SDK, on any OS. ChangeGraph uses no NuGet packages and no
 
 ```sh
 dotnet build src/Tools/ChangeGraph.Cli
-dotnet run --project tests/ChangeGraph.Tests        # 168 tests, incl. randomized ones (25 of them compare with git, and are skipped without it)
+dotnet run --project tests/ChangeGraph.Tests        # 188 tests, incl. randomized ones (25 of them compare with git, and are skipped without it)
 src/Tools/ChangeGraph.Cli/demo.sh                           # walkthrough with the CLI
 ```
 
@@ -271,7 +271,8 @@ A link is *sure* only when the code says so. In C# and PHP a type of a namespace
 open is a guess, even when it is the only one with its name: `User` in a controller is far more often
 ASP.NET's. What opens a namespace is `using`, `global using`, `<Using Include>` and `<ImplicitUsings>` in the
 project file or a `Directory.Build.props`, and `_Imports.razor`. `[Name]` in C# is only linked to a class that is an
-attribute. A namespace that several languages declare means each one's own; Java, Kotlin and Scala, which
+attribute. What a library or the code itself accounts for is left alone: the parts of a tuple, a name declared in a pattern or taken
+apart, a member of a library's type, text in a page. A namespace that several languages declare means each one's own; Java, Kotlin and Scala, which
 compile together, also see each other's.
 
 Example programs, test data and copied code would only blur the picture. A line in `.gitattributes`
@@ -440,6 +441,7 @@ share of the uses the tool sees that have a sure link. The tools were only used 
 |---|---|---|---|---|---|
 | C# | ChangeGraph | 13,864 | Roslyn | 99.9% | 97.9% |
 | C# | System.CommandLine | 9,027 | Roslyn | 99.6% | 95.7% |
+| C# and Razor | spaice.dev, without ChangeGraph | 37,130 | Roslyn, with the code that Razor makes | 99.9% | 99.9% |
 | Java | Gson | 20,209 | javac | 100.0% | 97.5% |
 | Go | Go's own `go/…` packages | 50,182 | go/types | 100.0% | 98.4% |
 | Python | Click | 12,491 | Pyright | 99.6% | 96.1% |
@@ -613,10 +615,15 @@ Trial: r3 + /Banner -> 21 change(s), 6 file(s)
   languages and in every feature it knows: something new, or something that everyone has and that the other feature has changed to what is used here. A
   release looks again, so it does not matter which of the two was written first.
 - **It works one way.** Releasing `/CTA` does not take `/Banner` along.
+- **What only tests use stays where it is.** A test of `/Banner` that calls `/CTA` is no reason to release `/CTA`. The release says that those tests use
+  something it does not have. Tests are known by their place (`tests`, `__tests__`, `Shop.Tests`) and name (`cart.test.js`, `test_cart.py`, `CartTests.cs`).
+  `cg feature export` has what they use, so that they can be run there.
 - **A link is about the code, not about one version of it.** What comes along is the whole branch as it is at that moment, with what it needs in turn. The
   release then says which commit of each feature it was made from.
 - **`cg feature needs`** lists what a feature uses of others, what has changed there since, and what comes along. When `/CTA` gives `Show()` another
   parameter, whoever records that is told that `/Banner` calls it without; `/Banner` gets a notice, and `cg feature check` and releases say it, too.
+- **A guess is looked at twice.** What a name means can depend on a third feature: one has the cart, another what is in it. So what is not certain is
+  looked at again with all that the feature needs there, and only what is open then is told.
 - **Only what is certain is linked.** For a name that may be something else, and for a class that two features each have, `cg` says so and you decide:
   `cg feature depend /CTA`. That also is the way to say it where the code does not show it, as with a route or a table named in a text. `cg deps require` does
   the same for one method or file, `cg deps deny` says that a link is wrong, and `cg feature undepend` takes back what you declared.

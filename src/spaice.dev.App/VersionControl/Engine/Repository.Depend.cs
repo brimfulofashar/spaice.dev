@@ -26,7 +26,7 @@ public sealed partial class Repository
     private sealed record Reach(List<FeatureNeed> Needs, List<string> Doubts);
 
     /// <summary>One use of something that a feature does not have itself.</summary>
-    private sealed record Use(string From, string FromName, string At, string To, string ToName, string Kind, string Name, string? Seen, string On, bool Sure);
+    private sealed record Use(string From, string FromName, string At, string To, string ToName, string Kind, string Name, string? Seen, string On, bool Sure, bool Test);
 
     /// <summary>
     /// What a feature's own code uses that only other features have, worked out from the code as it is now. What is known
@@ -41,10 +41,44 @@ public sealed partial class Repository
         return _reach.TryGetValue(at, out var known) ? known : _reach[at] = LookAround(f, null);
     }
 
+    /// <summary>How many versions of the whole code are read side by side: each is all of it in memory.</summary>
+    private const int AtOnce = 4;
+
     private readonly Dictionary<string, Reach> _reach = new(StringComparer.Ordinal);
+
+    // ---- what was read ----
+
+    private Resolve.CodeCache? _code;
+    private int _codeKept;
+    private readonly Dictionary<string, List<string>> _inRelease = new(StringComparer.Ordinal);
+
+    /// <summary>What a release holds. Read once while many features are looked at: most begin at the same one.</summary>
+    private List<string> ChangesIn(string release)
+        => _codeKept == 0 ? Store.GetRelease(release).ChangeSet : _inRelease.TryGetValue(release, out var had) ? had : _inRelease[release] = Store.GetRelease(release).ChangeSet;
+
+    /// <summary>How files split into units and tokens.</summary>
+    private Resolve.CodeCache Code => _code ?? SnapshotCache.CodeOf(Store, Languages);
+
+    /// <summary>Keeps every file that is read until it is disposed: for what looks at the code of many features, which have most files in common.</summary>
+    private CodeKept KeepCode()
+    {
+        if (_codeKept++ == 0) _code = SnapshotCache.CodeOf(Store, Languages);
+        return new CodeKept(this);
+    }
+
+    private readonly struct CodeKept(Repository repo) : IDisposable
+    {
+        public void Dispose()
+        {
+            if (--repo._codeKept > 0) return;
+            repo._code = null;
+            repo._inRelease.Clear();
+        }
+    }
 
     private Reach LookAround(Feature f, HashSet<string>? written)
     {
+        using var _ = KeepCode();
         var have = FullSet(f);
         var here = _materializer.Build(have);
         var own = f.Changes.Where(Store.HasChange).Select(Store.GetChange).ToList();
@@ -74,14 +108,21 @@ public sealed partial class Repository
             });
         }
         var near = said.Count == 0 ? [] : others.Where(Near).ToList();
-        if (near.Count > 3)
+        // What was worked out before from the same code still holds.
+        var looked = near;
+        if (written == null && ReachPath(f, looked, f.Needs) is { } place && KeptReach(place) is { } kept) return kept;
+        var groups = Apart(near, have, here, Says);
+        if (groups.Count > AtOnce)
         {
             // All at once first: most of them only have something that is called the same.
-            var some = Across(f, here, mine, near.SelectMany(FullSet).ToHashSet(), rough: true).Select(u => u.On).ToHashSet();
+            var some = Across(f, here, mine, [near], false).Select(u => u.On).ToHashSet();
             near = near.Where(o => some.Contains(o.Name)).ToList();
+            groups = Apart(near, have, here, Says);
         }
-        // Each by itself: two others that both have a class of that name would make either one doubtful.
-        var uses = near.SelectMany(o => Across(f, here, mine, FullSet(o)).Where(u => u.On == o.Name)).ToList();
+        var places = near.Select((o, i) => (o.Name, i)).ToDictionary(x => x.Name, x => x.i, StringComparer.Ordinal);
+        var uses = Across(f, here, mine, groups, true);
+        if (uses.Any(u => !u.Sure)) uses = LookAgain(f, here, mine, uses, some => Apart(some, have, here, Says));
+        uses = uses.OrderBy(u => places.GetValueOrDefault(u.On, near.Count)).ToList();
 
         var needs = f.Needs.Where(n => n.Declared).ToDictionary(n => n.On, n => new FeatureNeed { On = n.On, Declared = true }, StringComparer.Ordinal);
         var doubts = new List<string>();
@@ -100,9 +141,9 @@ public sealed partial class Repository
                 }
                 on = known;
             }
-            foreach (var u in same.Where(u => u.On == on[0])) Link(u.On, u.From, u.FromName, u.To, u.ToName, LinkBasis.Resolved, u.Seen);
+            foreach (var u in same.Where(u => u.On == on[0])) Link(u.On, u.From, u.FromName, u.To, u.ToName, LinkBasis.Resolved, u.Seen, u.Test);
         }
-        foreach (var u in uses.Where(u => !u.Sure && !needs.ContainsKey(u.On)).DistinctBy(u => (u.On, u.From)).Take(5))
+        foreach (var u in uses.Where(u => u is { Sure: false, Test: false } && needs.GetValueOrDefault(u.On) is null or { OnlyTests: true }).DistinctBy(u => (u.On, u.From)).Take(5))
             doubts.Add($"{u.FromName} ({u.At}) may use {u.Kind} {u.ToName} of '/{u.On}'; if it does: cg feature depend /{u.On}");
 
         // What somebody said it needs although its code does not show it.
@@ -115,17 +156,104 @@ public sealed partial class Repository
             foreach (var l in n.Links.Where(l => !Knows(n.On, l) && here.Units.ContainsKey(here.Resolve(l.From)) && written?.Contains(here.Resolve(l.From)) != true && !here.Units.ContainsKey(here.Resolve(l.To))))
                 if (!Store.HasFeature(n.On) || _materializer.Build(FullSet(Store.GetFeature(n.On))) is var there && !there.Units.ContainsKey(there.Resolve(l.To))) At(n.On).Links.Add(l);
         foreach (var n in needs.Values) n.Links = n.Links.OrderBy(l => l.FromName, StringComparer.Ordinal).ThenBy(l => l.ToName, StringComparer.Ordinal).ThenBy(l => l.To, StringComparer.Ordinal).ToList();
-        return new Reach(needs.Values.OrderBy(n => n.On, StringComparer.Ordinal).ToList(), doubts);
+        var reach = new Reach(needs.Values.OrderBy(n => n.On, StringComparer.Ordinal).ToList(), doubts);
+        if (written == null) Keep(ReachPath(f, looked, f.Needs), reach);
+        // For the next time, when these are what it is known to need.
+        Keep(ReachPath(f, looked, reach.Needs), reach);
+        return reach;
 
         FeatureNeed At(string on) => needs.TryGetValue(on, out var n) ? n : needs[on] = new FeatureNeed { On = on };
         bool Knows(string on, FeatureLink l) => needs.TryGetValue(on, out var n) && n.Links.Any(x => x.From == l.From && x.To == l.To);
-        void Link(string on, string from, string fromName, string to, string toName, LinkBasis basis, string? seen)
+        void Link(string on, string from, string fromName, string to, string toName, LinkBasis basis, string? seen, bool test = false)
         {
             var need = At(on);
             if (need.Links.Any(l => l.From == from && l.To == to)) return;
             var before = written?.Contains(from) == true ? null : f.Needs.FirstOrDefault(n => n.On == on)?.Links.FirstOrDefault(l => l.From == from && l.To == to)?.Seen;
-            need.Links.Add(new FeatureLink { From = from, FromName = fromName, To = to, ToName = toName, Basis = basis, Seen = before != null && Store.HasChange(before) ? before : seen });
+            need.Links.Add(new FeatureLink { From = from, FromName = fromName, To = to, ToName = toName, Basis = basis, Seen = before != null && Store.HasChange(before) ? before : seen, Test = test });
         }
+    }
+
+    /// <summary>
+    /// What a name means can depend on a third feature: cart.Last().Pay() on one that has the cart, and one that has what is
+    /// in it. So what was a guess is looked at once more with all that the feature needs there, which makes most of them
+    /// certain, one way or the other.
+    /// </summary>
+    private List<Use> LookAgain(Feature f, Snapshot here, HashSet<string> mine, List<Use> uses, Func<List<Feature>, List<List<Feature>>> apart)
+    {
+        var needed = WithNeeds(uses.Where(u => u.Sure).Select(u => u.On).Concat(f.Needs.Select(n => n.On)), f.Name);
+        if (needed.Count == 0) return uses;
+        var groups = apart(uses.Where(u => !u.Sure).Select(u => u.On).Distinct().Select(Store.GetFeature).ToList()).Select(g => needed.Where(o => g.TrueForAll(x => x.Name != o.Name)).Concat(g).ToList()).ToList();
+        var asked = uses.Where(u => !u.Sure).Select(u => (u.From, u.To)).ToHashSet();
+        var seen = Across(f, here, mine, groups, true).Where(u => asked.Contains((u.From, u.To))).GroupBy(u => (u.From, u.To)).Select(g => g.OrderByDescending(u => u.Sure).First());
+        return uses.Where(u => u.Sure).Concat(seen).ToList();
+    }
+
+    /// <summary>These features and all that they are known to need, without the one that asks.</summary>
+    private List<Feature> WithNeeds(IEnumerable<string> names, string besides)
+    {
+        var all = new Dictionary<string, Feature>(StringComparer.Ordinal);
+        var next = new Stack<string>(names);
+        while (next.TryPop(out var name))
+            if (name != besides && !all.ContainsKey(name) && Store.HasFeature(name)) foreach (var n in (all[name] = Store.GetFeature(name)).Needs) next.Push(n.On);
+        return all.Values.ToList();
+    }
+
+    /// <summary>
+    /// Names what the needs of a feature are worked out from: its own code, that of the features which may have what it uses
+    /// with what those need, and what people said about it. Null when that can't be told from these.
+    /// </summary>
+    private string? ReachPath(Feature f, List<Feature> near, List<FeatureNeed> needs)
+    {
+        if (InForce().Any(d => d.Kind == DecisionKind.Needs)) return null;
+        var from = near.Concat(WithNeeds(near.Select(o => o.Name).Concat(needs.Select(n => n.On)), f.Name)).Concat(Store.AllFeatures().Where(o => o.Pulls.Count > 0)).Concat(Ancestry(f))
+            .DistinctBy(o => o.Name).OrderBy(o => o.Name, StringComparer.Ordinal).Select(o => o.Name + " " + SnapshotCache.KeyOf(FullSet(o)));
+        var key = string.Join('\n', from.Prepend(f.Name + " " + SnapshotCache.KeyOf(FullSet(f)))) + Json.Serialize(needs) + Json.Serialize(Store.GetDecisions().Known) + string.Join(' ', Store.Resolutions().Select(r => r.Id));
+        return Path.Combine(Store.CacheDir, SnapshotCache.VersionOf(Languages), "needs", Hashing.Sha256(key)[..32] + ".json");
+    }
+
+    private static Reach? KeptReach(string path)
+    {
+        try { return File.Exists(path) ? Json.Read<Reach>(path) : null; }
+        catch (Exception e) when (e is CgException or IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    private static void Keep(string? path, Reach reach)
+    {
+        if (path == null) return;
+        try
+        {
+            Json.Write(path, reach);
+            foreach (var old in Directory.GetFiles(Path.GetDirectoryName(path)!).OrderByDescending(File.GetLastWriteTimeUtc).Skip(1000)) File.Delete(old);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* it only saves time */ }
+    }
+
+    /// <summary>
+    /// Shares features out so that those in one group can be looked at together: two that both have a class of the same name
+    /// would make either one doubtful, and of two that changed the same thing only the later would be seen.
+    /// </summary>
+    /// <param name="says">Whether the code that is looked at says a name: others make nothing doubtful.</param>
+    private List<List<Feature>> Apart(List<Feature> features, HashSet<string> have, Snapshot here, Func<string, bool> says)
+    {
+        var groups = new List<(List<Feature> Features, Dictionary<string, string> Has)>();
+        foreach (var o in features)
+        {
+            var ops = FullSet(o).Where(c => !have.Contains(c) && Store.HasChange(c)).Order(StringComparer.Ordinal).SelectMany(c => Store.GetChange(c).Ops.Select(p => (Change: c, Op: p))).ToList();
+            static bool IsSpace(Op p) => p.UnitKind is "namespace" or "package" or "module";
+            var made = ops.Where(x => x.Op.Kind == OpKind.UnitAdd && !IsSpace(x.Op)).Select(x => x.Op.Unit).ToHashSet(StringComparer.Ordinal);
+            var has = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            void Add(string key, string what) => has[key] = has.TryGetValue(key, out var more) ? more + " " + what : what;
+            foreach (var (change, p) in ops)
+                if (p.Kind == OpKind.UnitAdd && !IsSpace(p) && p.Name != null && (p.Parent == null || !made.Contains(p.Parent)) && says(p.Name)) Add("name " + p.Name, p.Unit);
+                else if (p.Kind == OpKind.Rename && p.Name != null) { Add("name " + p.Name, p.Unit); Add("unit " + here.Resolve(p.Unit), change); }
+                else if (p.Kind is OpKind.Edit or OpKind.UnitRemove or OpKind.Move && !p.Placement && here.Units.ContainsKey(here.Resolve(p.Unit))) Add("unit " + here.Resolve(p.Unit), change);
+                else if (p.Kind is OpKind.FileAdd or OpKind.FileRemove) Add("file " + p.Path, p.Unit);
+            var group = groups.Find(g => has.All(x => !g.Has.TryGetValue(x.Key, out var other) || other == x.Value));
+            if (group.Features == null) groups.Add(group = ([], new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)));
+            group.Features.Add(o);
+            foreach (var (key, what) in has) group.Has[key] = what;
+        }
+        return groups.Select(g => g.Features).ToList();
     }
 
     private static IEnumerable<string> WordsIn(string text)
@@ -143,17 +271,30 @@ public sealed partial class Repository
     /// What some of a feature's code uses once other changes are there as well, and what is not among its own: things that others
     /// made, and things it has itself that only fit its code as others have changed them.
     /// </summary>
-    /// <param name="rough">Only to see which features are worth a closer look: may name too many.</param>
-    private List<Use> Across(Feature f, Snapshot here, HashSet<string> mine, HashSet<string> more, bool rough = false)
+    /// <param name="groups">The others: those of a group are there at the same time.</param>
+    /// <param name="exact">Compares with the feature's code without them as well; if not, it is only to see which are worth a closer look, and may name too many.</param>
+    private List<Use> Across(Feature f, Snapshot here, HashSet<string> mine, List<List<Feature>> groups, bool exact)
     {
-        more.UnionWith(here.ChangeSet);
-        var all = _materializer.Combine(more);
+        if (groups.Count == 0) return [];
+        var versions = groups.Select(g => _materializer.Combine(g.SelectMany(FullSet).Concat(here.ChangeSet).ToHashSet())).ToList();
+        if (exact) versions.Add(here);
+        var views = new CodeView[versions.Count];
+        var code = Code;
+        Parallel.For(0, views.Length, new ParallelOptions { MaxDegreeOfParallelism = AtOnce }, i =>
+        {
+            var files = mine.Select(u => versions[i].Units.GetValueOrDefault(versions[i].Resolve(u))?.Path).OfType<string>().ToHashSet(StringComparer.Ordinal);
+            views[i] = CodeView.Read([(null, versions[i])], (new HashSet<string>(StringComparer.Ordinal), files), Languages, code, loose: true)[0];
+        });
+        return groups.SelectMany((g, i) => UsesIn(f, here, mine, views[i], exact ? views[^1] : null).Where(u => g.Exists(o => o.Name == u.On))).ToList();
+    }
+
+    private List<Use> UsesIn(Feature f, Snapshot here, HashSet<string> mine, CodeView view, CodeView? alone)
+    {
+        var all = view.Snap;
         var has = here.Units.Keys.Select(all.Resolve).ToHashSet(StringComparer.Ordinal);
         var names = here.Units.Values.Select(u => u.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var from = mine.Select(u => (Id: all.Resolve(u), Own: u)).DistinctBy(x => x.Id).ToDictionary(x => x.Id, x => x.Own, StringComparer.Ordinal);
         var files = from.Keys.Select(u => all.Units.GetValueOrDefault(u)?.Path).OfType<string>().ToHashSet(StringComparer.Ordinal);
-        var views = CodeView.Read(rough ? [(null, all)] : [(null, all), (f.Name, here)], (new HashSet<string>(StringComparer.Ordinal), files), Languages, SnapshotCache.CodeOf(Store, Languages), loose: true);
-        var (view, alone) = (views[0], rough ? null : views[1]);
         var rulings = RulingsOn(here, all);
         var found = new Dictionary<(string, string), Use>();
 
@@ -171,13 +312,13 @@ public sealed partial class Repository
         void Found(string user, string used, string file, int line, bool sure)
         {
             if (!all.Units.TryGetValue(used, out var unit) || found.ContainsKey((user, used))) return;
-            var by = from[user];
+            var own = from[user];
             var made = !has.Contains(used);
             // Something it has itself: only what others have done to it since can be what is needed.
             if (!made && (unit.LastEditBy == null || here.ChangeSet.Contains(unit.LastEditBy))) return;
             if (!sure && (!made || names.Contains(unit.Name))) return;
-            if (OwnerOf(made ? unit.CreatedBy : unit.LastEditBy!, f.Name) is not { } on || rulings.No(here.Units[by], used)) return;
-            found[(user, used)] = new Use(by, Called(here, here.Units[by]), $"{file}:{line + 1}", used, Called(all, unit), unit.Kind, unit.Name, unit.LastEditBy ?? unit.CreatedBy, on, sure);
+            if (OwnerOf(made ? unit.CreatedBy : unit.LastEditBy!, f.Name) is not { } on || rulings.No(here.Units[own], used)) return;
+            found[(user, used)] = new Use(own, Called(here, here.Units[own]), $"{file}:{line + 1}", used, Called(all, unit), unit.Kind, unit.Name, unit.LastEditBy ?? unit.CreatedBy, on, sure, TestCode.Is(file));
         }
 
         static string Key(string? unit, Resolve.Symbol s) => unit + "#" + s.Label;
@@ -310,6 +451,28 @@ public sealed partial class Repository
         return set;
     }
 
+    /// <summary>
+    /// The files of tests that use what a release does not have, and of the tests that use those: a build of it would stop
+    /// at them.
+    /// </summary>
+    private static List<string> TestsWithout(Along along, Snapshot all)
+    {
+        var gone = along.Untested.Select(x => all.Units.GetValueOrDefault(all.Resolve(x.Link.From))?.Path).OfType<string>().ToHashSet(StringComparer.Ordinal);
+        if (gone.Count == 0) return [];
+        // What is declared by itself; a class in several files is there as long as one of them is.
+        bool IsOuter(UnitState u) => u.Parent is { } p && all.Units.TryGetValue(p, out var above) && above.Kind is "file" or "namespace" or "package" or "module" && u.Kind is not ("file" or "namespace" or "package" or "module");
+        var outer = all.Units.Values.Where(IsOuter).ToLookup(u => u.Path, u => u.Name, StringComparer.Ordinal);
+        var tests = all.Units.Values.GroupBy(u => u.Path).Where(f => TestCode.Is(f.Key)).ToDictionary(f => f.Key, f => f.SelectMany(u => WordsIn(u.Text)).ToHashSet(StringComparer.Ordinal), StringComparer.Ordinal);
+        for (var before = -1; before < gone.Count; )
+        {
+            before = gone.Count;
+            var left = outer.Where(f => !gone.Contains(f.Key)).SelectMany(f => f).ToHashSet(StringComparer.Ordinal);
+            var names = gone.SelectMany(p => outer[p]).Where(n => !left.Contains(n)).ToHashSet(StringComparer.Ordinal);
+            foreach (var (path, words) in tests) if (words.Overlaps(names)) gone.Add(path);
+        }
+        return gone.Order(StringComparer.Ordinal).ToList();
+    }
+
     // ---- up to a recording --------------------------------------------------------------------------------
 
     /// <summary>A feature as it was at one of its recordings, with all that its branch had then.</summary>
@@ -354,6 +517,7 @@ public sealed partial class Repository
         private readonly Func<Change, IEnumerable<string>> _needs;
         private readonly HashSet<string> _partly = new(StringComparer.Ordinal);
         private readonly IReadOnlyDictionary<string, Pin> _pins;
+        private readonly bool _tests;
 
         /// <summary>Everything together.</summary>
         public HashSet<string> Set { get; }
@@ -364,15 +528,33 @@ public sealed partial class Repository
         /// <summary>What the chosen changes build on and that is of the same feature, or of one it sits in: only that, and not the rest of it.</summary>
         public List<string> Taken { get; } = new();
         public List<string> Notes { get; } = new();
+
+        /// <summary>What may be a use of something that isn't there, or may not.</summary>
+        public List<string> Doubts { get; } = new();
+
         public Dictionary<string, List<FeatureNeed>> Needs { get; } = new(StringComparer.Ordinal);
+
+        /// <summary>A need without what only tests use and isn't there: that is not missed.</summary>
+        public FeatureNeed Within(FeatureNeed n)
+            => n.Links.Exists(l => l.Test) && !_in.Contains(n.On) ? new FeatureNeed { On = n.On, Declared = n.Declared, Links = n.Links.Where(l => !l.Test).ToList() } : n;
+
+        /// <summary>What tests use and nothing brought along: they can't be built with this.</summary>
+        public IEnumerable<(string By, string On, FeatureLink Link)> Untested
+            => Needs.SelectMany(n => n.Value.Where(x => !_in.Contains(x.On)).SelectMany(x => x.Links.Where(l => l.Test && !IsThere(l)).Select(l => (n.Key, x.On, l))));
+
+        /// <summary>The same for people.</summary>
+        public IEnumerable<string> UntestedNotes
+            => Untested.Select(x => (x.By, x.On)).Distinct().GroupBy(x => x.By, x => x.On).OrderBy(g => g.Key, StringComparer.Ordinal)
+                .Select(g => $"the tests of '/{g.Key}' also use {string.Join(", ", g.Order(StringComparer.Ordinal).Select(o => $"'/{o}'"))}, which {(g.Count() == 1 ? "is" : "are")} not in it");
         public List<AlongFeature> Features => _along.OrderBy(a => a.Key, StringComparer.Ordinal).Select(a => new AlongFeature(a.Key, a.Value.ToList())).ToList();
 
         /// <param name="start">What is there anyway, with the features themselves.</param>
         /// <param name="pins">Features that stop at a recording, whatever others need of them.</param>
         /// <param name="parts">Features of which only some changes were chosen; they are in 'start'.</param>
-        public Along(Repository repo, HashSet<string> start, IReadOnlyList<string> features, Func<Change, IEnumerable<string>>? needs = null, IReadOnlyDictionary<string, HashSet<string>>? parts = null, IReadOnlyDictionary<string, Pin>? pins = null)
+        /// <param name="tests">Also what only tests use: for a place where they are to run.</param>
+        public Along(Repository repo, HashSet<string> start, IReadOnlyList<string> features, Func<Change, IEnumerable<string>>? needs = null, IReadOnlyDictionary<string, HashSet<string>>? parts = null, IReadOnlyDictionary<string, Pin>? pins = null, bool tests = false)
         {
-            _pins = pins ?? new Dictionary<string, Pin>();
+            (_pins, _tests) = (pins ?? new Dictionary<string, Pin>(), tests);
             (_repo, _start, Set) = (repo, start.ToHashSet(StringComparer.Ordinal), start.ToHashSet(StringComparer.Ordinal));
             _needs = needs ?? repo.NeedsIn(start);
             _made = start.Select(repo.Store.GetChange).SelectMany(c => c.Ops).Where(o => o.Kind is OpKind.UnitAdd or OpKind.FileAdd).Select(o => o.Unit).ToHashSet(StringComparer.Ordinal);
@@ -421,9 +603,10 @@ public sealed partial class Repository
             var reach = _repo.ReachOf(f);
             if (_pins.TryGetValue(f.Name, out var pin)) reach = reach with { Needs = reach.Needs.Select(n => AsOf(n, pin.When)).ToList() };
             Needs[f.Name] = reach.Needs;
-            if (only == null) Notes.AddRange(reach.Doubts);
+            if (only == null) Doubts.AddRange(reach.Doubts);
             foreach (var n in only == null ? reach.Needs : reach.Needs.Select(n => new FeatureNeed { On = n.On, Links = n.Links.Where(l => only.Contains(l.From)).ToList() }).Where(n => n.Links.Count > 0))
-                if (Satisfied(n)) continue;
+                // The feature works without what its tests use.
+                if (n.OnlyTests && !_tests || Satisfied(n)) continue;
                 else if (_pins.TryGetValue(n.On, out var stop)) Notes.AddRange(Short(f.Name, n, stop));
                 else if (_repo.Store.HasFeature(n.On)) Bring(n.On, f.Name);
                 else Notes.Add($"'/{f.Name}' needs {(n.Links.Count > 0 ? string.Join(", ", n.Links.Take(3).Select(l => l.ToName)) + " of " : "")}'/{n.On}', which no longer exists");
@@ -439,7 +622,7 @@ public sealed partial class Repository
                 var some = theirs.Where(c => c.Touches.Contains(unit)).ToList();
                 return (some.LastOrDefault(c => c.Time <= when) ?? some.FirstOrDefault())?.Id;
             }
-            return new FeatureNeed { On = n.On, Declared = n.Declared, Links = n.Links.Select(l => new FeatureLink { From = l.From, FromName = l.FromName, To = l.To, ToName = l.ToName, Basis = l.Basis, Seen = Then(l.To) ?? l.Seen }).ToList() };
+            return new FeatureNeed { On = n.On, Declared = n.Declared, Links = n.Links.Select(l => new FeatureLink { From = l.From, FromName = l.FromName, To = l.To, ToName = l.ToName, Basis = l.Basis, Seen = Then(l.To) ?? l.Seen, Test = l.Test }).ToList() };
         }
 
         /// <summary>What a feature uses of one that stops before it had that, and where that would have to stop.</summary>
@@ -460,8 +643,10 @@ public sealed partial class Repository
 
         /// <summary>What is used is there, at least as new as when the code that uses it was written.</summary>
         private bool Satisfied(FeatureNeed n)
-            => n.Links.Count > 0 ? n.Links.All(l => _made.Contains(l.To) && (l.Seen == null || !_repo.Store.HasChange(l.Seen) || _start.Contains(l.Seen)))
+            => n.Links.Count > 0 ? n.Links.Where(l => !l.Test || _tests).All(IsThere)
                 : _repo.Store.HasFeature(n.On) && _repo.Ancestry(_repo.Store.GetFeature(n.On)).SelectMany(o => o.Changes).All(_start.Contains);
+
+        private bool IsThere(FeatureLink l) => _made.Contains(l.To) && (l.Seen == null || !_repo.Store.HasChange(l.Seen) || _start.Contains(l.Seen));
 
         /// <summary>A feature that builds on a later release may need something of that. Whoever made it comes along.</summary>
         private bool Complete()

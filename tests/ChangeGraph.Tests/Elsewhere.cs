@@ -67,6 +67,58 @@ public static partial class Tests
         InOrder(r, "after both");
     }
 
+    public static void TheSameWorkRecordedAgainAddsNothing()
+    {
+        using var r = Till();
+        var start = TipOf(r, "A");
+        // Blank lines at the end and code that both added: putting the two together would have doubled some of it.
+        var tree = TreeWith(r, start, ("Cart.cs", Cart.Replace("return 3", "return 30")), ("New.cs", "namespace Shop;\n\n/// <summary>New.</summary>\npublic class New\n{\n    public int A() => 1;\n\n    public int B() => 2;\n}\n\n\npublic class More { }\n"), ("page.razor", "<p>\n\n    one\n</p>\n\n@code {\n    int x;\n\n    int Y() => x;\n}\n"), ("notes.txt", null));
+        var one = r.Repo.RecordElsewhere("A", start, tree, "First");
+        var two = r.Repo.RecordElsewhere("A", start, tree, "First");
+        Check.Equal(one.Tip, two.Tip, "no commit");
+        Check.Equal(0, two.Recorded!.Changes.Count + two.Clashing.Count, "and nothing recorded");
+        // With a little more, only that is added.
+        var three = r.Repo.RecordElsewhere("A", start, r.Repo.Git.WriteTree(With(r.Repo.Git.FilesOf(one.Tip), "Cart.cs", Cart.Replace("return 3", "return 30").Replace("return 1", "return 10"))), "Second");
+        Check.Equal(FileAt(r, one.Tip, "New.cs") + FileAt(r, one.Tip, "page.razor"), FileAt(r, three.Tip, "New.cs") + FileAt(r, three.Tip, "page.razor"), "the files that are the same stay as they are");
+        Check.Contains(FileAt(r, three.Tip, "Cart.cs"), "return 10;", "the rest is there");
+
+        GitFiles With(GitFiles files, string path, string text)
+        {
+            var all = files.Copy();
+            all.Set(path, new GitFile(r.Repo.Git.WriteBlob(System.Text.Encoding.UTF8.GetBytes(text)), GitFiles.Plain, null));
+            return all;
+        }
+    }
+
+    /// <summary>A virus scanner looks at files right after they were written. Only Windows refuses others meanwhile.</summary>
+    public static void AFileThatIsOpenElsewhereDoesNotStopARecording()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        using var r = Till();
+        FileStream Hold(string path, FileShare others = FileShare.None) => new(Path.Combine(r.Dir, path), FileMode.Open, FileAccess.Read, others);
+        var start = TipOf(r, "A");
+        var held = Hold("Cart.cs");
+        var later = Task.Run(() => { Thread.Sleep(400); held.Dispose(); });
+        var one = r.Repo.RecordElsewhere("A", start, TreeWith(r, start, ("Cart.cs", Cart.Replace("return 1", "return 10"))), "First");
+        later.Wait();
+        Check.Contains(r.Read("Cart.cs"), "return 10;", "it waits for a while");
+        Check.Equal(1, one.Recorded!.Changes.Count, "recorded");
+
+        var two = WhileHeld();
+        Check.Equal(1, two.Recorded!.Changes.Count, "recorded although the file could not be written");
+        Check.Equal(two.Tip, TipOf(r, "A"), "the feature has it");
+        Check.Contains(string.Join("; ", r.Repo.Notes), "It is recorded all the same", "and it is said");
+        r.Repo.Switch("/A");
+        Check.Contains(r.Read("Cart.cs"), "return 100;", "the next command writes it");
+        Check.Equal(0, r.Repo.DirtyFiles().Count, "with nothing left to record");
+
+        Repository.ElsewhereResult WhileHeld()
+        {
+            using var _ = Hold("Cart.cs", FileShare.Read);
+            return r.Repo.RecordElsewhere("A", one.Tip, TreeWith(r, one.Tip, ("Cart.cs", Cart.Replace("return 1", "return 100"))), "Second");
+        }
+    }
+
     public static void WorkFromElsewhereThatClashesIsNotRecorded()
     {
         using var r = Till();

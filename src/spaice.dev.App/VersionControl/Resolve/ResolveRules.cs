@@ -268,6 +268,9 @@ public sealed class ResolveRules
     /// <summary>Option and Option&lt;T&gt; are two types: C#.</summary>
     public bool TypesByArity { get; }
 
+    /// <summary>(string Name, int Count): the parts of a tuple can have names. C#.</summary>
+    public bool NamesParts => TypesByArity;
+
     /// <summary>An argument can be named by the start of its name: R.</summary>
     public bool PartialNames { get; }
 

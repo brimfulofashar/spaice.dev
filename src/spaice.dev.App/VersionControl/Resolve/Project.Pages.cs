@@ -108,7 +108,7 @@ internal sealed partial class Project
 
     private Dictionary<string, string>? _namespaceOf;
 
-    /// <summary>The namespace a component gets from the project's settings, which are not known: worked out from the C# files around it.</summary>
+    /// <summary>The namespace a component gets from the project's settings: worked out from the C# files around it, or else from the project's file.</summary>
     private string NamespaceAround(Page p)
     {
         if (_namespaceOf == null)
@@ -117,6 +117,7 @@ internal sealed partial class Project
             var known = Symbols.Where(s => s.Owner == null && s.IsUnit && s.Namespace.Length > 0 && s.Code.Page == null && s.Code.Rules.Family == p.Code!.Rules.Family)
                 .GroupBy(s => s.Code.Folder).ToDictionary(g => g.Key, g => g.GroupBy(s => s.Namespace).OrderByDescending(n => n.Count()).ThenBy(n => n.Key, StringComparer.Ordinal).First().Key);
             foreach (var (folder, ns) in known) _namespaceOf[folder] = ns;
+            foreach (var (folder, ns) in RootNamespaces()) _namespaceOf.TryAdd(folder, ns);
             // Shop/Data holds Shop.Data, so Shop holds Shop.
             foreach (var (folder, ns) in known.OrderBy(k => k.Key, StringComparer.Ordinal))
                 for (var (f, n) = (folder, ns); f.LastIndexOf('/') is > 0 and var a && n.LastIndexOf('.') is > 0 and var b && f[(a + 1)..].Equals(n[(b + 1)..], StringComparison.OrdinalIgnoreCase); )
@@ -162,7 +163,7 @@ internal sealed partial class Project
         foreach (var (piece, start, end) in p.Pieces)
         {
             if (piece.Kind == PieceKind.Field) ReadFields(c, own, root, start, FieldEnd(c, end));
-            else if (piece.Kind == PieceKind.Members) ReadFields(c, own, root, start, end);
+            else if (piece.Kind == PieceKind.Members) ReadFields(c, own, root, start, p.Pieces.FindLast(x => x.Piece.Block == piece.Block).End);
             else if (piece.Kind == PieceKind.TypeParameter && start < end) (own.TypeParameters ??= new List<string>()).Add(c.T[start].Text);
             else if (piece.Kind == PieceKind.Base)
                 for (var k = start; k < end; k++)
@@ -183,12 +184,18 @@ internal sealed partial class Project
 
     private static readonly HashSet<string> TextNames = new("class style id name title text label placeholder href src alt role tag format icon category tooltip helpertext caption heading message description cssclass theme".Split(' '), StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>Three words in a row with only spaces or a full stop between them: text, and no code.</summary>
+    [GeneratedRegex(@"(?<![\w.])(?!(?:new|is|as|await|not|and|or|when|switch|with|out|ref|in|typeof|throw|from|select|where|static|async)\b)[A-Za-z’']+,? (?!(?:is|as|not|and|or|when|switch|with|in)\b [A-Z(])[a-z’']+,? [a-z’']+\b(?! ?[(=.<\[])")]
+    private static partial Regex Prose();
+
     /// <summary>Total="5" is code and Title="Order" a string: what the parameter's type says.</summary>
     private void BindValues(Page p)
     {
         if (p.Code is not { } c) return;
         foreach (var (piece, start, end) in p.Pieces)
         {
+            // ToolTip.Tip="…": what comes after the dot is the property of the one before it, and of no other.
+            if (piece.Kind == PieceKind.Parameter && piece.Parameter!.Contains('.')) for (var k = start + 1; k < end; k++) c.Settled[k] = true;
             if (piece.Kind == PieceKind.Parameter && start < end && (!FamilyOf(c).Types.TryGetValue(piece.Component!, out var made) || made.Any(m => m.TypeParameters?.Contains(piece.Parameter!) == true)))
             {
                 // A library's component, or a type given for T.
@@ -203,7 +210,7 @@ internal sealed partial class Project
                 if (member?.Declared is { Of.Length: 0, Name: { } said }) text = said.TrimStart('?') is "string" or "String" or "object" or "Object";
                 else if (member != null) text = false;
             }
-            text ??= TextNames.Contains(piece.Parameter!) || piece.Parameter!.EndsWith("Class", StringComparison.Ordinal) || piece.Text.Contains(' ') && !piece.Text.Contains('(') && !piece.Text.Contains('.');
+            text ??= TextNames.Contains(piece.Parameter!) || piece.Parameter!.EndsWith("Class", StringComparison.Ordinal) || Prose().IsMatch(piece.Text) || piece.Text.Contains(' ') && !piece.Text.Contains('(') && !piece.Text.Contains('.');
             if (text != true) continue;
             for (var k = start; k < end; k++) c.T[k] = new Tok { Text = k == start ? "\"" + piece.Text + "\"" : ",", Kind = k == start ? TokKind.String : TokKind.Punct, Line = c.T[k].Line, Match = -1 };
         }

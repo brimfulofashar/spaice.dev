@@ -301,7 +301,8 @@ public sealed partial class Solution : IWorkFolder
             var names = features.Select(f => f.Name).ToHashSet(StringComparer.Ordinal);
             return features.ToDictionary(f => f.Name, f =>
             {
-                var uses = f.Needs.Select(n => n.On)
+                // It works without what only its tests use.
+                var uses = f.Needs.Where(n => !n.OnlyTests).Select(n => n.On)
                     .Concat(f.Pulls.Where(x => x.Changes.Any(f.Changes.Contains)).Select(x => x.From.Trim('/')))
                     .Concat(f.Changes.Select(id => all.GetValueOrDefault(id)).OfType<Change>().Where(c => c.Origin == f.Name)
                         .SelectMany(c => c.Deps).Select(d => all.GetValueOrDefault(d.On)?.Origin).OfType<string>());

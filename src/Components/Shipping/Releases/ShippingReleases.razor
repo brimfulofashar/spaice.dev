@@ -112,6 +112,10 @@ else if (Solutions.Proj(Data.U.Project) is { } p && Releases.RForm is { } draft 
             {
                 <TextBlock Classes="meta" Text="@($"• and {list.Count - shown} more")" ToolTip.Tip="@string.Join("\n", list.Skip(shown))" />
             }
+            @if (!stops && FeatureMap.LeftOutText(trial.LeftOut) is { } left)
+            {
+                <TextBlock Classes="meta" Text="@left" TextWrapping="TextWrapping.Wrap" ToolTip.Tip="@("Nothing in the release needs them, so they don't come along by themselves. Tick those you want in it:\n" + string.Join("\n", trial.LeftOut.Select(f => "/" + f)))" />
+            }
         }
     };
 

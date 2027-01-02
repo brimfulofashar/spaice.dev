@@ -32,7 +32,7 @@ public sealed partial class Repository
         else if (Directory.Exists(folder) && Directory.EnumerateFileSystemEntries(folder).Any()) throw new CgException($"{folder} is not empty, and what is in it is not from 'cg feature export'; choose another place");
 
         var f = Store.GetFeature(name);
-        var with = new Along(this, FullSet(f), [name]);
+        var with = new Along(this, FullSet(f), [name], tests: true);
         var snap = _materializer.Combine(with.Set);
         var files = FilesOf(snap, with.Features.Select(a => Store.GetFeature(a.Name).Tip).Prepend(f.Tip).OfType<string>().ToList());
 
@@ -72,7 +72,7 @@ public sealed partial class Repository
             written++;
         }
         Storage.Files.Write(list, string.Concat(files.Keys.Order(StringComparer.Ordinal).Select(p => p + "\n")));
-        return new FeatureExport(name, with.Features, files.Count, written, edits, open, snap.Conflicts, with.Notes);
+        return new FeatureExport(name, with.Features, files.Count, written, edits, open, snap.Conflicts, [.. with.Notes, .. with.Doubts]);
     }
 
     /// <summary>Paths come from other people's changes, too: none leads out of the project or into .git.</summary>

@@ -53,7 +53,12 @@ public sealed record Clash(string Feature, List<string> Files, bool New);
 /// <param name="Conflicts">What two of its features changed at once: it can't be made until that is resolved.</param>
 /// <param name="Warnings">What doesn't fit together, or may be missing.</param>
 /// <param name="Files">How many files it has.</param>
-public sealed record ReleaseTrial(List<string> Conflicts, List<string> Warnings, int Files);
+/// <param name="Along">Features nobody ticked that come along, because the code of others turned out to use them.</param>
+public sealed record ReleaseTrial(List<string> Conflicts, List<string> Warnings, int Files, List<string> Along)
+{
+    /// <summary>Features that could be in it and aren't: all they build on is.</summary>
+    public List<string> LeftOut { get; init; } = [];
+}
 
 /// <summary>Releases, and the project's GitHub repository.</summary>
 public sealed partial class Solution
@@ -367,7 +372,9 @@ public sealed partial class Solution
             var report = r.TrialRelease(features.Select(f => "/" + f).ToList(), on ?? Start(r).Name);
             var adds = report.Added.Select(a => a.Feature).ToHashSet(StringComparer.Ordinal);
             var had = on is null ? [] : features.Where(f => !adds.Contains(f)).Select(f => $"/{f} adds nothing: {on} has all of it");
-            return new ReleaseTrial(ClashesOf(r, report), [.. had, .. report.Warnings ?? []], report.Snapshot.Files.Count);
+            var more = report.Along.Where(a => !features.Contains(a.Name)).ToList();
+            List<string> along = more.Count == 0 ? [] : [$"These come along as well, as others use them: {string.Join(", ", more.Take(8).Select(a => $"/{a.Name} (for {string.Join(", ", a.NeededBy.Take(3).Select(n => "/" + n))})"))}{(more.Count > 8 ? $" and {more.Count - 8} more" : "")}"];
+            return new ReleaseTrial(ClashesOf(r, report), [.. along, .. had, .. report.Warnings ?? []], report.Snapshot.Files.Count, more.Select(a => a.Name).ToList());
         });
 
     /// <summary>What two features of a release both changed, with their names.</summary>

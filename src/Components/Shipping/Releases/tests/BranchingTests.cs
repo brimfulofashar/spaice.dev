@@ -231,6 +231,33 @@ public class BranchingTests
         Assert.DoesNotContain("css/banner.css", Files(app.Folder, "v2.0"));
     }
 
+    [AvaloniaFact]
+    public void A_release_names_the_features_that_could_be_in_it_and_are_not()
+    {
+        using var app = new AppHarness();
+        var s = app.Store.Solutions.Sol(app.Project.Id)!;
+        foreach (var (feature, file) in new[] { ("Checkout", "pay.html"), ("Tips", "tips.html"), ("Hours", "hours.html") })
+        {
+            app.NewFeature(feature, app.RootNode);
+            app.Prompt("Add " + file, () => app.Write(file, "<p></p>\n"));
+            app.Done(app.Store.Data.U.Task!);
+        }
+        s.Link("Checkout", ["Banner"]);
+        s.Link("Tips", ["Checkout"]);
+
+        // /Hours has nothing to do with the banner, and /Tips needs more than that.
+        app.Store.Picks.ToggleCheck(app.BannerNode);
+        app.Store.Releases.BeginRelease(null);
+        Trial(app);
+        Assert.Equal(["Checkout"], app.Store.Releases.RForm!.Trial!.LeftOut);
+        app.Screenshot("91-release-left-out");
+        app.Wait(app.Store.Releases.Release("v1.0"));
+        Assert.EndsWith("Left out, though all it builds on is in it: /Checkout.", app.Store.Notices.Problem!.Text.Replace(" No GitHub repository is set, so it stays in this folder.", ""));
+
+        Release(app, "v2.0", app.BannerNode, Tree.NodeId(app.Project.Id, "Tips"));
+        Assert.DoesNotContain("Left out", app.Store.Notices.Problem!.Text);
+    }
+
     static void Trial(AppHarness app)
     {
         app.Wait(System.Threading.Tasks.Task.Run(() => { while (app.Store.Releases.RForm is { Trial: null, Problem: null }) Thread.Sleep(5); }));

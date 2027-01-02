@@ -191,8 +191,8 @@ Files, History, the diff, "Why it changed" and "About this file" are all in this
 | Publish features | Sends the ticked features, and what they build on, each as its own branch | `/publish`, asks first |
 | Release | Makes one tagged commit from `r0`, the ticked features and what they build on, and moves `main` to it. With a GitHub repository, it is published too | `/release <name>` |
 | Build on | Starts from an earlier release instead: everything in that one stays, ticked or not | `/release <name> on <release>` |
-| Check before releasing | Shows whether the features fit together. Two that changed the same thing are named, and Release stays off until that is settled | in the release box |
-| Build together | Puts the ticked features together as a release would have them, in a separate folder, and runs the project's build and test commands there. Nothing is released. A failure is shown and doesn't stop a release | `/build`, `/build on <release>`, `show`, `stop`, `open` |
+| Check before releasing | Shows whether the features fit together. Two that changed the same thing are named, and Release stays off until that is settled. Features that are left out although all they build on is in it are named too | in the release box |
+| Build together | Puts the ticked features together as a release would have them, in a separate folder, and runs the project's build and test commands there. Nothing is released. A failure is shown, and spaice asks before it releases those features | `/build`, `/build on <release>`, `show`, `stop`, `open` |
 | Fix features that fail together | An agent reads the features together, with the error, and says why they fail and which of them should change. You can pick another feature, go ahead or drop it. Each part becomes a task in its feature. Once those are done, you build the features together again | **Ask … to fix it**, `/build fix`, `go`, `move <number> <feature>`, `cancel` |
 | Release into a folder | Each release also goes into a new folder of its own at a place you choose, with or without GitHub: its files or, once the features have passed together, only what the build makes | `/release <name> to <folder> [with <path>, …]`, `to none` |
 | Get what others sent | Brings teammates' new features, their work in features you have too, their releases and their tasks. spaice also looks by itself when it opens and as you go, at most every ten minutes, and only once the project has been to GitHub | `/get` |
@@ -381,6 +381,12 @@ The sections have no screenshots but pieces of the app that work, all with the s
 | 56 | Two features that change the same thing stop the release until it is settled | Owner | Accepted as it is; the release box shows it beforehand |
 | 135 | The ticked features can be built and tested together before a release, with the project's build and test commands, in a folder of their own | Owner | Each was only checked alone. This had been suggested before and not taken up |
 | 136 | A build together that fails is a warning, not a stop | Agent | Like a feature's check. Two features that change the same thing do stop a release |
+| 159 | Releasing features that failed their build together asks first | Owner | Such a release went out as a success, without a word about the build |
+| 160 | What only a feature's tests use doesn't come along in a release | Owner | One small feature took nineteen others with it, because of its tests |
+| 161 | The release box names features that are left out although all they build on is in it | Owner | Nothing in the release needs an add-on, so nobody noticed that it was missing |
+| 162 | Test files that can't be built without a left-out feature are in the release, but not in a build together | Agent | The features have to be built to be tried, and a release holds all of a feature's work |
+| 163 | ChangeGraph says a feature may use another only when the code leaves it open, also with everything the feature needs at hand | Agent | A release of spaice itself listed dozens of such guesses, nearly all wrong, and nobody finds the right one among them. Hiding them by name would hide the right ones too |
+| 164 | How well ChangeGraph reads code is measured against the language's own compiler | Agent | That showed what it misread: a page with markup in its code took a feature along that nothing used |
 | 140 | When features fail together, an agent can find out where to fix it. It only reads, and the user agrees to the features it names before anything is made | Owner | It knows which features were built, what was done in them and what the command said. A fix in the wrong feature would be recorded and released there |
 | 141 | The fix is made as ordinary tasks in the features themselves, and never in the folder they were put together in | Agent | A release is made from the features, so a fix made anywhere else would be lost |
 | 142 | A fix that keeps the features apart is preferred, and one that would tie two together says so first | Agent | Features that use each other are always released together |
@@ -545,8 +551,10 @@ The sections have no screenshots but pieces of the app that work, all with the s
 
 **Features and releases**
 - ChangeGraph can miss a link it can't see in the code: reflection, configuration, ids shared between files.
+- ChangeGraph guesses little in C# and Razor. In other languages, above all those without declared types, a release can still list features that it may not use at all.
 - When a newer ChangeGraph reads a file better than the one that recorded it, the first edit of that file lists more changes than were made. Nothing is lost, but two features that both do this to one file get a conflict.
 - Two features that work alone can still break each other. **Build together** finds that before a release, but only when you press it, and only as far as the project's commands test it.
+- A release without some features can hold tests that don't build, because they use one that was left out. The release box names them, and Build together leaves them out.
 - Fixing features that fail together has only been tested with a stand-in for the agent. The agent can't run the build on them itself. Whether its fix helped shows when you build them together again.
 - A release that has been made can't be put into a folder later.
 - A feature that a teammate deleted on GitHub stays in your project until you delete it there too.

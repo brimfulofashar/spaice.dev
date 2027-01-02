@@ -1,3 +1,5 @@
+using VersionControl.Storage;
+
 namespace VersionControl.Git;
 
 internal sealed class WorktreeWriter(GitStore repo, WorktreePaths paths, WorktreeAttributes attributes,
@@ -31,7 +33,7 @@ internal sealed class WorktreeWriter(GitStore repo, WorktreePaths paths, Worktre
             token.ThrowIfCancellationRequested();
             paths.RemoveTracked(name, DiskKind.File, replacing);
         }
-        using var output = new FileStream(destination, options);
+        using var output = Files.OpenAgain(() => new FileStream(destination, options));
         conversion.Checkout(stream, output, token);
     }
 
@@ -49,7 +51,7 @@ internal sealed class WorktreeWriter(GitStore repo, WorktreePaths paths, Worktre
             File.GetUnixFileMode(path).HasFlag(UnixFileMode.UserExecute) != (entry.Mode == GitFileMode.Executable))
             return false;
         var conversion = entry.Mode == GitFileMode.SymbolicLink ? default : attributes.For(name, token);
-        using var disk = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 1);
+        using var disk = Files.OpenAgain(() => new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 1));
         // Without newline conversion the index ID already describes the
         // expected bytes.
         if (!conversion.Crlf)

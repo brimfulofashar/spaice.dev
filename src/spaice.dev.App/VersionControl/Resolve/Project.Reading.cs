@@ -187,6 +187,7 @@ internal sealed partial class Project
         var names = new List<string>();
         for (; j < end; j++)
         {
+            if (t[j].Is("global") && j + 1 < end && t[j + 1].Is("::")) continue; // global::Shop.Orders is Shop.Orders
             if (t[j].Kind == TokKind.Word && !(names.Count > 0 && names[^1] != "." && t[j - 1].Kind == TokKind.Word)) { if (t[j].Is("import")) break; names.Add(t[j].Text); }
             else if (names.All(n => n == ".") && t[j].Kind == TokKind.Punct && t[j].Text.All(c => c == '.')) names.AddRange(t[j].Text.Select(_ => "."));
             else if (t[j].Text is not ("." or "::" or "\\")) break;
@@ -229,10 +230,17 @@ internal sealed partial class Project
         if (name == "self" && names.Count > 1) { names.RemoveAt(names.Count - 1); name = names[^1]; }
         if (j + 1 < end && (t[j].Is("as") || t[j].Is("=>")) && t[j + 1].Kind == TokKind.Word) { name = t[j + 1].Text; j += 2; }
         var import = new Import { Names = names.ToArray() };
-        if (wild) { f.ImportNames.Add((t[last].Line, null, string.Join(".", names))); f.Opened.Add(import); f.Imports.TryAdd(name, import); if (f.Rules.FileModules) return; f.Imports.Remove(name); return; }
+        if (wild) { f.ImportNames.Add((t[last].Line, null, string.Join(".", names))); f.Opened.Add(import); if (t[last].Line >= 0 && f.Rules.NamesParts && IsStatic(t, last)) f.ImportUses.Add((last, import)); f.Imports.TryAdd(name, import); if (f.Rules.FileModules) return; f.Imports.Remove(name); return; }
         // import a.b used as a.b.C: the whole path is the name.
         if (f.Rules.FileModules && f.Rules.Functions.Contains("def") && names.Count > 1 && name == names[^1]) { f.Imports[string.Join(".", names)] = import; f.ImportNames.Add((t[last].Line, names[0], null)); return; }
         Bind(f, last, name, import);
+    }
+
+    /// <summary>using static Shop.Money; names a type, and not only a namespace.</summary>
+    private static bool IsStatic(Tok[] t, int at)
+    {
+        while (at > 0 && !t[at].Is("using") && t[at].Kind != TokKind.End) at--;
+        return t[at + 1].Is("static");
     }
 
     /// <summary>const { A, B: C } = require('./x'), local x = require "x", x = require('./x').A</summary>
@@ -417,7 +425,8 @@ internal sealed partial class Project
                     i++;
                     return new Ty { Name = "()", Args = args, Result = ReadType(sc, t, ref i, end, arrows, depth + 1) };
                 }
-                type = args.Length == 1 && args[0] != null ? args[0] : Ty.Named("()", args);
+                var names = r.NamesParts && args.Length > 1 ? PartNames(t, i - 1 == m ? t[m].Match : m, args.Length, at => sc.Settle(t, at)) : null;
+                type = args.Length == 1 && args[0] != null ? args[0] : Ty.Tuple(args, names);
             }
             else { if (sc is Walker && r.Family == "javascript") TypesInside(sc, t, i + 1, m); type = ReferenceEquals(t, sc.File.T) && _literals.TryGetValue((sc.File, i), out var written) ? Ty.Is(written) : Ty.Outside; i = m + 1; }
         }
@@ -481,6 +490,40 @@ internal sealed partial class Project
             break;
         }
         return type;
+    }
+
+    /// <summary>(string Name, int Count): what the parts of the tuple type at the bracket are called, or null when none has a name.</summary>
+    private static string?[]? PartNames(Tok[] t, int open, int count, Action<int> settle)
+    {
+        var parts = SplitCommas(t, open + 1, t[open].Match);
+        if (parts.Count != count) return null;
+        string?[]? names = null;
+        for (var n = 0; n < count; n++)
+        {
+            var (a, b) = parts[n];
+            if (b - a < 2 || t[b - 1].Kind != TokKind.Word || !(t[b - 2].Kind is TokKind.Word or TokKind.Close || t[b - 2].Text is "?" or ">")) continue;
+            (names ??= new string?[count])[n] = t[b - 1].Text;
+            settle(b - 1);
+        }
+        return names;
+    }
+
+    /// <summary>Whether the brackets hold a tuple's type with a name in it, (string Name, int Count), and no value.</summary>
+    internal static bool IsTupleType(Tok[] t, int open)
+    {
+        var parts = SplitCommas(t, open + 1, t[open].Match);
+        if (parts.Count < 2) return false;
+        var named = false;
+        foreach (var (a, b) in parts)
+        {
+            for (var k = a; k < b; k++)
+            {
+                if (t[k].Kind == TokKind.Word ? t[k].Is("var") || Walker.NotTypes.Contains(t[k].Text) : !(t[k].Text is "." or "::" or "?" or "<" or ">" or "," or "[" or "]" or "(" or ")")) return false;
+            }
+            if (a >= b || t[a].Kind is not (TokKind.Word or TokKind.Open) || t[b - 1].Text is "<" or ".") return false;
+            named |= b - a > 1 && t[b - 1].Kind == TokKind.Word && (t[b - 2].Kind is TokKind.Word or TokKind.Close || t[b - 2].Text is "?" || t[b - 2].Is(">") && Enumerable.Range(a, b - a).Any(k => t[k].Is("<")));
+        }
+        return named;
     }
 
     private Ty?[] ReadTypeList(Scope sc, Tok[] t, int i, int end, int depth)
@@ -553,7 +596,7 @@ internal sealed partial class Project
                 Report(sc, found, line, t, before);
                 return new Ty { Of = found.Symbols.Where(s => s.Role == Role.Type).ToArray() };
             }
-            if (found is { Certain: true }) sc.Settle(t, at);
+            if (found is { Certain: true } || found == null && r.NamesParts && IsOutside(sc.File, t[before].Text)) sc.Settle(t, at);
             if (found == null || found.Outside) continue;
             if (found.Symbols.Count > 0)
             {

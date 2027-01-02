@@ -9,10 +9,10 @@ namespace spaice.dev.Shipping;
 /// <summary>
 /// Features that work alone can still break each other. So the ticked ones can be built together before they are released:
 /// just what the release would have, in a folder of its own, where the project's build and test commands run (see BuildsWith). It makes no release
-/// and changes nothing in the project, and one that fails is told but doesn't stop a release.
+/// and changes nothing in the project. One that fails doesn't stop a release, but the user is asked first.
 /// </summary>
 [Part]
-public sealed class Together(AppData data, Notices notices, Solutions solutions, Picks picks, CheckQueue checks, Tidier tidier)
+public sealed class Together(AppData data, Notices notices, Solutions solutions, Picks picks, CheckQueue checks, Tidier tidier) : IDoubtsReleases
 {
     /// <summary>Where a project's ticked features are built.</summary>
     public string FolderOf(Project p) => checks.TogetherFolder(p.Id);
@@ -43,6 +43,8 @@ public sealed class Together(AppData data, Notices notices, Solutions solutions,
             CheckState.Failed => $"{CheckQueue.HowItFailed(p.Together!)} with these features together ({When(p.Together!.Time)}).",
             _ => null,
         };
+
+    public string? Doubt(Project p, string? on) => StateOf(p, on) == CheckState.Failed ? TextOf(p, on) + " /build show says what went wrong." : null;
 
     /// <summary>Why the ticked features can't be built now, or null.</summary>
     public string? Problem(Project p)

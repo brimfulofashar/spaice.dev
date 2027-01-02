@@ -90,7 +90,8 @@ public sealed class Releases(AppData data, Notices notices, Solutions solutions,
                 trial = await Task.Run(() =>
                 {
                     var it = s.Trial(features, draft.On);
-                    return LeftOut(s, features, draft.On) is { } left ? it with { Warnings = [left, .. it.Warnings] } : it;
+                    it = it with { LeftOut = FeatureMap.LeftOut(s, [.. features, .. it.Along, .. draft.On is { } on ? s.Holds(on) : []]) };
+                    return TakenOff(s, features, draft.On) is { } off ? it with { Warnings = [off, .. it.Warnings] } : it;
                 });
             }
             catch (Exception ex) when (IsTrouble(ex)) { problem = ex.Message; }
@@ -101,7 +102,7 @@ public sealed class Releases(AppData data, Notices notices, Solutions solutions,
     }
 
     /// <summary>What someone else has released that a release of these features would take off main again; null when nothing.</summary>
-    private static string? LeftOut(Solution s, List<string> features, string? on)
+    private static string? TakenOff(Solution s, List<string> features, string? on)
     {
         if (s.LatestRelease() is not { Other: { } who } latest || latest.Release.Name == on) return null;
         var left = s.Holds(latest.Release.Name).Except(features).Except(on is null ? [] : s.Holds(on)).Select(f => "/" + f).ToList();
@@ -133,7 +134,8 @@ public sealed class Releases(AppData data, Notices notices, Solutions solutions,
     /// to it: a commit whose files are exactly the release's, tagged with its name. With a GitHub repository, main, the tag
     /// and the features go there next.
     /// </summary>
-    public async Task Release(string? name)
+    /// <param name="sure">The user was asked about what speaks against it (<see cref="IDoubtsReleases"/>).</param>
+    public async Task Release(string? name, bool sure = false)
     {
         name = (name ?? "").Trim();
         if (RForm is not { } d || solutions.Proj(d.Project) is not { } p || solutions.Sol(p.Id) is not { } s || name.Length == 0) return;
@@ -148,6 +150,12 @@ public sealed class Releases(AppData data, Notices notices, Solutions solutions,
             return;
         }
         if (RForm is null) return;
+        if (!sure && hooks.Of<IDoubtsReleases>().Select(x => x.Doubt(p, d.On)).OfType<string>().ToList() is { Count: > 0 } doubts)
+        {
+            RForm = RForm with { Name = name };   // it stays in the box when the answer is no
+            notices.Ask($"Release {name} as it is?", string.Join("\n", doubts) + "\n\nThe release may not work. You can make it all the same.", () => _ = Release(name, sure: true), "Release anyway");
+            return;
+        }
         var features = picked.Concat(uses).ToList();
         if (p.Remote is not null && s.HasMetGitHub && !await IsLatest(p, s, d)) return;
         RForm = null;
@@ -162,7 +170,8 @@ public sealed class Releases(AppData data, Notices notices, Solutions solutions,
             tree.ForgetTree();
             var what = $"Released {name}: {string.Join(", ", created.Select(f => "/" + f))} on "
                        + (d.On is null ? "the original code. Nothing else from earlier releases is in it." : $"{d.On}, with everything {d.On} has.")
-                       + (kept is null ? "" : $" /{s.Trunk} had commits that weren't releases: they are kept in /{kept}.");
+                       + (kept is null ? "" : $" /{s.Trunk} had commits that weren't releases: they are kept in /{kept}.")
+                       + (FeatureMap.LeftOutText(FeatureMap.LeftOut(s, [.. created, .. d.On is { } below ? s.Holds(below) : []])) is { } left ? " " + left : "");
             if (p.Remote is null)
                 notices.Problem = new Problem(what + " No GitHub repository is set, so it stays in this folder.", Good: true);
             else

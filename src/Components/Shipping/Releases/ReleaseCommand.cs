@@ -8,7 +8,7 @@ namespace spaice.dev.Shipping;
 
 /// <summary>The command that releases the ticked features.</summary>
 [Part]
-public sealed class ReleaseCommand(AppData data, Solutions solutions, CommandLog log, Picks picks, Releases releases, Hooks hooks) : ICommands
+public sealed class ReleaseCommand(AppData data, Solutions solutions, CommandLog log, Picks picks, Releases releases, Hooks hooks, Notices notices) : ICommands
 {
     public IEnumerable<SpaiceCommand> Commands =>
     [
@@ -35,6 +35,7 @@ public sealed class ReleaseCommand(AppData data, Solutions solutions, CommandLog
         if (releases.RForm is null) { log.Err("Nothing to release."); return; }
         if (releases.ReleaseNameProblem(name) is { } problem) { releases.CancelRelease(); log.Err(problem); return; }
         await releases.Release(name);
+        if (notices.Confirm is not null) log.SayAnswer();
     }
 
 }

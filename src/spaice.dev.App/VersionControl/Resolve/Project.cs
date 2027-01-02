@@ -649,6 +649,8 @@ internal sealed partial class Project
                         else if (heading || f.ImportSpans.Any(x => x.Key <= i && i < x.Value)) means = all.Where(s => s.Owner == null);
                         // A name on its own is no member of some other type, unless it sets one: new Order { Total = 3 }, total: 3.
                         else if (!member && !f.Rules.OpenBlocks && !(i + 1 < end && f.T[i + 1].Text is "=" or ":" or "=>")) means = all.Where(s => s.Owner == null || s.Role == Role.Type || !s.Owner.IsUnit || around.Contains(s.Owner));
+                        // is { Length: > 0 }: as x.Length
+                        else if (!member && f.Rules.NamesParts && i > start && f.T[i - 1].Text is "{" or "," && i + 1 < end && f.T[i + 1].Is(":") && CommonNames.IsLibrary(t.Text)) means = all.Where(s => s.Owner != null && near.Contains(s.Owner));
                         // x.Count: far more often a library's than the project's, so only when the code is near such a type.
                         else if (member && CommonNames.IsLibrary(t.Text)) means = all.Where(s => s.Owner == null || near.Contains(s.Owner));
                         var could = means.Where(s => s.Unit != unit && !s.Units.Contains(unit) && (!t.Var || s.Role == Role.Value && s.Owner == null)).ToList();
@@ -669,7 +671,7 @@ internal sealed partial class Project
         {
             var any = false;
             var all = true;
-            for (var i = from; i < to; i++) foreach (var import in uses[i]) { any = true; all &= Resolve(f, import).Certain; }
+            for (var i = from; i < to; i++) foreach (var import in uses[i]) { any = true; all &= Resolve(f, import) is { Certain: true } or { Symbols.Count: > 0 } && f.Rules.NamesParts; }
             if (!any && from + 1 < to) all = f.T[from + 1].Kind == TokKind.Word && f.Rules.Library.Contains(f.T[from + 1].Text) && !FamilyOf(f).Namespaces.Contains(f.T[from + 1].Text);
             // using Shop.Catalog; opens a namespace, which nothing in the project is besides that.
             all |= !any && f.Rules.GlobalNames && !f.Rules.Commands && f.Rules.Member.Contains(".") && !f.Rules.Member.Contains("->") && !Enumerable.Range(from, to - from).Any(i => f.T[i].Is("static") || f.T[i].Is("="));
@@ -1200,6 +1202,14 @@ internal sealed partial class Project
     /// <summary>Every name and base type is known, so an answer will not change.</summary>
     private bool _settled;
 
+    /// <summary>A method that using static Shop.Money; brings in: what is called is never a type, whatever else has the name.</summary>
+    internal Found? StaticNamed(CodeFile f, string name)
+    {
+        foreach (var open in f.Opened)
+            if (Resolve(f, open) is { Symbols: [{ Role: Role.Type }, ..] type } && FindMembers(new Ty { Of = type.ToArray() }, name).Select(m => m.Symbol).Where(m => m.Role != Role.Type).ToList() is { Count: > 0 } inner) return new Found { Symbols = inner, Why = "imported" };
+        return null;
+    }
+
     private Found? LookupCore(CodeFile f, ParsedUnit unit, Symbol? self, string name, bool typesOnly)
     {
         var r = f.Rules;
@@ -1351,6 +1361,7 @@ internal sealed partial class Project
         if (parts.Length == 0 || parts[0] is "" or "." or ".." or "crate" or "self" or "super" or "~" or "@") return false;
         if (import.Path != null && FindFiles(f, import.Path).Length > 0) return false;
         if (f.Rules.Library.Contains(parts[0])) return true;
+        if (f.Rules.NamesParts && parts.Length > 1) return !FamilyOf(f).Namespaces.Contains(parts[0]) && !FamilyOf(f).Top.ContainsKey(parts[0]);
         HashSet<string>? own;
         lock (_own)
         if (!_own.TryGetValue(f.Rules.Family, out own))
@@ -1639,7 +1650,7 @@ internal static class CommonNames
         "main map match max merge message min mode mkdir name new next now off on once one open options orelse out output parent parse path peek pop position post prepend print println " +
         "push put query range read readline ready receive reduce release remove removeall render replace request reset resolve response result return reverse root round run save " +
         "search select self send set setvalue shift show size skip sleep slice some sort sorted source splice split start startswith state status stop store str strip sub substring sum swap " +
-        "take tap test text then throw time title to toarray tolist tolower tostring toupper trim type union unlock unshift unwrap update upper url use user val validate value values view wait warn width where with wrap write writeline writeln xor zip")
+        "any take tap test text then throw time title to toarray tolist tolower tostring toupper trim type union unlock unshift unwrap update upper url use user val validate value values view wait warn width where with wrap write writeline writeln xor zip")
         .Split(' '), StringComparer.Ordinal);
 
     private static readonly HashSet<string> Same = new((
@@ -1650,7 +1661,7 @@ internal static class CommonNames
 
     private static readonly HashSet<string> One = new((
         "first last head single singleordefault firstordefault lastordefault elementat get pop shift peek dequeue find findfirst findlast findany min max minby maxby next previous nextelement value result unwrap expect orelse orelsethrow orelseget " +
-        "unwrapor unwrapordefault unwraporelse getorelse getornull getordefault getorthrow at sample random borrow borrowmut lock read write headoption lastoption firstornull lastornull singleornull removeat removefirst removelast popfirst poplast " +
+        "unwrapor unwrapordefault unwraporelse getorelse getornull getordefault getvalueordefault getorthrow at sample random borrow borrowmut lock read write headoption lastoption firstornull lastornull singleornull removeat removefirst removelast popfirst poplast " +
         "getvalue await join block then readany deref lastorfirst elementatordefault detect fetch dig getorinsert getoradd entry orinsert orinsertwith load current item removelastornull firstorfail").Split(' '), StringComparer.Ordinal);
 
     private static readonly HashSet<string> Mapped = new("select map flatmap selectmany mapnotnull transform compactmap filtermap collect mapvalues let run with andthen thenapply thencompose mapindexed associatewith fold flatmaplatest pluck".Split(' '), StringComparer.Ordinal);
@@ -1693,6 +1704,8 @@ internal static class CommonNames
     public static bool TakesOne(string name) => One.Contains(Bare(Key(name)));
     public static bool Maps(string name) => Mapped.Contains(Bare(Key(name)));
     public static bool PassesThrough(string name) => Through.Contains(Key(name));
+
+    public static bool IsTask(Ty type) => type is { Of.Length: 0, Name: "Task" or "ValueTask" };
 
     /// <summary>Kotlin's let, also…: the block gets the value itself.</summary>
     public static bool GivesItself(string name) => name is "let" or "also" or "apply" or "run" or "tap" or "takeIf" or "takeUnless" or "with" or "then";

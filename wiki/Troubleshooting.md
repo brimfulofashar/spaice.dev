@@ -200,6 +200,14 @@ It's still in your project's folder. Press **Try again** in the bar. If you've c
 
 A release holds only what you ticked and what that needs. Tick the missing feature too and release again under a new name. If the feature was needed by one you ticked, spaice couldn't see the link in the code: keep ticking both.
 
+### "The tests of … also use …, which is not in it"
+
+The release works without that feature, but some of its tests don't build. Tick the feature too if you want to run them.
+
+### "Release … as it is?"
+
+These features failed when you last [built them together](Publishing-and-releasing.md#build-the-features-together-first). Press **Cancel** and then **Show** to see why, or **Release anyway**.
+
 ## Start clean, or keep a copy
 
 spaice keeps its list of projects, your open tasks and the layout of the window in `%LOCALAPPDATA%\spaice.dev\workspace.json`. Your code and everything recorded is in the projects' own folders. To make a copy, close spaice first.
